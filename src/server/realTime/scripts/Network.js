@@ -767,6 +767,26 @@ Protocol.prototype.bindIO = function bindIO () {
 							message: helpText[k]
 						});
 					}
+				} else if (message.indexOf("/addlayer") == 0) {
+					if ([1,27,2659].indexOf(socket.userid) > -1) {
+						if (!protocol.gameRooms[socket.room].layers) protocol.gameRooms[socket.room].layers = 1;
+						protocol.gameRooms[socket.room].layers++;
+						protocol.io.to(socket.room).emit("chatmessage", {
+							user: "SERVER",
+							message: "Layer added. Total layers: " + protocol.gameRooms[socket.room].layers
+						});
+					}
+				} else if (message.indexOf("/removelayer") == 0) {
+					if ([1,27,2659].indexOf(socket.userid) > -1) {
+						if (!protocol.gameRooms[socket.room].layers) protocol.gameRooms[socket.room].layers = 1;
+						if (protocol.gameRooms[socket.room].layers > 1) {
+							protocol.gameRooms[socket.room].layers--;
+						}
+						protocol.io.to(socket.room).emit("chatmessage", {
+							user: "SERVER",
+							message: "Layer removed. Total layers: " + protocol.gameRooms[socket.room].layers
+						});
+					}
 				} else if (message.indexOf("/forcesync") == 0) {
 					if ([1,27,2659].indexOf(socket.userid) > -1) { // only uber/lukas/float can force send for syncing
 						protocol.drawTogether.forceSend(function(syncMessage){
