@@ -213,6 +213,15 @@ Protocol.prototype.satObjectsFromBrush = function satObjectsFromBrush (point1, p
 	return satObjects;
 };
 
+Protocol.prototype.satObjectFromRect = function satObjectFromRect (x, y, width, height) {
+	return new SAT.Polygon(new SAT.Vector(), [
+		new SAT.Vector(x, y),
+		new SAT.Vector(x + width, y),
+		new SAT.Vector(x + width, y + height),
+		new SAT.Vector(x, y + height)
+	]);
+};
+
 Protocol.prototype.getRegionSearchFromSat = function getRegionSearchFromSat (satObject) {
 	if (satObject.r) {
 		return {
@@ -1785,6 +1794,55 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 
 		socket.on("createclickablearea", function (pos, size, url, callback) {
+			callback = (typeof callback == "function") ? callback : function () {};
+
+			if (!socket.room) {
+				callback("You can't create buttons when not in a room!");
+				return;
+			}
+
+			if (!Array.isArray(pos) || pos.length !== 2 ||
+				typeof pos[0] !== "number" || typeof pos[1] !== "number" ||
+				!isFinite(pos[0]) || !isFinite(pos[1]) ||
+				!Array.isArray(size) || size.length !== 2 ||
+				typeof size[0] !== "number" || typeof size[1] !== "number" ||
+				!isFinite(size[0]) || !isFinite(size[1]) ||
+				size[0] <= 0 || size[1] <= 0) {
+				callback("Invalid button position or size.");
+				return;
+			}
+
+			if (size[0] > 500 || size[1] > 500) {
+				callback("That is a bit big don't you think?");
+				return;
+			}
+
+			var areaObjects = [protocol.satObjectFromRect(pos[0], pos[1], size[0], size[1])];
+			var regionData = protocol.isInsideProtectedRegion(socket.reputation, socket.userid, areaObjects, socket.room);
+			var regionError = null;
+
+			if (regionData.inSpawnArea) {
+				if (regionData.oldSpawn) {
+					regionError = "This spawn has been saved and will remain like this for all eternity, go right for the new spawn.";
+				} else if (regionData.currentSpawn) {
+					if ((!socket.reputation || socket.reputation < SPAWN_MIN_REP)) {
+						regionError = "The spawn area requires at least " + SPAWN_MIN_REP + " reputation to create buttons in it. Use the random jump button to find an empty spot!";
+					}
+				} else if (regionData.inNextSpawn) {
+					regionError = "This area will become the spawn area in the future.";
+				} else {
+					regionError = "Too close to the spawns, use the random jump button to find an empty spot.";
+				}
+			} else if (!regionData.isAllowed) {
+				regionError = "This region is protected!";
+			}
+
+			if (regionError) {
+				protocol.informClient(socket, regionError);
+				callback(regionError);
+				return;
+			}
+
 			console.log("Creating clickable area", socket.uKey, socket.name, pos, size, url);
 
 			var room = socket.room;
