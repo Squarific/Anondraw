@@ -1,0 +1,29 @@
+# Local development overrides for running Anondraw with docker compose.
+# Automatically picked up by `docker compose up`.
+services:
+  # The unversioned `mysql` image is MySQL 9, which removed both the
+  # mysql_native_password plugin and the --default-authentication-plugin flag.
+  database:
+    image: mysql:8.0
+    command: --default-authentication-plugin=mysql_native_password
+
+  # The upstream Dockerfile runs `yarn run server` from src/server/brightfoxServer,
+  # but there is no package.json there. The wrapper (main.js) needs to be run
+  # inside the Brightfox-server project so its Yarn PnP dependencies resolve.
+  brightfox:
+    command: sh -c "cd libs/Brightfox-server && node -r ./.pnp.js ../../main.js"
+
+  # The game/room socket server. Give it an auto-restart policy so a stray
+  # SIGTERM doesn't leave the drawing rooms permanently offline.
+  realtime:
+    restart: unless-stopped
+
+  # Builds the client (src/client/src -> src/client/dist) using the committed
+  # Yarn Berry zero-install setup. Run once with:
+  #   docker compose run --rm clientbuilder
+  clientbuilder:
+    image: node:20
+    working_dir: /usr/src/app/client
+    volumes:
+      - ./src:/usr/src/app
+    command: sh -c "node .yarn/releases/yarn-berry.cjs run build"

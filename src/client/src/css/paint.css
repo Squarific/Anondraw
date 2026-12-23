@@ -26,7 +26,7 @@
 }
 
 .paint-canvas-background {
-	background-image: url("images/transparent.png");
+	background-image: none;
 }
 
 .paint-selected-tool {

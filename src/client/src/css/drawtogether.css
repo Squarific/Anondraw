@@ -1353,3 +1353,108 @@ input.paint-texttool {
 .show {
 	display: block;
 }
+
+/* Layers panel */
+.layers-window {
+  min-width: 15em;
+  max-height: 70%;
+  overflow-y: auto;
+  z-index: 1000;
+}
+
+/* Keep the transparency checkerboard visible even when the bottom layer is hidden */
+.drawtogether-paint-container {
+  background-image: url("images/transparent.png");
+}
+
+.layers-header {
+  font-weight: 700;
+  padding: 0.2em 0.3em 0.5em;
+  border-bottom: 1px solid #ccc;
+  margin-bottom: 0.4em;
+}
+
+.layers-warning {
+  background: rgb(90, 33, 33);
+  color: #fff;
+  padding: 0.4em 0.5em;
+  margin-bottom: 0.4em;
+  font-size: 0.9em;
+}
+
+.layers-container .layer-row {
+  display: flex;
+  align-items: center;
+  padding: 0.35em 0.4em;
+  margin-bottom: 0.25em;
+  background: #fff;
+  border: 1px solid #ccc;
+  border-radius: 0.2em;
+  cursor: pointer;
+  user-select: none;
+}
+
+.layers-container .layer-row:hover {
+  background: #f5f5f5;
+}
+
+.layers-container .layer-row.active {
+  background: #d9e8ff;
+  border-color: #7aa7e0;
+  font-weight: 700;
+}
+
+.layers-container .layer-visibility-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.8em;
+  height: 1.8em;
+  margin-right: 0.5em;
+  cursor: pointer;
+}
+
+.layers-container .layer-visibility-button img {
+  height: 1.3em;
+  width: 1.3em;
+  /* The icon set is white; make the eye visible on the light row background */
+  filter: brightness(0);
+  opacity: 0.75;
+}
+
+.layers-container .layer-name {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.layers-container .layer-active-badge {
+  margin-left: 0.6em;
+  padding: 0.1em 0.4em;
+  font-size: 0.75em;
+  font-weight: 700;
+  color: #fff;
+  background: #4a7fc1;
+  border-radius: 0.2em;
+  text-transform: uppercase;
+}
+
+.layers-container .layer-add-buttons {
+  display: flex;
+  gap: 0.4em;
+  margin-top: 0.5em;
+}
+
+.layers-container .layer-add-button {
+  flex: 1;
+  padding: 0.3em;
+  background: #fff;
+  color: #333;
+  border: 1px solid #ccc;
+  border-radius: 0.2em;
+  cursor: pointer;
+  text-align: center;
+}
+
+.layers-container .layer-add-button:hover {
+  background: #e6e6e6;
+}

@@ -2,12 +2,190 @@ var CACHE_LENGTH = 4000; //How many drawingparts are held before being send to p
 var PARTS_PER_DRAWING = 10;
 var CACHE_IGNORE = 200; // How many drawings we ignore in the cache count
 var WAIT_BEFORE_SYNC_RETRY = 20000;
+var DEFAULT_LAYER_COUNT = 3;
+var MAX_LAYERS = 20;
 
 function DrawTogether (background) {
 	this.drawings = {};
 	this.paths = {};
+	this.layers = {};
+	this.layersLoaded = {};
+	this.layersLoading = {};
+	this.nextLayerId = {};
 	this.background = background;
 }
+
+DrawTogether.prototype.defaultLayers = function defaultLayers () {
+	var layers = [];
+	for (var k = 0; k < DEFAULT_LAYER_COUNT; k++) {
+		layers.push({ id: k, name: "Layer " + (k + 1) });
+	}
+	return layers;
+};
+
+DrawTogether.prototype.getLayers = function getLayers (room) {
+	if (!this.layers[room]) {
+		this.layers[room] = this.defaultLayers();
+		this.nextLayerId[room] = DEFAULT_LAYER_COUNT;
+	}
+	return this.layers[room];
+};
+
+DrawTogether.prototype.setLayers = function setLayers (room, layers) {
+	var cleaned = [];
+	var seen = {};
+	if (Array.isArray(layers)) {
+		for (var k = 0; k < layers.length; k++) {
+			var layer = layers[k];
+			if (!layer || typeof layer !== "object") continue;
+			var id = parseInt(layer.id, 10);
+			if (isNaN(id) || id < 0 || seen[id]) continue;
+			seen[id] = true;
+			var name = typeof layer.name === "string" && layer.name.trim() ? layer.name.trim().slice(0, 64) : ("Layer " + (id + 1));
+			cleaned.push({ id: id, name: name });
+		}
+	}
+
+	if (cleaned.length === 0) cleaned = this.defaultLayers();
+	this.layers[room] = cleaned;
+
+	var maxId = -1;
+	for (var i = 0; i < cleaned.length; i++) {
+		if (cleaned[i].id > maxId) maxId = cleaned[i].id;
+	}
+	this.nextLayerId[room] = Math.max(DEFAULT_LAYER_COUNT, maxId + 1);
+	return cleaned;
+};
+
+// Load the persisted layer stack for a room once, then cache it in memory.
+DrawTogether.prototype.ensureLayers = function ensureLayers (room, callback) {
+	if (this.layersLoaded[room]) {
+		callback(null, this.getLayers(room));
+		return;
+	}
+	if (this.layersLoading[room]) {
+		this.layersLoading[room].push(callback);
+		return;
+	}
+
+	var self = this;
+	this.layersLoading[room] = [callback];
+
+	function finish(err) {
+		if (err) console.log("[LAYERS][ERROR] Could not load layers for " + room + ":", err);
+		self.layersLoaded[room] = true;
+		var callbacks = self.layersLoading[room] || [];
+		delete self.layersLoading[room];
+		for (var k = 0; k < callbacks.length; k++) {
+			callbacks[k](err || null, self.getLayers(room));
+		}
+	}
+
+	if (!this.background || typeof this.background.getLayers !== "function") {
+		self.getLayers(room);
+		finish();
+		return;
+	}
+
+	this.background.getLayers(room, function (err, layers) {
+		if (err) {
+			self.getLayers(room);
+			finish(err);
+			return;
+		}
+		if (layers) self.setLayers(room, layers);
+		else self.getLayers(room);
+		finish();
+	});
+};
+
+DrawTogether.prototype.saveLayers = function saveLayers (room, callback) {
+	callback = (typeof callback === "function") ? callback : function () {};
+	if (!this.background || typeof this.background.sendLayers !== "function") {
+		callback();
+		return;
+	}
+	this.background.sendLayers(room, this.getLayers(room), callback);
+};
+
+DrawTogether.prototype.getLayer = function getLayer (room, layerId) {
+	var layers = this.getLayers(room);
+	var id = parseInt(layerId, 10);
+	for (var k = 0; k < layers.length; k++) {
+		if (layers[k].id === id) return layers[k];
+	}
+	return null;
+};
+
+// Returns the numeric layer id, the bottom layer id when layer is omitted,
+// or null when the given layer does not exist.
+DrawTogether.prototype.resolveLayerId = function resolveLayerId (room, layerId) {
+	var layers = this.getLayers(room);
+	if (layerId === undefined || layerId === null || layerId === "") {
+		return layers[0].id;
+	}
+	var id = parseInt(layerId, 10);
+	if (isNaN(id)) return null;
+	for (var k = 0; k < layers.length; k++) {
+		if (layers[k].id === id) return id;
+	}
+	return null;
+};
+
+DrawTogether.prototype.addLayer = function addLayer (room, position) {
+	var layers = this.getLayers(room);
+	if (layers.length >= MAX_LAYERS) {
+		return { error: "Maximum number of layers (" + MAX_LAYERS + ") reached." };
+	}
+
+	var id = this.nextLayerId[room] || DEFAULT_LAYER_COUNT;
+	// Make sure we never collide with an existing layer id
+	while (this.getLayer(room, id)) id++;
+	this.nextLayerId[room] = id + 1;
+
+	var layer = { id: id, name: "Layer " + (id + 1) };
+	if (position === "bottom") layers.unshift(layer);
+	else layers.push(layer);
+
+	return { layer: layer, layers: layers };
+};
+
+DrawTogether.prototype.removeLayer = function removeLayer (room, layerId) {
+	var layers = this.getLayers(room);
+	if (layers.length <= 1) {
+		return { error: "You cannot remove the last layer." };
+	}
+
+	var id = parseInt(layerId, 10);
+	var index = -1;
+	for (var k = 0; k < layers.length; k++) {
+		if (layers[k].id === id) {
+			index = k;
+			break;
+		}
+	}
+	if (index === -1) return { error: "That layer does not exist." };
+
+	var removed = layers.splice(index, 1)[0];
+
+	// Discard drawings/paths that were pending on the removed layer
+	if (this.drawings[room]) {
+		for (var d = this.drawings[room].length - 1; d >= 0; d--) {
+			if (this.drawings[room][d].layer === id) {
+				this.drawings[room].splice(d, 1);
+			}
+		}
+	}
+	if (this.paths[room]) {
+		for (var pathId in this.paths[room]) {
+			if (this.paths[room][pathId].layer === id) {
+				delete this.paths[room][pathId];
+			}
+		}
+	}
+
+	return { layer: removed, layers: layers };
+};
 
 DrawTogether.prototype.forceSend = function forceSend (callback){
 	var message = "Rooms ";
@@ -81,6 +259,10 @@ DrawTogether.prototype.addDrawing = function addDrawing (room, drawing, callback
 DrawTogether.prototype.clearAll = function clearAll () {
 	this.drawings = {};
 	this.paths = {};
+	this.layers = {};
+	this.layersLoaded = {};
+	this.layersLoading = {};
+	this.nextLayerId = {};
 };
 
 DrawTogether.prototype.clear = function clear (room) {

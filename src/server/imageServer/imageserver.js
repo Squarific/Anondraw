@@ -15,10 +15,20 @@ var options = {
 	ca: fs.readFileSync(config.permfolder + '/chain.pem')
 };
 
-var mkdirp = require('mkdirp');
-
 var room_regex = /^[a-z0-9_]+$/i;
 var currentlyDrawing = {};
+
+function ensureDirectory(folder, callback) {
+	fs.mkdir(folder, { recursive: true }, function (err) {
+		callback(err || null);
+	});
+}
+
+// Layer 0 keeps the historical tile location so existing rooms stay compatible.
+function layerFolder(room, layerId) {
+	if (!layerId) return "./images/" + room;
+	return "./images/" + room + "/layer_" + layerId;
+}
 
 fs.readFile("./images/background.png", function (err, transparentBytes) {
 	if (err) throw "Transparent image unavailable! Err: " + err;
@@ -26,11 +36,12 @@ fs.readFile("./images/background.png", function (err, transparentBytes) {
 	transparent = new Canvas.Image();
 	transparent.src = transparentBytes;
 
-	function newTiledCanvas(room) {
+	function newTiledCanvas(room, layerId) {
 		var tiledCanvas = new TiledCanvas();
+		var folder = layerFolder(room, parseInt(layerId, 10) || 0);
 
 		tiledCanvas.requestUserChunk = function (x, y, callback) {
-			fs.readFile("./images/" + room + "/" + x + "_" + y + ".png", function (err, imgBytes) {
+			fs.readFile(folder + "/" + x + "_" + y + ".png", function (err, imgBytes) {
 				if (err) {
 					if (err.code !== "ENOENT") {
 						throw "Image load error: " + err;
@@ -62,6 +73,8 @@ fs.readFile("./images/background.png", function (err, transparentBytes) {
 			var x = parseInt(parsedUrl.query.x);
 			var y = parseInt(parsedUrl.query.y);
 			var room = parsedUrl.query.room;
+			var layer = parseInt(parsedUrl.query.layer, 10);
+			if (isNaN(layer) || layer < 0) layer = 0;
 
 			if (!room_regex.test(room)) {
 				res.writeHead(200, {
@@ -72,7 +85,7 @@ fs.readFile("./images/background.png", function (err, transparentBytes) {
 				return;
 			}
 
-			fs.readFile("./images/" + room + "/" + x + "_" + y + ".png", function (err, data) {
+			fs.readFile(layerFolder(room, layer) + "/" + x + "_" + y + ".png", function (err, data) {
 				if (err && err.code === "ENOENT") {
 					res.writeHead(200, {
 						"Access-Control-Allow-Origin": "*",
@@ -136,7 +149,8 @@ fs.readFile("./images/background.png", function (err, transparentBytes) {
 
 				var tiles = [];
 				for (var k = 0; k < items.length; k++) {
-					tiles.push(items[k].replace(".png", ""));
+					if (!/\.png$/i.test(items[k])) continue;
+					tiles.push(items[k].replace(/\.png$/i, ""));
 				}
 
 				res.end(JSON.stringify({
@@ -145,6 +159,104 @@ fs.readFile("./images/background.png", function (err, transparentBytes) {
 				}));
 			});
 
+			return;
+		}
+
+		if (parsedUrl.pathname == "/layers") {
+			res.writeHead(200, {
+				"Access-Control-Allow-Origin": "*",
+				"Content-Type": "application/json"
+			});
+
+			var room = parsedUrl.query.room;
+			if (!room || !room_regex.test(room)) {
+				res.end(JSON.stringify({ error: "The room should only contain lowercase alphanumeric characters and _" }));
+				return;
+			}
+
+			if (req.method === "GET") {
+				fs.readFile("./images/" + room + "/layers.json", function (err, data) {
+					if (err && err.code === "ENOENT") {
+						res.end(JSON.stringify({ error: null, layers: null }));
+						return;
+					}
+					if (err) {
+						console.log("Error reading layers for room", room, err);
+						res.end(JSON.stringify({ error: "Could not load layers." }));
+						return;
+					}
+					res.end(data);
+				});
+				return;
+			}
+
+			if (drawcode !== parsedUrl.query.drawcode) {
+				res.end(JSON.stringify({ error: "Wrong drawcode" }));
+				return;
+			}
+
+			if (req.method !== "POST") {
+				res.end(JSON.stringify({ error: "This command is only supported using GET or POST" }));
+				return;
+			}
+
+			var body = "";
+			req.on("data", function (data) {
+				body += data;
+				if (body.length > 1e6) {
+					req.connection.destroy();
+					console.log("[LAYERS] Request too big!");
+				}
+			});
+
+			req.on("end", function () {
+				var data;
+				try {
+					data = JSON.parse(body);
+				} catch (e) {
+					res.end(JSON.stringify({ error: "Invalid json!" }));
+					return;
+				}
+
+				var layers = Array.isArray(data) ? data : (data && data.layers);
+				if (!Array.isArray(layers) || layers.length === 0) {
+					res.end(JSON.stringify({ error: "No valid layers supplied." }));
+					return;
+				}
+
+				var cleaned = [];
+				var seen = {};
+				for (var k = 0; k < layers.length; k++) {
+					var layer = layers[k];
+					if (!layer || typeof layer !== "object") continue;
+					var id = parseInt(layer.id, 10);
+					if (isNaN(id) || id < 0 || seen[id]) continue;
+					seen[id] = true;
+					var name = typeof layer.name === "string" && layer.name.trim() ? layer.name.trim().slice(0, 64) : ("Layer " + (id + 1));
+					cleaned.push({ id: id, name: name });
+				}
+				if (cleaned.length === 0) {
+					res.end(JSON.stringify({ error: "No valid layers supplied." }));
+					return;
+				}
+
+				ensureDirectory("./images/" + room, function (err) {
+					if (err) {
+						console.log("Error creating room folder for layers", room, err);
+						res.end(JSON.stringify({ error: "Faulty directory" }));
+						return;
+					}
+
+					fs.writeFile("./images/" + room + "/layers.json", JSON.stringify({ layers: cleaned }), function (err) {
+						if (err) {
+							console.log("Error saving layers for room", room, err);
+							res.end(JSON.stringify({ error: "Could not save layers." }));
+							return;
+						}
+						res.end(JSON.stringify({ success: "done", layers: cleaned }));
+					});
+				});
+			});
 			return;
 		}
 
@@ -174,7 +286,8 @@ fs.readFile("./images/background.png", function (err, transparentBytes) {
 			currentlyDrawing[room] = true;
 
 			if (!room_regex.test(room)) {
-				res.end(transparentBytes);
+				res.end('{"error": "The room should only contain lowercase alphanumeric characters and _"}');
+				currentlyDrawing[room] = false;
 				return;
 			}
 
@@ -200,7 +313,7 @@ fs.readFile("./images/background.png", function (err, transparentBytes) {
 					return;
 				}
 
-				mkdirp('./images/' + room, function (err) {
+				ensureDirectory('./images/' + room, function (err) {
 					if (err) {
 						res.end('{"error": "Faulty directory"}');
 						console.log("Error creating image folder for room", room, err);
@@ -208,33 +321,72 @@ fs.readFile("./images/background.png", function (err, transparentBytes) {
 						return;
 					}
 
-					var tiledCanvas = newTiledCanvas(room);
-
-					tiledCanvas.drawDrawings(data, function () {
-						tiledCanvas.save(function (err, bytes, x, y, callback) {
-							if (err) {
-								console.log("Error saving chunk ", x, y, " of room ", room);
-								callback();
-								return;
+					var groups = {};
+					var layerOrder = [];
+					if (Array.isArray(data)) {
+						for (var k = 0; k < data.length; k++) {
+							var layerId = parseInt(data[k] && data[k].layer, 10);
+							if (isNaN(layerId) || layerId < 0) layerId = 0;
+							if (!groups[layerId]) {
+								groups[layerId] = [];
+								layerOrder.push(layerId);
 							}
+							groups[layerId].push(data[k]);
+						}
+					}
 
-							fs.writeFile("./images/" + room + "/" + x + "_" + y + ".png", bytes, function (err) {
+					if (layerOrder.length === 0) {
+						res.end('{"success": "done"}');
+						currentlyDrawing[room] = false;
+						return;
+					}
+
+					var remainingLayers = layerOrder.length;
+					function layerDone() {
+						remainingLayers--;
+						if (remainingLayers > 0) return;
+						res.end('{"success": "done"}');
+						currentlyDrawing[room] = false;
+					}
+
+					for (var li = 0; li < layerOrder.length; li++) {
+						(function (layerId) {
+							var folder = layerFolder(room, layerId);
+							ensureDirectory(folder, function (err) {
 								if (err) {
-									console.log("[DRAW][ERROR] Save image error", err);
-									callback();
+									console.log("Error creating layer folder for room", room, "layer", layerId, err);
+									layerDone();
 									return;
 								}
 
-								callback();
-							});
-						}, function () {
-							res.end('{"success": "done"}');
-							currentlyDrawing[room] = false;
+								var tiledCanvas = newTiledCanvas(room, layerId);
 
-							// In case there is a memory leak, this might help
-							tiledCanvas.chunks = {};
-						});
-					});
+								tiledCanvas.drawDrawings(groups[layerId], function () {
+									tiledCanvas.save(function (err, bytes, x, y, callback) {
+										if (err) {
+											console.log("Error saving chunk ", x, y, " of room ", room, "layer", layerId);
+											callback();
+											return;
+										}
+
+										fs.writeFile(folder + "/" + x + "_" + y + ".png", bytes, function (err) {
+											if (err) {
+												console.log("[DRAW][ERROR] Save image error", err);
+												callback();
+												return;
+											}
+
+											callback();
+										});
+									}, function () {
+										// In case there is a memory leak, this might help
+										tiledCanvas.chunks = {};
+										layerDone();
+									});
+								});
+							});
+						})(layerOrder[li]);
+					}
 				});
 			});
 			return;

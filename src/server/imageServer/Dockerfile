@@ -1,5 +1,5 @@
 # Base inmage
-FROM node:current AS build
+FROM node:18 AS build
 
 # Install dependencies
 RUN apt-get update && apt-get install -y \

@@ -528,6 +528,21 @@ Protocol.prototype.sendDrawing = function sendDrawing (room, socketid, drawing) 
 	this.io.to(room).emit("drawing", {socketid: socketid, drawing: drawing});
 };
 
+// Room owners (for user_ rooms) and moderator-level users may add layers.
+Protocol.prototype.canManageLayers = function canManageLayers (socket) {
+	if (!socket || !socket.room) return false;
+
+	if (socket.room.indexOf("user_") === 0) {
+		var ownerId = parseInt(socket.room.slice(5), 10);
+		if (!isNaN(ownerId)) {
+			if (socket.userid && parseInt(socket.userid, 10) === ownerId) return true;
+			if (socket.permissions && socket.permissions[ownerId] === Number.MAX_SAFE_INTEGER) return true;
+		}
+	}
+
+	return typeof socket.reputation === "number" && socket.reputation >= MODERATE_REGION_MIN_REP;
+};
+
 Protocol.prototype.getUserCount = function getUserCount (room) {
 	if (!this.io.nsps['/'].adapter.rooms[room]) return 0;
 	return Object.keys(this.io.nsps['/'].adapter.rooms[room].sockets || {}).length;
@@ -1053,6 +1068,14 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 
+			var drawingLayerId = protocol.drawTogether.resolveLayerId(socket.room, drawing.layer);
+			if (drawingLayerId === null) {
+				protocol.informClient(socket, "That layer does not exist.");
+				callback();
+				return;
+			}
+			drawing.layer = drawingLayerId;
+
 			if (protocol.gameRooms[socket.room] && protocol.gameRooms[socket.room].currentPlayer !== socket &&
 			    (Date.now() - socket.lastTurnMessage > 5000 || !socket.lastTurnMessage)) {
 				callback();
@@ -1126,11 +1149,14 @@ Protocol.prototype.bindIO = function bindIO () {
 		// Startpath, endpath and pathpoint handlers
         socket.on("sp", function (color, size, captype) {
             if (size > MAX_SIZE || size < 0) return;
-            protocol.drawTogether.addPath(socket.room, socket.id, {socketid: socket.id, type: "path", color: color, size: size, captype: captype});
+            if (!socket.room) return;
+            var pathLayerId = protocol.drawTogether.resolveLayerId(socket.room, socket.activeLayer);
+            if (pathLayerId === null) pathLayerId = protocol.drawTogether.resolveLayerId(socket.room, undefined);
+            protocol.drawTogether.addPath(socket.room, socket.id, {socketid: socket.id, type: "path", color: color, size: size, captype: captype, layer: pathLayerId});
             socket.lastPathSize = size;
             delete socket.lastPathPoint;
             delete socket.firstPathPoint;
-            socket.broadcast.to(socket.room).emit("sp", {id: socket.id, color: color, size: size, captype: captype});
+            socket.broadcast.to(socket.room).emit("sp", {id: socket.id, color: color, size: size, captype: captype, layer: pathLayerId});
         });
 
 		socket.on("ep", function (callback) {
@@ -1250,11 +1276,51 @@ Protocol.prototype.bindIO = function bindIO () {
 			socket.broadcast.to(socket.room).emit("pp", socket.id, point);
 		});
 
+		socket.on("layerid", function (layerId, callback) {
+			callback = (typeof callback == "function") ? callback : function () {};
+			if (!socket.room) {
+				callback(false);
+				return;
+			}
+			var id = protocol.drawTogether.resolveLayerId(socket.room, layerId);
+			if (id === null) {
+				callback(false);
+				return;
+			}
+			socket.activeLayer = id;
+			callback(true, id);
+		});
+
+		socket.on("addlayer", function (position, callback) {
+			callback = (typeof callback == "function") ? callback : function () {};
+			if (!socket.room) {
+				callback("You can't add layers when not in a room!");
+				return;
+			}
+			if (!protocol.canManageLayers(socket)) {
+				callback("Only room owners, admins and moderators can add layers.");
+				return;
+			}
+			var pos = position === "bottom" ? "bottom" : "top";
+			var result = protocol.drawTogether.addLayer(socket.room, pos);
+			if (result.error) {
+				callback(result.error);
+				return;
+			}
+			protocol.drawTogether.saveLayers(socket.room, function (err) {
+				if (err) console.log("[LAYERS][ERROR] Could not save layers for " + socket.room + ":", err);
+				protocol.io.to(socket.room).emit("layers", result.layers);
+				console.log("[LAYER] " + socket.name + " added " + result.layer.name + " on " + pos + " in " + socket.room);
+				callback(null, result.layer);
+			});
+		});
+
 		socket.on("changeroom", function (room, callback) {
 			// User wants to change hes room, subscribe the socket to the
 			// given room, tell the user he is subscribed and send the drawing.
 			// Callback (err, drawings)
 			callback = (typeof callback == "function") ? callback : function () {};
+			var changeToken = socket._roomChangeToken = (socket._roomChangeToken || 0) + 1;
 
 			if (!room_regex.test(room)) {
 				callback("The room can only exist of lowercase letters, numbers and _");
@@ -1272,8 +1338,9 @@ Protocol.prototype.bindIO = function bindIO () {
 			}
 
 			if (room.indexOf("user_") == 0) {
-				if (parseInt(room.slice(5)) === socket.id) {
-					socket.permissions[parseInt(room.slice(5))] = Number.MAX_SAFE_INTEGER;
+				var roomOwnerId = parseInt(room.slice(5), 10);
+				if (socket.userid && parseInt(socket.userid, 10) === roomOwnerId) {
+					socket.permissions[roomOwnerId] = Number.MAX_SAFE_INTEGER;
 					handleRoom();
 					return;
 				}
@@ -1309,6 +1376,13 @@ Protocol.prototype.bindIO = function bindIO () {
 						return;
 					}
 
+					// Make sure the persisted layer metadata for the room is loaded before joining.
+					protocol.drawTogether.ensureLayers(room, function () {
+					if (socket._roomChangeToken !== changeToken) {
+						callback("Room change was cancelled.");
+						return;
+					}
+
 					// Leave our current room
 					protocol.io.to(socket.room).emit("leave", { id: socket.id });
 					socket.leave(socket.room);
@@ -1338,11 +1412,14 @@ Protocol.prototype.bindIO = function bindIO () {
 					// Join this room
 					socket.join(room);
 					socket.room = room;
+					socket.activeLayer = protocol.drawTogether.resolveLayerId(room, undefined);
 
 					console.log("[CHANGEROOM] " + socket.name + " changed room to " + room);
 
 					protocol.register.updatePlayerCount();
 					protocol.io.to(socket.room).emit("playerlist", protocol.getUserList(socket.room));
+
+					socket.emit("layers", protocol.drawTogether.getLayers(room));
 
 					if (protocol.gameRooms[room])
 						protocol.gameRooms[room].join(socket);
@@ -1360,6 +1437,7 @@ Protocol.prototype.bindIO = function bindIO () {
 						protocol.drawTogether.getPaths(room, function (err, paths) {
 							socket.emit("paths", paths);
 						});
+					});
 					});
 				});
 			}
