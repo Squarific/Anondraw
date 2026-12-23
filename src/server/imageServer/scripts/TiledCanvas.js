@@ -108,7 +108,13 @@ TiledCanvas.prototype.drawFunctions = {
         context.strokeStyle = drawing.color.toRgbString();
         context.lineWidth = drawing.size;
 
-        context.lineCap = "round";
+        if (drawing.captype == "square") {
+            context.lineCap = "square";
+        } else if (drawing.captype == "butt") {
+            context.lineCap = "butt";
+        } else {
+            context.lineCap = "round";
+        }
 
         context.stroke();
         
