@@ -544,6 +544,15 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 		self.paint.clear();
 	});
 
+	this.network.on("layers", function (layers) {
+		if (!layers || !layers.length) return;
+		self.paint.setLayers(layers);
+		self.updateLayersWindow();
+		if (self.network.socket) {
+			self.network.socket.emit("layerid", self.paint.activeLayerId);
+		}
+	});
+
 	this.network.on("drawing", function (data) {
 		var drawing = self.decodeDrawings([data.drawing])[0];
 		self.paint.addPublicDrawing(drawing);
@@ -716,6 +725,7 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 	this.network.on("setreputation", function (rep) {
 		self.reputation = rep;
 		console.log("Our reputation is ", rep);
+		if (self.layersContainer) self.updateLayersWindow();
 
 		var lastOpen = localStorage.getItem('moderatorwelcomewindowlastopen');
 		if (lastOpen) {
@@ -854,6 +864,8 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 			this.setRoom(room + number);
 
 			this.paint.clear();
+			this.paint.showAllLayers();
+			this.updateLayersWindow();
 			var spawn = this.getSpawn(room + number);
 			this.handleGotoAndCenter(x || spawn[0], y || spawn[1]);
 			this.paint.changeTool("grab");
@@ -934,6 +946,8 @@ DrawTogether.prototype.joinGame = function joinGame() {
 			this.setRoom(room);
 
 			this.paint.clear();
+			this.paint.showAllLayers();
+			this.updateLayersWindow();
 			this.paint.drawDrawings("public", this.decodeDrawings(drawings));
 			this.chat.addMessage("Welcome to anondraw, enjoy your game!");
 			this.chat.addMessage("Invite friends:", "https://www.anondraw.com/#" + room);
@@ -1123,8 +1137,15 @@ DrawTogether.prototype.openShareWindow = function openShareWindow() {
 	this.preview.height = this.preview.width * (this.paint.public.canvas.height / this.paint.public.canvas.width);
 
 	var ctx = this.preview.getContext("2d");
-	ctx.drawImage(this.paint.background.canvas, 0, 0, this.preview.width, this.preview.height);
-	ctx.drawImage(this.paint.public.canvas, 0, 0, this.preview.width, this.preview.height);
+	ctx.clearRect(0, 0, this.preview.width, this.preview.height);
+	var viewWidth = this.paint.public.canvas.width / this.paint.public.zoom;
+	var viewHeight = this.paint.public.canvas.height / this.paint.public.zoom;
+	var viewCanvas = this.paint.exportImage(
+		[this.paint.public.leftTopX, this.paint.public.leftTopY],
+		[this.paint.public.leftTopX + viewWidth, this.paint.public.leftTopY + viewHeight],
+		true
+	);
+	ctx.drawImage(viewCanvas, 0, 0, this.preview.width, this.preview.height);
 };
 
 DrawTogether.prototype.openExplainShareWindow = function openExplainShareWindow() {
@@ -1547,7 +1568,7 @@ DrawTogether.prototype.setLoadImage = function setLoadImage(loadTime) {
 	var loadImage = new Image();
 
 	loadImage.onload = function () {
-		this.paint.background.loadingImage = loadImage;
+		this.paint.setLoadingImage(loadImage);
 	}.bind(this);
 
 	loadImage.onerror = function () {
@@ -1566,7 +1587,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	this.userCtx = this.paint.newCanvasOnTop("userinteraction").getContext("2d");
 	this.setLoadImage();
 
-	this.paint.background.requestUserChunk = function requestUserChunk(chunkX, chunkY, callback, time) {
+	this.paint.requestUserChunk = function requestUserChunk(layerId, chunkX, chunkY, callback, time) {
 		var image = new Image();
 		var time = time || 0;
 		time += 5000 * Math.random() + 2500;
@@ -1576,13 +1597,14 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 		};
 
 		image.onerror = function onChunkImageError(event) {
-			console.error("Failed to load chunk ", chunkX, chunkY, " retrying in " + Math.round(time / 1000) + " seconds");
+			console.error("Failed to load chunk ", chunkX, chunkY, "layer", layerId, " retrying in " + Math.round(time / 1000) + " seconds");
 			setTimeout(function () {
-				this.paint.background.requestUserChunk(chunkX, chunkY, callback, time);
+				this.paint.requestUserChunk(layerId, chunkX, chunkY, callback, time);
 			}.bind(this), time);
 		}.bind(this);
 
 		var room = encodeURIComponent(this.current_room);
+		var layer = encodeURIComponent(layerId);
 		chunkX = encodeURIComponent(chunkX);
 		chunkY = encodeURIComponent(chunkY);
 
@@ -1591,7 +1613,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 			callback(image);
 			return;
 		}
-		image.src = this.settings.imageServer + "/chunk?room=" + room + "&x=" + chunkX + "&y=" + chunkY + "&t=" + (this.lastImageUpdate || Date.now());
+		image.src = this.settings.imageServer + "/chunk?room=" + room + "&layer=" + layer + "&x=" + chunkX + "&y=" + chunkY + "&t=" + (this.lastImageUpdate || Date.now());
 	}.bind(this);
 
 	this.paint.addEventListener("userdrawing", function (event) {
@@ -1681,6 +1703,13 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	}.bind(this));
 
 	this.paint.addEventListener("userpathpoint", this.handlePaintUserPathPoint.bind(this));
+
+	this.paint.addEventListener("blockeddrawing", function () {
+		if (!this.lastHiddenLayerWarning || Date.now() - this.lastHiddenLayerWarning > 3000) {
+			this.displayMessage("This layer is hidden. Show it or choose another layer to draw on.");
+			this.lastHiddenLayerWarning = Date.now();
+		}
+	}.bind(this));
 
 	this.paint.addEventListener("select", this.handlePaintSelection.bind(this));
 
@@ -1815,12 +1844,149 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	clickableAreaButtonImage.alt = "Toggle the canvas buttons";
 	clickableAreaButtonImage.title = "Toggle the canvas buttons";
 
+	var layersButton = this.paint.coordDiv.appendChild(document.createElement("div"));
+	layersButton.className = "control-button layers-button";
+	layersButton.title = "Layers";
+	layersButton.appendChild(document.createTextNode("Layers"));
+	layersButton.addEventListener("click", function () {
+		if (this.layersWindow.classList.contains("show")) {
+			this.layersWindow.classList.remove("show");
+		} else {
+			this.updateLayersWindow();
+			this.layersWindow.classList.add("show");
+		}
+	}.bind(this));
+
+	this.layersWindow = this.paint.container.appendChild(document.createElement("div"));
+	this.layersWindow.className = "coords-window layers-window";
+	this.layersContainer = this.layersWindow.appendChild(document.createElement("div"));
+	this.layersContainer.className = "layers-container";
+	this.updateLayersWindow();
+
+	if (!this.accountLayerChangeBound) {
+		this.accountLayerChangeBound = true;
+		this.account.addEventListener("change", function () {
+			if (this.layersContainer) this.updateLayersWindow();
+		}.bind(this));
+	}
+
 	var popout = this.paint.container.appendChild(document.createElement("img"));
 	popout.className = "popout-button";
 	popout.src = "images/icons/popout.png";
 	popout.alt = "Popout";
 	popout.title = "Popout";
 	popout.addEventListener('click', this.toggleFullscreen.bind(this));
+};
+
+DrawTogether.prototype.canManageLayers = function canManageLayers () {
+	if (!this.current_room) return false;
+	if (this.current_room.indexOf("user_") === 0) {
+		var ownerId = parseInt(this.current_room.slice(5), 10);
+		if (!isNaN(ownerId) && this.account && this.account.id && parseInt(this.account.id, 10) === ownerId) return true;
+	}
+	return typeof this.reputation === "number" && this.reputation >= this.MODERATE_REGION_MIN_REP;
+};
+
+DrawTogether.prototype.setActiveLayer = function setActiveLayer (layerId) {
+	if (!this.paint.setActiveLayer(layerId)) return;
+	if (this.network.socket) this.network.socket.emit("layerid", layerId);
+	this.updateLayersWindow();
+};
+
+DrawTogether.prototype.addLayer = function addLayer (position) {
+	if (!this.network.socket) return;
+	this.network.socket.emit("addlayer", position, function (err) {
+		if (err) {
+			var message = typeof err === "string" ? err : (err.error || "Could not add a layer.");
+			this.chat.addMessage("SERVER", message);
+			this.displayMessage(message);
+		}
+	}.bind(this));
+};
+
+DrawTogether.prototype.buildLayerRow = function buildLayerRow (state, id) {
+	var self = this;
+	var row = document.createElement("div");
+	row.className = "layer-row" + (id === this.paint.activeLayerId ? " active" : "");
+	row.setAttribute("data-layer", id);
+
+	var visible = this.paint.isLayerVisible(id);
+
+	var vis = row.appendChild(document.createElement("span"));
+	vis.className = "layer-visibility-button";
+	vis.title = visible ? "Hide this layer (only for you)" : "Show this layer";
+	var visImg = vis.appendChild(document.createElement("img"));
+	visImg.src = visible ? "images/icons/visible.png" : "images/icons/hidden.png";
+	visImg.alt = visible ? "Visible" : "Hidden";
+	vis.addEventListener("click", function (event) {
+		event.stopPropagation();
+		self.paint.setLayerVisible(id, !self.paint.isLayerVisible(id));
+		self.updateLayersWindow();
+	});
+
+	var name = row.appendChild(document.createElement("span"));
+	name.className = "layer-name";
+	name.appendChild(document.createTextNode(state.name));
+
+	if (id === this.paint.activeLayerId) {
+		var badge = row.appendChild(document.createElement("span"));
+		badge.className = "layer-active-badge";
+		badge.appendChild(document.createTextNode("drawing"));
+	}
+
+	row.addEventListener("click", function () {
+		self.setActiveLayer(id);
+	});
+
+	return row;
+};
+
+DrawTogether.prototype.updateLayersWindow = function updateLayersWindow () {
+	if (!this.layersContainer) return;
+
+	while (this.layersContainer.firstChild)
+		this.layersContainer.removeChild(this.layersContainer.firstChild);
+
+	var header = this.layersContainer.appendChild(document.createElement("div"));
+	header.className = "layers-header";
+	header.appendChild(document.createTextNode("Layers"));
+
+	var activeState = this.paint.getActiveLayerState();
+	if (activeState && !this.paint.isLayerVisible(activeState.id)) {
+		var warning = this.layersContainer.appendChild(document.createElement("div"));
+		warning.className = "layers-warning";
+		warning.appendChild(document.createTextNode("Active layer is hidden. Drawing is disabled."));
+	}
+
+	for (var k = this.paint.layerOrder.length - 1; k >= 0; k--) {
+		var id = this.paint.layerOrder[k];
+		var state = this.paint.layerStates[id];
+		if (!state) continue;
+		this.layersContainer.appendChild(this.buildLayerRow(state, id));
+	}
+
+	if (this.canManageLayers()) {
+		var buttons = this.layersContainer.appendChild(document.createElement("div"));
+		buttons.className = "layer-add-buttons";
+
+		var addTop = buttons.appendChild(document.createElement("div"));
+		addTop.className = "layer-add-button";
+		addTop.title = "Add a new layer on top of the stack";
+		addTop.appendChild(document.createTextNode("Add on top"));
+		addTop.addEventListener("click", function (event) {
+			event.stopPropagation();
+			this.addLayer("top");
+		}.bind(this));
+
+		var addBottom = buttons.appendChild(document.createElement("div"));
+		addBottom.className = "layer-add-button";
+		addBottom.title = "Add a new layer at the bottom of the stack";
+		addBottom.appendChild(document.createTextNode("Add on bottom"));
+		addBottom.addEventListener("click", function (event) {
+			event.stopPropagation();
+			this.addLayer("bottom");
+		}.bind(this));
+	}
 };
 
 DrawTogether.prototype.toggleClickableArea = function toggleClickableArea() {
@@ -3935,13 +4101,16 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 		min: 10,
 		max: 2000,
 		callback: function (chunks) {
-			this.paint.public.settings.maxLoadedChunks = chunks;
-			this.paint.background.settings.maxLoadedChunks = chunks;
+			this.paint.forEachTiledCanvas(function (tiledCanvas) {
+				tiledCanvas.settings.maxLoadedChunks = chunks;
+			});
 		}.bind(this)
 	});
 
-	this.paint.public.settings.maxLoadedChunks = this.userSettings.getRangeValue("Loaded chunks");
-	this.paint.background.settings.maxLoadedChunks = this.userSettings.getRangeValue("Loaded chunks");
+	var loadedChunks = this.userSettings.getRangeValue("Loaded chunks");
+	this.paint.forEachTiledCanvas(function (tiledCanvas) {
+		tiledCanvas.settings.maxLoadedChunks = loadedChunks;
+	});
 
 	for (var k = 0; k < this.defaultVideoExportSettings.length; k++) {
 		this.videoExportSettings.addControl(this.defaultVideoExportSettings[k]);
@@ -3975,12 +4144,10 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 	}.bind(this));
 
 	var blurOnZoomCallback = function blurOnZoomCallback(val) {
-		this.paint.public.settings.blurOnZoom = val;
-		this.paint.background.settings.blurOnZoom = val;
-		this.paint.local.settings.blurOnZoom = val;
-		this.paint.public.relativeZoom(1);
-		this.paint.background.relativeZoom(1);
-		this.paint.local.relativeZoom(1);
+		this.paint.forEachTiledCanvas(function (tiledCanvas) {
+			tiledCanvas.settings.blurOnZoom = val;
+			tiledCanvas.relativeZoom(1);
+		});
 	}.bind(this);
 
 	// addControl persistently remembers last state 
@@ -3994,12 +4161,10 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 	blurOnZoomCallback(this.advancedOptions.getBoolean("Blur on zoom"));
 
 	var zoomLevelCallback = function (val) {
-		this.paint.public.settings.zoomLevelToPixelate = val;
-		this.paint.background.settings.zoomLevelToPixelate = val;
-		this.paint.local.settings.zoomLevelToPixelate = val;
-		this.paint.public.relativeZoom(1);
-		this.paint.background.relativeZoom(1);
-		this.paint.local.relativeZoom(1);
+		this.paint.forEachTiledCanvas(function (tiledCanvas) {
+			tiledCanvas.settings.zoomLevelToPixelate = val;
+			tiledCanvas.relativeZoom(1);
+		});
 	}.bind(this);
 
 	advancedOptions.addControl({
