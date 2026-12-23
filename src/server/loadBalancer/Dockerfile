@@ -1,5 +1,5 @@
 # Base inmage
-FROM node:current AS build
+FROM node:18 AS build
 
 # Copy all file
 WORKDIR /usr/src/app

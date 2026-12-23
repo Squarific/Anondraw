@@ -1,6 +1,6 @@
 ## STAGE 1: Build ###
 # Base inmage
-FROM node:current AS build
+FROM node:18 AS build
 
 WORKDIR /usr/src/app
 
