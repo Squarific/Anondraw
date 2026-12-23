@@ -129,7 +129,7 @@ TiledCanvas.prototype.drawFunctions = {
             return;
         }
 
-        if (!path.points || path.points.length < 2) {
+        if (!path.points || path.points.length < 1) {
             callback();
             return;
         }
@@ -140,12 +140,29 @@ TiledCanvas.prototype.drawFunctions = {
             maxY = path.points[0][1]; 
 
         // Start on the first point
-        ctx.beginPath();
         if (typeof path.points[0][0] !== "number" || typeof path.points[0][1] !== "number") {
             callback();
             return;
         }
 
+        if (path.points.length === 1) {
+            var pointX = path.points[0][0],
+                pointY = path.points[0][1] + FIX_CANVAS_PIXEL_SIZE;
+            if (path.captype == "square") {
+                ctx.fillStyle = path.color.toRgbString();
+                ctx.fillRect(pointX - path.size / 2, pointY - path.size / 2, path.size, path.size);
+            } else {
+                ctx.beginPath();
+                ctx.arc(pointX, pointY, path.size / 2, 0, 2 * Math.PI, false);
+                ctx.fillStyle = path.color.toRgbString();
+                ctx.fill();
+            }
+            tiledCanvas.drawingRegion(path.points[0][0], path.points[0][1], path.points[0][0], path.points[0][1], path.size);
+            tiledCanvas.executeNoRedraw(callback);
+            return;
+        }
+
+        ctx.beginPath();
         ctx.moveTo(path.points[0][0], path.points[0][1] + FIX_CANVAS_PIXEL_SIZE);
 
         // Connect a line between all points
