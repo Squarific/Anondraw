@@ -344,6 +344,32 @@ DrawTogether.prototype.handleGotoAndCenter = function handleGotoAndCenter(x, y) 
 	this.handleGoto(targetPosEnd[0], targetPosEnd[1]);
 };
 
+DrawTogether.prototype.getCurrentLocation = function getCurrentLocation() {
+	if (!this.paint || !this.paint.public || !this.paint.public.canvas) return null;
+
+	var screenSize = [this.paint.public.canvas.width / this.paint.public.zoom,
+	this.paint.public.canvas.height / this.paint.public.zoom];
+
+	return [
+		Math.round(this.paint.public.leftTopX + screenSize[0] / 2),
+		Math.round(this.paint.public.leftTopY + screenSize[1] / 2)
+	];
+};
+
+DrawTogether.prototype.shareCurrentLocation = function shareCurrentLocation() {
+	if (!this.current_room) {
+		this.displayMessage("You are not in a room yet.");
+		return;
+	}
+
+	if (this.chatHidden) this.setChatHidden(false);
+
+	var location = this.getCurrentLocation();
+	if (!location) return;
+
+	this.sendMessage("Current location: " + location[0] + "," + location[1]);
+};
+
 DrawTogether.prototype.getDrawingCenter = function getDrawingCenter(drawing) {
 	if (!drawing) return null;
 
@@ -2059,6 +2085,17 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	this.paintContainer.insertBefore(this.regionViewOverlay, this.clickableAreasContainer.nextSibling);
 
 	this.paint.changeTool("grab");
+
+	// Share current location to chat
+	var shareLocationButton = this.paint.coordDiv.appendChild(document.createElement("div"));
+	shareLocationButton.className = "control-button share-location-button";
+
+	var shareLocationButtonImage = shareLocationButton.appendChild(document.createElement("img"));
+	shareLocationButtonImage.src = "images/icons/selectwindow/share.png";
+	shareLocationButtonImage.alt = "Share current location in chat";
+	shareLocationButtonImage.title = "Share current location in chat";
+	shareLocationButton.title = "Share current location in chat";
+	shareLocationButton.addEventListener("click", this.shareCurrentLocation.bind(this));
 
 	//Spawn button 
 	var spawnButton = this.paint.coordDiv.appendChild(document.createElement("div"));
