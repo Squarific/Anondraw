@@ -3,9 +3,10 @@ var tinycolor = require("tinycolor2");
 var FIX_CANVAS_PIXEL_SIZE = 0;
 var MAX_FILL_PIXELS = 500000;
 var MAX_FILL_RECTS = 20000;
+var MAX_MOVE_PIXELS = 500000;
 
 function decodeDrawing (drawing) {
-    drawing.color = tinycolor(drawing.color);
+    if (typeof drawing.color !== "undefined") drawing.color = tinycolor(drawing.color);
     return drawing;
 }
 
@@ -287,6 +288,48 @@ TiledCanvas.prototype.drawFunctions = {
             var fillRect = rects[j];
             ctx.fillRect(fillRect[0], fillRect[1], fillRect[2], fillRect[3]);
         }
+        ctx.restore();
+
+        tiledCanvas.drawingRegion(minX, minY, maxX, maxY, 0);
+        tiledCanvas.executeNoRedraw(callback);
+    },
+    move: function (ctx, drawing, tiledCanvas, callback) {
+        if (!drawing || (drawing.mode !== "move" && drawing.mode !== "copy") ||
+            typeof drawing.x !== "number" || typeof drawing.y !== "number" ||
+            typeof drawing.width !== "number" || typeof drawing.height !== "number") {
+            callback();
+            return;
+        }
+        if (drawing.width <= 0 || drawing.height <= 0 || drawing.width * drawing.height > MAX_MOVE_PIXELS || !drawing._image) {
+            callback();
+            return;
+        }
+        if (drawing.mode === "move") {
+            if (typeof drawing.cutX !== "number" || typeof drawing.cutY !== "number" ||
+                typeof drawing.cutWidth !== "number" || typeof drawing.cutHeight !== "number" ||
+                drawing.cutWidth !== drawing.width || drawing.cutHeight !== drawing.height) {
+                callback();
+                return;
+            }
+        }
+
+        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        ctx.save();
+        if (drawing.mode === "move") {
+            ctx.globalCompositeOperation = "destination-out";
+            ctx.fillStyle = "#000000";
+            ctx.fillRect(drawing.cutX, drawing.cutY, drawing.cutWidth, drawing.cutHeight);
+            minX = Math.min(minX, drawing.cutX);
+            minY = Math.min(minY, drawing.cutY);
+            maxX = Math.max(maxX, drawing.cutX + drawing.cutWidth - 1);
+            maxY = Math.max(maxY, drawing.cutY + drawing.cutHeight - 1);
+        }
+        ctx.globalCompositeOperation = "source-over";
+        ctx.drawImage(drawing._image, drawing.x, drawing.y, drawing.width, drawing.height);
+        minX = Math.min(minX, drawing.x);
+        minY = Math.min(minY, drawing.y);
+        maxX = Math.max(maxX, drawing.x + drawing.width - 1);
+        maxY = Math.max(maxY, drawing.y + drawing.height - 1);
         ctx.restore();
 
         tiledCanvas.drawingRegion(minX, minY, maxX, maxY, 0);

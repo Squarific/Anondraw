@@ -512,52 +512,90 @@ fs.readFile("./images/background.png", function (err, transparentBytes) {
 						return;
 					}
 
-					var remainingLayers = layerOrder.length;
-					function layerDone() {
-						remainingLayers--;
-						if (remainingLayers > 0) return;
-						res.end('{"success": "done"}');
-						currentlyDrawing[room] = false;
-					}
+					function startRendering() {
+						var remainingLayers = layerOrder.length;
+						function layerDone() {
+							remainingLayers--;
+							if (remainingLayers > 0) return;
+							res.end('{"success": "done"}');
+							currentlyDrawing[room] = false;
+						}
 
-					for (var li = 0; li < layerOrder.length; li++) {
-						(function (layerId) {
-							var folder = layerFolder(room, layerId);
-							ensureDirectory(folder, function (err) {
-								if (err) {
-									console.log("Error creating layer folder for room", room, "layer", layerId, err);
-									layerDone();
-									return;
-								}
+						for (var li = 0; li < layerOrder.length; li++) {
+							(function (layerId) {
+								var folder = layerFolder(room, layerId);
+								ensureDirectory(folder, function (err) {
+									if (err) {
+										console.log("Error creating layer folder for room", room, "layer", layerId, err);
+										layerDone();
+										return;
+									}
 
-								var tiledCanvas = newTiledCanvas(room, layerId);
+									var tiledCanvas = newTiledCanvas(room, layerId);
 
-								tiledCanvas.drawDrawings(groups[layerId], function () {
-									tiledCanvas.save(function (err, bytes, x, y, callback) {
-										if (err) {
-											console.log("Error saving chunk ", x, y, " of room ", room, "layer", layerId);
-											callback();
-											return;
-										}
-
-										fs.writeFile(folder + "/" + x + "_" + y + ".png", bytes, function (err) {
+									tiledCanvas.drawDrawings(groups[layerId], function () {
+										tiledCanvas.save(function (err, bytes, x, y, callback) {
 											if (err) {
-												console.log("[DRAW][ERROR] Save image error", err);
+												console.log("Error saving chunk ", x, y, " of room ", room, "layer", layerId);
 												callback();
 												return;
 											}
 
-											callback();
+											fs.writeFile(folder + "/" + x + "_" + y + ".png", bytes, function (err) {
+												if (err) {
+													console.log("[DRAW][ERROR] Save image error", err);
+													callback();
+													return;
+												}
+
+												callback();
+											});
+										}, function () {
+											// In case there is a memory leak, this might help
+											tiledCanvas.chunks = {};
+											layerDone();
 										});
-									}, function () {
-										// In case there is a memory leak, this might help
-										tiledCanvas.chunks = {};
-										layerDone();
 									});
 								});
-							});
-						})(layerOrder[li]);
+							})(layerOrder[li]);
+						}
 					}
+
+					var moveDrawings = [];
+					for (var mi = 0; mi < data.length; mi++) {
+						if (data[mi] && data[mi].type === "move") moveDrawings.push(data[mi]);
+					}
+
+					if (moveDrawings.length === 0) {
+						startRendering();
+						return;
+					}
+
+					var pendingMoveImages = moveDrawings.length;
+					var moveImagesDone = false;
+					function moveImageDone() {
+						if (moveImagesDone) return;
+						pendingMoveImages--;
+						if (pendingMoveImages > 0) return;
+						moveImagesDone = true;
+						startRendering();
+					}
+
+					moveDrawings.forEach(function (drawing) {
+						var prefix = "data:image/png;base64,";
+						if (typeof drawing.image !== "string" || drawing.image.indexOf(prefix) !== 0) {
+							moveImageDone();
+							return;
+						}
+						var imageBytes = Buffer.from(drawing.image.slice(prefix.length), "base64");
+						Canvas.loadImage(imageBytes).then(function (image) {
+							drawing._image = image;
+							moveImageDone();
+						}).catch(function (err) {
+							console.log("Could not load move drawing image", err);
+							moveImageDone();
+						});
+					});
 				});
 			});
 			return;
