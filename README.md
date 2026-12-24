@@ -51,6 +51,8 @@ The details are in the docker-compose.yml file.
 
 `data/start/database.sql` only runs when MySQL initializes a fresh database. For existing databases, apply SQL files from `data/migrations/` in filename order before deploying servers that depend on the schema change.
 
+For existing protected regions, historical dates are not stored. During a production migration, consider a best-effort manual backfill from retained player-server logs: `/createprotectedregion` URLs and `[PROTECTED REGION ADDED]` entries contain the room, owner and coordinates with timestamps, but not the inserted region id. Match carefully and leave unmatched or ambiguous rows `NULL` so the UI shows `Created: Unknown`.
+
 ### Option 2: Manual
 
 You will need to have node installed for your system. More info: https://nodejs.org/en/
