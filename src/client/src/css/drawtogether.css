@@ -974,6 +974,10 @@ input.paint-texttool {
     margin-left: 0.3em;
 }
 
+.control-button.share-location-button {
+    margin-left: 0.3em;
+}
+
 .control-button.tilesmap-button {
     margin-left: 0.3em;
 }
