@@ -10,6 +10,22 @@ function decodeDrawing (drawing) {
     return drawing;
 }
 
+function hasPressurePoints (path) {
+    if (!path || !path.points) return false;
+    for (var k = 0; k < path.points.length; k++) {
+        var point = path.points[k];
+        if (point && point.length > 2 && typeof point[2] === "number" && isFinite(point[2])) return true;
+    }
+    return false;
+}
+
+function getPressurePointWidth (path, point) {
+    var size = path && typeof path.size === "number" ? path.size : 1;
+    if (!point || point.length <= 2 || typeof point[2] !== "number" || !isFinite(point[2])) return Math.max(1, size);
+    var pressure = Math.max(0, Math.min(1, point[2]));
+    return Math.max(1, size * (0.1 + 0.9 * pressure));
+}
+
 var Canvas = require("canvas");
 
 function TiledCanvas (canvas, settings) {
@@ -145,6 +161,95 @@ TiledCanvas.prototype.drawFunctions = {
         // Start on the first point
         if (typeof path.points[0][0] !== "number" || typeof path.points[0][1] !== "number") {
             callback();
+            return;
+        }
+
+        if (hasPressurePoints(path)) {
+            var pressurePoints = [];
+            var pressureMinX = Infinity, pressureMinY = Infinity, pressureMaxX = -Infinity, pressureMaxY = -Infinity;
+            for (var pk = 0; pk < path.points.length; pk++) {
+                var pressurePoint = path.points[pk];
+                if (!pressurePoint || typeof pressurePoint[0] !== "number" || typeof pressurePoint[1] !== "number") continue;
+                var pressureX = pressurePoint[0];
+                var pressureY = pressurePoint[1] + FIX_CANVAS_PIXEL_SIZE;
+                pressurePoints.push({
+                    x: pressureX,
+                    y: pressureY,
+                    width: getPressurePointWidth(path, pressurePoint)
+                });
+                pressureMinX = Math.min(pressureMinX, pressureX);
+                pressureMinY = Math.min(pressureMinY, pressureY);
+                pressureMaxX = Math.max(pressureMaxX, pressureX);
+                pressureMaxY = Math.max(pressureMaxY, pressureY);
+            }
+            if (!pressurePoints.length) {
+                callback();
+                return;
+            }
+
+            ctx.save();
+            if (path.erase) {
+                ctx.globalCompositeOperation = "destination-out";
+                ctx.fillStyle = "#000000";
+                ctx.strokeStyle = "#000000";
+            } else {
+                var pressureColor = path.color.toRgbString();
+                ctx.fillStyle = pressureColor;
+                ctx.strokeStyle = pressureColor;
+            }
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+
+            if (pressurePoints.length === 1) {
+                var onlyPoint = pressurePoints[0];
+                if (path.captype == "square") {
+                    ctx.fillRect(onlyPoint.x - onlyPoint.width / 2, onlyPoint.y - onlyPoint.width / 2, onlyPoint.width, onlyPoint.width);
+                } else {
+                    ctx.beginPath();
+                    ctx.arc(onlyPoint.x, onlyPoint.y, onlyPoint.width / 2, 0, 2 * Math.PI, false);
+                    ctx.fill();
+                }
+            } else {
+                var pressureSide1 = [];
+                var pressureSide2 = [];
+                for (var ppi = 0; ppi < pressurePoints.length; ppi++) {
+                    var prevPoint = pressurePoints[ppi - 1] || pressurePoints[ppi];
+                    var nextPoint = pressurePoints[ppi + 1] || pressurePoints[ppi];
+                    var pdx = nextPoint.x - prevPoint.x;
+                    var pdy = nextPoint.y - prevPoint.y;
+                    var plen = Math.sqrt(pdx * pdx + pdy * pdy);
+                    if (plen < 0.0001) {
+                        pdx = 1;
+                        pdy = 0;
+                        plen = 1;
+                    }
+                    var pnx = -pdy / plen;
+                    var pny = pdx / plen;
+                    var phalf = pressurePoints[ppi].width / 2;
+                    pressureSide1.push([pressurePoints[ppi].x - pnx * phalf, pressurePoints[ppi].y - pny * phalf]);
+                    pressureSide2.push([pressurePoints[ppi].x + pnx * phalf, pressurePoints[ppi].y + pny * phalf]);
+                }
+
+                ctx.beginPath();
+                ctx.moveTo(pressureSide1[0][0], pressureSide1[0][1]);
+                for (var ps1 = 1; ps1 < pressureSide1.length; ps1++) {
+                    ctx.lineTo(pressureSide1[ps1][0], pressureSide1[ps1][1]);
+                }
+                for (var ps2 = pressureSide2.length - 1; ps2 >= 0; ps2--) {
+                    ctx.lineTo(pressureSide2[ps2][0], pressureSide2[ps2][1]);
+                }
+                ctx.closePath();
+                for (var ppj = 0; ppj < pressurePoints.length; ppj++) {
+                    var pressureRadius = pressurePoints[ppj].width / 2;
+                    ctx.moveTo(pressurePoints[ppj].x + pressureRadius, pressurePoints[ppj].y);
+                    ctx.arc(pressurePoints[ppj].x, pressurePoints[ppj].y, pressureRadius, 0, 2 * Math.PI, false);
+                }
+                ctx.fill();
+            }
+            ctx.restore();
+
+            tiledCanvas.drawingRegion(pressureMinX, pressureMinY, pressureMaxX, pressureMaxY, path.size);
+            tiledCanvas.executeNoRedraw(callback);
             return;
         }
 

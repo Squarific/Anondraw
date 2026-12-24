@@ -770,6 +770,7 @@ DrawTogether.prototype.drawPlayerInteraction = function drawPlayerInteraction(na
 DrawTogether.prototype.getCursorToolLabel = function getCursorToolLabel(tool) {
 	var labels = {
 		brush: "Brush",
+		pressure: "Pressure brush",
 		eraser: "Eraser",
 		fill: "Fill",
 		line: "Line",
@@ -789,6 +790,7 @@ DrawTogether.prototype.getCursorToolLabel = function getCursorToolLabel(tool) {
 DrawTogether.prototype.getCursorIcon = function getCursorIcon(tool) {
 	var icons = {
 		brush: "images/icons/brush.png",
+		pressure: "images/icons/pressurebrush.png",
 		eraser: "images/icons/eraser.png",
 		fill: "images/icons/fill.png",
 		line: "images/icons/line.png",
