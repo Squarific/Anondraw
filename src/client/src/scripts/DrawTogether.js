@@ -52,6 +52,13 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.regionViewButton = null;
 	this.regionViewPreviousTool = null;
 
+	this.keybindingsWindow = null;
+	this.keybindingsContent = null;
+	this.keybindingsStatus = null;
+	this.keybindingsListeningAction = null;
+	this.keybindingsListeningButton = null;
+	this.keybindingsKeyHandler = null;
+
 	this.network = new Network(this.settings.loadbalancer);
 	this.account = account || new Account(this.settings.accountServer);
 	this.bindSocketHandlers();
@@ -114,10 +121,7 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 			this.closeShareWindow();
 			this.closeRoomWindow();
 			this.closeSettingsWindow();
-		}
-
-		if (event.keyCode == 65) {
-			this.advancedOptions.toggleVisibility();
+			this.closeKeybindingsWindow();
 		}
 	}.bind(this));
 
@@ -1246,6 +1250,171 @@ DrawTogether.prototype.closeChatFilterWindow = function closeChatFilterWindow() 
 	this.chatFilterOptions.style.display = "";
 };
 
+DrawTogether.prototype.openKeybindingsWindow = function openKeybindingsWindow() {
+	this.closeSettingsWindow();
+	this.stopListeningForKeybinding();
+	this.renderKeybindingsWindow();
+	this.keybindingsWindow.style.display = "block";
+	if (this.paint) this.paint.shortcutsDisabled = true;
+	ga("send", "event", "openwindow", "keybindings");
+};
+
+DrawTogether.prototype.closeKeybindingsWindow = function closeKeybindingsWindow() {
+	if (this.keybindingsWindow) this.keybindingsWindow.style.display = "";
+	this.stopListeningForKeybinding();
+	if (this.paint) this.paint.shortcutsDisabled = false;
+};
+
+DrawTogether.prototype.setKeybindingsStatus = function setKeybindingsStatus(message, isError) {
+	if (!this.keybindingsStatus) return;
+	this.keybindingsStatus.textContent = message || "";
+	this.keybindingsStatus.classList.toggle("error", !!isError);
+};
+
+DrawTogether.prototype.createKeybindingsWindow = function createKeybindingsWindow() {
+	var keybindingsWindow = this.container.appendChild(document.createElement("div"));
+	keybindingsWindow.className = "drawtogether-window drawtogether-keybindingswindow";
+	this.keybindingsWindow = keybindingsWindow;
+
+	var content = keybindingsWindow.appendChild(document.createElement("div"));
+	content.className = "drawtogether-keybindings-container";
+	this.keybindingsContent = content;
+};
+
+DrawTogether.prototype.renderKeybindingsWindow = function renderKeybindingsWindow(statusMessage, isError) {
+	this.stopListeningForKeybinding();
+
+	var container = this.keybindingsContent;
+	while (container.firstChild) container.removeChild(container.firstChild);
+
+	var title = container.appendChild(document.createElement("h1"));
+	title.textContent = "Custom keybindings";
+
+	var help = container.appendChild(document.createElement("p"));
+	help.className = "drawtogether-keybindings-help";
+	help.textContent = "Click a key next to an action, then press a letter key from A to Z. Press Escape to cancel.";
+
+	var table = container.appendChild(document.createElement("table"));
+	table.className = "drawtogether-keybindings-table";
+
+	var headerRow = table.appendChild(document.createElement("tr"));
+	headerRow.className = "drawtogether-keybindings-header";
+	var actionHeader = headerRow.appendChild(document.createElement("th"));
+	actionHeader.textContent = "Action";
+	var keyHeader = headerRow.appendChild(document.createElement("th"));
+	keyHeader.textContent = "Key";
+
+	var actions = this.paint.getKeybindingActions();
+	for (var k = 0; k < actions.length; k++) {
+		var action = actions[k];
+		var row = table.appendChild(document.createElement("tr"));
+		row.setAttribute("data-keybinding-action", action.id);
+
+		var actionCell = row.appendChild(document.createElement("td"));
+		actionCell.className = "drawtogether-keybindings-action";
+		actionCell.textContent = action.label;
+
+		var keyCell = row.appendChild(document.createElement("td"));
+		keyCell.className = "drawtogether-keybindings-key";
+		var keyButton = keyCell.appendChild(document.createElement("div"));
+		keyButton.className = "drawtogether-keybinding-button";
+		keyButton.textContent = action.keyName;
+		keyButton.title = "Click to change this keybinding";
+		keyButton.setAttribute("data-keybinding-action", action.id);
+		keyButton.addEventListener("click", function (actionId, button) {
+			this.startListeningForKeybinding(actionId, button);
+		}.bind(this, action.id, keyButton));
+	}
+
+	var status = container.appendChild(document.createElement("div"));
+	status.className = "drawtogether-keybindings-status";
+	this.keybindingsStatus = status;
+	if (statusMessage) this.setKeybindingsStatus(statusMessage, isError);
+
+	var buttons = container.appendChild(document.createElement("div"));
+	buttons.className = "drawtogether-keybindings-buttons";
+
+	var resetButton = buttons.appendChild(document.createElement("div"));
+	resetButton.className = "drawtogether-button drawtogether-keybinding-reset";
+	resetButton.textContent = "Reset to defaults";
+	resetButton.addEventListener("click", function () {
+		this.stopListeningForKeybinding();
+		this.paint.resetKeybindings();
+		this.renderKeybindingsWindow("Keybindings reset to defaults.", false);
+	}.bind(this));
+
+	var closeButton = buttons.appendChild(document.createElement("div"));
+	closeButton.className = "drawtogether-button drawtogether-keybinding-close";
+	closeButton.textContent = "Close keybindings";
+	closeButton.addEventListener("click", this.closeKeybindingsWindow.bind(this));
+
+	var fixedInfo = container.appendChild(document.createElement("div"));
+	fixedInfo.className = "drawtogether-keybindings-fixed";
+	var fixedTitle = fixedInfo.appendChild(document.createElement("h3"));
+	fixedTitle.textContent = "Fixed shortcuts";
+	var fixedLine1 = fixedInfo.appendChild(document.createElement("p"));
+	fixedLine1.textContent = "Transparency: 0-9. Brush size: [ and ]. Hold Space: grab. Hold Alt: picker. Hold Ctrl+Space: zoom. Undo: Ctrl+Z. Redo: Ctrl+Y or Ctrl+Shift+Z.";
+	var fixedLine2 = fixedInfo.appendChild(document.createElement("p"));
+	fixedLine2.textContent = "Escape resets rotation and mirrors and closes open windows.";
+};
+
+DrawTogether.prototype.startListeningForKeybinding = function startListeningForKeybinding(actionId, keyButton) {
+	this.stopListeningForKeybinding();
+
+	var actionLabel = this.paint.getShortcutLabel(actionId);
+	this.keybindingsListeningAction = actionId;
+	this.keybindingsListeningButton = keyButton;
+	keyButton.classList.add("listening");
+	keyButton.textContent = "Press a key...";
+	this.setKeybindingsStatus("Press a letter key from A to Z for " + actionLabel + ". Press Escape to cancel.", false);
+
+	var self = this;
+	this.keybindingsKeyHandler = function (event) {
+		event.preventDefault();
+		event.stopPropagation();
+		if (event.stopImmediatePropagation) event.stopImmediatePropagation();
+
+		var key = event.keyCode || event.which;
+		if (key == 27) {
+			self.stopListeningForKeybinding();
+			self.setKeybindingsStatus("Cancelled.", false);
+			return;
+		}
+
+		if (event.ctrlKey || event.altKey || event.metaKey) {
+			self.setKeybindingsStatus("Modifier keys can't be used. Press a plain letter key from A to Z, or Escape to cancel.", true);
+			return;
+		}
+
+		var result = self.paint.setKeybinding(actionId, key);
+		if (!result.success) {
+			self.setKeybindingsStatus(result.error + " Try another key, or press Escape to cancel.", true);
+			return;
+		}
+
+		self.stopListeningForKeybinding();
+		self.renderKeybindingsWindow(actionLabel + " is now bound to " + result.keyName + ".", false);
+	};
+	document.addEventListener("keydown", this.keybindingsKeyHandler, true);
+};
+
+DrawTogether.prototype.stopListeningForKeybinding = function stopListeningForKeybinding() {
+	if (this.keybindingsKeyHandler) {
+		document.removeEventListener("keydown", this.keybindingsKeyHandler, true);
+		this.keybindingsKeyHandler = null;
+	}
+	if (this.keybindingsListeningButton) {
+		this.keybindingsListeningButton.classList.remove("listening");
+		if (this.keybindingsListeningAction && this.paint) {
+			this.keybindingsListeningButton.textContent = this.paint.getShortcutKeyName(
+				this.paint.getKeybindingKey(this.keybindingsListeningAction)
+			);
+		}
+	}
+	this.keybindingsListeningAction = null;
+	this.keybindingsListeningButton = null;
+};
+
 DrawTogether.prototype.closeSettingsWindow = function closeSettingsWindow() {
 	this.settingsWindow.style.display = "";
 };
@@ -1279,6 +1448,7 @@ DrawTogether.prototype.initDom = function initDom() {
 	this.createRoomWindow();
 	this.createModeSelector();
 	this.createSettingsWindow();
+	this.createKeybindingsWindow();
 };
 
 DrawTogether.prototype.usernameFromSocketid = function usernameFromSocketid(socketid) {
@@ -4371,23 +4541,26 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 	var advancedOptions = QuickSettings.create(30, 10, "Advanced options");
 	advancedOptions.hide();
 	this.advancedOptions = advancedOptions;
+	this.paint.addEventListener("toggleadvancedoptions", function () {
+		advancedOptions.toggleVisibility();
+	});
 
 	var rotation = 0;
 	var horizontal = false;
 	var vertical = false;
 
 	advancedOptions.addInfo("Tip 1:", "Press ESC to undo anything out of this menu.");
-	advancedOptions.addInfo("Tip 2:", "U can also use the keys mentioned between the ( and ).");
+	advancedOptions.addInfo("Tip 2:", "Shortcuts can be customized in Settings -> Customize keybindings.");
 
-	advancedOptions.addRange("Rotation (r)", -180, 180, 0, 1, function (value) {
+	advancedOptions.addRange("Rotation", -180, 180, 0, 1, function (value) {
 		this.paint.setRotation(value);
 	}.bind(this));
 
-	advancedOptions.addBoolean("Flip horizontal (m)", false, function (value) {
+	advancedOptions.addBoolean("Flip horizontal", false, function (value) {
 		this.paint.setHorizontalMirror(value);
 	}.bind(this));
 
-	advancedOptions.addBoolean("Flip vertical (k)", false, function (value) {
+	advancedOptions.addBoolean("Flip vertical", false, function (value) {
 		this.paint.setVerticalMirror(value);
 	}.bind(this));
 
@@ -4440,26 +4613,33 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 		this.toggleFollow()
 	}.bind(this));
 
-	advancedOptions.addButton("Close (a)", function () {
+	advancedOptions.addButton("Close", function () {
 		advancedOptions.hide();
 	});
 
 	this.paint.addEventListener("canvaschange", function (event) {
 		var rotation = event.rotation;
 		if (event.rotation > 180) rotation = -360 + event.rotation;
-		advancedOptions.setRangeValue("Rotation (r)", rotation, false);
-		advancedOptions.setBoolean("Flip horizontal (m)", event.scale[0] == -1, false);
-		advancedOptions.setBoolean("Flip vertical (k)", event.scale[1] == -1, false);
+		advancedOptions.setRangeValue("Rotation", rotation, false);
+		advancedOptions.setBoolean("Flip horizontal", event.scale[0] == -1, false);
+		advancedOptions.setBoolean("Flip vertical", event.scale[1] == -1, false);
 	});
 
 	settingsContainer.appendChild(this.userSettings._panel);
 
 	var openAdvancedButton = settingsContainer.appendChild(document.createElement("div"));
-	openAdvancedButton.appendChild(document.createTextNode("Open advanced settings (a)"));
+	openAdvancedButton.appendChild(document.createTextNode("Open advanced settings"));
 	openAdvancedButton.className = "drawtogether-button";
 	openAdvancedButton.addEventListener("click", function () {
 		this.closeSettingsWindow();
 		advancedOptions.show();
+	}.bind(this));
+
+	var openKeybindingsButton = settingsContainer.appendChild(document.createElement("div"));
+	openKeybindingsButton.appendChild(document.createTextNode("Customize keybindings"));
+	openKeybindingsButton.className = "drawtogether-button";
+	openKeybindingsButton.addEventListener("click", function () {
+		this.openKeybindingsWindow();
 	}.bind(this));
 
 	var videoExportSettingsButton = settingsContainer.appendChild(document.createElement("div"));

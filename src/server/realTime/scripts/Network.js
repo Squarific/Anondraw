@@ -814,13 +814,13 @@ Protocol.prototype.bindIO = function bindIO () {
 					}
 				} else if (message.indexOf("/shortcuts") == 0) {
 					var helpText = [
-						"The following shortcuts are avaialble:",
+						"The following default shortcuts are available (customize them in Settings -> Customize keybindings):",
 						"0-9: Change transparency",
 						"[ and ]: Change brushsize",
-						"v or p: Color picker",
-						"b: brush",
-						"t: text",
-						"l: line"
+						"b: brush, t: text, l: line, p (or v): picker, g: grab, z: zoom",
+						"c: color selector, m: horizontal mirror, k: vertical mirror, a: advanced options",
+						"Hold space: grab, hold alt: picker, hold ctrl+space: zoom",
+						"Ctrl+z: undo, Ctrl+y / Ctrl+shift+z: redo"
 					];
 					for (var k = 0; k < helpText.length; k++) {
 						socket.emit("chatmessage", {
