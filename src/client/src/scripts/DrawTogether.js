@@ -14,6 +14,7 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 
 	// Set default values untill we receive them from the server
 	this.playerList = [];
+	this.isDrawing = false;
 	this.moveQueue = [];
 	this.favList = [];
 	this.myRegions = [];
@@ -513,6 +514,7 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 
 	// Startup events
 	this.network.on("connect", function () {
+		self.isDrawing = false;
 		if (localStorage.getItem("drawtogether-name"))
 			self.changeName(localStorage.getItem("drawtogether-name"));
 
@@ -521,6 +523,7 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 	});
 
 	this.network.on("disconnect", function () {
+		self.isDrawing = false;
 		if (self.current_room) {
 			var room = self.current_room;
 			delete self.current_room;
@@ -557,6 +560,16 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 		var drawing = self.decodeDrawings([data.drawing])[0];
 		self.paint.addPublicDrawing(drawing);
 		self.setPlayerPosition(data.socketid, [drawing.x, drawing.y], Date.now());
+	});
+
+	this.network.on("drawingstatus", function (data) {
+		for (var k = 0; k < self.playerList.length; k++) {
+			if (self.playerList[k].id == data.id) {
+				self.playerList[k].drawing = data.drawing;
+				self.updatePlayerList();
+				return;
+			}
+		}
 	});
 
 	this.network.on("sp", function (props) {
@@ -1077,6 +1090,14 @@ DrawTogether.prototype.updateInk = function updateInk() {
 	this.previousInk = this.ink;
 };
 
+DrawTogether.prototype.setDrawingStatus = function setDrawingStatus(drawing) {
+	if (this.isDrawing === drawing) return;
+	this.isDrawing = drawing;
+	if (this.network.socket && this.network.socket.connected) {
+		this.network.socket.emit("drawingstatus", drawing);
+	}
+};
+
 DrawTogether.prototype.sendDrawing = function sendDrawing(drawing, callback) {
 	if (!this.network.socket) return;
 	this.network.socket.emit("drawing", this.encodeDrawing(drawing), callback);
@@ -1113,6 +1134,7 @@ DrawTogether.prototype.setName = function setName(name) {
 // that we joined the given room
 DrawTogether.prototype.setRoom = function setRoom(room) {
 	this.current_room = room;
+	this.isDrawing = false;
 	this.roomInput.value = room;
 
 	var screenSize = [this.paint.public.canvas.width / this.paint.public.zoom,
@@ -1479,6 +1501,14 @@ DrawTogether.prototype.createPlayerDom = function createPlayerDom(player) {
 
 	nameText.appendChild(document.createTextNode(player.name + rep + score + drawing))
 
+	if (player.drawing) {
+		var drawingIcon = document.createElement("span");
+		drawingIcon.className = "drawtogether-player-drawing fa fa-pencil";
+		drawingIcon.title = "Currently drawing";
+		drawingIcon.setAttribute("aria-label", "Currently drawing");
+		nameText.appendChild(drawingIcon);
+	}
+
 	playerDom.appendChild(upvoteButton);
 
 	if (messageButton)
@@ -1739,6 +1769,14 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 			event.removePath(success, id);
 			this.lastPathPoint = undefined;
 		});
+	}.bind(this));
+
+	this.paint.addEventListener("startdrawing", function () {
+		this.setDrawingStatus(true);
+	}.bind(this));
+
+	this.paint.addEventListener("stopdrawing", function () {
+		this.setDrawingStatus(false);
 	}.bind(this));
 
 	this.paint.addEventListener("userpathpoint", this.handlePaintUserPathPoint.bind(this));

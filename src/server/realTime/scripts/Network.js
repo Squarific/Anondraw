@@ -596,6 +596,7 @@ Protocol.prototype.getUserList = function getUserList (room) {
 			name: socket.name,
 			reputation: socket.reputation,
 			memberlevel: socket.memberlevel,
+			drawing: !!socket.isDrawing,
 			gamescore: socket.gamescore
 		});
 	}
@@ -647,6 +648,7 @@ Protocol.prototype.bindIO = function bindIO () {
 	this.io.on("connection", function (socket) {
 		socket.ink = 50;
 		socket.emit("setink", socket.ink);
+		socket.isDrawing = false;
 		
 		socket.lastIpInkMessage = Date.now();
 
@@ -1406,6 +1408,7 @@ Protocol.prototype.bindIO = function bindIO () {
 
 					// Leave our current room
 					socket.redoStack = [];
+					socket.isDrawing = false;
 					protocol.io.to(socket.room).emit("leave", { id: socket.id });
 					socket.leave(socket.room);
 					protocol.drawTogether.finalizePath(socket.room, socket.id);
@@ -1486,6 +1489,16 @@ Protocol.prototype.bindIO = function bindIO () {
 				socket.redoStack.push({ room: socket.room, drawing: undone });
 			}
 			protocol.io.to(socket.room).emit("undodrawings", socket.id);
+		});
+
+		socket.on("drawingstatus", function (isDrawing) {
+			if (!socket.room) return;
+
+			isDrawing = !!isDrawing;
+			if (socket.isDrawing === isDrawing) return;
+
+			socket.isDrawing = isDrawing;
+			protocol.io.to(socket.room).emit("drawingstatus", { id: socket.id, drawing: isDrawing });
 		});
 
 		socket.on("redo", function () {
