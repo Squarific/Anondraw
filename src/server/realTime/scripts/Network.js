@@ -26,7 +26,7 @@ var SPAWN_MIN_REP = 25;
 var REGION_MIN_REP = 30;
 var MODERATE_REGION_MIN_REP = 100;
 
-var DRAWING_TYPES = ["brush", "line", "block", "path", "text", "fill"];
+var DRAWING_TYPES = ["brush", "line", "block", "path", "text", "fill", "move"];
 
 // Ink settings
 var MAX_INK = 200000;
@@ -35,6 +35,33 @@ var MAX_SIZE = 100;
 var MAX_DISTANCE_FROM_LINE_START = 5000;
 var MAX_FILL_PIXELS = 500000;
 var MAX_FILL_RECTS = 20000;
+var MAX_MOVE_PIXELS = 500000;
+var MAX_MOVE_IMAGE_CHARS = 4000000;
+
+function isIntegerNumber (value) {
+	return typeof value === "number" && isFinite(value) && Math.floor(value) === value;
+}
+
+function getMoveInfo (drawing) {
+	if (!drawing || (drawing.mode !== "move" && drawing.mode !== "copy")) return { error: "invalid" };
+	if (!isIntegerNumber(drawing.x) || !isIntegerNumber(drawing.y) ||
+	    !isIntegerNumber(drawing.width) || !isIntegerNumber(drawing.height)) return { error: "invalid" };
+	if (Math.abs(drawing.x) > 1000000000 || Math.abs(drawing.y) > 1000000000) return { error: "invalid" };
+	if (drawing.width <= 0 || drawing.height <= 0) return { error: "invalid" };
+	if (drawing.width > MAX_MOVE_PIXELS || drawing.height > MAX_MOVE_PIXELS) return { error: "too_large" };
+	if (drawing.width * drawing.height > MAX_MOVE_PIXELS) return { error: "too_large" };
+	if (typeof drawing.image !== "string" || drawing.image.indexOf("data:image/png;base64,") !== 0) return { error: "invalid" };
+	if (drawing.image.length > MAX_MOVE_IMAGE_CHARS) return { error: "too_large" };
+
+	if (drawing.mode === "move") {
+		if (!isIntegerNumber(drawing.cutX) || !isIntegerNumber(drawing.cutY)) return { error: "invalid" };
+		if (Math.abs(drawing.cutX) > 1000000000 || Math.abs(drawing.cutY) > 1000000000) return { error: "invalid" };
+		if (!isIntegerNumber(drawing.cutWidth) || !isIntegerNumber(drawing.cutHeight)) return { error: "invalid" };
+		if (drawing.cutWidth !== drawing.width || drawing.cutHeight !== drawing.height) return { error: "invalid" };
+	}
+
+	return { error: null };
+}
 
 function getFillInfo (rects) {
 	if (!Array.isArray(rects) || rects.length === 0) return { error: "invalid" };
@@ -1200,6 +1227,25 @@ Protocol.prototype.bindIO = function bindIO () {
 				drawing.pixelCount = fillInfo.pixelCount;
 			}
 
+			if (drawing.type === 'move') {
+				var moveInfo = getMoveInfo(drawing);
+				if (moveInfo.error) {
+					if (moveInfo.error === "too_large") protocol.informClient(socket, "This move/copy selection is too large.");
+					callback();
+					return;
+				}
+				drawing.x1 = drawing.x + drawing.width - 1;
+				drawing.y1 = drawing.y + drawing.height - 1;
+				drawing.pixelCount = drawing.width * drawing.height;
+				drawing.size = 0;
+				if (drawing.mode === "copy") {
+					delete drawing.cutX;
+					delete drawing.cutY;
+					delete drawing.cutWidth;
+					delete drawing.cutHeight;
+				}
+			}
+
 			if (drawing.type === 'text') { // TextTool
 				var canvas = new Canvas();
 				var hiddenContext = canvas.getContext('2d');
@@ -1210,6 +1256,11 @@ Protocol.prototype.bindIO = function bindIO () {
 			var objects;
 			if (drawing.type === 'fill') {
 				objects = [protocol.satObjectFromRect(drawing.x, drawing.y, drawing.x1 - drawing.x + 1, drawing.y1 - drawing.y + 1)];
+			} else if (drawing.type === 'move') {
+				objects = [protocol.satObjectFromRect(drawing.x, drawing.y, drawing.width, drawing.height)];
+				if (drawing.mode === 'move') {
+					objects.push(protocol.satObjectFromRect(drawing.cutX, drawing.cutY, drawing.cutWidth, drawing.cutHeight));
+				}
 			} else {
 				objects = protocol.satObjectsFromBrush(
 					[drawing.x, drawing.y],

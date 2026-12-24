@@ -1361,14 +1361,16 @@ DrawTogether.prototype.encodeDrawing = function encodeDrawing(drawing) {
 		newDrawing[k] = drawing[k];
 	}
 
-	newDrawing.color = drawing.color.toHex8();
+	if (drawing.color && typeof drawing.color.toHex8 === "function")
+		newDrawing.color = drawing.color.toHex8();
 
 	return newDrawing;
 };
 
 DrawTogether.prototype.decodeDrawings = function decodeDrawings(drawings) {
 	for (var dKey = 0; dKey < drawings.length; dKey++) {
-		drawings[dKey].color = tinycolor(drawings[dKey].color);
+		if (typeof drawings[dKey].color !== "undefined")
+			drawings[dKey].color = tinycolor(drawings[dKey].color);
 	}
 
 	return drawings;
@@ -2235,6 +2237,10 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	}.bind(this));
 
 	this.paint.addEventListener("fillerror", function (event) {
+		this.displayMessage(event.message);
+	}.bind(this));
+
+	this.paint.addEventListener("moveerror", function (event) {
 		this.displayMessage(event.message);
 	}.bind(this));
 
@@ -3303,6 +3309,14 @@ DrawTogether.prototype.handlePaintSelection = function handlePaintSelection(even
 			icon: "images/icons/selectwindow/clickable.png"
 		},
 		{
+			text: "Move selection",
+			icon: "images/icons/selectwindow/move.png"
+		},
+		{
+			text: "Copy selection",
+			icon: "images/icons/selectwindow/copy.png"
+		},
+		{
 			text: "Inspect tool",
 			icon: "images/icons/selectwindow/inspect.png"
 		},
@@ -3333,11 +3347,19 @@ DrawTogether.prototype.handlePaintSelection = function handlePaintSelection(even
 			"Show video frames": this.showVideoFrames.bind(this),
 			"Create grid": this.createGridInSelection.bind(this),
 			"Enter the contest": this.enterTheContest.bind(this),
-			"Create button": this.createClickableArea.bind(this)
+			"Create button": this.createClickableArea.bind(this),
+			"Move selection": this.startSelectionMove.bind(this, "move"),
+			"Copy selection": this.startSelectionMove.bind(this, "copy")
 		};
 
 		handlers[answer](event.from, event.to);
 	}.bind(this));
+};
+
+DrawTogether.prototype.startSelectionMove = function startSelectionMove(mode, from, to) {
+	if (this.paint.startMovePlacement(from, to, mode)) {
+		this.displayMessage("Click to place the selection. Right-click or Esc to cancel.");
+	}
 };
 
 DrawTogether.prototype.createClickableArea = function createClickableArea(from, to) {
@@ -4600,6 +4622,13 @@ DrawTogether.prototype.fillPixelCount = function fillPixelCount(drawing) {
 DrawTogether.prototype.inkUsageFromDrawing = function inkUsageFromDrawing(drawing) {
 	if (drawing && drawing.type === "fill")
 		return this.fillPixelCount(drawing);
+
+	if (drawing && drawing.type === "move") {
+		var width = drawing.width, height = drawing.height;
+		if (typeof width === "number" && typeof height === "number" && width > 0 && height > 0)
+			return Math.ceil(width * height);
+		return 0;
+	}
 
 	// If its a brush the ink usage is (size * size)
 	// If it is a line the ink usage is (size * length)
