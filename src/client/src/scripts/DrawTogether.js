@@ -5346,10 +5346,6 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 		}
 	});
 
-	this.soundSettings.addButton("Preview ban sound", function () {
-		this.chat.playBanSound(true);
-	}.bind(this));
-
 	this.soundSettings.addButton("Close", function () {
 		this.soundSettings.hide();
 	}.bind(this));

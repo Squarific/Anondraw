@@ -423,8 +423,8 @@ Chat.prototype.playJoinBeep = function playJoinBeep () {
 	this.playBeep();
 };
 
-Chat.prototype.playBanSound = function playBanSound (force) {
-	if (!force && (this.userSettings.getBoolean("Mute chat") || this.userSettings.getBoolean("Mute ban sound")))
+Chat.prototype.playBanSound = function playBanSound () {
+	if (this.userSettings.getBoolean("Mute chat") || this.userSettings.getBoolean("Mute ban sound"))
 		return;
 
 	this.banSound.volume = localStorage.getItem("chatBeepVolume") || 1;
