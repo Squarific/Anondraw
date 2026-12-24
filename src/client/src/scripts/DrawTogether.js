@@ -423,7 +423,7 @@ DrawTogether.prototype.updateHistoryBackButton = function updateHistoryBackButto
 	if (!this.historyBackButton) return;
 
 	var canGoBack = this.teleportBackStack.length > 0;
-	this.historyBackButton.classList.toggle("disabled", !canGoBack);
+	this.historyBackButton.classList.toggle("history-back-disabled", !canGoBack);
 	this.historyBackButton.setAttribute("aria-disabled", canGoBack ? "false" : "true");
 	if (canGoBack) {
 		var previous = this.teleportBackStack[this.teleportBackStack.length - 1];
@@ -2310,7 +2310,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 
 	//History back button
 	this.historyBackButton = this.paint.coordDiv.appendChild(document.createElement("div"));
-	this.historyBackButton.className = "control-button history-back-button disabled";
+	this.historyBackButton.className = "control-button history-back-button history-back-disabled";
 
 	var historyBackButtonImage = this.historyBackButton.appendChild(document.createElement("img"));
 	historyBackButtonImage.src = "images/icons/undo.png";

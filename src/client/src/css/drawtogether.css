@@ -982,7 +982,7 @@ input.paint-texttool {
     margin-left: 0.3em;
 }
 
-.control-button.history-back-button.disabled {
+.control-button.history-back-button.history-back-disabled {
     opacity: 0.45;
     cursor: default;
 }
@@ -1338,6 +1338,8 @@ input.paint-texttool {
 .history-window {
   width: 18em;
   max-width: 80vw;
+  bottom: 9em;
+  max-height: calc(100% - 10em);
 }
 
 .history-entry {
