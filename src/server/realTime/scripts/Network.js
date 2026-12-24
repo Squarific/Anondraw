@@ -1192,6 +1192,7 @@ Protocol.prototype.bindIO = function bindIO () {
 					callback();
 					return;
 				}
+				drawing.behind = !!drawing.behind;
 				drawing.x = fillInfo.minX;
 				drawing.y = fillInfo.minY;
 				drawing.x1 = fillInfo.maxX;

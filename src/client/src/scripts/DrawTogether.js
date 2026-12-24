@@ -2225,7 +2225,11 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	}.bind(this));
 
 	this.paint.addEventListener("fillwarning", function (event) {
-		this.gui.prompt("This fill will cover " + event.pixelCount + " pixels and use " + event.inkUsage + " ink. Continue?", ["Fill", "Cancel"], function (answer) {
+		var message = "This fill will cover " + event.pixelCount + " pixels and use " + event.inkUsage + " ink. Continue?";
+		if (event.truncated) {
+			message = "This fill area is too large or unbounded. It will be limited to " + event.pixelCount + " pixels (using " + event.inkUsage + " ink). Continue?";
+		}
+		this.gui.prompt(message, ["Fill", "Cancel"], function (answer) {
 			if (answer === "Fill") event.confirm();
 		}.bind(this));
 	}.bind(this));

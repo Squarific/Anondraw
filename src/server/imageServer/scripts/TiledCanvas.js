@@ -281,6 +281,7 @@ TiledCanvas.prototype.drawFunctions = {
         }
 
         ctx.save();
+        if (drawing.behind) ctx.globalCompositeOperation = "destination-over";
         ctx.fillStyle = drawing.color.toRgbString();
         for (var j = 0; j < rects.length; j++) {
             var fillRect = rects[j];
