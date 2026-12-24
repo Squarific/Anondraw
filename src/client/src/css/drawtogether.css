@@ -886,6 +886,66 @@ input.paint-texttool {
 	background:#00000059;
 }
 
+.region-view-overlay {
+	display:none;
+	position:absolute;
+	left:0;
+	top:0;
+	right:0;
+	bottom:0;
+	overflow:hidden;
+	background:rgba(27, 39, 51, 0.82);
+	pointer-events:none;
+}
+
+.region-view-overlay.active {
+	display:block;
+}
+
+.region-view-region {
+	position:absolute;
+	box-sizing:border-box;
+	background:rgba(255, 200, 60, 0.18);
+	border:2px solid rgba(255, 200, 60, 0.9);
+}
+
+.region-view-region.own-region {
+	background:rgba(90, 210, 150, 0.18);
+	border-color:rgba(90, 210, 150, 0.9);
+}
+
+.region-view-info {
+	display:inline-block;
+	padding:0.2em 0.45em;
+	margin:0.2em;
+	background:rgba(12, 21, 30, 0.85);
+	color:#fff;
+	font-size:0.75em;
+	line-height:1.35;
+	white-space:nowrap;
+	pointer-events:none;
+}
+
+.region-view-name {
+	font-weight:bold;
+}
+
+.region-view-empty {
+	position:absolute;
+	left:50%;
+	top:2em;
+	transform:translateX(-50%);
+	padding:0.6em 1em;
+	background:rgba(12, 21, 30, 0.85);
+	color:#fff;
+	font-size:1em;
+}
+
+.region-view-active .clickableareas-container {
+	visibility:hidden;
+	pointer-events:none;
+}
+
 .drawtogether-paint-container.fullscreen {
 	position:fixed;
 	left:0;

@@ -116,6 +116,29 @@ Protocol.prototype.updateClickableAreas = function updateClickableAreas (room) {
 	}.bind(this));
 };
 
+Protocol.prototype.getPublicProtectedRegions = function getPublicProtectedRegions (room) {
+	if (!this.protectedRegions[room]) return [];
+
+	var regions = this.protectedRegions[room].all();
+	var publicRegions = [];
+	for (var k = 0; k < regions.length; k++) {
+		var region = regions[k];
+		publicRegions.push({
+			id: region.id,
+			name: region.name || "",
+			owner: region.owner,
+			ownerName: region.last_username || "",
+			minRepAllowed: region.minRepAllowed,
+			minX: region.minX,
+			minY: region.minY,
+			maxX: region.maxX,
+			maxY: region.maxY
+		});
+	}
+
+	return publicRegions;
+};
+
 Protocol.prototype.updateProtectedRegions = function updateProtectedRegions (room) {
 	this.players.request('getProtectedRegionsAndPermissions', {
 		room: room
@@ -160,6 +183,8 @@ Protocol.prototype.updateProtectedRegions = function updateProtectedRegions (roo
 			
 			this.protectedRegions[room].insert(data[k]);
 		}
+
+		this.io.to(room).emit("protectedregions", this.getPublicProtectedRegions(room));
 	}.bind(this));
 };
 
@@ -1439,6 +1464,7 @@ Protocol.prototype.bindIO = function bindIO () {
 					socket.join(room);
 					socket.room = room;
 					socket.activeLayer = protocol.drawTogether.resolveLayerId(room, undefined);
+					socket.emit("protectedregions", protocol.getPublicProtectedRegions(room));
 
 					console.log("[CHANGEROOM] " + socket.name + " changed room to " + room);
 

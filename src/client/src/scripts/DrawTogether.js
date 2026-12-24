@@ -44,6 +44,14 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.favoritesContainer = null;
 	this.regionsContainer = null;
 
+	this.protectedRegions = [];
+	this.regionViewActive = false;
+	this.regionViewOverlay = null;
+	this.regionViewElements = [];
+	this.regionViewLastKey = null;
+	this.regionViewButton = null;
+	this.regionViewPreviousTool = null;
+
 	this.network = new Network(this.settings.loadbalancer);
 	this.account = account || new Account(this.settings.accountServer);
 	this.bindSocketHandlers();
@@ -274,6 +282,10 @@ DrawTogether.prototype.drawLoop = function drawLoop() {
 	}
 
 	this.handleMoveQueue();
+
+	if (this.regionViewActive) {
+		this.updateRegionView();
+	}
 
 	// Recall the drawloop
 	requestAnimationFrame(this.drawLoop.bind(this));
@@ -606,6 +618,13 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 		self.setupClickableAreas();
 	});
 
+	this.network.on("protectedregions", function (regions) {
+		self.protectedRegions = Array.isArray(regions) ? regions : [];
+		if (self.regionViewActive) {
+			self.renderRegionView();
+		}
+	});
+
 	// Player(list) events
 
 	this.network.on("playernamechange", function (data) {
@@ -873,6 +892,7 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 	// Don't change the room if we are still waiting for the server
 	if (this.changingRoom) return;
 	this.changingRoom = true;
+	this.clearProtectedRegions();
 	var changingRoomTimeout = setTimeout(function () {
 		this.changingRoom = false;
 	}.bind(this), 2000);
@@ -1829,6 +1849,10 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	this.clickableAreasContainer.className = "clickableareas-container";
 	this.paint.lastCanvas.parentNode.insertBefore(this.clickableAreasContainer, this.paint.lastCanvas.nextSibling.nextSibling);
 
+	this.regionViewOverlay = document.createElement("div");
+	this.regionViewOverlay.className = "region-view-overlay";
+	this.paintContainer.insertBefore(this.regionViewOverlay, this.clickableAreasContainer.nextSibling);
+
 	this.paint.changeTool("grab");
 
 	//Spawn button 
@@ -1895,6 +1919,12 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	regionsButtonImage.src = "images/icons/pregion.png";
 	regionsButtonImage.alt = "Open Regions Menu";
 	regionsButtonImage.title = "Open Regions Menu";
+
+	this.regionViewButton = this.paint.coordDiv.appendChild(document.createElement("div"));
+	this.regionViewButton.className = "control-button region-view-button";
+	this.regionViewButton.textContent = "Region view";
+	this.regionViewButton.title = "Toggle region view";
+	this.regionViewButton.addEventListener("click", this.toggleRegionView.bind(this));
 
 	var regionsWindow = this.paint.container.appendChild(document.createElement("div"));
 	regionsWindow.className = "coords-window regions-window";
@@ -3292,6 +3322,125 @@ DrawTogether.prototype.updateRegionsDom = function updateRegionsDom() {
 		this.insertOneRegionToDom(this.myRegions[k]['owner'], this.myRegions[k]['name'], this.myRegions[k]['permissions'], this.myRegions[k]['minX'], this.myRegions[k]['minY'], this.myRegions[k]['maxX'], this.myRegions[k]['maxY'], k);
 	}
 
+};
+
+DrawTogether.prototype.clearProtectedRegions = function clearProtectedRegions() {
+	this.protectedRegions = [];
+	this.regionViewLastKey = null;
+	if (this.regionViewActive) {
+		this.renderRegionView();
+	}
+};
+
+DrawTogether.prototype.toggleRegionView = function toggleRegionView() {
+	this.regionViewActive = !this.regionViewActive;
+	this.paintContainer.classList.toggle("region-view-active", this.regionViewActive);
+	this.regionViewOverlay.classList.toggle("active", this.regionViewActive);
+	this.regionViewButton.classList.toggle("activated", this.regionViewActive);
+	this.regionViewButton.title = this.regionViewActive ? "Switch back to drawing view" : "Toggle region view";
+
+	if (this.regionViewActive) {
+		this.regionViewPreviousTool = this.paint.current_tool;
+		this.paint.disableDrawing = true;
+		this.paint.changeTool("grab");
+		this.renderRegionView();
+	} else {
+		this.paint.disableDrawing = false;
+		if (this.regionViewPreviousTool) {
+			this.paint.changeTool(this.regionViewPreviousTool);
+		}
+		this.regionViewPreviousTool = null;
+		this.regionViewElements = [];
+		this.regionViewLastKey = null;
+		while (this.regionViewOverlay.firstChild) {
+			this.regionViewOverlay.removeChild(this.regionViewOverlay.firstChild);
+		}
+	}
+};
+
+DrawTogether.prototype.renderRegionView = function renderRegionView() {
+	while (this.regionViewOverlay.firstChild) {
+		this.regionViewOverlay.removeChild(this.regionViewOverlay.firstChild);
+	}
+	this.regionViewElements = [];
+	this.regionViewLastKey = null;
+
+	if (this.protectedRegions.length === 0) {
+		var empty = this.regionViewOverlay.appendChild(document.createElement("div"));
+		empty.className = "region-view-empty";
+		empty.textContent = "No protected regions in this room.";
+		return;
+	}
+
+	for (var k = 0; k < this.protectedRegions.length; k++) {
+		var region = this.protectedRegions[k];
+		var box = this.regionViewOverlay.appendChild(document.createElement("div"));
+		box.className = "region-view-region";
+		var isOwn = this.account && this.account.id && String(region.owner) === String(this.account.id);
+		if (isOwn) box.classList.add("own-region");
+		box.dataset.regionId = region.id;
+
+		var info = box.appendChild(document.createElement("div"));
+		info.className = "region-view-info";
+
+		var title = info.appendChild(document.createElement("div"));
+		title.className = "region-view-name";
+		title.textContent = region.name ? region.name : ("Region #" + region.id);
+
+		var owner = info.appendChild(document.createElement("div"));
+		owner.textContent = "Owner: " + (region.ownerName || ("User #" + region.owner));
+
+		var minRep = info.appendChild(document.createElement("div"));
+		var minRepValue = (typeof region.minRepAllowed === "number" && region.minRepAllowed <= this.MAX_REP_TO_DISPLAY)
+			? region.minRepAllowed
+			: "Invite only";
+		minRep.textContent = "Min rep: " + minRepValue;
+
+		var coords = info.appendChild(document.createElement("div"));
+		coords.textContent = "Area: (" + region.minX + ", " + region.minY + ") - (" + region.maxX + ", " + region.maxY + ")";
+
+		this.regionViewElements.push({
+			element: box,
+			region: region
+		});
+	}
+
+	this.updateRegionView(true);
+};
+
+DrawTogether.prototype.updateRegionView = function updateRegionView(force) {
+	if (!this.regionViewActive || !this.regionViewOverlay) return;
+
+	var view = this.paint.public;
+	var zoom = view.zoom || 1;
+	var leftTopX = view.leftTopX || 0;
+	var leftTopY = view.leftTopY || 0;
+	var viewWidth = view.canvas ? view.canvas.width : (this.paint.canvasArray[0] ? this.paint.canvasArray[0].width : 0);
+	var viewHeight = view.canvas ? view.canvas.height : (this.paint.canvasArray[0] ? this.paint.canvasArray[0].height : 0);
+	var key = leftTopX + "|" + leftTopY + "|" + zoom + "|" + viewWidth + "|" + viewHeight;
+
+	if (!force && key === this.regionViewLastKey) return;
+	this.regionViewLastKey = key;
+
+	for (var k = 0; k < this.regionViewElements.length; k++) {
+		var item = this.regionViewElements[k];
+		var region = item.region;
+		var left = (region.minX - leftTopX) * zoom;
+		var top = (region.minY - leftTopY) * zoom;
+		var width = (region.maxX - region.minX) * zoom;
+		var height = (region.maxY - region.minY) * zoom;
+
+		if (left + width < 0 || top + height < 0 || left > viewWidth || top > viewHeight) {
+			item.element.style.display = "none";
+			continue;
+		}
+
+		item.element.style.display = "block";
+		item.element.style.left = left + "px";
+		item.element.style.top = top + "px";
+		item.element.style.width = width + "px";
+		item.element.style.height = height + "px";
+	}
 };
 
 DrawTogether.prototype.updateFavoriteDom = function updateFavoriteDom() {
