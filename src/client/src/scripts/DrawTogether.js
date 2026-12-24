@@ -190,6 +190,14 @@ DrawTogether.prototype.defaultUserSettings = [{
 	title: "Direct teleporting",
 	type: "boolean",
 	value: false
+}, {
+	title: "Mute join/leave beep",
+	type: "boolean",
+	value: false
+}, {
+	title: "Show join/leave messages",
+	type: "boolean",
+	value: true
 }];
 
 DrawTogether.prototype.defaultVideoExportSettings = [{
@@ -620,7 +628,7 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 	this.network.on("leave", function (player) {
 		for (var k = 0; k < self.playerList.length; k++) {
 			if (self.playerList[k].id == player.id) {
-				self.chat.addElementAsMessage(self.createPlayerLeftDom(self.playerList[k]));
+				self.chat.addElementAsMessage(self.createPlayerLeftDom(self.playerList[k]), "chat-join-leave-message");
 				self.playerList.splice(k, 1);
 				k--;
 			}
@@ -637,6 +645,8 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 		}
 
 		self.playerList.push(player);
+		self.chat.addElementAsMessage(self.createPlayerJoinedDom(player), "chat-join-leave-message");
+		self.chat.playJoinBeep();
 		self.updatePlayerList();
 	});
 
@@ -1419,6 +1429,10 @@ DrawTogether.prototype.createPlayerChatDom = function createPlayerChatDom(player
 
 DrawTogether.prototype.createPlayerDrewInAreaDom = function createPlayerDrewInAreaDom(player) {
 	return this.createPlayerChatDom(player, " drew in this area.");
+};
+
+DrawTogether.prototype.createPlayerJoinedDom = function createPlayerJoinedDom(player) {
+	return this.createPlayerChatDom(player, " has joined.");
 };
 
 DrawTogether.prototype.createPlayerLeftDom = function createPlayerLeftDom(player) {
@@ -4167,8 +4181,16 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 	settingsContainer.className = "drawtogether-settingswindow-container";
 
 	for (var k = 0; k < this.defaultUserSettings.length; k++) {
-		this.userSettings.addControl(this.defaultUserSettings[k]);
+		var userSetting = this.defaultUserSettings[k];
+		if (userSetting.title === "Show join/leave messages") {
+			userSetting = this.utils.copy(userSetting);
+			userSetting.callback = function (show) {
+				this.chat.setShowJoinLeaveMessages(show);
+			}.bind(this);
+		}
+		this.userSettings.addControl(userSetting);
 	}
+	this.chat.setShowJoinLeaveMessages(this.userSettings.getBoolean("Show join/leave messages"));
 
 	this.userSettings.addControl({
 		title: "Loaded chunks",

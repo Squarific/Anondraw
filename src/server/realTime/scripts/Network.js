@@ -1409,7 +1409,8 @@ Protocol.prototype.bindIO = function bindIO () {
 					// Leave our current room
 					socket.redoStack = [];
 					socket.isDrawing = false;
-					protocol.io.to(socket.room).emit("leave", { id: socket.id });
+					if (socket.room)
+						socket.broadcast.to(socket.room).emit("leave", { id: socket.id });
 					socket.leave(socket.room);
 					protocol.drawTogether.finalizePath(socket.room, socket.id);
 					socket.broadcast.to(socket.room).emit("ep", socket.id);
@@ -1440,6 +1441,16 @@ Protocol.prototype.bindIO = function bindIO () {
 					socket.activeLayer = protocol.drawTogether.resolveLayerId(room, undefined);
 
 					console.log("[CHANGEROOM] " + socket.name + " changed room to " + room);
+
+					socket.broadcast.to(room).emit("join", {
+						id: socket.id,
+						userid: socket.userid,
+						name: socket.name,
+						reputation: socket.reputation,
+						memberlevel: socket.memberlevel,
+						drawing: !!socket.isDrawing,
+						gamescore: socket.gamescore
+					});
 
 					protocol.register.updatePlayerCount();
 					protocol.io.to(socket.room).emit("playerlist", protocol.getUserList(socket.room));
@@ -1906,7 +1917,8 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 
 		socket.on("disconnect", function () {
-			protocol.io.to(socket.room).emit("leave", { id: socket.id });
+			if (socket.room)
+				socket.broadcast.to(socket.room).emit("leave", { id: socket.id });
 
 			if (protocol.gameRooms[socket.room]) {
 				protocol.gameRooms[socket.room].leave(socket);
