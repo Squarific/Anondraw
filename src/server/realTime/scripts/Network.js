@@ -26,13 +26,54 @@ var SPAWN_MIN_REP = 25;
 var REGION_MIN_REP = 30;
 var MODERATE_REGION_MIN_REP = 100;
 
-var DRAWING_TYPES = ["brush", "line", "block", "path", "text"];
+var DRAWING_TYPES = ["brush", "line", "block", "path", "text", "fill"];
 
 // Ink settings
 var MAX_INK = 200000;
 var MAX_GUEST_INK = 5000;
 var MAX_SIZE = 100;
 var MAX_DISTANCE_FROM_LINE_START = 5000;
+var MAX_FILL_PIXELS = 500000;
+var MAX_FILL_RECTS = 20000;
+
+function getFillInfo (rects) {
+	if (!Array.isArray(rects) || rects.length === 0) return { error: "invalid" };
+	if (rects.length > MAX_FILL_RECTS) return { error: "too_complex" };
+
+	var pixelCount = 0;
+	var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+
+	for (var k = 0; k < rects.length; k++) {
+		var rect = rects[k];
+		if (!Array.isArray(rect) || rect.length !== 4) return { error: "invalid" };
+
+		var x = rect[0], y = rect[1], width = rect[2], height = rect[3];
+		if (typeof x !== "number" || typeof y !== "number" || typeof width !== "number" || typeof height !== "number") return { error: "invalid" };
+		if (!isFinite(x) || !isFinite(y) || !isFinite(width) || !isFinite(height)) return { error: "invalid" };
+		if (Math.floor(x) !== x || Math.floor(y) !== y || Math.floor(width) !== width || Math.floor(height) !== height) return { error: "invalid" };
+		if (width <= 0 || height <= 0) return { error: "invalid" };
+		if (Math.abs(x) > 1000000000 || Math.abs(y) > 1000000000) return { error: "invalid" };
+		if (width > MAX_FILL_PIXELS || height > MAX_FILL_PIXELS) return { error: "too_large" };
+
+		var area = width * height;
+		if (area > MAX_FILL_PIXELS - pixelCount) return { error: "too_large" };
+		pixelCount += area;
+
+		minX = Math.min(minX, x);
+		minY = Math.min(minY, y);
+		maxX = Math.max(maxX, x + width - 1);
+		maxY = Math.max(maxY, y + height - 1);
+	}
+
+	return {
+		error: null,
+		pixelCount: pixelCount,
+		minX: minX,
+		minY: minY,
+		maxX: maxX,
+		maxY: maxY
+	};
+}
 
 var BASE_GEN = 300;
 var PER_REP_GEN = 1500;
@@ -1143,6 +1184,22 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 
+			if (drawing.type === 'fill') {
+				var fillInfo = getFillInfo(drawing.rects);
+				if (fillInfo.error) {
+					if (fillInfo.error === "too_large") protocol.informClient(socket, "This fill is too large.");
+					else if (fillInfo.error === "too_complex") protocol.informClient(socket, "This fill is too complex.");
+					callback();
+					return;
+				}
+				drawing.behind = !!drawing.behind;
+				drawing.x = fillInfo.minX;
+				drawing.y = fillInfo.minY;
+				drawing.x1 = fillInfo.maxX;
+				drawing.y1 = fillInfo.maxY;
+				drawing.pixelCount = fillInfo.pixelCount;
+			}
+
 			if (drawing.type === 'text') { // TextTool
 				var canvas = new Canvas();
 				var hiddenContext = canvas.getContext('2d');
@@ -1150,11 +1207,16 @@ Protocol.prototype.bindIO = function bindIO () {
 				var textWidth = hiddenContext.measureText(drawing.text).width;
 				drawing.x1 = drawing.x + textWidth;
 			}
-			var objects = protocol.satObjectsFromBrush(
+			var objects;
+			if (drawing.type === 'fill') {
+				objects = [protocol.satObjectFromRect(drawing.x, drawing.y, drawing.x1 - drawing.x + 1, drawing.y1 - drawing.y + 1)];
+			} else {
+				objects = protocol.satObjectsFromBrush(
 					[drawing.x, drawing.y],
 					[drawing.x1 || drawing.x, drawing.y1 || drawing.y],
 					drawing.size
 				);
+			}
 
 			var regionData = protocol.isInsideProtectedRegion(socket.reputation, socket.userid, objects, socket.room);
 			

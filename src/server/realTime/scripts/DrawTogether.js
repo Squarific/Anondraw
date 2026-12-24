@@ -368,7 +368,22 @@ DrawTogether.prototype.getPaths = function getPaths (room, callback) {
 	callback(null, this.paths[room] || {});
 };
 
+DrawTogether.prototype.fillPixelCount = function fillPixelCount (rects) {
+	if (!Array.isArray(rects)) return 0;
+	var total = 0;
+	for (var k = 0; k < rects.length; k++) {
+		var rect = rects[k];
+		if (!Array.isArray(rect) || rect.length < 4) continue;
+		if (typeof rect[2] !== "number" || typeof rect[3] !== "number") continue;
+		if (rect[2] > 0 && rect[3] > 0) total += rect[2] * rect[3];
+	}
+	return total;
+};
+
 DrawTogether.prototype.inkUsageFromDrawing = function inkUsageFromDrawing (drawing) {
+	if (drawing && drawing.type === "fill")
+		return drawing.pixelCount || this.fillPixelCount(drawing.rects);
+
 	// If its a brush the ink usage is (size * size)
 	// If it is a line the ink usage is (size * length)
 	var length = drawing.size;
