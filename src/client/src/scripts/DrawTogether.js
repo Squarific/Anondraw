@@ -26,6 +26,11 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.pendingCursorPayload = undefined;
 	this.cursorSendTimeout = null;
 	this.favList = [];
+	this.publicFavorites = [];
+	this.publicFavoritesLoaded = false;
+	this.publicFavoritesError = null;
+	this.publicListWindow = null;
+	this.publicListContainer = null;
 	this.myRegions = [];
 	this.clickableAreas = []; // [{ id, owner: id, url: "url or x,y", x: INT, y: INT, width: INT, height: INT, room: STRING, element: <HTML Element> }]
 	this.myAnimations = this.getAnimationsFromCookie();
@@ -1081,6 +1086,9 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 		if (self.regionViewActive) {
 			self.renderRegionView();
 		}
+		if (self.publicListContainer) {
+			self.renderPublicList();
+		}
 	});
 
 	// Player(list) events
@@ -1653,8 +1661,18 @@ DrawTogether.prototype.setRoom = function setRoom(room) {
 		clearTimeout(this.cursorSendTimeout);
 		this.cursorSendTimeout = null;
 	}
+	this.publicFavorites = [];
+	this.publicFavoritesLoaded = false;
+	this.publicFavoritesError = null;
 	this.roomInput.value = room;
 	this.clearTeleportHistory();
+
+	if (this.publicListContainer) {
+		this.renderPublicList();
+	}
+	if (this.publicListWindow && this.publicListWindow.style.display !== "none") {
+		this.getPublicFavorites();
+	}
 
 	var screenSize = [this.paint.public.canvas.width / this.paint.public.zoom,
 	this.paint.public.canvas.height / this.paint.public.zoom];
@@ -2613,6 +2631,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 			this.updateFavoriteDom();
 			$(".regions-window").hide();
 			$(".history-window").hide();
+			$(".public-list-window").hide();
 			this.animationsWindow.classList.remove("show");
 			//this.framesWindow.classList.remove("show");
 			$(".favorites-window").show();
@@ -2647,6 +2666,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 			this.updateTeleportHistoryDom();
 			$(".favorites-window").hide();
 			$(".regions-window").hide();
+			$(".public-list-window").hide();
 			this.animationsWindow.classList.remove("show");
 			$(".history-window").show();
 		}
@@ -2671,6 +2691,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 			this.getMyProtectedRegions(function () {
 				$(".favorites-window").hide();
 				$(".history-window").hide();
+				$(".public-list-window").hide();
 				this.animationsWindow.classList.remove("show");
 				//this.framesWindow.classList.remove("show");
 				$(".regions-window").show();
@@ -2702,6 +2723,35 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 
 	this.regionsContainer = regionsWindow.appendChild(document.createElement("div"));
 	this.regionsContainer.className = "regions-container";
+
+	//Public list button
+	var publicListButton = this.paint.coordDiv.appendChild(document.createElement("div"));
+	publicListButton.className = "control-button public-list-button";
+	publicListButton.textContent = "Public list";
+	publicListButton.title = "Open the public list for this room";
+	publicListButton.addEventListener("click", function () {
+		if ($(".public-list-window").is(":visible")) {
+			$(".public-list-window").hide();
+		} else {
+			$(".favorites-window").hide();
+			$(".regions-window").hide();
+			$(".history-window").hide();
+			this.animationsWindow.classList.remove("show");
+			if (this.framesWindow) this.framesWindow.classList.remove("show");
+			this.publicFavorites = [];
+			this.publicFavoritesLoaded = false;
+			this.publicFavoritesError = null;
+			this.renderPublicList();
+			$(".public-list-window").show();
+			this.getPublicFavorites();
+		}
+	}.bind(this));
+
+	var publicListWindow = this.paint.container.appendChild(document.createElement("div"));
+	publicListWindow.className = "coords-window public-list-window";
+	this.publicListWindow = publicListWindow;
+	this.publicListContainer = publicListWindow.appendChild(document.createElement("div"));
+	this.publicListContainer.className = "public-list-container";
 
 	var animationsButton = this.paint.coordDiv.appendChild(document.createElement("div"));
 	animationsButton.className = "control-button anim-manager-button";
@@ -3022,6 +3072,7 @@ DrawTogether.prototype.toggleFramesManager = function toggleFramesManager() {
 		$(".regions-window").hide();
 		$(".favorites-window").hide();
 		$(".history-window").hide();
+		$(".public-list-window").hide();
 		this.updateFramesManager();
 	}
 };
@@ -3504,6 +3555,7 @@ DrawTogether.prototype.toggleAnimationManager = function toggleAnimationManager(
 		$(".regions-window").hide();
 		$(".favorites-window").hide();
 		$(".history-window").hide();
+		$(".public-list-window").hide();
 		this.updateAnimationManager();
 	}
 };
@@ -3877,6 +3929,28 @@ DrawTogether.prototype.updateIndividualFavoriteDom = function updateIndividualFa
 	}
 };
 
+DrawTogether.prototype.updateFavoritePublicButton = function updateFavoritePublicButton(element, isPublic) {
+	element.dataset.public = isPublic ? "1" : "0";
+	var publicButton = element.getElementsByClassName("fav-public-button")[0];
+	if (!publicButton) return;
+	publicButton.textContent = isPublic ? "Public" : "Private";
+	publicButton.classList.toggle("is-public", !!isPublic);
+	publicButton.title = isPublic ? "This favorite is public. Click to make it private." : "This favorite is private. Click to make it public.";
+};
+
+DrawTogether.prototype.createFavoritePublicButton = function createFavoritePublicButton() {
+	var favoritePublicButton = document.createElement("div");
+	favoritePublicButton.className = "coords-button fav-public-button";
+	favoritePublicButton.addEventListener("click", function (e) {
+		var element = e.srcElement || e.target;
+		var favoriteContainer = element.parentNode;
+		var isPublic = favoriteContainer.dataset.public === "1";
+		this.setFavoritePublic(favoriteContainer.dataset.x, favoriteContainer.dataset.y, favoriteContainer.dataset.name, favoriteContainer, !isPublic);
+	}.bind(this));
+
+	return favoritePublicButton;
+};
+
 DrawTogether.prototype.createFavoriteDeleteButton = function createFavoriteDeleteButton() {
 	var favoriteMinusButton = document.createElement("div");
 	favoriteMinusButton.className = "coords-button fav-delete-button";
@@ -3960,13 +4034,14 @@ DrawTogether.prototype.createSetPositionButton = function createSetPositionButto
 	return favoritePlusButton;
 };
 
-DrawTogether.prototype.insertOneFavorite = function insertOneFavorite(x, y, name, owner) {
+DrawTogether.prototype.insertOneFavorite = function insertOneFavorite(x, y, name, owner, isPublic) {
 	var favoriteContainer = this.favoritesContainer.appendChild(document.createElement("div"));
 	favoriteContainer.className = "favorite-container";
 	favoriteContainer.dataset.x = x;
 	favoriteContainer.dataset.y = y;
 	favoriteContainer.dataset.name = name;
 	favoriteContainer.dataset.owner = owner;
+	favoriteContainer.dataset.public = isPublic ? "1" : "0";
 
 	var favoriteCoorButton = favoriteContainer.appendChild(document.createElement("div"));
 	favoriteCoorButton.className = "coords-button fav-coor-button";
@@ -4038,8 +4113,10 @@ DrawTogether.prototype.insertOneFavorite = function insertOneFavorite(x, y, name
 	}
 
 
+	favoriteContainer.appendChild(this.createFavoritePublicButton());
 	favoriteContainer.appendChild(this.createSetPositionButton());
 	favoriteContainer.appendChild(this.createFavoriteDeleteButton());
+	this.updateFavoritePublicButton(favoriteContainer, isPublic);
 };
 
 DrawTogether.prototype.insertOneRegionToDom = function insertOneRegionToDom(owner, name, permissions, minX, minY, maxX, maxY, index) {
@@ -4239,6 +4316,9 @@ DrawTogether.prototype.clearProtectedRegions = function clearProtectedRegions() 
 	if (this.regionViewActive) {
 		this.renderRegionView();
 	}
+	if (this.publicListContainer) {
+		this.renderPublicList();
+	}
 };
 
 DrawTogether.prototype.toggleRegionView = function toggleRegionView() {
@@ -4375,7 +4455,7 @@ DrawTogether.prototype.updateFavoriteDom = function updateFavoriteDom() {
 
 	}.bind(this));
 	for (var k = this.favList.length - 1; k >= 0; k--) {
-		this.insertOneFavorite(this.favList[k]['x'], this.favList[k]['y'], this.favList[k]['name'], this.favList[k]['owner'])
+		this.insertOneFavorite(this.favList[k]['x'], this.favList[k]['y'], this.favList[k]['name'], this.favList[k]['owner'], this.favList[k]['isPublic'] == 1);
 	}
 };
 
@@ -4406,6 +4486,20 @@ DrawTogether.prototype.removeFavorite = function (x, y, name, element) {
 		return;
 	}.bind(this));
 };
+DrawTogether.prototype.setFavoritePublic = function (x, y, name, element, isPublic) {
+	this.account.setFavoritePublic(x, y, name, this.current_room, isPublic, function (err, result) {
+		if (err) {
+			this.chat.addMessage("Changing favorite visibility", "Error: " + err);
+			return;
+		}
+
+		if (result.success) {
+			this.updateFavoritePublicButton(element, isPublic);
+			this.getFavorites();
+		}
+	}.bind(this));
+};
+
 DrawTogether.prototype.renameFavorite = function (x, y, name, element) {
 	this.account.renameFavorite(x, y, name, this.current_room, function (err, result) {
 		if (err) {
@@ -4439,6 +4533,123 @@ DrawTogether.prototype.getFavorites = function () {
 	}.bind(this));
 };
 
+DrawTogether.prototype.getPublicFavorites = function (callback) {
+	var room = this.current_room;
+	this.account.getPublicFavorites(room, function (err, result) {
+		if (room !== this.current_room) return;
+
+		if (err) {
+			this.publicFavorites = [];
+			this.publicFavoritesError = err;
+		} else {
+			this.publicFavorites = Array.isArray(result) ? result : [];
+			this.publicFavoritesError = null;
+		}
+		this.publicFavoritesLoaded = true;
+		if (this.publicListContainer) {
+			this.renderPublicList();
+		}
+		if (typeof callback === "function") callback();
+	}.bind(this));
+};
+
+DrawTogether.prototype.renderPublicList = function renderPublicList() {
+	if (!this.publicListContainer) return;
+
+	var container = this.publicListContainer;
+	while (container.firstChild) container.removeChild(container.firstChild);
+
+	var title = container.appendChild(document.createElement("div"));
+	title.className = "public-list-title";
+	title.textContent = "Public list - " + (this.current_room || "no room");
+
+	var regionsHeader = container.appendChild(document.createElement("div"));
+	regionsHeader.className = "public-list-header";
+	regionsHeader.textContent = "Protected regions (" + this.protectedRegions.length + ")";
+
+	if (this.protectedRegions.length === 0) {
+		var noRegions = container.appendChild(document.createElement("div"));
+		noRegions.className = "public-list-empty";
+		noRegions.textContent = "No protected regions in this room.";
+	} else {
+		var sortedRegions = this.protectedRegions.slice().sort(function (a, b) {
+			var aName = (a.name || "").toLowerCase();
+			var bName = (b.name || "").toLowerCase();
+			if (aName < bName) return -1;
+			if (aName > bName) return 1;
+			return (a.id || 0) - (b.id || 0);
+		});
+
+		for (var k = 0; k < sortedRegions.length; k++) {
+			var region = sortedRegions[k];
+			var regionRow = container.appendChild(document.createElement("div"));
+			regionRow.className = "public-list-entry public-region-entry";
+			regionRow.dataset.regionId = region.id;
+
+			var regionButton = regionRow.appendChild(document.createElement("div"));
+			regionButton.className = "coords-button public-list-position";
+			regionButton.textContent = region.name || ("Region #" + region.id);
+			regionButton.title = "(" + region.minX + ", " + region.minY + ") - (" + region.maxX + ", " + region.maxY + ")";
+			regionButton.addEventListener("click", function (region) {
+				var centerX = (region.minX + region.maxX) / 2;
+				var centerY = (region.minY + region.maxY) / 2;
+				this.handleGotoAndCenter(centerX, centerY);
+			}.bind(this, region));
+
+			regionRow.addEventListener("mouseover", function (region) {
+				this.outlineProtectedRegion(region);
+			}.bind(this, region));
+
+			var regionMeta = regionRow.appendChild(document.createElement("div"));
+			regionMeta.className = "public-list-meta";
+			var minRep = (typeof region.minRepAllowed === "number" && region.minRepAllowed <= this.MAX_REP_TO_DISPLAY)
+				? region.minRepAllowed + "R+"
+				: "Invite only";
+			regionMeta.textContent = "Owner: " + (region.ownerName || ("User #" + region.owner)) + " \u00b7 Min rep: " + minRep + " \u00b7 (" + region.minX + ", " + region.minY + ")";
+		}
+	}
+
+	var favoritesHeader = container.appendChild(document.createElement("div"));
+	favoritesHeader.className = "public-list-header";
+	if (this.publicFavoritesLoaded) {
+		favoritesHeader.textContent = "Public favorites (" + this.publicFavorites.length + ")";
+	} else {
+		favoritesHeader.textContent = "Public favorites";
+	}
+
+	if (!this.publicFavoritesLoaded) {
+		var loadingFavorites = container.appendChild(document.createElement("div"));
+		loadingFavorites.className = "public-list-empty";
+		loadingFavorites.textContent = "Loading public favorites...";
+	} else if (this.publicFavoritesError) {
+		var favoritesError = container.appendChild(document.createElement("div"));
+		favoritesError.className = "public-list-empty";
+		favoritesError.textContent = "Could not load public favorites: " + this.publicFavoritesError;
+	} else if (this.publicFavorites.length === 0) {
+		var noFavorites = container.appendChild(document.createElement("div"));
+		noFavorites.className = "public-list-empty";
+		noFavorites.textContent = "No public favorites in this room.";
+	} else {
+		for (var f = 0; f < this.publicFavorites.length; f++) {
+			var favorite = this.publicFavorites[f];
+			var favoriteRow = container.appendChild(document.createElement("div"));
+			favoriteRow.className = "public-list-entry public-favorite-entry";
+
+			var favoriteButton = favoriteRow.appendChild(document.createElement("div"));
+			favoriteButton.className = "coords-button public-list-position";
+			favoriteButton.textContent = favorite.name || (favorite.x + ", " + favorite.y);
+			favoriteButton.title = favorite.x + ", " + favorite.y;
+			favoriteButton.addEventListener("click", function (favorite) {
+				this.handleGotoAndCenter(favorite.x, favorite.y);
+			}.bind(this, favorite));
+
+			var favoriteMeta = favoriteRow.appendChild(document.createElement("div"));
+			favoriteMeta.className = "public-list-meta";
+			favoriteMeta.textContent = "By: " + (favorite.ownerName || ("User #" + favorite.owner)) + " \u00b7 (" + favorite.x + ", " + favorite.y + ")";
+		}
+	}
+};
+
 DrawTogether.prototype.createFavorite = function (x, y, name) {
 	if (!this.account.uKey) {
 		this.chat.addMessage("You must login to save or create favorites!");
@@ -4458,7 +4669,7 @@ DrawTogether.prototype.createFavorite = function (x, y, name) {
 
 		if (result.success) {
 			this.chat.addMessage("Favorite added", result.success);
-			this.insertOneFavorite(x, y, name, result.owner);
+			this.insertOneFavorite(x, y, name, result.owner, false);
 			this.getFavorites();
 		}
 	}.bind(this));

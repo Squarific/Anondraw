@@ -181,6 +181,23 @@ Account.prototype.getFavorites = function (room, callback) {
 	}, this.parseData.bind(this, callback));
 };
 
+Account.prototype.setFavoritePublic = function (x, y, name, room, isPublic, callback) {
+	this.request("/setfavoritepublic", {
+		uKey: this.uKey,
+		room: room,
+		x: x,
+		y: y,
+		name: name,
+		isPublic: isPublic ? 1 : 0
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.getPublicFavorites = function (room, callback) {
+	this.request("/getpublicfavorites", {
+		room: room
+	}, this.parseData.bind(this, callback));
+};
+
 Account.prototype.forgot = function (email, callback) {
 	this.request("/forgot", {
 		email: email
