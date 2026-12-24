@@ -624,6 +624,7 @@ Protocol.prototype.getUserList = function getUserList (room) {
 			reputation: socket.reputation,
 			memberlevel: socket.memberlevel,
 			drawing: !!socket.isDrawing,
+			afk: !!socket.afk,
 			gamescore: socket.gamescore
 		});
 	}
@@ -676,6 +677,7 @@ Protocol.prototype.bindIO = function bindIO () {
 		socket.ink = 50;
 		socket.emit("setink", socket.ink);
 		socket.isDrawing = false;
+		socket.afk = false;
 		
 		socket.lastIpInkMessage = Date.now();
 
@@ -1075,6 +1077,15 @@ Protocol.prototype.bindIO = function bindIO () {
 
 			if (socket.uKey)
 				protocol.players.setName(socket.uKey, socket.name);
+		});
+
+		socket.on("setafk", function (afk) {
+			afk = !!afk;
+			if (!!socket.afk === afk) return;
+			socket.afk = afk;
+			if (socket.room) {
+				protocol.io.to(socket.room).emit("playerlist", protocol.getUserList(socket.room));
+			}
 		});
 
 		socket.on("drawing", function (drawing, callback) {
@@ -1477,6 +1488,7 @@ Protocol.prototype.bindIO = function bindIO () {
 						reputation: socket.reputation,
 						memberlevel: socket.memberlevel,
 						drawing: !!socket.isDrawing,
+						afk: !!socket.afk,
 						gamescore: socket.gamescore
 					});
 
@@ -1518,7 +1530,7 @@ Protocol.prototype.bindIO = function bindIO () {
 				callback({error: "No socket found with that id"});
 				return;
 			}
-			callback({id: socketid, name: targetSocket.name, reputation: targetSocket.reputation, gamescore: targetSocket.gamescore});
+			callback({id: socketid, name: targetSocket.name, reputation: targetSocket.reputation, gamescore: targetSocket.gamescore, afk: !!targetSocket.afk});
 		});
 
 		socket.on("undo", function () {

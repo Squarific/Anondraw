@@ -63,6 +63,8 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.account = account || new Account(this.settings.accountServer);
 	this.bindSocketHandlers();
 	this.emotesHash = emotesHash;
+	this.isAfk = false;
+	this.lastUserActivity = Date.now();
 
 
 	this.gui = new Gui(container);
@@ -129,6 +131,17 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 
 	setInterval(this.displayTip.bind(this), 5 * 60 * 1000);
 	setTimeout(this.autoMoveScreen.bind(this), 0);
+
+	var activityEvents = ["mousemove", "mousedown", "wheel", "keydown", "touchstart", "touchmove", "scroll", "input"];
+	var recordUserActivity = this.recordUserActivity.bind(this);
+	for (var k = 0; k < activityEvents.length; k++) {
+		document.addEventListener(activityEvents[k], recordUserActivity, true);
+	}
+	window.addEventListener("focus", recordUserActivity);
+	document.addEventListener("visibilitychange", function () {
+		if (!document.hidden) recordUserActivity();
+	});
+	setInterval(this.checkAfk.bind(this), this.AFK_CHECK_INTERVAL);
 }
 
 // Hardcoded values who should probably be refactored to the server
@@ -150,6 +163,8 @@ DrawTogether.prototype.CLIENT_VERSION = 14;
 DrawTogether.prototype.SOCKET_TIMEOUT = 10 * 1000;
 
 DrawTogether.prototype.TIME_BETWEEN_TIMEOUT_WARNINGS = 5 * 1000;
+DrawTogether.prototype.AFK_TIMEOUT = 5 * 60 * 1000;
+DrawTogether.prototype.AFK_CHECK_INTERVAL = 15 * 1000;
 
 DrawTogether.prototype.defaultSettings = {
 	mode: "ask",                           // Mode: public, private, oneonone, join, game, main, ask, defaults to public
@@ -255,7 +270,7 @@ DrawTogether.prototype.drawLoop = function drawLoop() {
 
 	for (var k = 0; k < this.playerList.length; k++) {
 		if (this.playerList[k].lastPosition && Date.now() - this.playerList[k].lastPosition.time < 6000) {
-			this.drawPlayerInteraction(this.playerList[k].name, this.playerList[k].lastPosition.pos);
+			this.drawPlayerInteraction(this.getDisplayName(this.playerList[k]), this.playerList[k].lastPosition.pos);
 			this.needsClear = true;
 		}
 	}
@@ -632,6 +647,8 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 
 		if (self.account.uKey)
 			self.network.socket.emit("uKey", self.account.uKey);
+
+		self.network.socket.emit("setafk", !!self.isAfk);
 	});
 
 	this.network.on("disconnect", function () {
@@ -1125,6 +1142,31 @@ DrawTogether.prototype.changeNameDelayed = function () {
 	this.changeNameTimeout = setTimeout(this.changeName.bind(this), 1650);
 };
 
+DrawTogether.prototype.getDisplayName = function getDisplayName(player) {
+	if (!player) return "";
+	return player.name + (player.afk ? " [AFK]" : "");
+};
+
+DrawTogether.prototype.setAfk = function setAfk(afk) {
+	afk = !!afk;
+	if (this.isAfk === afk) return;
+	this.isAfk = afk;
+	if (this.network && this.network.socket && this.network.socket.connected) {
+		this.network.socket.emit("setafk", afk);
+	}
+};
+
+DrawTogether.prototype.recordUserActivity = function recordUserActivity() {
+	this.lastUserActivity = Date.now();
+	if (this.isAfk) this.setAfk(false);
+};
+
+DrawTogether.prototype.checkAfk = function checkAfk() {
+	if (!this.isAfk && Date.now() - this.lastUserActivity >= this.AFK_TIMEOUT) {
+		this.setAfk(true);
+	}
+};
+
 DrawTogether.prototype.updatePlayerList = function updatePlayerList() {
 	var isCatMeow = this.account.id === 3196;
 	// Update the playerlist to reflect the current local list
@@ -1514,7 +1556,7 @@ DrawTogether.prototype.initDom = function initDom() {
 DrawTogether.prototype.usernameFromSocketid = function usernameFromSocketid(socketid) {
 	for (var k = 0; k < this.playerList.length; k++) {
 		if (this.playerList[k].id == socketid) {
-			return this.playerList[k].name;
+			return this.getDisplayName(this.playerList[k]);
 		}
 	}
 
@@ -1668,7 +1710,7 @@ DrawTogether.prototype.createPlayerChatDom = function createPlayerChatDom(player
 		score = " [" + player.gamescore + " Points]";
 	}
 
-	nameText.appendChild(document.createTextNode(player.name + rep + score + appendedText))
+	nameText.appendChild(document.createTextNode(this.getDisplayName(player) + rep + score + appendedText))
 
 	playerDom.appendChild(upvoteButton);
 	playerDom.appendChild(messageButton);
@@ -1763,7 +1805,7 @@ DrawTogether.prototype.createPlayerDom = function createPlayerDom(player) {
 		nameText.className += " premium";
 	}
 
-	nameText.appendChild(document.createTextNode(player.name + rep + score + drawing))
+	nameText.appendChild(document.createTextNode(this.getDisplayName(player) + rep + score + drawing))
 
 	if (player.drawing) {
 		var drawingIcon = document.createElement("span");
