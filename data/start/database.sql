@@ -157,6 +157,7 @@ CREATE TABLE IF NOT EXISTS regions (
     maxX BIGINT,
     maxY BIGINT,
     room VARCHAR(255),
+    created DATETIME DEFAULT CURRENT_TIMESTAMP,
     INDEX (room),
     INDEX (owner, maxX, minX, maxY, minY, room)
 );

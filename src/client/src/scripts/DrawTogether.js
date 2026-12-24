@@ -3516,6 +3516,10 @@ DrawTogether.prototype.renderRegionView = function renderRegionView() {
 		var coords = info.appendChild(document.createElement("div"));
 		coords.textContent = "Area: (" + region.minX + ", " + region.minY + ") - (" + region.maxX + ", " + region.maxY + ")";
 
+		var created = info.appendChild(document.createElement("div"));
+		var createdDate = region.created ? new Date(region.created) : null;
+		created.textContent = "Created: " + (createdDate && !isNaN(createdDate.getTime()) ? createdDate.toLocaleString() : "Unknown");
+
 		this.regionViewElements.push({
 			element: box,
 			region: region
