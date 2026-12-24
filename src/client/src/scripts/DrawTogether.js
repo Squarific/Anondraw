@@ -12,6 +12,9 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.videoExportSettings = QuickSettings.create(50, 50, "Video export settings");
 	this.videoExportSettings.hide();
 
+	this.soundSettings = QuickSettings.create(50, 10, "Sound settings");
+	this.soundSettings.hide();
+
 	// Set default values untill we receive them from the server
 	this.playerList = [];
 	this.isDrawing = false;
@@ -194,10 +197,6 @@ DrawTogether.prototype.defaultSettings = {
 };
 
 DrawTogether.prototype.defaultUserSettings = [{
-	title: "Mute chat",
-	type: "boolean",
-	value: false
-}, {
 	title: "Show tips",
 	type: "boolean",
 	value: true
@@ -207,10 +206,6 @@ DrawTogether.prototype.defaultUserSettings = [{
 	value: true
 }, {
 	title: "Direct teleporting",
-	type: "boolean",
-	value: false
-}, {
-	title: "Mute join/leave beep",
 	type: "boolean",
 	value: false
 }, {
@@ -1224,6 +1219,15 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 		self.chat.addMessage(data.user, data.message, data.userid, data.id);
 	});
 
+	this.network.on("banmessage", function (data) {
+		if (!data) return;
+		var moderator = data.moderator || "A moderator";
+		var target = data.target || "A player";
+		var reason = data.reason || "No reason given";
+		var message = "BAN: " + moderator + " banned " + target + " for " + self.formatBanDuration(data.minutes) + ". Reason: " + reason;
+		self.chat.addBanMessage(message);
+	});
+
 	this.network.on("chatanimation", function (data) {
 		var data = data || {};
 		self.chat.addAnimationMessage(data.animation, data.user, self);
@@ -2224,6 +2228,31 @@ DrawTogether.prototype.createSnapshotChatDom = function createSnapshotChatDom(pl
 	return snapshotDom;
 };
 
+DrawTogether.prototype.formatBanDuration = function formatBanDuration (minutes) {
+	minutes = Math.round(Number(minutes));
+	if (!isFinite(minutes) || minutes <= 0) return "an unknown duration";
+
+	var units = [
+		{ minutes: 365 * 24 * 60, label: "year" },
+		{ minutes: 30 * 24 * 60, label: "month" },
+		{ minutes: 7 * 24 * 60, label: "week" },
+		{ minutes: 24 * 60, label: "day" },
+		{ minutes: 60, label: "hour" },
+		{ minutes: 1, label: "minute" }
+	];
+	var parts = [];
+	var remaining = minutes;
+
+	for (var k = 0; k < units.length; k++) {
+		var amount = Math.floor(remaining / units[k].minutes);
+		if (amount <= 0) continue;
+		remaining -= amount * units[k].minutes;
+		parts.push(amount + " " + units[k].label + (amount === 1 ? "" : "s"));
+	}
+
+	return parts.join(" ");
+};
+
 DrawTogether.prototype.kickban = function kickban(playerid) {
 	var player = this.playerFromId(playerid);
 	var personText = "this person";
@@ -2232,8 +2261,8 @@ DrawTogether.prototype.kickban = function kickban(playerid) {
 	}
 	this.gui.prompt("How long do you want to kickban " + personText + " for? (minutes)", ["freepick", "10 year", "1 year", "1 month", "1 week", "1 day", "1 hour", "5 minutes", "1 minute", "Cancel"], function (minutes) {
 		if (minutes == "Cancel") return;
-		if (minutes == "10 year") minutes = 10 * 356 * 24 * 60;
-		if (minutes == "1 year") minutes = 356 * 24 * 60;
+		if (minutes == "10 year") minutes = 10 * 365 * 24 * 60;
+		if (minutes == "1 year") minutes = 365 * 24 * 60;
 		if (minutes == "1 month") minutes = 30 * 24 * 60;
 		if (minutes == "1 week") minutes = 7 * 24 * 60;
 		if (minutes == "1 day") minutes = 24 * 60;
@@ -2281,7 +2310,7 @@ DrawTogether.prototype.kickban = function kickban(playerid) {
 DrawTogether.prototype.createChat = function createChat() {
 	var chatContainer = this.container.appendChild(document.createElement("div"));
 	chatContainer.className = "drawtogether-chat-container";
-	this.chat = new Chat(chatContainer, this.sendMessage.bind(this), this.userSettings, this.emotesHash);
+	this.chat = new Chat(chatContainer, this.sendMessage.bind(this), this.soundSettings, this.emotesHash);
 	this.chat.onTeleport = this.handleGotoAndCenter.bind(this);
 	this.chatContainer = chatContainer;
 
@@ -5283,6 +5312,44 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 		this.videoExportSettings.hide();
 	}.bind(this));
 
+	this.soundSettings.addControl({
+		title: "Mute chat",
+		type: "boolean",
+		value: false
+	});
+
+	this.soundSettings.addControl({
+		title: "Mute join/leave beep",
+		type: "boolean",
+		value: false
+	});
+
+	this.soundSettings.addControl({
+		title: "Mute ban sound",
+		type: "boolean",
+		value: false
+	});
+
+	var storedSoundVolume = localStorage.getItem("chatBeepVolume");
+	var soundVolume = storedSoundVolume === null ? 100 : Math.round(parseFloat(storedSoundVolume) * 100);
+	if (!isFinite(soundVolume)) soundVolume = 100;
+
+	this.soundSettings.addControl({
+		title: "Sound volume",
+		type: "range",
+		min: 0,
+		max: 100,
+		step: 5,
+		value: soundVolume,
+		callback: function (value) {
+			localStorage.setItem("chatBeepVolume", value * 0.01);
+		}
+	});
+
+	this.soundSettings.addButton("Close", function () {
+		this.soundSettings.hide();
+	}.bind(this));
+
 	var advancedOptions = QuickSettings.create(30, 10, "Advanced options");
 	advancedOptions.hide();
 	this.advancedOptions = advancedOptions;
@@ -5372,6 +5439,14 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 
 	settingsContainer.appendChild(this.userSettings._panel);
 
+	var soundSettingsButton = settingsContainer.appendChild(document.createElement("div"));
+	soundSettingsButton.appendChild(document.createTextNode("Open sound settings"));
+	soundSettingsButton.className = "drawtogether-button";
+	soundSettingsButton.addEventListener("click", function () {
+		this.closeSettingsWindow();
+		this.soundSettings.show();
+	}.bind(this));
+
 	var openAdvancedButton = settingsContainer.appendChild(document.createElement("div"));
 	openAdvancedButton.appendChild(document.createTextNode("Open advanced settings"));
 	openAdvancedButton.className = "drawtogether-button";
@@ -5401,26 +5476,6 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 
 	var ChatFilterListContainer = document.createElement("div");
 	ChatFilterListContainer.className = "chat-filter-list-container";
-
-	var chatDefaultsHeader = document.createElement("H3");
-	chatDefaultsHeader.appendChild(document.createTextNode("Chat Options:"));
-	ChatFilterListContainer.appendChild(chatDefaultsHeader);
-
-	var chatBeepVolumeLabel = ChatFilterListContainer.appendChild(document.createElement("label"));
-	chatBeepVolumeLabel.appendChild(document.createTextNode("Chat Beep Volume: "));
-
-	var chatBeepVolumeSlider = ChatFilterListContainer.appendChild(document.createElement("input"));
-	chatBeepVolumeSlider.type = "range";
-	chatBeepVolumeSlider.className = "chat-filter-visibility";
-	if (localStorage.getItem("chatBeepVolume"))
-		chatBeepVolumeSlider.value = localStorage.getItem("chatBeepVolume") * 100;
-	else
-		chatBeepVolumeSlider.value = 100;
-	chatBeepVolumeSlider.addEventListener("change", function (e) {
-		localStorage.setItem("chatBeepVolume", chatBeepVolumeSlider.value * 0.01);
-	}.bind(this));
-
-
 
 	//var muteNewPeopleCheckbox = muteNewPeopleLabel.appendChild(document.createElement("input"));
 	//muteNewPeopleCheckbox.type = "checkbox";

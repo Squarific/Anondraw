@@ -15,6 +15,7 @@ var MAX_USERS_IN_GAMEROOM = 12;
 // Reputation settings
 var KICKBAN_MIN_REP = 50;                 // Reputation required to kickban
 var REQUIRED_REP_DIFFERENCE = 20;         // Required reputation difference to be allowed to kickban someone
+var MAX_BAN_MINUTES = 10 * 365 * 24 * 60; // Maximum ban duration (10 years)
 
 var IGNORE_INK_REP = 50;
 var BIG_BRUSH_MIN_REP = 5;
@@ -1745,8 +1746,14 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 
 		socket.on("kickban", function (options, callback) {
-			// Options = [socketid, minutes, bantype]
+			// Options = [socketid, minutes, bantype, reason]
 			callback = (typeof callback == "function") ? callback : function () {};
+
+			if (!Array.isArray(options)) {
+				callback({error: "Invalid ban request."});
+				return;
+			}
+
 			var targetSocket = protocol.socketFromId(options[0]);
 
 			if (!targetSocket) {
@@ -1761,7 +1768,7 @@ Protocol.prototype.bindIO = function bindIO () {
 
 			if (socket.reputation < KICKBAN_MIN_REP) {
 				callback({error: "You need at least " + KICKBAN_MIN_REP + " reputation to kickban someone."});
-				console.error("[KICKBAN][ERROR] " + socket.name + " tried to ban " + targetSocket.name + " but only had " + rep + " reputation.");
+				console.error("[KICKBAN][ERROR] " + socket.name + " tried to ban " + targetSocket.name + " but only had " + socket.reputation + " reputation.");
 				return;
 			}
 
@@ -1771,63 +1778,94 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 
+			var minutes = parseInt(options[1], 10);
+			if (!isFinite(minutes) || minutes <= 0 || minutes > MAX_BAN_MINUTES) {
+				callback({error: "Invalid ban duration."});
+				return;
+			}
+
+			var banType = options[2];
+			if (banType !== "account" && banType !== "ip" && banType !== "both") {
+				callback({error: "Invalid ban type."});
+				return;
+			}
+
+			var reason = (typeof options[3] === "string" ? options[3].trim() : "").slice(0, 500);
+			if (!reason) reason = "No reason given";
+
 			callback({success: "Banning player " + targetSocket.name + " ..."});
-			
-			var usersWithSameIp = [];
-			
-			if (protocol.io.nsps['/'].adapter.rooms[targetSocket.room]) {
+
+			var usersWithSameIp = [targetSocket];
+
+			if (targetSocket.room && protocol.io.nsps['/'].adapter.rooms[targetSocket.room]) {
 				var sroom = protocol.io.nsps['/'].adapter.rooms[targetSocket.room].sockets;
 
 				for (var id in sroom) {
 					var tempSocket = protocol.socketFromId(id);
 
-					if (!tempSocket) continue;
-					if(tempSocket.ip === targetSocket.ip && tempSocket.id != targetSocket.id) // dont add target socket yet because it's not always in the room list meaning it might be added twice if it is. 
-						if (socket.reputation >= (tempSocket.reputation || 0) + REQUIRED_REP_DIFFERENCE)
-							usersWithSameIp.push(tempSocket);
+					if (!tempSocket || tempSocket.id === targetSocket.id || tempSocket.id === socket.id) continue;
+					if (tempSocket.ip === targetSocket.ip && socket.reputation >= (tempSocket.reputation || 0) + REQUIRED_REP_DIFFERENCE)
+						usersWithSameIp.push(tempSocket);
 				}
 			}
-			usersWithSameIp.push(targetSocket);
 
-			var extraPayload = {type: "ban", arg1: new Date(Date.now() + parseInt(options[1]) * 60 * 1000), arg2: targetSocket.ip};
+			function completeBan() {
+				var endDate = new Date(Date.now() + minutes * 60 * 1000);
+				var extraPayload = {type: "ban", arg1: endDate, arg2: targetSocket.ip};
 
+				if (targetSocket.room) {
+					protocol.io.to(targetSocket.room).emit("banmessage", {
+						moderator: socket.name,
+						target: targetSocket.name,
+						minutes: minutes,
+						reason: reason,
+						endDate: endDate
+					});
+				}
 
-			if (options[2] == "both" || options[2] == "account") {
-				protocol.players.kickbanAccount(targetSocket.uKey, socket.uKey, options[1], options[3], function (err) {
+				for (var k = 0; k < usersWithSameIp.length; k++) {
+					var bannedSocket = usersWithSameIp[k];
+					protocol.informClient(socket, "Banning " + bannedSocket.name);
+					protocol.informClient(bannedSocket, "You have been kickbanned for " + minutes + " minutes. Reason: " + reason, extraPayload);
+
+					protocol.drawTogether.undoDrawings(bannedSocket.room, bannedSocket.id, true);
+					if (bannedSocket.room)
+						protocol.io.to(bannedSocket.room).emit("undodrawings", bannedSocket.id, true);
+
+					bannedSocket.disconnect();
+				}
+			}
+
+			function banIp() {
+				protocol.players.kickbanIp(targetSocket.ip, socket.uKey, minutes, reason, function (err) {
+					if (err) {
+						protocol.informClient(socket, "Error while trying to kickban ip: " + err);
+						if (banType === "both") {
+							// The account ban already succeeded, so still kick the banned user(s) out.
+							completeBan();
+						}
+						return;
+					}
+
+					protocol.informClient(socket, "You banned ip " + targetSocket.ip);
+					completeBan();
+				});
+			}
+
+			if (banType === "ip") {
+				banIp();
+			} else {
+				protocol.players.kickbanAccount(targetSocket.uKey, socket.uKey, minutes, reason, function (err) {
 					if (err) {
 						protocol.informClient(socket, "Error while trying to kickban account: " + err);
 						return;
 					}
-					
-					for (var k = 0; k < usersWithSameIp.length; k++) {
-						protocol.informClient(socket, "Banning " + usersWithSameIp[k].name);
-						protocol.informClient(usersWithSameIp[k], "You have been kickbanned for " + options[1] + " minutes. Reason: " + options[3], extraPayload);
 
-						protocol.drawTogether.undoDrawings(usersWithSameIp[k].room, usersWithSameIp[k].id, true);
-						protocol.io.to(usersWithSameIp[k].room).emit("undodrawings", usersWithSameIp[k].id, true);
-						
-						usersWithSameIp[k].disconnect();
+					if (banType === "both") {
+						banIp();
+					} else {
+						completeBan();
 					}
-				});
-			}
-
-			if (options[2] == "both" || options[2] == "ip") {
-				protocol.players.kickbanIp(targetSocket.ip, socket.uKey, options[1], options[3], function (err) {
-					if (err) {
-						protocol.informClient(socket, "Error while trying to kickban ip: " + err);
-						return;
-					}
-					protocol.informClient(socket, "You banned ip " + targetSocket.ip);
-					for (var k = 0; k < usersWithSameIp.length; k++) {
-						protocol.informClient(socket, "Banning " + usersWithSameIp[k].name);
-						protocol.informClient(usersWithSameIp[k], "You have been kickbanned for " + options[1] + " minutes. Reason: " + options[3], extraPayload);
-
-						protocol.drawTogether.undoDrawings(usersWithSameIp[k].room, usersWithSameIp[k].id, true);
-						protocol.io.to(usersWithSameIp[k].room).emit("undodrawings", usersWithSameIp[k].id, true);
-						
-						usersWithSameIp[k].disconnect();
-					}
-					
 				});
 			}
 		});

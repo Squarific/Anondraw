@@ -27,6 +27,7 @@ function Chat (container, onmessage, userSettings, emotesHash) {
 
 	this.onMessage = onmessage || function () {};
 	this.messageSound = new Audio("sounds/message.wav");
+	this.banSound = new Audio("sounds/whip.wav");
 
 	this.emotesHash = emotesHash;
 
@@ -89,7 +90,7 @@ Chat.prototype.coordinateRegex = /(http[\S]*)?([-]?\d\d*)(?:[\s*{0,4}]?,[\s*{0,4
 // 4444.5555
 // 5555 , 55554
 
-Chat.prototype.addMessage = function addMessage (user, message, userid, socketid) {
+Chat.prototype.addMessage = function addMessage (user, message, userid, socketid, skipSound) {
 	var messageDom = this.messagesDom.appendChild(document.createElement("div"));
 	messageDom.classList.add("chat-message");
 
@@ -166,7 +167,7 @@ Chat.prototype.addMessage = function addMessage (user, message, userid, socketid
 	messageDom.alt = time;
 
 	// Only play audio if it was a normal message
-	if (user !== message && ( !this.userSettings.getBoolean("Mute chat") || overrideMuteAll ) && !mute){
+	if (!skipSound && user !== message && ( !this.userSettings.getBoolean("Mute chat") || overrideMuteAll ) && !mute){
 		this.playBeep();
 	}
 	if(globalNotification){
@@ -420,6 +421,23 @@ Chat.prototype.playJoinBeep = function playJoinBeep () {
 	if (this.userSettings.getBoolean("Mute chat") || this.userSettings.getBoolean("Mute join/leave beep"))
 		return;
 	this.playBeep();
+};
+
+Chat.prototype.playBanSound = function playBanSound () {
+	if (this.userSettings.getBoolean("Mute chat") || this.userSettings.getBoolean("Mute ban sound"))
+		return;
+
+	this.banSound.volume = localStorage.getItem("chatBeepVolume") || 1;
+	try {
+		this.banSound.currentTime = 0;
+		var playPromise = this.banSound.play();
+		if (playPromise && typeof playPromise.catch === "function") playPromise.catch(function () {});
+	} catch (e) {}
+};
+
+Chat.prototype.addBanMessage = function addBanMessage (message) {
+	this.addMessage("SERVER", message, undefined, undefined, true);
+	this.playBanSound();
 };
 
 Chat.prototype.setShowJoinLeaveMessages = function setShowJoinLeaveMessages (show) {
