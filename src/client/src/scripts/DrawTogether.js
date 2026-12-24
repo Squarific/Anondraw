@@ -16,6 +16,12 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.playerList = [];
 	this.isDrawing = false;
 	this.moveQueue = [];
+	this.cursorIcons = {};
+	this.lastCursorWorld = null;
+	this.localCursorActive = false;
+	this.lastCursorSent = 0;
+	this.pendingCursorPayload = undefined;
+	this.cursorSendTimeout = null;
 	this.favList = [];
 	this.myRegions = [];
 	this.clickableAreas = []; // [{ id, owner: id, url: "url or x,y", x: INT, y: INT, width: INT, height: INT, room: STRING, element: <HTML Element> }]
@@ -157,6 +163,8 @@ DrawTogether.prototype.REGION_MIN_REP = 30;
 DrawTogether.prototype.MODERATE_REGION_MIN_REP = 100;
 DrawTogether.prototype.IGNORE_INK_REP = 50;
 DrawTogether.prototype.IMAGE_IMPORT_MIN_REP = 25;
+DrawTogether.prototype.CURSOR_SEND_INTERVAL = 50;
+DrawTogether.prototype.CURSOR_TIMEOUT = 30000;
 
 // After how much time should we remind moderators of their duty?
 DrawTogether.prototype.MODERATORWELCOMEWINDOWOPENAFTER = 2 * 7 * 24 * 60 * 60 * 1000;
@@ -278,8 +286,12 @@ DrawTogether.prototype.drawLoop = function drawLoop() {
 
 
 	for (var k = 0; k < this.playerList.length; k++) {
-		if (this.playerList[k].lastPosition && Date.now() - this.playerList[k].lastPosition.time < 6000) {
-			this.drawPlayerInteraction(this.getDisplayName(this.playerList[k]), this.playerList[k].lastPosition.pos);
+		var player = this.playerList[k];
+		if (player.cursor && Date.now() - player.cursor.time < this.CURSOR_TIMEOUT) {
+			this.drawPlayerCursor(player, player.cursor);
+			this.needsClear = true;
+		} else if (player.lastPosition && Date.now() - player.lastPosition.time < 6000) {
+			this.drawPlayerInteraction(this.getDisplayName(player), player.lastPosition.pos);
 			this.needsClear = true;
 		}
 	}
@@ -751,6 +763,232 @@ DrawTogether.prototype.drawPlayerInteraction = function drawPlayerInteraction(na
 	this.userCtx.fillText(name, (position[0] - this.userCtx.canvas.leftTopX) * this.paint.public.zoom, (position[1] - this.userCtx.canvas.leftTopY) * this.paint.public.zoom - 40);
 };
 
+DrawTogether.prototype.getCursorToolLabel = function getCursorToolLabel(tool) {
+	var labels = {
+		brush: "Brush",
+		eraser: "Eraser",
+		fill: "Fill",
+		line: "Line",
+		block: "Block",
+		text: "Text",
+		picker: "Picker",
+		zoom: "Zoom",
+		grab: "Grab",
+		select: "Select",
+		move: "Move",
+		copy: "Copy",
+		importimage: "Import image"
+	};
+	return labels[tool] || tool || "Tool";
+};
+
+DrawTogether.prototype.getCursorIcon = function getCursorIcon(tool) {
+	var icons = {
+		brush: "images/icons/brush.png",
+		eraser: "images/icons/eraser.png",
+		fill: "images/icons/fill.png",
+		line: "images/icons/line.png",
+		block: "images/icons/block.png",
+		text: "images/icons/text.png",
+		picker: "images/icons/picker.png",
+		zoom: "images/icons/zoom.png",
+		grab: "images/icons/grab.png",
+		select: "images/icons/select.png",
+		move: "images/icons/selectwindow/move.png",
+		copy: "images/icons/selectwindow/copy.png",
+		importimage: "images/icons/importimage.png"
+	};
+	if (!icons[tool]) return null;
+	if (!this.cursorIcons[tool]) {
+		var image = new Image();
+		image.src = icons[tool];
+		this.cursorIcons[tool] = image;
+	}
+	return this.cursorIcons[tool];
+};
+
+DrawTogether.prototype.normalizePlayerCursor = function normalizePlayerCursor(cursor) {
+	if (!cursor || typeof cursor !== "object") return null;
+	if (typeof cursor.x !== "number" || typeof cursor.y !== "number" || !isFinite(cursor.x) || !isFinite(cursor.y)) return null;
+	var size = Number(cursor.size);
+	if (!isFinite(size) || size <= 0) size = 1;
+	return {
+		x: cursor.x,
+		y: cursor.y,
+		tool: typeof cursor.tool === "string" ? cursor.tool : "brush",
+		size: Math.min(1000, size),
+		color: typeof cursor.color === "string" ? cursor.color : "#000000",
+		time: Date.now()
+	};
+};
+
+DrawTogether.prototype.drawPlayerCursor = function drawPlayerCursor(player, cursor) {
+	var ctx = this.userCtx;
+	var zoom = this.paint.public.zoom;
+	var x = (cursor.x - ctx.canvas.leftTopX) * zoom;
+	var y = (cursor.y - ctx.canvas.leftTopY) * zoom;
+	var color = cursor.color || "#000000";
+	var size = cursor.size || 1;
+	var tool = cursor.tool || "brush";
+
+	ctx.save();
+	if (["brush", "eraser", "line", "block", "fill"].indexOf(tool) !== -1) {
+		var radius = Math.max(1, size * zoom / 2);
+		ctx.beginPath();
+		ctx.arc(x, y, radius, 0, 2 * Math.PI, false);
+		ctx.globalAlpha = 0.22;
+		ctx.fillStyle = color;
+		ctx.fill();
+		ctx.globalAlpha = 1;
+		if (tool === "eraser" && typeof ctx.setLineDash === "function") ctx.setLineDash([4, 3]);
+		ctx.lineWidth = 3;
+		ctx.strokeStyle = "rgba(0, 0, 0, 0.75)";
+		ctx.stroke();
+		ctx.lineWidth = 1.5;
+		ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
+		ctx.stroke();
+		if (tool === "eraser" && typeof ctx.setLineDash === "function") ctx.setLineDash([]);
+	}
+
+	// Colored pointer arrow
+	ctx.beginPath();
+	ctx.moveTo(x, y);
+	ctx.lineTo(x, y + 14);
+	ctx.lineTo(x + 4, y + 10.5);
+	ctx.lineTo(x + 7, y + 17);
+	ctx.lineTo(x + 9.5, y + 15.8);
+	ctx.lineTo(x + 6.8, y + 9.5);
+	ctx.lineTo(x + 11.5, y + 9.2);
+	ctx.closePath();
+	ctx.fillStyle = color;
+	ctx.fill();
+	ctx.lineWidth = 1.5;
+	ctx.strokeStyle = "#000000";
+	ctx.stroke();
+
+	// Name + tool + size label
+	var name = this.getDisplayName(player);
+	var toolLabel = this.getCursorToolLabel(tool);
+	var text = name + " \u00b7 " + toolLabel + " " + Math.round(size);
+	ctx.font = "12px monospace";
+	ctx.textBaseline = "middle";
+	var textWidth = ctx.measureText(text).width;
+	var icon = this.getCursorIcon(tool);
+	var iconSize = 16;
+	var pad = 5;
+	var swatch = 8;
+	var labelWidth = pad + swatch + 4 + (icon ? iconSize + 4 : 0) + textWidth + pad;
+	var labelHeight = 24;
+	var labelX = x + 14;
+	var labelY = y + 18;
+	if (labelX + labelWidth > ctx.canvas.width) labelX = x - 10 - labelWidth;
+	if (labelY + labelHeight > ctx.canvas.height) labelY = y - 10 - labelHeight;
+	if (labelX < 0) labelX = 0;
+	if (labelY < 0) labelY = 0;
+
+	ctx.fillStyle = "rgba(20, 35, 50, 0.82)";
+	ctx.fillRect(labelX, labelY, labelWidth, labelHeight);
+	ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+	ctx.lineWidth = 1;
+	ctx.strokeRect(labelX + 0.5, labelY + 0.5, labelWidth - 1, labelHeight - 1);
+
+	ctx.beginPath();
+	ctx.arc(labelX + pad + swatch / 2, labelY + labelHeight / 2, 4, 0, 2 * Math.PI, false);
+	ctx.fillStyle = color;
+	ctx.fill();
+	ctx.strokeStyle = "#ffffff";
+	ctx.lineWidth = 1;
+	ctx.stroke();
+
+	var textX = labelX + pad + swatch + 4;
+	if (icon && icon.complete && icon.naturalWidth) {
+		ctx.drawImage(icon, textX, labelY + (labelHeight - iconSize) / 2, iconSize, iconSize);
+		textX += iconSize + 4;
+	}
+	ctx.fillStyle = "#ffffff";
+	ctx.fillText(text, textX, labelY + labelHeight / 2 + 1);
+	ctx.restore();
+};
+
+DrawTogether.prototype.flushCursorUpdate = function flushCursorUpdate() {
+	if (this.cursorSendTimeout) {
+		clearTimeout(this.cursorSendTimeout);
+		this.cursorSendTimeout = null;
+	}
+	if (!this.network || !this.network.socket || !this.network.socket.connected || !this.current_room) {
+		this.pendingCursorPayload = undefined;
+		return;
+	}
+	this.network.socket.emit("cursor", this.pendingCursorPayload);
+	this.pendingCursorPayload = undefined;
+	this.lastCursorSent = Date.now();
+};
+
+DrawTogether.prototype.queueCursorUpdate = function queueCursorUpdate(coords, immediate) {
+	if (!this.network || !this.network.socket || !this.network.socket.connected || !this.current_room) return;
+
+	if (coords) {
+		var state = this.paint.getCursorState();
+		this.pendingCursorPayload = {
+			x: coords.x,
+			y: coords.y,
+			tool: state.tool,
+			size: state.size,
+			color: state.color
+		};
+	} else {
+		this.pendingCursorPayload = null;
+	}
+
+	var now = Date.now();
+	var delay = immediate ? 0 : Math.max(0, this.CURSOR_SEND_INTERVAL - (now - this.lastCursorSent));
+	if (delay === 0) {
+		this.flushCursorUpdate();
+	} else if (!this.cursorSendTimeout) {
+		this.cursorSendTimeout = setTimeout(this.flushCursorUpdate.bind(this), delay);
+	}
+};
+
+DrawTogether.prototype.setupCursorSharing = function setupCursorSharing() {
+	var self = this;
+	var canvas = this.paint.effectsCanvas;
+
+	function updateFromEvent(event) {
+		if (!self.current_room) return;
+		var targetCoords = self.paint.getCoords(event);
+		var scaledCoords = self.paint.scaledCoords(targetCoords, event);
+		var view = self.paint.public;
+		var world = {
+			x: view.leftTopX + scaledCoords[0] / view.zoom,
+			y: view.leftTopY + scaledCoords[1] / view.zoom
+		};
+		self.lastCursorWorld = world;
+		self.localCursorActive = true;
+		self.queueCursorUpdate(world, false);
+	}
+
+	function hideCursor() {
+		self.localCursorActive = false;
+		self.lastCursorWorld = null;
+		self.queueCursorUpdate(null, true);
+	}
+
+	var events = ["mousemove", "mousedown", "touchstart", "touchmove"];
+	for (var k = 0; k < events.length; k++) {
+		canvas.addEventListener(events[k], updateFromEvent);
+	}
+	canvas.addEventListener("mouseleave", hideCursor);
+	canvas.addEventListener("touchend", hideCursor);
+	canvas.addEventListener("touchcancel", hideCursor);
+	window.addEventListener("blur", hideCursor);
+
+	this.paint.addEventListener("cursorstatechange", function () {
+		if (self.localCursorActive && self.lastCursorWorld) {
+			self.queueCursorUpdate(self.lastCursorWorld, false);
+		}
+	});
+};
+
 DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 	// Bind all socket events
 	var self = this;
@@ -861,10 +1099,24 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 		self.updatePlayerList();
 	});
 
+	this.network.on("cursor", function (data) {
+		if (!data || typeof data.id === "undefined") return;
+		var cursor = self.normalizePlayerCursor(data.cursor);
+		for (var k = 0; k < self.playerList.length; k++) {
+			if (self.playerList[k].id == data.id) {
+				self.playerList[k].cursor = cursor;
+				break;
+			}
+		}
+	});
+
 	this.network.on("playerlist", function (list) {
 
 		// Instead of reassigning, remove players who arent on the new list
 		// and update their data TODO
+		for (var k = 0; k < list.length; k++) {
+			list[k].cursor = self.normalizePlayerCursor(list[k].cursor);
+		}
 		self.playerList = list;
 		self.updatePlayerList();
 	});
@@ -888,6 +1140,7 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 			}
 		}
 
+		player.cursor = self.normalizePlayerCursor(player.cursor);
 		self.playerList.push(player);
 		self.chat.addElementAsMessage(self.createPlayerJoinedDom(player), "chat-join-leave-message");
 		self.chat.playJoinBeep();
@@ -1389,6 +1642,13 @@ DrawTogether.prototype.setName = function setName(name) {
 DrawTogether.prototype.setRoom = function setRoom(room) {
 	this.current_room = room;
 	this.isDrawing = false;
+	this.localCursorActive = false;
+	this.lastCursorWorld = null;
+	this.pendingCursorPayload = undefined;
+	if (this.cursorSendTimeout) {
+		clearTimeout(this.cursorSendTimeout);
+		this.cursorSendTimeout = null;
+	}
 	this.roomInput.value = room;
 	this.clearTeleportHistory();
 
@@ -1661,6 +1921,7 @@ DrawTogether.prototype.initDom = function initDom() {
 	this.createRoomInformation();
 	//this.createGameInformation();
 	this.createDrawZone();
+	this.setupCursorSharing();
 	this.createControls();
 	this.createMessage();
 

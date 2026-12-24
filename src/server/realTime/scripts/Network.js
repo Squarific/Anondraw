@@ -38,6 +38,7 @@ var MAX_FILL_RECTS = 20000;
 var MAX_MOVE_PIXELS = 500000;
 var MAX_MOVE_IMAGE_CHARS = 4000000;
 var IMAGE_IMPORT_MIN_REP = 25;
+var CURSOR_TOOLS = ["brush", "eraser", "fill", "line", "block", "text", "picker", "zoom", "grab", "select", "move", "copy", "importimage"];
 
 function isIntegerNumber (value) {
 	return typeof value === "number" && isFinite(value) && Math.floor(value) === value;
@@ -707,7 +708,8 @@ Protocol.prototype.getUserList = function getUserList (room) {
 			memberlevel: socket.memberlevel,
 			drawing: !!socket.isDrawing,
 			afk: !!socket.afk,
-			gamescore: socket.gamescore
+			gamescore: socket.gamescore,
+			cursor: socket.cursor || null
 		});
 	}
 
@@ -1595,6 +1597,7 @@ Protocol.prototype.bindIO = function bindIO () {
 					// Leave our current room
 					socket.redoStack = [];
 					socket.isDrawing = false;
+					socket.cursor = null;
 					if (socket.room)
 						socket.broadcast.to(socket.room).emit("leave", { id: socket.id });
 					socket.leave(socket.room);
@@ -1637,7 +1640,8 @@ Protocol.prototype.bindIO = function bindIO () {
 						memberlevel: socket.memberlevel,
 						drawing: !!socket.isDrawing,
 						afk: !!socket.afk,
-						gamescore: socket.gamescore
+						gamescore: socket.gamescore,
+						cursor: socket.cursor || null
 					});
 
 					protocol.register.updatePlayerCount();
@@ -1698,6 +1702,33 @@ Protocol.prototype.bindIO = function bindIO () {
 
 			socket.isDrawing = isDrawing;
 			protocol.io.to(socket.room).emit("drawingstatus", { id: socket.id, drawing: isDrawing });
+		});
+
+		socket.on("cursor", function (data) {
+			if (!socket.room) return;
+
+			if (!data || typeof data !== "object") {
+				socket.cursor = null;
+				socket.broadcast.to(socket.room).emit("cursor", { id: socket.id, cursor: null });
+				return;
+			}
+
+			var x = data.x, y = data.y;
+			if (typeof x !== "number" || typeof y !== "number" || !isFinite(x) || !isFinite(y)) return;
+			if (Math.abs(x) > 1000000000 || Math.abs(y) > 1000000000) return;
+
+			var now = Date.now();
+			if (socket.lastCursorTime && now - socket.lastCursorTime < 25) return;
+			socket.lastCursorTime = now;
+
+			var tool = CURSOR_TOOLS.indexOf(data.tool) !== -1 ? data.tool : "brush";
+			var size = Number(data.size);
+			if (!isFinite(size) || size <= 0) size = 1;
+			if (size > 1000) size = 1000;
+			var color = typeof data.color === "string" && /^[#(),.%a-zA-Z0-9\s-]{1,64}$/.test(data.color) ? data.color : "#000000";
+
+			socket.cursor = { x: x, y: y, tool: tool, size: size, color: color };
+			socket.broadcast.to(socket.room).emit("cursor", { id: socket.id, cursor: socket.cursor });
 		});
 
 		socket.on("redo", function () {
