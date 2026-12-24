@@ -1207,6 +1207,9 @@ DrawTogether.prototype.closeRoomWindow = function () {
 };
 
 DrawTogether.prototype.initDom = function initDom() {
+	this.chatHidden = localStorage.getItem("drawtogether-hide-chat") === "true";
+	this.container.classList.toggle("drawtogether-chat-hidden", this.chatHidden);
+
 	// Create the chat, drawzone and controls
 	this.createChat();
 	this.createRoomInformation();
@@ -1560,7 +1563,35 @@ DrawTogether.prototype.createChat = function createChat() {
 	chatContainer.className = "drawtogether-chat-container";
 	this.chat = new Chat(chatContainer, this.sendMessage.bind(this), this.userSettings, this.emotesHash);
 	this.chatContainer = chatContainer;
+
+	var chatToggleButton = this.container.appendChild(document.createElement("div"));
+	chatToggleButton.className = "drawtogether-chat-toggle";
+	chatToggleButton.addEventListener("click", this.toggleChat.bind(this));
+	this.chatToggleButton = chatToggleButton;
+	this.updateChatToggleButton();
+
 	this.chat.addMessage("Welcome to anondraw, the free interactive group drawing app.");
+};
+
+DrawTogether.prototype.updateChatToggleButton = function updateChatToggleButton() {
+	if (!this.chatToggleButton) return;
+
+	this.chatToggleButton.textContent = this.chatHidden ? "Show chat" : "Hide chat";
+	this.chatToggleButton.title = this.chatHidden
+		? "Show the chat and player list"
+		: "Hide the chat and player list for a bigger drawing area";
+};
+
+DrawTogether.prototype.setChatHidden = function setChatHidden(hidden) {
+	this.chatHidden = !!hidden;
+	this.container.classList.toggle("drawtogether-chat-hidden", this.chatHidden);
+	localStorage.setItem("drawtogether-hide-chat", this.chatHidden ? "true" : "false");
+	this.updateChatToggleButton();
+	if (this.paint) this.paint.resize();
+};
+
+DrawTogether.prototype.toggleChat = function toggleChat() {
+	this.setChatHidden(!this.chatHidden);
 };
 
 DrawTogether.prototype.setLoadImage = function setLoadImage(loadTime) {

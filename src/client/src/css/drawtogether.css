@@ -912,6 +912,45 @@ input.paint-texttool {
 	display:none;
 }
 
+.drawtogether-chat-toggle {
+	position:absolute;
+	top:50%;
+	right:20rem;
+	transform:translateY(-50%);
+	z-index:150;
+	padding:.8em .35em;
+	background:#456789;
+	color:#fff;
+	font-family:"Noto Sans", sans-serif;
+	font-size:.8em;
+	line-height:1;
+	white-space:nowrap;
+	writing-mode:vertical-rl;
+	cursor:pointer;
+	border-radius:.3em 0 0 .3em;
+	user-select:none;
+	-webkit-user-select:none;
+	transition:background-color .1s;
+}
+
+.drawtogether-chat-toggle:hover {
+	background:#233445;
+}
+
+.drawtogether-chat-hidden .drawtogether-chat-container,
+.drawtogether-chat-hidden .drawtogether-info-container {
+	display:none;
+}
+
+.drawtogether-chat-hidden .drawtogether-paint-container,
+.drawtogether-chat-hidden .drawtogether-control-container {
+	width:100%;
+}
+
+.drawtogether-chat-hidden .drawtogether-chat-toggle {
+	right:0;
+}
+
 @media (max-width: 1550px) {
   .adcontainer.drawtogether-question {
     zoom: 0.5;
