@@ -1223,9 +1223,26 @@ input.paint-texttool {
   .drawtogether-chat-toggle {
     display:none !important;
   }
-  .popout-button,
   .addthis_sharing_toolbox {
     display:none;
+  }
+  .popout-button {
+    display:block;
+    position:absolute;
+    top:.5em;
+    right:.35em;
+    width:2.6em;
+    height:2.6em;
+    padding:.45em;
+    background:#456789;
+    border-radius:.4em;
+    box-shadow:0 .15em 0 #233445;
+    z-index:116;
+    box-sizing:border-box;
+  }
+  .popout-button img {
+    width:100%;
+    height:100%;
   }
 
   /* Compact top app bar */
@@ -1282,12 +1299,6 @@ input.paint-texttool {
     box-sizing:border-box;
     white-space:nowrap;
   }
-  .drawtogether-control-container [data-control-name="premium"],
-  .drawtogether-control-container [data-control-name="discord"],
-  .drawtogether-control-container [data-control-name="github"],
-  .drawtogether-control-container [data-control-name="mods"] {
-    display:none !important;
-  }
 
   /* Drawing view */
   .drawtogether-paint-container {
@@ -1306,7 +1317,7 @@ input.paint-texttool {
     position:absolute;
     top:.3em;
     left:.3em;
-    right:.3em;
+    right:3.6em;
     width:auto;
     display:flex;
     align-items:center;
@@ -1477,15 +1488,6 @@ input.paint-texttool {
     vertical-align:middle;
     pointer-events:none;
   }
-  .drawtogether-paint-container .mouse-coords .anim-manager-button,
-  .drawtogether-paint-container .mouse-coords .tilesmap-button,
-  .drawtogether-paint-container .mouse-coords .clickablearea-button,
-  .drawtogether-paint-container .mouse-coords .region-view-button,
-  .drawtogether-paint-container .mouse-coords .history-back-button,
-  .drawtogether-paint-container .mouse-coords .share-location-button {
-    display:none !important;
-  }
-
   /* Floating panels become bottom sheets */
   .coords-window {
     position:absolute;
