@@ -622,6 +622,21 @@ PlayerDatabase.prototype.renameFavorite = function renameFavorite(userid, x, y, 
 	);
 };
 
+PlayerDatabase.prototype.setFavoritePublic = function setFavoritePublic(userid, x, y, name, room, isPublic, callback) {
+	this.database.query("UPDATE favorites SET isPublic = ? WHERE room = ? AND owner = ? AND x = ? AND y = ? AND name = ?",
+		[isPublic ? 1 : 0, room, userid, x, y, name],
+		function (err) {
+			if (err) {
+				callback("Database error. Please contact an admin. (SETFAVORITEPUBLIC)");
+				console.log("Set favorite public database error", err);
+				return;
+			}
+
+			callback(null);
+		}
+	);
+};
+
 PlayerDatabase.prototype.getFavorites = function getFavorites(userid, room, callback) {
 	this.database.query("SELECT * FROM favorites WHERE room = ? AND owner = ?",
 		[room, userid],
@@ -634,6 +649,21 @@ PlayerDatabase.prototype.getFavorites = function getFavorites(userid, room, call
 
 			callback(null, rows);
 		}.bind(this)
+	);
+};
+
+PlayerDatabase.prototype.getPublicFavorites = function getPublicFavorites(room, callback) {
+	this.database.query("SELECT favorites.owner, favorites.x, favorites.y, favorites.room, favorites.name, users.last_username AS ownerName FROM favorites INNER JOIN users ON users.id = favorites.owner WHERE favorites.room = ? AND favorites.isPublic = 1 ORDER BY favorites.name, favorites.x, favorites.y",
+		[room],
+		function (err, rows) {
+			if (err) {
+				callback("Database error. Please contact an admin. (GETPUBLICFAVORITES)");
+				console.log("Get public favorites database error", err);
+				return;
+			}
+
+			callback(null, rows);
+		}
 	);
 };
 

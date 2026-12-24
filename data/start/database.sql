@@ -174,6 +174,7 @@ CREATE TABLE IF NOT EXISTS favorites (
     y BIGINT,
     room VARCHAR(255),
     name VARCHAR(255),
+    isPublic TINYINT(1) NOT NULL DEFAULT 0,
     INDEX (room, owner, x, y)
 );
 
