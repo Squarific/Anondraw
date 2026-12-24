@@ -704,7 +704,7 @@ PlayerDatabase.prototype.addProtectedRegion = function addProtectedRegion(userid
 						return;
 					}
 
-					this.database.query("INSERT INTO regions (owner, minX, minY, maxX, maxY, room, minRepAllowed) VALUES (?, ?, ?, ?, ?, ?, ?)", [userid, minX, minY, maxX, maxY, room, DEFAULT_MIN_REGION_REP], function (err) {
+					this.database.query("INSERT INTO regions (owner, minX, minY, maxX, maxY, room, minRepAllowed, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [userid, minX, minY, maxX, maxY, room, DEFAULT_MIN_REGION_REP, new Date()], function (err) {
 						if (err) {
 							callback("Database error. Please contact an admin. (ADDPREGIONINSERT)");
 							console.log("Add protected region database error", err);
@@ -748,7 +748,7 @@ PlayerDatabase.prototype.removeProtectedRegion = function removeProtectedRegion(
 };
 
 PlayerDatabase.prototype.getProtectedRegions = function getProtectedRegions(room, callback) {
-	this.database.query("SELECT regions.id, name, owner, minX, minY, maxX, maxY, minRepAllowed, users.last_username FROM regions inner join users on users.id = regions.owner WHERE room = ? ORDER BY id;",
+	this.database.query("SELECT regions.id, created, name, owner, minX, minY, maxX, maxY, minRepAllowed, users.last_username FROM regions inner join users on users.id = regions.owner WHERE room = ? ORDER BY id;",
 		[room], function (err, rows, fields) {
 			if (err) {
 				callback("Database error. Please contact an admin. (GETPREGION)");
