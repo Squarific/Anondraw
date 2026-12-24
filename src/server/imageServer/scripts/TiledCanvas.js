@@ -334,6 +334,26 @@ TiledCanvas.prototype.drawFunctions = {
 
         tiledCanvas.drawingRegion(minX, minY, maxX, maxY, 0);
         tiledCanvas.executeNoRedraw(callback);
+    },
+    image: function (ctx, drawing, tiledCanvas, callback) {
+        if (!drawing ||
+            typeof drawing.x !== "number" || typeof drawing.y !== "number" ||
+            typeof drawing.width !== "number" || typeof drawing.height !== "number") {
+            callback();
+            return;
+        }
+        if (drawing.width <= 0 || drawing.height <= 0 ||
+            drawing.width * drawing.height > MAX_MOVE_PIXELS || !drawing._image) {
+            callback();
+            return;
+        }
+
+        ctx.save();
+        ctx.drawImage(drawing._image, drawing.x, drawing.y, drawing.width, drawing.height);
+        ctx.restore();
+
+        tiledCanvas.drawingRegion(drawing.x, drawing.y, drawing.x + drawing.width - 1, drawing.y + drawing.height - 1, 0);
+        tiledCanvas.executeNoRedraw(callback);
     }
 };
 

@@ -156,6 +156,7 @@ DrawTogether.prototype.KICKBAN_MIN_REP = 50;
 DrawTogether.prototype.REGION_MIN_REP = 30;
 DrawTogether.prototype.MODERATE_REGION_MIN_REP = 100;
 DrawTogether.prototype.IGNORE_INK_REP = 50;
+DrawTogether.prototype.IMAGE_IMPORT_MIN_REP = 25;
 
 // After how much time should we remind moderators of their duty?
 DrawTogether.prototype.MODERATORWELCOMEWINDOWOPENAFTER = 2 * 7 * 24 * 60 * 60 * 1000;
@@ -2244,6 +2245,12 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 		this.displayMessage(event.message);
 	}.bind(this));
 
+	this.paint.addEventListener("imageerror", function (event) {
+		this.displayMessage(event.message);
+	}.bind(this));
+
+	this.paint.addEventListener("importimage", this.openImportImageWindow.bind(this));
+
 	this.paint.addEventListener("select", this.handlePaintSelection.bind(this));
 
 	function setHash() {
@@ -3360,6 +3367,134 @@ DrawTogether.prototype.startSelectionMove = function startSelectionMove(mode, fr
 	if (this.paint.startMovePlacement(from, to, mode)) {
 		this.displayMessage("Click to place the selection. Right-click or Esc to cancel.");
 	}
+};
+
+DrawTogether.prototype.openImportImageWindow = function openImportImageWindow() {
+	if ((this.reputation || 0) < this.IMAGE_IMPORT_MIN_REP) {
+		this.displayMessage("Importing images requires at least " + this.IMAGE_IMPORT_MIN_REP + " reputation.");
+		return;
+	}
+
+	var self = this;
+	var windowDom = this.gui.createWindow({ title: "Import image" });
+	windowDom.classList.add("import-image-window");
+
+	var content = windowDom.appendChild(document.createElement("div"));
+	content.className = "import-image-content";
+
+	var help = content.appendChild(document.createElement("div"));
+	help.className = "import-image-help";
+	help.appendChild(document.createTextNode("Choose a local image file or enter an image URL."));
+
+	var fileRow = content.appendChild(document.createElement("div"));
+	fileRow.className = "import-image-row";
+	var fileLabel = fileRow.appendChild(document.createElement("span"));
+	fileLabel.className = "import-image-label";
+	fileLabel.appendChild(document.createTextNode("File"));
+	var fileInput = fileRow.appendChild(document.createElement("input"));
+	fileInput.type = "file";
+	fileInput.accept = "image/png,image/jpeg,image/webp,image/gif";
+	fileInput.className = "import-image-file";
+
+	var urlRow = content.appendChild(document.createElement("div"));
+	urlRow.className = "import-image-row";
+	var urlLabel = urlRow.appendChild(document.createElement("span"));
+	urlLabel.className = "import-image-label";
+	urlLabel.appendChild(document.createTextNode("URL"));
+	var urlInput = urlRow.appendChild(document.createElement("input"));
+	urlInput.type = "text";
+	urlInput.placeholder = "https://...";
+	urlInput.className = "import-image-url";
+	var loadButton = urlRow.appendChild(document.createElement("div"));
+	loadButton.className = "drawtogether-button import-image-button";
+	loadButton.appendChild(document.createTextNode("Load"));
+
+	var status = content.appendChild(document.createElement("div"));
+	status.className = "import-image-status";
+
+	var actions = content.appendChild(document.createElement("div"));
+	actions.className = "import-image-actions";
+	var cancelButton = actions.appendChild(document.createElement("div"));
+	cancelButton.className = "drawtogether-button import-image-button";
+	cancelButton.appendChild(document.createTextNode("Cancel"));
+
+	function closeWindow() {
+		if (windowDom.parentNode) windowDom.parentNode.removeChild(windowDom);
+	}
+
+	function setStatus(message) {
+		status.textContent = message || "";
+	}
+
+	function handleResult(err, result) {
+		if (err) {
+			setStatus(err);
+			return;
+		}
+		closeWindow();
+		if (self.paint.startImagePlacement(result.image, result.width, result.height)) {
+			self.displayMessage("Click to place the image, move or drag to size it, then click again to confirm. Right-click or Esc cancels.");
+		}
+	}
+
+	function loadUrl() {
+		var url = urlInput.value.trim();
+		if (!url) {
+			setStatus("Enter an image URL.");
+			return;
+		}
+		if (!/^https?:\/\//i.test(url)) {
+			setStatus("Image URL must start with http:// or https://.");
+			return;
+		}
+		setStatus("Loading image...");
+		self.loadImportedImageFromUrl(url, handleResult);
+	}
+
+	fileInput.addEventListener("change", function () {
+		var file = fileInput.files && fileInput.files[0];
+		if (!file) return;
+		setStatus("Loading image...");
+		self.paint.loadImportedImageFile(file, handleResult);
+	});
+	loadButton.addEventListener("click", loadUrl);
+	urlInput.addEventListener("keydown", function (event) {
+		if (event.keyCode === 13) {
+			event.preventDefault();
+			loadUrl();
+		}
+	});
+	cancelButton.addEventListener("click", closeWindow);
+};
+
+DrawTogether.prototype.loadImportedImageFromUrl = function loadImportedImageFromUrl(url, callback) {
+	var self = this;
+	if (typeof fetch !== "function") {
+		callback("Could not load the image from the URL.");
+		return;
+	}
+
+	fetch(url).then(function (response) {
+		if (!response.ok) throw new Error("HTTP " + response.status);
+		return response.blob();
+	}).then(function (blob) {
+		if (!blob || !blob.type || blob.type.indexOf("image/") !== 0) {
+			throw new Error("URL did not return an image");
+		}
+		var objectUrl = URL.createObjectURL(blob);
+		var image = new Image();
+		image.onload = function () {
+			URL.revokeObjectURL(objectUrl);
+			self.paint.normalizeImportedImage(image, callback);
+		};
+		image.onerror = function () {
+			URL.revokeObjectURL(objectUrl);
+			callback("Could not load the image from the URL.");
+		};
+		image.src = objectUrl;
+	}).catch(function (err) {
+		callback("Could not load image from URL: " + (err && err.message ? err.message : "request failed") + ". The image host must allow cross-origin access.");
+	});
 };
 
 DrawTogether.prototype.createClickableArea = function createClickableArea(from, to) {
@@ -4624,6 +4759,13 @@ DrawTogether.prototype.inkUsageFromDrawing = function inkUsageFromDrawing(drawin
 		return this.fillPixelCount(drawing);
 
 	if (drawing && drawing.type === "move") {
+		var width = drawing.width, height = drawing.height;
+		if (typeof width === "number" && typeof height === "number" && width > 0 && height > 0)
+			return Math.ceil(width * height);
+		return 0;
+	}
+
+	if (drawing && drawing.type === "image") {
 		var width = drawing.width, height = drawing.height;
 		if (typeof width === "number" && typeof height === "number" && width > 0 && height > 0)
 			return Math.ceil(width * height);

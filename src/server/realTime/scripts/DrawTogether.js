@@ -390,6 +390,12 @@ DrawTogether.prototype.inkUsageFromDrawing = function inkUsageFromDrawing (drawi
 		return 0;
 	}
 
+	if (drawing && drawing.type === "image") {
+		if (typeof drawing.width === "number" && typeof drawing.height === "number" && drawing.width > 0 && drawing.height > 0)
+			return drawing.width * drawing.height;
+		return 0;
+	}
+
 	// If its a brush the ink usage is (size * size)
 	// If it is a line the ink usage is (size * length)
 	var length = drawing.size;

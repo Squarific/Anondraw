@@ -563,7 +563,7 @@ fs.readFile("./images/background.png", function (err, transparentBytes) {
 
 					var moveDrawings = [];
 					for (var mi = 0; mi < data.length; mi++) {
-						if (data[mi] && data[mi].type === "move") moveDrawings.push(data[mi]);
+						if (data[mi] && (data[mi].type === "move" || data[mi].type === "image")) moveDrawings.push(data[mi]);
 					}
 
 					if (moveDrawings.length === 0) {

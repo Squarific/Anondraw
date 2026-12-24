@@ -1709,3 +1709,63 @@ input.paint-texttool {
 .layers-container .layer-add-button:hover {
   background: #e6e6e6;
 }
+
+/* Import image window */
+.import-image-window {
+  min-width: 24em;
+}
+
+.import-image-content {
+  padding: 0.8em;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+  color: #233445;
+  font-size: 0.95em;
+}
+
+.import-image-help {
+  font-size: 0.9em;
+}
+
+.import-image-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.import-image-label {
+  min-width: 2.5em;
+  font-weight: 700;
+}
+
+.import-image-row input[type="text"] {
+  flex: 1;
+  min-width: 12em;
+  padding: 0.35em;
+  border: 1px solid #9fb3c8;
+  border-radius: 0.2em;
+}
+
+.import-image-file {
+  flex: 1;
+  min-width: 0;
+}
+
+.import-image-button {
+  margin: 0;
+  padding: 0.4em 0.8em;
+  cursor: pointer;
+}
+
+.import-image-status {
+  min-height: 1.2em;
+  color: #8b2f2f;
+  font-size: 0.9em;
+  white-space: pre-wrap;
+}
+
+.import-image-actions {
+  display: flex;
+  justify-content: flex-end;
+}
