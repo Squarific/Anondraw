@@ -970,6 +970,10 @@ input.paint-texttool {
     margin-left: 0.3em;
 }
 
+.control-button.random-drawing-button {
+    margin-left: 0.3em;
+}
+
 .control-button.tilesmap-button {
     margin-left: 0.3em;
 }
