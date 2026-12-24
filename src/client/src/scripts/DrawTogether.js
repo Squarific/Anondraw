@@ -129,29 +129,6 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 
 	setInterval(this.displayTip.bind(this), 5 * 60 * 1000);
 	setTimeout(this.autoMoveScreen.bind(this), 0);
-
-
-	setInterval(function () {
-		if (!this.memberlevel) {
-			// Fix for the ad that sometimes appears randomly
-			var prevAd = document.getElementById("amzn-assoc-ad-123acff2-6857-4569-a250-fd703f6a941d");
-			prevAd.parentNode.removeChild()
-
-			// Amazon ad code
-			var div = document.createElement("div");
-			var ad = div.appendChild(document.createElement("div"));
-			ad.id = "amzn-assoc-ad-123acff2-6857-4569-a250-fd703f6a941d";
-
-			var script = div.appendChild(document.createElement("script"));
-			script.src = "//z-na.amazon-adsystem.com/widgets/onejs?MarketPlace=US&adInstanceId=123acff2-6857-4569-a250-fd703f6a941d";
-			this.chat.addElementAsMessage(div);
-
-			// Fix for adding multiple ads with the same id
-			setTimeout(function () {
-				ad.id = "";
-			}, 1000);
-		}
-	}.bind(this), 10 * 60 * 1000);
 }
 
 // Hardcoded values who should probably be refactored to the server
@@ -162,8 +139,6 @@ DrawTogether.prototype.IGNORE_INK_REP = 50;
 
 // After how much time should we remind moderators of their duty?
 DrawTogether.prototype.MODERATORWELCOMEWINDOWOPENAFTER = 2 * 7 * 24 * 60 * 60 * 1000;
-DrawTogether.prototype.SCUTTLERS_MESSAGE_EVERY = 6 * 24 * 60 * 60 * 1000;
-DrawTogether.prototype.SUPPORT_MESSAGE_EVERY = 5 * 24 * 60 * 60 * 1000;
 DrawTogether.prototype.PREMIUM_WINDOW_EVERY = 2 * 7 * 24 * 60 * 60 * 1000;
 
 // Currently only client side enforced
@@ -923,26 +898,6 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 			this.paint.addPublicDrawings(this.decodeDrawings(drawings));
 			this.chat.addMessage("Invite people", "https://www.anondraw.com/#" + room + number);
 
-
-			setTimeout(function () {
-				if (!this.memberlevel) {
-					// Fix for the ad that sometimes appears randomly
-					var prevAd = document.getElementById("amzn-assoc-ad-123acff2-6857-4569-a250-fd703f6a941d");
-					if(prevAd)
-						prevAd.parentNode.removeChild()
-					// Amazon ad code
-					var div = document.createElement("div");
-					var ad = div.appendChild(document.createElement("div"));
-					ad.id = "amzn-assoc-ad-123acff2-6857-4569-a250-fd703f6a941d";
-					var script = div.appendChild(document.createElement("script"));
-					script.src = "//z-na.amazon-adsystem.com/widgets/onejs?MarketPlace=US&adInstanceId=123acff2-6857-4569-a250-fd703f6a941d";
-					this.chat.addElementAsMessage(div);
-					setTimeout(function () {
-						ad.id = "";
-					}, 1000);
-				}
-			}.bind(this), 15000);
-
 			if (this.account.uKey) {
 				this.getFavorites();
 				this.getMyProtectedRegions();
@@ -962,12 +917,6 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 				|| Date.now() - parseInt(localStorage.getItem("premium_window")) > this.PREMIUM_WINDOW_EVERY)) {
 				localStorage.setItem("premium_window", Date.now());
 				this.openPremiumBuyWindow();
-
-				// Ha lets just self promote scuttlers then
-			} else if (!localStorage.getItem("scuttlers_released")
-				|| Date.now() - parseInt(localStorage.getItem("scuttlers_released")) > this.SCUTTLERS_MESSAGE_EVERY) {
-				localStorage.setItem("scuttlers_released", Date.now());
-				this.createScuttlersOverlay();
 			}
 
 			this.clickableAreas = clickableAreas || [];
@@ -1002,8 +951,6 @@ DrawTogether.prototype.joinGame = function joinGame() {
 			this.paint.drawDrawings("public", this.decodeDrawings(drawings));
 			this.chat.addMessage("Welcome to anondraw, enjoy your game!");
 			this.chat.addMessage("Invite friends:", "https://www.anondraw.com/#" + room);
-
-			this.chat.addMessage("Check out my upcoming game scuttlers", "https://www.youtube.com/watch?v=pE737MO-8YQ");
 
 			if (this.account.uKey) {
 				this.getFavorites();
@@ -5203,14 +5150,6 @@ DrawTogether.prototype.createAccountWindow = function createAccountWindow() {
 				this.openPremiumBuyWindow();
 			}.bind(this));
 
-			var bountiesButton = formContainer.appendChild(document.createElement("div"));
-			bountiesButton.appendChild(document.createTextNode("Bounties"));
-			bountiesButton.className = "drawtogether-button";
-			bountiesButton.addEventListener("click", function () {
-				this.closeAccountWindow();
-				this.openBountyWindow();
-			}.bind(this));
-
 			var logoutButton = formContainer.appendChild(document.createElement("div"));
 			logoutButton.appendChild(document.createTextNode("Logout"));
 			logoutButton.className = "drawtogether-button drawtogether-logout-button";
@@ -5429,32 +5368,6 @@ DrawTogether.prototype.toggleFollow = function toggleFollow() {
 	}
 };
 
-DrawTogether.prototype.createScuttlersOverlay = function createScuttlersOverlay() {
-	var shareWindow = this.container.appendChild(document.createElement("div"));
-	shareWindow.className = "drawtogether-sharewindow";
-	shareWindow.style.display = "block";
-
-	var h1 = shareWindow.appendChild(document.createElement("h1"));
-	h1.appendChild(document.createTextNode("Scuttlers has been released!"));
-
-	var preview = shareWindow.appendChild(document.createElement("div"));
-	preview.style.margin = "3em";
-	preview.innerHTML = '<iframe width="560" height="315" src="https://www.youtube.com/embed/pE737MO-8YQ" frameborder="0" allowfullscreen></iframe>';
-
-	var close = shareWindow.appendChild(document.createElement("a"));
-	close.appendChild(document.createTextNode("Bring me to steam"));
-	close.className = "drawtogether-button drawtogether-close-button";
-	close.href = "http://store.steampowered.com/app/689040/Scuttlers/";
-	close.target = "_blank";
-
-	var close = shareWindow.appendChild(document.createElement("div"));
-	close.appendChild(document.createTextNode("No thanks"));
-	close.className = "drawtogether-button drawtogether-close-button";
-	close.addEventListener("click", function () {
-		shareWindow.parentNode.removeChild(shareWindow);
-	});
-};
-
 DrawTogether.prototype.createShareWindow = function createShareWindow() {
 	var shareWindow = this.container.appendChild(document.createElement("div"));
 	shareWindow.className = "drawtogether-sharewindow";
@@ -5537,101 +5450,6 @@ DrawTogether.prototype.openDiscordWindow = function openDiscordWindow() {
 DrawTogether.prototype.openGithub = function openGithub() {
 	window.open("https://github.com/Squarific/anondraw");
 	ga('send', 'event', 'githubcollab', 'open');
-};
-
-DrawTogether.prototype.openScuttlersWindow = function openScuttlersWindow() {
-	var scuttlersWindow = this.gui.createWindow({ title: "Scuttlers trailer" });
-
-	ga("send", "event", "window", "scuttlers");
-
-	var content = scuttlersWindow.appendChild(document.createElement("div"));
-	content.className = "content";
-
-	var title = content.appendChild(document.createElement("h2"));
-	title.appendChild(document.createTextNode("Scuttlers trailer"));
-
-	var p = content.appendChild(document.createElement("p"));
-	p.appendChild(document.createTextNode("I'm developing a game called scuttlers. Feel free to check out the trailer and let me know what you think!"));
-
-	var video = content.appendChild(document.createElement("div"));
-	video.innerHTML = '<iframe width="560" height="315" src="https://www.youtube.com/embed/pE737MO-8YQ" frameborder="0" allowfullscreen></iframe>';
-
-	var p = content.appendChild(document.createElement("p"));
-	p.appendChild(document.createTextNode("More info: "));
-
-	var a = p.appendChild(document.createElement("a"));
-	a.href = "https://www.playscuttlers.com";
-	a.alt = "Scuttlers official website";
-	a.appendChild(document.createTextNode("https://www.playscuttlers.com"));
-};
-
-DrawTogether.prototype.openScuttlersDateWindow = function openScuttlersDateWindow() {
-	var scuttlersWindow = this.gui.createWindow({ title: "Scuttlers release announcement" });
-
-	ga("send", "event", "window", "scuttlersannouncement");
-
-	var content = scuttlersWindow.appendChild(document.createElement("div"));
-	content.className = "content";
-
-	var title = content.appendChild(document.createElement("h2"));
-	title.appendChild(document.createTextNode("Scuttlers release announcment"));
-
-	var p = content.appendChild(document.createElement("p"));
-	p.appendChild(document.createTextNode("We will be releasing 15 september! Our steam store page is also live:"));
-
-	var a = p.appendChild(document.createElement("a"));
-	a.href = "https://store.steampowered.com/app/689040/Scuttlers/";
-	a.alt = "steam store page";
-	a.appendChild(document.createTextNode("Steam store page."));
-
-	var video = content.appendChild(document.createElement("div"));
-	video.innerHTML = '<iframe width="560" height="315" src="https://www.youtube.com/embed/24KaGZwCB8s" frameborder="0" allowfullscreen></iframe>';
-
-	var p = content.appendChild(document.createElement("p"));
-	p.appendChild(document.createTextNode("More info: "));
-
-	var a = p.appendChild(document.createElement("a"));
-	a.href = "https://www.playscuttlers.com";
-	a.alt = "Scuttlers official website";
-	a.appendChild(document.createTextNode("https://www.playscuttlers.com"));
-};
-
-DrawTogether.prototype.openBountyWindow = function openBountyWindow() {
-	var scuttlersWindow = this.gui.createWindow({ title: "New way to support us" });
-
-	ga("send", "event", "window", "bounty");
-
-	var content = scuttlersWindow.appendChild(document.createElement("div"));
-	content.className = "content";
-
-	var title = content.appendChild(document.createElement("h2"));
-	title.appendChild(document.createTextNode("Introducing bountysource"));
-
-	var title = content.appendChild(document.createElement("h3"));
-	title.appendChild(document.createTextNode("How does it work."));
-
-	var p = content.appendChild(document.createElement("p"));
-	p.appendChild(document.createTextNode("You go to "));
-
-	var a = p.appendChild(document.createElement("a"));
-	a.href = "https://www.bountysource.com/trackers/11190661-squarific-anondraw";
-	a.title = "Anondraw bountysource";
-	a.target = "_blank";
-	a.appendChild(document.createTextNode("bountysource"));
-
-	p.appendChild(document.createTextNode(" and put a bounty on whatever feature you want to see. Anyone can then attempt to implement it for the bounty."));
-
-	p = content.appendChild(document.createElement("p"));
-	p.appendChild(document.createTextNode("To reward you in the meantime, putting a bounty also gives you rep. Just send a mail to bounty@anondraw.com with the amount you pledged. (0.5 euro = 1rep)."));
-
-	p = content.appendChild(document.createElement("p"));
-	p.appendChild(document.createTextNode("To add a feature to the bountysource list add an 'issue' to the github here: "));
-
-	var a = p.appendChild(document.createElement("a"));
-	a.href = "https://github.com/Squarific/Anondraw/issues";
-	a.title = "Anondraw github";
-	a.target = "_blank";
-	a.appendChild(document.createTextNode("github issues"));
 };
 
 DrawTogether.prototype.openReferralWindow = function openReferralWindow() {
@@ -6193,9 +6011,6 @@ DrawTogether.prototype.openModeratorWelcomeWindow = function openModeratorWelcom
 DrawTogether.prototype.createFAQDom = function createFAQDom() {
 	var faq = document.createElement("div");
 	faq.className = "drawtogether-faq";
-
-	var adContainer = faq.appendChild(document.createElement("div"));
-	adContainer.className = "adcontainer drawtogether-question";
 
 	var questions = [{
 		question: "What is anondraw?",

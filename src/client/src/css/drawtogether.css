@@ -1127,12 +1127,6 @@ input.paint-texttool {
 	right:0;
 }
 
-@media (max-width: 1550px) {
-  .adcontainer.drawtogether-question {
-    zoom: 0.5;
-  }
-}
-
 @media (min-width: 1175px) {
   .drawtogether-info-container,
   .drawtogether-chat-container,
