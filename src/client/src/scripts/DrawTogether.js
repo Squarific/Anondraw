@@ -26,6 +26,10 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.pendingCursorPayload = undefined;
 	this.cursorSendTimeout = null;
 	this.favList = [];
+	this.mobileView = "draw";
+	this.mobileTabs = null;
+	this.mobileTabDraw = null;
+	this.mobileTabChat = null;
 	this.publicFavorites = [];
 	this.publicFavoritesLoaded = false;
 	this.publicFavoritesError = null;
@@ -1946,6 +1950,7 @@ DrawTogether.prototype.initDom = function initDom() {
 	this.setupCursorSharing();
 	this.createControls();
 	this.createMessage();
+	this.createMobileTabs();
 
 	this.createShareWindow();
 	this.createAccountWindow();
@@ -2360,6 +2365,54 @@ DrawTogether.prototype.setChatHidden = function setChatHidden(hidden) {
 
 DrawTogether.prototype.toggleChat = function toggleChat() {
 	this.setChatHidden(!this.chatHidden);
+};
+
+DrawTogether.prototype.createMobileTabs = function createMobileTabs() {
+	var tabs = document.createElement("div");
+	tabs.className = "drawtogether-mobile-tabs";
+
+	function createTab(view, label, icon) {
+		var tab = tabs.appendChild(document.createElement("div"));
+		tab.className = "drawtogether-mobile-tab" + (view === "draw" ? " active" : "");
+		tab.dataset.view = view;
+		tab.setAttribute("role", "button");
+		tab.setAttribute("tabindex", "0");
+		tab.title = view === "chat" ? "Switch to chat" : "Switch to drawing";
+
+		var iconElement = tab.appendChild(document.createElement("i"));
+		iconElement.className = "fa fa-" + icon;
+		iconElement.setAttribute("aria-hidden", "true");
+
+		var labelElement = tab.appendChild(document.createElement("span"));
+		labelElement.textContent = label;
+
+		tab.addEventListener("click", this.setMobileView.bind(this, view));
+		tab.addEventListener("keydown", function (event) {
+			if (event.keyCode === 13 || event.keyCode === 32) {
+				event.preventDefault();
+				this.setMobileView(view);
+			}
+		}.bind(this));
+
+		return tab;
+	}
+
+	this.mobileTabDraw = createTab.call(this, "draw", "Draw", "paint-brush");
+	this.mobileTabChat = createTab.call(this, "chat", "Chat", "comments");
+	this.mobileTabs = tabs;
+	this.container.appendChild(tabs);
+};
+
+DrawTogether.prototype.setMobileView = function setMobileView(view) {
+	this.mobileView = view === "chat" ? "chat" : "draw";
+	this.container.classList.toggle("drawtogether-mobile-chat", this.mobileView === "chat");
+	if (this.mobileTabDraw) this.mobileTabDraw.classList.toggle("active", this.mobileView === "draw");
+	if (this.mobileTabChat) this.mobileTabChat.classList.toggle("active", this.mobileView === "chat");
+	if (this.mobileView === "chat") {
+		if (this.chat) this.chat.scrollChat();
+	} else if (this.paint) {
+		this.paint.resize();
+	}
 };
 
 DrawTogether.prototype.setLoadImage = function setLoadImage(loadTime) {

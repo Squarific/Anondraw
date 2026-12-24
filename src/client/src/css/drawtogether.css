@@ -1145,6 +1145,10 @@ input.paint-texttool {
 	width:100%;
 }
 
+.drawtogether-mobile-tabs {
+	display:none;
+}
+
 .drawtogether-chat-hidden .drawtogether-chat-toggle {
 	right:0;
 }
@@ -1166,153 +1170,540 @@ input.paint-texttool {
   }
   .content-container {
     left: 3em !important;
-  }
-  .menuItem {
-    display: block; 
-    width: inherit;
+    overflow: hidden;
   }
   .menu {
-    width: 3em;
+    width: 3em !important;
   }
-  .control-integer-input {
-    width: 5em
+  .menu a.menuItem {
+    display: block !important;
+    width: 3em !important;
+    padding: 0.7em 0 !important;
   }
-  .control-integer-output {
-    left: 33%
+  .menu i.menuIcon {
+    font-size: 1.5em !important;
+  }
+  .menu span.menuText {
+    display: none !important;
   }
   .furjbqy {
     display:none;
   }
-
-  .drawtogether-general-message {
-    right:1em;
-  }
-
   #fullscreen {
     left: auto;
     right: auto;
-    bottom: auto; 
+    bottom: auto;
     overflow-x:hidden;
   }
-  
- .fillParent {
-	 overflow:auto;
- }
-
-  .control-container .sp-replacer {
-    padding:0em;
-    min-width:1em;
-    margin:0 !important;
-    right:initial;
-  }
-  
-	.collab-container.collab-container {
-		display: flex;
-		left:initial;
-		right:initial;
-		bottom:initial;
-		top:initial;
-		flex-direction: row;
-		height:100%;
-		background:#323e4a;
-	}
-  
-	.drawtogether-chat-container,
-	.drawtogether-info-container,
-	.drawtogether-paint-container,
-	.drawtogether-control-container {
-		position:relative;
-		left:initial;
-		right:initial;
-		bottom:0;
-		top:1em;
-		width:95vw;
-		width:calc(100vw - 5em);
-		height: calc(100vh - 1em) !important;
-	}
-	
-	.drawtogether-chat-container {
-		order:2;
-		height: calc(86vh - 1em) !important;
-		position: relative;
-		top: calc(14vh - -1em);
-	}
-	
-	.drawtogether-info-container {
-		order:2;
-	}
-
-	.drawtogether-paint-container {
-		overflow:initial;
-		order:1;
-	}
-
-	.drawtogether-control-container {
-		order:0;
-	}
-	
-	.mouse-coords.mouse-coords {
-		left:initial !important;
-		top:0;
-		right: calc(4em - 100vw) !important;
-		width: calc(100vw - 4em) !important;
-		z-index: 100;
-		height:14vh
-	}
-	.control-button {
-                min-width: initial !important;
-        }
-
-  .control-container {
-    border-radius:0 !important;
-    margin-left:0 !important;
-    padding:0 !important;
+  .fillParent {
+    overflow:hidden;
   }
 
-  .control-container .control-button,
-  .control-container .control-integer {
+  .collab-container.collab-container {
+    position:absolute;
+    left:0;
+    right:0;
+    top:0;
+    bottom:0;
+    display:block;
+    width:auto;
+    height:auto;
+    overflow:hidden;
+    background:#1b2733;
+  }
+
+  .drawtogether-general-message {
+    right:.5em;
+    left:.5em;
+    top:.5em;
+    font-size:1em;
+    padding:.5em;
+  }
+
+  .drawtogether-chat-toggle {
+    display:none !important;
+  }
+  .popout-button,
+  .addthis_sharing_toolbox {
+    display:none;
+  }
+
+  /* Compact top app bar */
+  .drawtogether-control-container {
+    position:absolute;
+    top:0;
+    left:0;
+    right:0;
+    height:2.8rem;
+    width:100%;
+    display:flex;
+    align-items:center;
+    gap:.15em;
+    padding:.25em .35em;
+    background:#eef2f5;
+    overflow-x:auto;
+    overflow-y:hidden;
+    white-space:nowrap;
+    box-shadow:0 1px 4px rgba(0,0,0,.25);
+    z-index:140;
+    box-sizing:border-box;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:none;
+  }
+  .drawtogether-control-container::-webkit-scrollbar {
+    display:none;
+  }
+  .drawtogether-control-container .control-text-input {
+    flex:0 0 auto;
+    width:5.5em;
+    min-width:5.5em;
+    height:2.15rem;
+    line-height:2.15rem;
+    margin:0 .1em;
+    padding:.25em .4em;
+    border-radius:.35em;
+    font-size:.85em;
+    box-sizing:border-box;
+  }
+  .drawtogether-control-container .control-button {
+    flex:0 0 auto;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    height:2.15rem;
+    min-height:2.15rem;
+    line-height:1.1;
+    padding:0 .42em;
+    margin:0 .08em;
+    border-radius:.35em;
+    border-bottom:.18em solid #233445;
+    font-size:.75em;
+    font-weight:700;
+    box-sizing:border-box;
+    white-space:nowrap;
+  }
+  .drawtogether-control-container [data-control-name="premium"],
+  .drawtogether-control-container [data-control-name="discord"],
+  .drawtogether-control-container [data-control-name="github"],
+  .drawtogether-control-container [data-control-name="mods"] {
+    display:none !important;
+  }
+
+  /* Drawing view */
+  .drawtogether-paint-container {
+    position:absolute;
+    top:2.8rem;
+    left:0;
+    right:0;
+    bottom:3.3rem;
+    width:100%;
+    height:auto !important;
+    overflow:hidden;
+    background-color:#1b2733;
+  }
+
+  .drawtogether-paint-container .control-container {
+    position:absolute;
+    top:.3em;
+    left:.3em;
+    right:.3em;
+    width:auto;
+    display:flex;
+    align-items:center;
+    flex-wrap:nowrap;
+    overflow-x:auto;
+    overflow-y:hidden;
+    margin:0;
+    padding:.2em;
+    height:3em;
+    background:rgba(238,242,245,.95);
+    border-radius:.5em;
+    box-shadow:0 1px 5px rgba(0,0,0,.35);
+    z-index:115;
+    box-sizing:border-box;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:none;
+  }
+  .drawtogether-paint-container .control-container::-webkit-scrollbar {
+    display:none;
+  }
+  .drawtogether-paint-container .control-container > * {
+    flex:0 0 auto;
+  }
+  .drawtogether-paint-container .control-container .control-button {
+    width:2.6em;
+    height:2.6em;
+    min-width:2.6em;
+    min-height:2.6em;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    margin:0 .12em;
+    padding:.55em;
+    border:none;
+    border-radius:.4em;
+    box-sizing:border-box;
+    background:#456789;
+    box-shadow:0 .15em 0 #233445;
+    flex:0 0 auto;
+  }
+  .drawtogether-paint-container .control-container .control-button img {
+    height:1.25em;
+    width:1.25em;
+    margin:0;
+    vertical-align:middle;
+    pointer-events:none;
+  }
+  .drawtogether-paint-container .control-container .control-integer {
+    display:inline-flex;
+    align-items:center;
+    height:2.6em;
+    margin:0 .12em;
+    padding:0 .1em;
+    background:#e6edf2;
+    border-radius:.4em;
+    flex:0 0 auto;
+  }
+  .drawtogether-paint-container .control-container .control-integer .control-button {
+    width:1.9em;
+    min-width:1.9em;
+    height:2.15em;
+    min-height:2.15em;
+    padding:0;
+    margin:0;
+    font-size:.95em;
+    font-weight:700;
+    background:#456789;
+    box-shadow:none;
+    border-radius:.3em;
+  }
+  .drawtogether-paint-container .control-container .control-integer-output {
+    order:2;
+    position:static;
+    width:1.9em;
+    font-size:.75em;
+    color:#1b2733;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    pointer-events:none;
+  }
+  .drawtogether-paint-container .control-container .control-integer-input {
+    order:3;
+    width:4em;
+    margin:0 .15em;
+    padding:0;
+  }
+  .drawtogether-paint-container .control-container .control-integer-input + .control-button {
+    order:4;
+  }
+  .drawtogether-paint-container .control-container .sp-replacer {
+    flex:0 0 auto;
+    height:2.6em;
+    width:3.1em;
+    margin:0 .12em;
+    padding:.35em;
+    background:#456789;
+    border:none;
+    border-radius:.4em;
+    box-shadow:0 .15em 0 #233445;
+    box-sizing:border-box;
+  }
+  .drawtogether-paint-container .control-container .sp-preview {
+    height:1.9em !important;
+    width:1.7em;
     margin:0;
     border:none;
-    min-width:1em;
+    border-radius:.2em;
+  }
+  .drawtogether-paint-container .control-container .sp-dd {
+    padding:0 .15em;
+    line-height:1.9em;
+    color:#fff;
+    font-size:.8em;
   }
 
-  .drawtogether-control-container {
-    height: auto;
-    background:white;
-    padding:0;
-    overflow-y:auto;
-	box-shadow: initial;
-	width:36vw;
-  }
-  
-  .drawtogether-control-container .control-text-input {
-      margin: .3rem .5em;
-  }
-
-  .drawtogether-chat-container,
-  .drawtogether-info-container,
-  .drawtogether-control-container {
-    overflow-y: auto;
-  }
-
-  .drawtogether-control-container .control-text-input {
-	  margin: 0.1em;
-	  width:100%;
-	  width:calc(100% - 0.2em);
-  }
-  
-  .drawtogether-control-container .control-button {
-    display:block;
-    padding:1em;
+  /* Secondary canvas actions */
+  .drawtogether-paint-container .mouse-coords.mouse-coords {
+    left:.3em !important;
+    right:.3em !important;
+    bottom:.3em !important;
+    top:auto !important;
+    width:auto !important;
+    height:auto !important;
+    display:flex;
+    align-items:center;
+    gap:.15em;
+    padding:.2em;
+    background:rgba(238,242,245,.95);
     border:none;
-    height:initial;
-    line-height:initial;
-    margin:0.1em;
-    border-radius:0;
+    border-radius:.5em;
+    box-shadow:0 1px 5px rgba(0,0,0,.35);
+    overflow-x:auto;
+    overflow-y:hidden;
+    white-space:nowrap;
+    z-index:112;
+    box-sizing:border-box;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:none;
+  }
+  .drawtogether-paint-container .mouse-coords.mouse-coords::-webkit-scrollbar {
+    display:none;
+  }
+  .drawtogether-paint-container .mouse-coords input,
+  .drawtogether-paint-container .mouse-coords .coord-label {
+    display:none !important;
+  }
+  .drawtogether-paint-container .mouse-coords .control-button {
+    flex:0 0 auto;
+    width:2.6em;
+    height:2.6em;
+    min-width:2.6em;
+    margin:0 .08em;
+    padding:.55em;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    border:none;
+    border-radius:.4em;
+    box-sizing:border-box;
+    background:#456789;
+    box-shadow:0 .15em 0 #233445;
+  }
+  .drawtogether-paint-container .mouse-coords .control-button img {
+    height:1.2em;
+    width:1.2em;
+    margin:0;
+    vertical-align:middle;
+    pointer-events:none;
+  }
+  .drawtogether-paint-container .mouse-coords .anim-manager-button,
+  .drawtogether-paint-container .mouse-coords .tilesmap-button,
+  .drawtogether-paint-container .mouse-coords .clickablearea-button,
+  .drawtogether-paint-container .mouse-coords .region-view-button,
+  .drawtogether-paint-container .mouse-coords .history-back-button,
+  .drawtogether-paint-container .mouse-coords .share-location-button {
+    display:none !important;
   }
 
-  .messagecontainer {
-    margin-bottom: 3rem; }
+  /* Floating panels become bottom sheets */
+  .coords-window {
+    position:absolute;
+    left:.35em;
+    right:.35em;
+    bottom:.35em;
+    top:auto;
+    width:auto;
+    max-width:none;
+    max-height:72%;
+    padding:.6em;
+    background:#ececec;
+    border:1px solid #ccc;
+    border-radius:.55em;
+    box-shadow:0 2px 12px rgba(0,0,0,.35);
+    overflow-y:auto;
+    z-index:130;
+    -webkit-overflow-scrolling:touch;
+  }
+  .public-list-window {
+    left:.35em;
+    right:.35em;
+  }
+  .history-window {
+    bottom:.35em;
+    max-height:72%;
+  }
+  .favorites-window .favorite-container {
+    display:grid;
+    grid-template-columns:2.5em 1fr 1.3fr 2.5em;
+    grid-template-areas:"coord coord coord coord" "pencil public move delete";
+    gap:.2em;
+  }
+  .favorite-container .fav-coor-button {
+    grid-area:coord;
+    width:100%;
+    min-width:0;
+    box-sizing:border-box;
+  }
+  .favorite-container .fav-pencil-button {
+    grid-area:pencil;
+    width:100%;
+    min-width:0;
+    box-sizing:border-box;
+  }
+  .favorite-container .fav-public-button {
+    grid-area:public;
+    width:100%;
+    min-width:0;
+    box-sizing:border-box;
+  }
+  .favorite-container .fav-move-button {
+    grid-area:move;
+    width:100%;
+    min-width:0;
+    box-sizing:border-box;
+  }
+  .favorite-container .fav-delete-button {
+    grid-area:delete;
+    width:100%;
+    min-width:0;
+    box-sizing:border-box;
+  }
+  .favorite-container .rename-container {
+    left:0;
+    right:0;
+  }
+  .favorite-container .rename-input {
+    width:100%;
+    min-width:0;
+    box-sizing:border-box;
+  }
+  .regions-container .region-container {
+    display:flex;
+    flex-wrap:wrap;
+    gap:.2em;
+    align-items:center;
+  }
+  .regions-container .reg-position-button {
+    flex:1 1 100%;
+    min-width:0;
+    box-sizing:border-box;
+  }
+  .regions-container .reg-editpermissions-button {
+    min-width:2.6em;
+  }
+  .regions-container .reg-pencil-button,
+  .regions-container .reg-delete-button {
+    min-width:2.6em;
+  }
+  .layers-window .layer-row {
+    padding:.5em .45em;
+  }
+
+  /* Chat view */
+  .drawtogether-info-container,
+  .drawtogether-chat-container {
+    display:none !important;
+  }
+  .drawtogether-mobile-chat .drawtogether-paint-container {
+    display:none !important;
+  }
+  .drawtogether-mobile-chat .drawtogether-control-container {
+    display:none !important;
+  }
+  .drawtogether-mobile-chat .drawtogether-info-container {
+    display:block !important;
+    position:absolute;
+    top:0;
+    left:0;
+    right:0;
+    bottom:auto;
+    width:100%;
+    height:28%;
+    min-height:8em;
+    max-height:45%;
+    overflow-y:auto;
+    z-index:120;
+  }
+  .drawtogether-mobile-chat .drawtogether-info-container .drawtogether-pl-title {
+    display:none;
+  }
+  .drawtogether-mobile-chat .drawtogether-chat-container {
+    display:block !important;
+    position:absolute;
+    top:28%;
+    left:0;
+    right:0;
+    bottom:3.3rem;
+    width:100%;
+    height:auto !important;
+    overflow:hidden;
+    z-index:121;
+    background:#E0E5E7;
+    font-size:.9em;
+  }
+  .drawtogether-mobile-chat .drawtogether-info-container .drawtogether-info-playerlist {
+    max-height:none;
+  }
+  .drawtogether-chat-container .messagecontainer {
+    height:calc(100% - 3rem);
+    margin-bottom:0;
+  }
+  .drawtogether-chat-container .inputcontainer {
+    height:3rem;
+  }
+
+  /* Mobile view switcher */
+  .drawtogether-mobile-tabs {
+    display:flex;
+    align-items:stretch;
+    position:absolute;
+    left:0;
+    right:0;
+    bottom:0;
+    height:3.3rem;
+    padding:.25em;
+    gap:.35em;
+    background:#233445;
+    box-shadow:0 -1px 6px rgba(0,0,0,.35);
+    z-index:160;
+    box-sizing:border-box;
+  }
+  .drawtogether-mobile-tab {
+    flex:1;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:.4em;
+    margin:0;
+    background:#323e4a;
+    color:#bdcddd;
+    border-radius:.45em;
+    border-bottom:.2em solid #1b2733;
+    font-size:.95em;
+    font-weight:700;
+    cursor:pointer;
+    user-select:none;
+    -webkit-user-select:none;
+    box-sizing:border-box;
+  }
+  .drawtogether-mobile-tab.active {
+    background:#456789;
+    color:#fff;
+    border-bottom-color:#789170;
+  }
+  .drawtogether-mobile-tab i {
+    font-size:1.1em;
+  }
+
+  /* Dialogs and QuickSettings */
+  .drawtogether-window {
+    padding:.8em .5em;
+  }
+  .drawtogether-settingswindow-container {
+    max-width:100%;
+    box-sizing:border-box;
+  }
+  .drawtogether-roomwindow input,
+  .drawtogether-accountwindow input {
+    min-width:0;
+    width:100%;
+  }
+  .drawtogether-roomwindow .drawtogether-room-button {
+    min-width:0;
+    width:100%;
+  }
+  body > .msettings_main {
+    max-width:calc(100vw - 1em);
+    left:.5em !important;
+    right:.5em;
+    width:auto;
+    box-sizing:border-box;
+  }
+  .msettings_content {
+    max-height:60vh;
+    overflow-y:auto;
+  }
 }
 
 .addthis_sharing_toolbox {
