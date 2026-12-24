@@ -148,20 +148,27 @@ TiledCanvas.prototype.drawFunctions = {
         if (path.points.length === 1) {
             var pointX = path.points[0][0],
                 pointY = path.points[0][1] + FIX_CANVAS_PIXEL_SIZE;
-            if (path.captype == "square") {
+            ctx.save();
+            if (path.erase) {
+                ctx.globalCompositeOperation = "destination-out";
+                ctx.fillStyle = "#000000";
+            } else {
                 ctx.fillStyle = path.color.toRgbString();
+            }
+            if (path.captype == "square") {
                 ctx.fillRect(pointX - path.size / 2, pointY - path.size / 2, path.size, path.size);
             } else {
                 ctx.beginPath();
                 ctx.arc(pointX, pointY, path.size / 2, 0, 2 * Math.PI, false);
-                ctx.fillStyle = path.color.toRgbString();
                 ctx.fill();
             }
+            ctx.restore();
             tiledCanvas.drawingRegion(path.points[0][0], path.points[0][1], path.points[0][0], path.points[0][1], path.size);
             tiledCanvas.executeNoRedraw(callback);
             return;
         }
 
+        ctx.save();
         ctx.beginPath();
         ctx.moveTo(path.points[0][0], path.points[0][1] + FIX_CANVAS_PIXEL_SIZE);
 
@@ -179,7 +186,12 @@ TiledCanvas.prototype.drawFunctions = {
             maxY = Math.max(path.points[pointId][1], maxY);
         }
 
-        ctx.strokeStyle = path.color.toRgbString();
+        if (path.erase) {
+            ctx.globalCompositeOperation = "destination-out";
+            ctx.strokeStyle = "#000000";
+        } else {
+            ctx.strokeStyle = path.color.toRgbString();
+        }
         ctx.lineWidth = path.size;
 
         ctx.lineJoin = "round";
@@ -193,6 +205,7 @@ TiledCanvas.prototype.drawFunctions = {
         }
 
         ctx.stroke();
+        ctx.restore();
         tiledCanvas.drawingRegion(minX, minY, maxX, maxY, path.size);
         tiledCanvas.executeNoRedraw(callback);
     },
