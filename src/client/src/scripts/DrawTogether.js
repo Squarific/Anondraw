@@ -52,6 +52,13 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.regionViewButton = null;
 	this.regionViewPreviousTool = null;
 
+	this.teleportHistory = [];
+	this.teleportBackStack = [];
+	this.historyWindow = null;
+	this.historyContainer = null;
+	this.historyBackButton = null;
+	this.historyButton = null;
+
 	this.keybindingsWindow = null;
 	this.keybindingsContent = null;
 	this.keybindingsStatus = null;
@@ -165,6 +172,7 @@ DrawTogether.prototype.SOCKET_TIMEOUT = 10 * 1000;
 DrawTogether.prototype.TIME_BETWEEN_TIMEOUT_WARNINGS = 5 * 1000;
 DrawTogether.prototype.AFK_TIMEOUT = 5 * 60 * 1000;
 DrawTogether.prototype.AFK_CHECK_INTERVAL = 15 * 1000;
+DrawTogether.prototype.TELEPORT_HISTORY_LIMIT = 30;
 
 DrawTogether.prototype.defaultSettings = {
 	mode: "ask",                           // Mode: public, private, oneonone, join, game, main, ask, defaults to public
@@ -350,13 +358,120 @@ DrawTogether.prototype.handleGoto = function handleGoto(x, y) {
 	this.paint.goto(x, y);
 };
 
-DrawTogether.prototype.handleGotoAndCenter = function handleGotoAndCenter(x, y) {
+DrawTogether.prototype.handleGotoAndCenter = function handleGotoAndCenter(x, y, skipHistory) {
+	if (!skipHistory && this.current_room) {
+		var previous = this.getCurrentLocation();
+		if (previous) {
+			this.recordTeleport({ x: x, y: y }, { x: previous[0], y: previous[1] });
+		}
+	}
+
 	var screenSize = [this.paint.public.canvas.width / this.paint.public.zoom,
 	this.paint.public.canvas.height / this.paint.public.zoom];
 
 	var targetPosEnd = [x - screenSize[0] / 2,
 	y - screenSize[1] / 2];
 	this.handleGoto(targetPosEnd[0], targetPosEnd[1]);
+};
+
+DrawTogether.prototype.sameTeleportLocation = function sameTeleportLocation(a, b) {
+	if (!a || !b) return false;
+	return Math.round(a.x) === Math.round(b.x) && Math.round(a.y) === Math.round(b.y);
+};
+
+DrawTogether.prototype.recordTeleport = function recordTeleport(destination, previous, skipBackPush) {
+	if (!destination || typeof destination.x !== "number" || typeof destination.y !== "number" ||
+		isNaN(destination.x) || isNaN(destination.y)) return;
+
+	destination = { x: Math.round(destination.x), y: Math.round(destination.y) };
+	if (previous && (typeof previous.x !== "number" || typeof previous.y !== "number" ||
+		isNaN(previous.x) || isNaN(previous.y))) {
+		previous = null;
+	} else if (previous) {
+		previous = { x: Math.round(previous.x), y: Math.round(previous.y) };
+	}
+
+	if (previous && this.sameTeleportLocation(previous, destination)) return;
+
+	if (previous && !skipBackPush) {
+		this.teleportBackStack.push(previous);
+		if (this.teleportBackStack.length > this.TELEPORT_HISTORY_LIMIT) {
+			this.teleportBackStack.shift();
+		}
+	}
+
+	for (var k = this.teleportHistory.length - 1; k >= 0; k--) {
+		if (this.sameTeleportLocation(this.teleportHistory[k], destination)) {
+			this.teleportHistory.splice(k, 1);
+		}
+	}
+	this.teleportHistory.unshift(destination);
+	if (this.teleportHistory.length > this.TELEPORT_HISTORY_LIMIT) {
+		this.teleportHistory.length = this.TELEPORT_HISTORY_LIMIT;
+	}
+
+	this.updateTeleportHistoryDom();
+};
+
+DrawTogether.prototype.clearTeleportHistory = function clearTeleportHistory() {
+	this.teleportHistory = [];
+	this.teleportBackStack = [];
+	this.updateTeleportHistoryDom();
+};
+
+DrawTogether.prototype.updateHistoryBackButton = function updateHistoryBackButton() {
+	if (!this.historyBackButton) return;
+
+	var canGoBack = this.teleportBackStack.length > 0;
+	this.historyBackButton.classList.toggle("history-back-disabled", !canGoBack);
+	this.historyBackButton.setAttribute("aria-disabled", canGoBack ? "false" : "true");
+	if (canGoBack) {
+		var previous = this.teleportBackStack[this.teleportBackStack.length - 1];
+		this.historyBackButton.title = "Go back to previous location (" + previous.x + ", " + previous.y + ")";
+	} else {
+		this.historyBackButton.title = "No previous teleport location";
+	}
+};
+
+DrawTogether.prototype.updateTeleportHistoryDom = function updateTeleportHistoryDom() {
+	this.updateHistoryBackButton();
+	if (!this.historyContainer) return;
+
+	while (this.historyContainer.firstChild) {
+		this.historyContainer.removeChild(this.historyContainer.firstChild);
+	}
+
+	if (this.teleportHistory.length === 0) {
+		var empty = this.historyContainer.appendChild(document.createElement("div"));
+		empty.className = "history-empty";
+		empty.textContent = "No teleport history yet.";
+		return;
+	}
+
+	for (var k = 0; k < this.teleportHistory.length; k++) {
+		var entry = this.teleportHistory[k];
+		var entryButton = this.historyContainer.appendChild(document.createElement("div"));
+		entryButton.className = "coords-button history-entry";
+		entryButton.textContent = entry.x + ", " + entry.y;
+		entryButton.title = "Teleport to " + entry.x + ", " + entry.y;
+		entryButton.addEventListener("click", this.teleportToHistoryEntry.bind(this, entry));
+	}
+};
+
+DrawTogether.prototype.teleportToHistoryEntry = function teleportToHistoryEntry(entry) {
+	if (!entry) return;
+	this.handleGotoAndCenter(entry.x, entry.y);
+};
+
+DrawTogether.prototype.goBackToPreviousLocation = function goBackToPreviousLocation() {
+	if (this.teleportBackStack.length === 0) return;
+
+	var previous = this.teleportBackStack.pop();
+	var current = this.getCurrentLocation();
+	if (current) {
+		this.recordTeleport(previous, { x: current[0], y: current[1] }, true);
+	}
+	this.handleGotoAndCenter(previous.x, previous.y, true);
 };
 
 DrawTogether.prototype.getCurrentLocation = function getCurrentLocation() {
@@ -1023,7 +1138,7 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 			this.paint.showAllLayers();
 			this.updateLayersWindow();
 			var spawn = this.getSpawn(room + number);
-			this.handleGotoAndCenter(x || spawn[0], y || spawn[1]);
+			this.handleGotoAndCenter(x || spawn[0], y || spawn[1], true);
 			this.paint.changeTool("grab");
 			this.paint.addPublicDrawings(this.decodeDrawings(drawings));
 			this.chat.addMessage("Invite people", "https://www.anondraw.com/#" + room + number);
@@ -1272,6 +1387,7 @@ DrawTogether.prototype.setRoom = function setRoom(room) {
 	this.current_room = room;
 	this.isDrawing = false;
 	this.roomInput.value = room;
+	this.clearTeleportHistory();
 
 	var screenSize = [this.paint.public.canvas.width / this.paint.public.zoom,
 	this.paint.public.canvas.height / this.paint.public.zoom];
@@ -1902,6 +2018,7 @@ DrawTogether.prototype.createChat = function createChat() {
 	var chatContainer = this.container.appendChild(document.createElement("div"));
 	chatContainer.className = "drawtogether-chat-container";
 	this.chat = new Chat(chatContainer, this.sendMessage.bind(this), this.userSettings, this.emotesHash);
+	this.chat.onTeleport = this.handleGotoAndCenter.bind(this);
 	this.chatContainer = chatContainer;
 
 	var chatToggleButton = this.container.appendChild(document.createElement("div"));
@@ -1956,6 +2073,18 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 
 	this.paint = new Paint(drawContainer);
 	this.paint.addEventListener("randomdrawing", this.gotoRandomDrawing.bind(this));
+	this.paint.addEventListener("randomlocation", function (event) {
+		var screenSize = [this.paint.public.canvas.width / this.paint.public.zoom,
+		this.paint.public.canvas.height / this.paint.public.zoom];
+		var previous = this.getCurrentLocation();
+		if (previous) {
+			this.recordTeleport({
+				x: event.leftTopX + screenSize[0] / 2,
+				y: event.leftTopY + screenSize[1] / 2
+			}, { x: previous[0], y: previous[1] });
+		}
+		this.handleGoto(event.leftTopX, event.leftTopY);
+	}.bind(this));
 	this.userCtx = this.paint.newCanvasOnTop("userinteraction").getContext("2d");
 	this.setLoadImage();
 
@@ -2166,6 +2295,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 		} else {
 			this.updateFavoriteDom();
 			$(".regions-window").hide();
+			$(".history-window").hide();
 			this.animationsWindow.classList.remove("show");
 			//this.framesWindow.classList.remove("show");
 			$(".favorites-window").show();
@@ -2178,6 +2308,41 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	this.favoritesContainer = favoritesWindow.appendChild(document.createElement("div"));
 	this.favoritesContainer.className = "favorites-container";
 
+	//History back button
+	this.historyBackButton = this.paint.coordDiv.appendChild(document.createElement("div"));
+	this.historyBackButton.className = "control-button history-back-button history-back-disabled";
+
+	var historyBackButtonImage = this.historyBackButton.appendChild(document.createElement("img"));
+	historyBackButtonImage.src = "images/icons/undo.png";
+	historyBackButtonImage.alt = "Back to previous location";
+	historyBackButtonImage.title = "Back to previous location";
+	this.historyBackButton.addEventListener("click", this.goBackToPreviousLocation.bind(this));
+
+	//History button
+	this.historyButton = this.paint.coordDiv.appendChild(document.createElement("div"));
+	this.historyButton.className = "control-button history-button";
+	this.historyButton.textContent = "History";
+	this.historyButton.title = "Show teleport history";
+	this.historyButton.addEventListener("click", function () {
+		if ($(".history-window").is(":visible")) {
+			$(".history-window").hide();
+		} else {
+			this.updateTeleportHistoryDom();
+			$(".favorites-window").hide();
+			$(".regions-window").hide();
+			this.animationsWindow.classList.remove("show");
+			$(".history-window").show();
+		}
+	}.bind(this));
+
+	this.historyWindow = this.paint.container.appendChild(document.createElement("div"));
+	this.historyWindow.className = "coords-window history-window";
+
+	this.historyContainer = this.historyWindow.appendChild(document.createElement("div"));
+	this.historyContainer.className = "history-container";
+
+	this.updateTeleportHistoryDom();
+
 	//Regions button
 	var regionsButton = this.paint.coordDiv.appendChild(document.createElement("div"));
 	regionsButton.className = "control-button regions-button";
@@ -2188,6 +2353,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 		} else {
 			this.getMyProtectedRegions(function () {
 				$(".favorites-window").hide();
+				$(".history-window").hide();
 				this.animationsWindow.classList.remove("show");
 				//this.framesWindow.classList.remove("show");
 				$(".regions-window").show();
@@ -2538,6 +2704,7 @@ DrawTogether.prototype.toggleFramesManager = function toggleFramesManager() {
 		this.framesWindow.classList.add("show");
 		$(".regions-window").hide();
 		$(".favorites-window").hide();
+		$(".history-window").hide();
 		this.updateFramesManager();
 	}
 };
@@ -3019,6 +3186,7 @@ DrawTogether.prototype.toggleAnimationManager = function toggleAnimationManager(
 		this.animationsWindow.classList.add("show");
 		$(".regions-window").hide();
 		$(".favorites-window").hide();
+		$(".history-window").hide();
 		this.updateAnimationManager();
 	}
 };
@@ -3343,13 +3511,12 @@ DrawTogether.prototype.insertOneFavorite = function insertOneFavorite(x, y, name
 	favoriteCoorButton.className = "coords-button fav-coor-button";
 	favoriteCoorButton.addEventListener("click", function (e) {
 		var element = e.srcElement || e.target;
-		var screenSize = [this.paint.public.canvas.width / this.paint.public.zoom,
-		this.paint.public.canvas.height / this.paint.public.zoom];
+		var x = parseInt(element.parentNode.dataset.x, 10);
+		var y = parseInt(element.parentNode.dataset.y, 10);
 
-		var x = parseInt(element.parentNode.dataset.x - screenSize[0] / 2);
-		var y = parseInt(element.parentNode.dataset.y - screenSize[1] / 2);
-
-		this.moveScreenToPosition([x, y], 0);
+		if (!isNaN(x) && !isNaN(y)) {
+			this.handleGotoAndCenter(x, y);
+		}
 	}.bind(this));
 
 	var favoritePencilButton = favoriteContainer.appendChild(document.createElement("div"));
@@ -3429,14 +3596,11 @@ DrawTogether.prototype.insertOneRegionToDom = function insertOneRegionToDom(owne
 	regionPositionButton.className = "coords-button reg-position-button";
 	regionPositionButton.textContent = minX + ", " + minY;
 	regionPositionButton.addEventListener("click", function (e) {
-		var element = e.srcElement || e.target;
-		var screenSize = [this.paint.public.canvas.width / this.paint.public.zoom,
-		this.paint.public.canvas.height / this.paint.public.zoom];
-
-		var x = parseInt(minX - screenSize[0] / 2);
-		var y = parseInt(minY - screenSize[1] / 2);
-
-		this.moveScreenToPosition([x, y], 0);
+		var x = parseInt(minX, 10);
+		var y = parseInt(minY, 10);
+		if (!isNaN(x) && !isNaN(y)) {
+			this.handleGotoAndCenter(x, y);
+		}
 
 	}.bind(this));
 

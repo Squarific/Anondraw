@@ -278,6 +278,11 @@ Chat.prototype.createCoordinate = function createCoordinate (coordinateText, x, 
 	a.href = "javascript:void(0);"
 	a.addEventListener("click", function (e) { // dispatch event code from: http://stackoverflow.com/a/33420324
 		e.preventDefault();
+		if (typeof this.onTeleport === "function") {
+			this.onTeleport(parseInt(x, 10), parseInt(y, 10));
+			return;
+		}
+
 		var doc;
 		var node = $(".mouse-coords input:first").val(x)[0];
 		if (node.ownerDocument) {

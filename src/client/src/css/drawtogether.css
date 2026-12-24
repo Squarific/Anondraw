@@ -978,6 +978,19 @@ input.paint-texttool {
     margin-left: 0.3em;
 }
 
+.control-button.history-back-button {
+    margin-left: 0.3em;
+}
+
+.control-button.history-back-button.history-back-disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.control-button.history-button {
+    margin-left: 0.3em;
+}
+
 .control-button.tilesmap-button {
     margin-left: 0.3em;
 }
@@ -1320,6 +1333,27 @@ input.paint-texttool {
 	display: none;
   max-height: 75%;
   overflow-y:scroll;
+}
+
+.history-window {
+  width: 18em;
+  max-width: 80vw;
+  bottom: 9em;
+  max-height: calc(100% - 10em);
+}
+
+.history-entry {
+  display: block;
+  margin-top: 0.1em;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.history-empty {
+  padding: 0.5em;
+  color: rgb(37, 38, 43);
+  text-align: center;
 }
 
 .fav-button-confirmation { 
