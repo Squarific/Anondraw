@@ -344,6 +344,93 @@ DrawTogether.prototype.handleGotoAndCenter = function handleGotoAndCenter(x, y) 
 	this.handleGoto(targetPosEnd[0], targetPosEnd[1]);
 };
 
+DrawTogether.prototype.getDrawingCenter = function getDrawingCenter(drawing) {
+	if (!drawing) return null;
+
+	if (drawing.type === "path" && Array.isArray(drawing.points) && drawing.points.length > 0) {
+		var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+		for (var k = 0; k < drawing.points.length; k++) {
+			var point = drawing.points[k];
+			if (!Array.isArray(point) || typeof point[0] !== "number" || typeof point[1] !== "number") continue;
+			minX = Math.min(minX, point[0]);
+			minY = Math.min(minY, point[1]);
+			maxX = Math.max(maxX, point[0]);
+			maxY = Math.max(maxY, point[1]);
+		}
+		if (minX !== Infinity) return [(minX + maxX) / 2, (minY + maxY) / 2];
+		return null;
+	}
+
+	if (typeof drawing.x !== "number" || typeof drawing.y !== "number") return null;
+
+	if (typeof drawing.x1 === "number" && typeof drawing.y1 === "number") {
+		return [(drawing.x + drawing.x1) / 2, (drawing.y + drawing.y1) / 2];
+	}
+
+	return [drawing.x, drawing.y];
+};
+
+DrawTogether.prototype.getRandomLiveDrawingCenter = function getRandomLiveDrawingCenter() {
+	if (!this.paint) return null;
+
+	var positions = [];
+	var drawings = Array.isArray(this.paint.publicdrawings) ? this.paint.publicdrawings : [];
+	for (var k = 0; k < drawings.length; k++) {
+		var center = this.getDrawingCenter(drawings[k]);
+		if (center) positions.push(center);
+	}
+
+	var paths = this.paint.paths || {};
+	for (var pathId in paths) {
+		if (!Object.prototype.hasOwnProperty.call(paths, pathId)) continue;
+		var pathCenter = this.getDrawingCenter(paths[pathId]);
+		if (pathCenter) positions.push(pathCenter);
+	}
+
+	if (positions.length === 0) return null;
+	return positions[Math.floor(Math.random() * positions.length)];
+};
+
+DrawTogether.prototype.gotoRandomDrawing = function gotoRandomDrawing() {
+	if (!this.current_room) return;
+
+	var room = this.current_room;
+	var liveCenter = this.getRandomLiveDrawingCenter();
+	var req = new XMLHttpRequest();
+
+	req.addEventListener("readystatechange", function () {
+		if (req.readyState !== 4 || this.current_room !== room) return;
+
+		var savedCenter = null;
+		var errorMessage = null;
+		if (req.status === 200) {
+			try {
+				var data = JSON.parse(req.responseText);
+				if (data && data.error) {
+					errorMessage = data.error;
+				} else if (data && data.drawing && typeof data.drawing.x === "number" && typeof data.drawing.y === "number") {
+					savedCenter = [data.drawing.x, data.drawing.y];
+				}
+			} catch (e) {
+				errorMessage = "Invalid response from the image server.";
+			}
+		} else {
+			errorMessage = "Could not reach the image server.";
+		}
+
+		var center = savedCenter || liveCenter;
+		if (!center) {
+			this.displayMessage(errorMessage || "No drawings found in this room.");
+			return;
+		}
+
+		this.handleGotoAndCenter(center[0], center[1]);
+	}.bind(this));
+
+	req.open("GET", this.settings.imageServer + "/randomdrawing?room=" + encodeURIComponent(room) + "&t=" + Date.now());
+	req.send();
+};
+
 DrawTogether.prototype.gotoHash = function gotoHash() {
 	var urlInfo = location.hash.substr(1, location.hash.length).split(",");
 
@@ -1800,6 +1887,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	this.paintContainer = drawContainer;
 
 	this.paint = new Paint(drawContainer);
+	this.paint.addEventListener("randomdrawing", this.gotoRandomDrawing.bind(this));
 	this.userCtx = this.paint.newCanvasOnTop("userinteraction").getContext("2d");
 	this.setLoadImage();
 

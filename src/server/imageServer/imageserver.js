@@ -30,6 +30,134 @@ function layerFolder(room, layerId) {
 	return "./images/" + room + "/layer_" + layerId;
 }
 
+var DEFAULT_LAYER_IDS = [0, 1, 2];
+var CHUNK_SIZE = 1024;
+
+function getRoomLayerIds(room, callback) {
+	fs.readFile(layerFolder(room, 0) + "/layers.json", function (err, data) {
+		if (err && err.code === "ENOENT") {
+			callback(null, DEFAULT_LAYER_IDS);
+			return;
+		}
+		if (err) {
+			callback("Could not load layers.");
+			return;
+		}
+
+		var parsed;
+		try {
+			parsed = JSON.parse(data);
+		} catch (e) {
+			callback("Invalid layers data.");
+			return;
+		}
+
+		var ids = [];
+		var seen = {};
+		if (parsed && Array.isArray(parsed.layers)) {
+			for (var k = 0; k < parsed.layers.length; k++) {
+				var id = parseInt(parsed.layers[k] && parsed.layers[k].id, 10);
+				if (isNaN(id) || id < 0 || seen[id]) continue;
+				seen[id] = true;
+				ids.push(id);
+			}
+		}
+		callback(null, ids.length ? ids : DEFAULT_LAYER_IDS);
+	});
+}
+
+function getLayerTiles(room, layerId, callback) {
+	fs.readdir(layerFolder(room, layerId), function (err, items) {
+		if (err && err.code === "ENOENT") {
+			callback(null, []);
+			return;
+		}
+		if (err) {
+			callback(err);
+			return;
+		}
+
+		var tiles = [];
+		for (var k = 0; k < items.length; k++) {
+			var match = /^(-?\d+)_(-?\d+)\.png$/i.exec(items[k]);
+			if (!match) continue;
+			tiles.push({
+				layer: layerId,
+				x: parseInt(match[1], 10),
+				y: parseInt(match[2], 10)
+			});
+		}
+		callback(null, tiles);
+	});
+}
+
+function collectRoomTiles(room, layerIds, layerIndex, tiles, callback) {
+	if (layerIndex >= layerIds.length) {
+		callback(null, tiles);
+		return;
+	}
+	getLayerTiles(room, layerIds[layerIndex], function (err, layerTiles) {
+		if (err) {
+			callback(err);
+			return;
+		}
+		for (var k = 0; k < layerTiles.length; k++) tiles.push(layerTiles[k]);
+		collectRoomTiles(room, layerIds, layerIndex + 1, tiles, callback);
+	});
+}
+
+function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
+	if (tiles.length === 0 || attemptsLeft <= 0) {
+		callback(null, null);
+		return;
+	}
+
+	var tileIndex = Math.floor(Math.random() * tiles.length);
+	var tile = tiles[tileIndex];
+	var file = layerFolder(room, tile.layer) + "/" + tile.x + "_" + tile.y + ".png";
+
+	fs.readFile(file, function (err, bytes) {
+		var point = null;
+		if (!err && bytes && bytes.length > 0) {
+			try {
+				var img = new Canvas.Image();
+				img.src = bytes;
+				if (img.width > 0 && img.height > 0) {
+					var canvas = Canvas.createCanvas(img.width, img.height);
+					var ctx = canvas.getContext("2d");
+					ctx.drawImage(img, 0, 0);
+					var pixels = ctx.getImageData(0, 0, img.width, img.height).data;
+					var opaqueCount = 0;
+					var chosenOffset = -1;
+					for (var offset = 3; offset < pixels.length; offset += 4) {
+						if (pixels[offset] === 0) continue;
+						opaqueCount++;
+						if (Math.floor(Math.random() * opaqueCount) === 0) chosenOffset = offset;
+					}
+					if (chosenOffset !== -1) {
+						var pixelIndex = (chosenOffset - 3) / 4;
+						point = {
+							x: tile.x * CHUNK_SIZE + (pixelIndex % img.width),
+							y: tile.y * CHUNK_SIZE + Math.floor(pixelIndex / img.width),
+							layer: tile.layer
+						};
+					}
+				}
+			} catch (e) {
+				console.log("Failed to scan random drawing tile", file, e);
+			}
+		}
+
+		if (point) {
+			callback(null, point);
+			return;
+		}
+
+		tiles.splice(tileIndex, 1);
+		findRandomDrawingPoint(room, tiles, attemptsLeft - 1, callback);
+	});
+}
+
 fs.readFile("./images/background.png", function (err, transparentBytes) {
 	if (err) throw "Transparent image unavailable! Err: " + err;
 
@@ -159,6 +287,49 @@ fs.readFile("./images/background.png", function (err, transparentBytes) {
 				}));
 			});
 
+			return;
+		}
+
+		if (parsedUrl.pathname == "/randomdrawing") {
+			res.writeHead(200, {
+				"Access-Control-Allow-Origin": "*",
+				"Content-Type": "application/json"
+			});
+
+			var room = parsedUrl.query.room;
+			if (!room || !room_regex.test(room)) {
+				res.end(JSON.stringify({ error: "The room should only contain lowercase alphanumeric characters and _" }));
+				return;
+			}
+
+			getRoomLayerIds(room, function (err, layerIds) {
+				if (err) {
+					res.end(JSON.stringify({ error: err }));
+					return;
+				}
+
+				collectRoomTiles(room, layerIds, 0, [], function (err, tiles) {
+					if (err) {
+						console.log("Could not list tiles for random drawing", room, err);
+						res.end(JSON.stringify({ error: "Could not load drawings." }));
+						return;
+					}
+
+					if (tiles.length === 0) {
+						res.end(JSON.stringify({ error: null, drawing: null }));
+						return;
+					}
+
+					findRandomDrawingPoint(room, tiles, Math.min(tiles.length, 25), function (err, drawing) {
+						if (err) {
+							console.log("Could not find random drawing", room, err);
+							res.end(JSON.stringify({ error: "Could not load drawings." }));
+							return;
+						}
+						res.end(JSON.stringify({ error: null, drawing: drawing }));
+					});
+				});
+			});
 			return;
 		}
 
