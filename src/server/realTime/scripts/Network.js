@@ -1207,17 +1207,18 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 	
 		// Startpath, endpath and pathpoint handlers
-        socket.on("sp", function (color, size, captype) {
+        socket.on("sp", function (color, size, captype, erase) {
             if (size > MAX_SIZE || size < 0) return;
             if (!socket.room) return;
+            erase = !!erase;
             socket.redoStack = [];
             var pathLayerId = protocol.drawTogether.resolveLayerId(socket.room, socket.activeLayer);
             if (pathLayerId === null) pathLayerId = protocol.drawTogether.resolveLayerId(socket.room, undefined);
-            protocol.drawTogether.addPath(socket.room, socket.id, {socketid: socket.id, type: "path", color: color, size: size, captype: captype, layer: pathLayerId});
+            protocol.drawTogether.addPath(socket.room, socket.id, {socketid: socket.id, type: "path", color: color, size: size, captype: captype, layer: pathLayerId, erase: erase});
             socket.lastPathSize = size;
             delete socket.lastPathPoint;
             delete socket.firstPathPoint;
-            socket.broadcast.to(socket.room).emit("sp", {id: socket.id, color: color, size: size, captype: captype, layer: pathLayerId});
+            socket.broadcast.to(socket.room).emit("sp", {id: socket.id, color: color, size: size, captype: captype, layer: pathLayerId, erase: erase});
         });
 
 		socket.on("ep", function (callback) {

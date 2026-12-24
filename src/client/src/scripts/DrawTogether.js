@@ -2195,7 +2195,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 
 	this.paint.addEventListener("startuserpath", function (event) {
 		// start path
-		this.network.socket.emit("sp", event.props.color.toHex8(), event.props.size, event.props.captype);
+		this.network.socket.emit("sp", event.props.color.toHex8(), event.props.size, event.props.captype, !!event.props.erase);
 		this.lastPathSize = event.props.size;
 		this.lastPathPoint = undefined;
 	}.bind(this));
