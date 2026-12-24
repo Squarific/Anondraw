@@ -610,6 +610,16 @@ Protocol.prototype.socketFromId = function socketFromId (id) {
 	return this.leftSocketIpAndId[id];
 };
 
+Protocol.prototype.clearRedoStacks = function clearRedoStacks (room) {
+	var roomData = this.io.nsps['/'].adapter.rooms[room];
+	if (!roomData) return;
+
+	for (var id in roomData.sockets) {
+		var roomSocket = this.socketFromId(id);
+		if (roomSocket) roomSocket.redoStack = [];
+	}
+};
+
 Protocol.prototype.setPermission = function setPermission (fromsocket, socketid, level) {
 	var targetSocket = this.socketFromId(socketid);
 	if (!targetSocket) {
@@ -1150,6 +1160,7 @@ Protocol.prototype.bindIO = function bindIO () {
 
 			drawing.socketid = socket.id;
 			protocol.drawTogether.addDrawing(socket.room, drawing, function () {
+				socket.redoStack = [];
 				protocol.sendDrawing(socket.room, socket.id, drawing);
 				callback();
 			});
@@ -1159,6 +1170,7 @@ Protocol.prototype.bindIO = function bindIO () {
         socket.on("sp", function (color, size, captype) {
             if (size > MAX_SIZE || size < 0) return;
             if (!socket.room) return;
+            socket.redoStack = [];
             var pathLayerId = protocol.drawTogether.resolveLayerId(socket.room, socket.activeLayer);
             if (pathLayerId === null) pathLayerId = protocol.drawTogether.resolveLayerId(socket.room, undefined);
             protocol.drawTogether.addPath(socket.room, socket.id, {socketid: socket.id, type: "path", color: color, size: size, captype: captype, layer: pathLayerId});
@@ -1393,6 +1405,7 @@ Protocol.prototype.bindIO = function bindIO () {
 					}
 
 					// Leave our current room
+					socket.redoStack = [];
 					protocol.io.to(socket.room).emit("leave", { id: socket.id });
 					socket.leave(socket.room);
 					protocol.drawTogether.finalizePath(socket.room, socket.id);
@@ -1436,6 +1449,7 @@ Protocol.prototype.bindIO = function bindIO () {
 						protocol.gameRooms[room] = new GameRoom(room, protocol.io);
 						protocol.gameRooms[room].addEventListener("newgame", function (event) {
 							protocol.drawTogether.clear(room);
+							protocol.clearRedoStacks(room);
 							protocol.io.to(room).emit("clear");
 						});
 						protocol.gameRooms[room].join(socket);
@@ -1466,8 +1480,25 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 
 		socket.on("undo", function () {
-			protocol.drawTogether.undoDrawings(socket.room, socket.id);
+			var undone = protocol.drawTogether.undoDrawings(socket.room, socket.id);
+			if (undone) {
+				socket.redoStack = socket.redoStack || [];
+				socket.redoStack.push({ room: socket.room, drawing: undone });
+			}
 			protocol.io.to(socket.room).emit("undodrawings", socket.id);
+		});
+
+		socket.on("redo", function () {
+			if (!socket.room || !socket.redoStack || !socket.redoStack.length) return;
+
+			var entry = socket.redoStack.pop();
+			if (!entry || entry.room !== socket.room) return;
+
+			protocol.drawTogether.redoDrawing(socket.room, entry.drawing, function (success) {
+				if (success) {
+					protocol.io.to(socket.room).emit("redodrawings", socket.id, entry.drawing);
+				}
+			});
 		});
 
 		socket.on("kickban", function (options, callback) {
