@@ -2224,6 +2224,16 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 		}
 	}.bind(this));
 
+	this.paint.addEventListener("fillwarning", function (event) {
+		this.gui.prompt("This fill will cover " + event.pixelCount + " pixels and use " + event.inkUsage + " ink. Continue?", ["Fill", "Cancel"], function (answer) {
+			if (answer === "Fill") event.confirm();
+		}.bind(this));
+	}.bind(this));
+
+	this.paint.addEventListener("fillerror", function (event) {
+		this.displayMessage(event.message);
+	}.bind(this));
+
 	this.paint.addEventListener("select", this.handlePaintSelection.bind(this));
 
 	function setHash() {
@@ -4569,7 +4579,24 @@ DrawTogether.prototype.inkUsageFromPath = function inkUsageFromPath(point1, poin
 	return Math.ceil(size * length / 25);
 };
 
+DrawTogether.prototype.fillPixelCount = function fillPixelCount(drawing) {
+	var rects = drawing && drawing.rects;
+	if (!Array.isArray(rects)) return 0;
+
+	var total = 0;
+	for (var k = 0; k < rects.length; k++) {
+		var rect = rects[k];
+		if (!Array.isArray(rect) || rect.length < 4) continue;
+		if (typeof rect[2] !== "number" || typeof rect[3] !== "number") continue;
+		if (rect[2] > 0 && rect[3] > 0) total += rect[2] * rect[3];
+	}
+	return total;
+};
+
 DrawTogether.prototype.inkUsageFromDrawing = function inkUsageFromDrawing(drawing) {
+	if (drawing && drawing.type === "fill")
+		return this.fillPixelCount(drawing);
+
 	// If its a brush the ink usage is (size * size)
 	// If it is a line the ink usage is (size * length)
 	var length = drawing.size;

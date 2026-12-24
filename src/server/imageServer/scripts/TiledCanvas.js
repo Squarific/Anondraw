@@ -1,6 +1,8 @@
 var drawingTypes = ["line", "brush", "block"];
 var tinycolor = require("tinycolor2");
 var FIX_CANVAS_PIXEL_SIZE = 0;
+var MAX_FILL_PIXELS = 500000;
+var MAX_FILL_RECTS = 20000;
 
 function decodeDrawing (drawing) {
     drawing.color = tinycolor(drawing.color);
@@ -227,6 +229,66 @@ TiledCanvas.prototype.drawFunctions = {
         var textWidth = hiddenContext.measureText(drawing.text).width;
 
         tiledCanvas.drawingRegion(drawing.x, drawing.y - drawing.size, drawing.x + textWidth, drawing.y, drawing.size);
+        tiledCanvas.executeNoRedraw(callback);
+    },
+    fill: function (ctx, drawing, tiledCanvas, callback) {
+        var rects = drawing && drawing.rects;
+        if (!Array.isArray(rects) || rects.length === 0 || rects.length > MAX_FILL_RECTS) {
+            callback();
+            return;
+        }
+
+        var pixelCount = 0;
+        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+
+        for (var k = 0; k < rects.length; k++) {
+            var rect = rects[k];
+            if (!Array.isArray(rect) || rect.length !== 4) {
+                callback();
+                return;
+            }
+            var x = rect[0], y = rect[1], width = rect[2], height = rect[3];
+            if (typeof x !== "number" || typeof y !== "number" || typeof width !== "number" || typeof height !== "number") {
+                callback();
+                return;
+            }
+            if (!isFinite(x) || !isFinite(y) || !isFinite(width) || !isFinite(height)) {
+                callback();
+                return;
+            }
+            if (Math.floor(x) !== x || Math.floor(y) !== y || Math.floor(width) !== width || Math.floor(height) !== height) {
+                callback();
+                return;
+            }
+            if (width <= 0 || height <= 0 || width > MAX_FILL_PIXELS || height > MAX_FILL_PIXELS) {
+                callback();
+                return;
+            }
+            if (Math.abs(x) > 1000000000 || Math.abs(y) > 1000000000) {
+                callback();
+                return;
+            }
+            var area = width * height;
+            if (area > MAX_FILL_PIXELS - pixelCount) {
+                callback();
+                return;
+            }
+            pixelCount += area;
+            minX = Math.min(minX, x);
+            minY = Math.min(minY, y);
+            maxX = Math.max(maxX, x + width - 1);
+            maxY = Math.max(maxY, y + height - 1);
+        }
+
+        ctx.save();
+        ctx.fillStyle = drawing.color.toRgbString();
+        for (var j = 0; j < rects.length; j++) {
+            var fillRect = rects[j];
+            ctx.fillRect(fillRect[0], fillRect[1], fillRect[2], fillRect[3]);
+        }
+        ctx.restore();
+
+        tiledCanvas.drawingRegion(minX, minY, maxX, maxY, 0);
         tiledCanvas.executeNoRedraw(callback);
     }
 };
