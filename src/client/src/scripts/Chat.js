@@ -167,8 +167,7 @@ Chat.prototype.addMessage = function addMessage (user, message, userid, socketid
 
 	// Only play audio if it was a normal message
 	if (user !== message && ( !this.userSettings.getBoolean("Mute chat") || overrideMuteAll ) && !mute){
-		this.messageSound.volume = localStorage.getItem("chatBeepVolume") || 1;
-		this.messageSound.play();
+		this.playBeep();
 	}
 	if(globalNotification){
 
@@ -189,12 +188,14 @@ Chat.prototype.scrollChat = function scrollChat() {
 	this.messagesDom.scrollTop = this.messagesDom.scrollHeight - this.messagesDom.getBoundingClientRect().height;
 };
 
-Chat.prototype.addElementAsMessage = function addElementAsMessage (elem) {
+Chat.prototype.addElementAsMessage = function addElementAsMessage (elem, className) {
 	var max_scroll = Math.floor(this.messagesDom.scrollHeight - this.messagesDom.getBoundingClientRect().height);
 	var old_scroll = Math.ceil(this.messagesDom.scrollTop);
 	
 	var messageDom = this.messagesDom.appendChild(document.createElement("div"));
 	messageDom.classList.add("chat-message");
+	if (className)
+		messageDom.classList.add(className);
 
 	messageDom.appendChild(elem);
 
@@ -403,6 +404,21 @@ Chat.prototype.createEmote = function createEmote (name, url) {
 	}.bind(this);
 
 	return img;
+};
+
+Chat.prototype.playBeep = function playBeep () {
+	this.messageSound.volume = localStorage.getItem("chatBeepVolume") || 1;
+	this.messageSound.play();
+};
+
+Chat.prototype.playJoinBeep = function playJoinBeep () {
+	if (this.userSettings.getBoolean("Mute chat") || this.userSettings.getBoolean("Mute join/leave beep"))
+		return;
+	this.playBeep();
+};
+
+Chat.prototype.setShowJoinLeaveMessages = function setShowJoinLeaveMessages (show) {
+	this.messagesDom.classList.toggle("hide-join-leave-messages", !show);
 };
 
 Chat.prototype.sendChat = function sendChat () {
