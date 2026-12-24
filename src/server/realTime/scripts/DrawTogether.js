@@ -278,20 +278,41 @@ DrawTogether.prototype.clear = function clear (room) {
 DrawTogether.prototype.undoDrawings = function undoDrawings (room, socketid, all) {
 	this.removePath(room, socketid);
 
-	if (!this.drawings || !this.drawings[room]) return;
+	if (!this.drawings || !this.drawings[room]) return null;
 
 	var stop = 0;
 	if (this.drawings[room].sending) {
 		stop = this.drawings[room].sendLength;
 	}
 
+	var undone = null;
 	for (var k = this.drawings[room].length - 1; k >= stop; k--) {
 		if (this.drawings[room][k].id == socketid || this.drawings[room][k].socketid == socketid) {
-			this.drawings[room].splice(k, 1);
+			undone = this.drawings[room].splice(k, 1)[0];
 
-			if (!all) return;
+			if (!all) return undone;
 		}
 	}
+
+	return undone;
+};
+
+DrawTogether.prototype.redoDrawing = function redoDrawing (room, drawing, callback) {
+	if (!drawing) {
+		callback(false);
+		return;
+	}
+
+	var layerId = this.resolveLayerId(room, drawing.layer);
+	if (layerId === null) {
+		callback(false);
+		return;
+	}
+
+	drawing.layer = layerId;
+	this.addDrawing(room, drawing, function () {
+		callback(true);
+	});
 };
 
 DrawTogether.prototype.countParts = function countParts (drawingList, cacheIgnore) {

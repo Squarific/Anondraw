@@ -631,6 +631,10 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 		self.paint.undodrawings(id, all);
 	});
 
+	this.network.on("redodrawings", function (id, drawing) {
+		self.paint.redodrawings(id, self.decodeDrawings([drawing])[0]);
+	});
+
 	this.network.on("reputation", function (player) {
 		for (var k = 0; k < self.playerList.length; k++) {
 			if (self.playerList[k].id == player.id) {
@@ -1717,6 +1721,10 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 
 	this.paint.addEventListener("undo", function (event) {
 		this.network.socket.emit("undo");
+	}.bind(this));
+
+	this.paint.addEventListener("redo", function (event) {
+		this.network.socket.emit("redo");
 	}.bind(this));
 
 	this.paint.addEventListener("startuserpath", function (event) {
