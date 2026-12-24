@@ -373,6 +373,115 @@ input.paint-texttool {
 }
 
 /**
+* Keybindings window
+*/
+
+.drawtogether-keybindingswindow {
+  z-index: 500;
+}
+
+.drawtogether-keybindings-container {
+  padding: .8em 1.2em;
+  display: inline-block;
+  background: white;
+  color: #1b2733;
+  text-align: left;
+  min-width: 20em;
+  max-width: 90vw;
+}
+
+.drawtogether-keybindings-container h1 {
+  margin: 0 0 .4em 0;
+  text-align: center;
+}
+
+.drawtogether-keybindings-help {
+  margin: .4em 0 1em 0;
+}
+
+.drawtogether-keybindings-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.drawtogether-keybindings-table th,
+.drawtogether-keybindings-table td {
+  padding: .35em .5em;
+  border-bottom: 1px solid #ddd;
+}
+
+.drawtogether-keybindings-table th {
+  text-align: left;
+}
+
+.drawtogether-keybindings-action {
+  text-align: left;
+  padding-right: 1.5em;
+}
+
+.drawtogether-keybindings-key {
+  text-align: right;
+}
+
+.drawtogether-keybinding-button {
+  display: inline-block;
+  min-width: 3em;
+  padding: .35em .6em;
+  background-color: #456789;
+  border-bottom: .2em solid #233445;
+  color: #fff;
+  text-align: center;
+  font-family: monospace;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.drawtogether-keybinding-button:hover {
+  background-color: #233445;
+}
+
+.drawtogether-keybinding-button.listening {
+  background-color: #b06f00;
+  border-bottom-color: #6e4500;
+}
+
+.drawtogether-keybindings-status {
+  min-height: 1.4em;
+  margin: .5em 0 .8em 0;
+  color: #2f6b2f;
+  font-weight: bold;
+}
+
+.drawtogether-keybindings-status.error {
+  color: #b00000;
+}
+
+.drawtogether-keybindings-buttons {
+  text-align: center;
+}
+
+.drawtogether-keybindings-buttons .drawtogether-button {
+  display: inline-block;
+  min-width: 10em;
+}
+
+.drawtogether-keybindings-fixed {
+  margin-top: 1em;
+  padding-top: .6em;
+  border-top: 1px solid #ccc;
+  font-size: .9em;
+  color: #555;
+}
+
+.drawtogether-keybindings-fixed h3 {
+  margin: 0 0 .3em 0;
+}
+
+.drawtogether-keybindings-fixed p {
+  margin: .25em 0;
+}
+
+/**
 * RoomWindow
 */
 
