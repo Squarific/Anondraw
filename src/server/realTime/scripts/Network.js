@@ -39,7 +39,7 @@ var MAX_FILL_RECTS = 20000;
 var MAX_MOVE_PIXELS = 500000;
 var MAX_MOVE_IMAGE_CHARS = 4000000;
 var IMAGE_IMPORT_MIN_REP = 25;
-var CURSOR_TOOLS = ["brush", "eraser", "fill", "line", "block", "text", "picker", "zoom", "grab", "select", "move", "copy", "importimage"];
+var CURSOR_TOOLS = ["brush", "pressure", "eraser", "fill", "line", "block", "text", "picker", "zoom", "grab", "select", "move", "copy", "importimage"];
 
 function isIntegerNumber (value) {
 	return typeof value === "number" && isFinite(value) && Math.floor(value) === value;
@@ -1410,9 +1410,24 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 
-			if (!point || point.length !== 2) {
+			if (!Array.isArray(point) || (point.length !== 2 && point.length !== 3)) {
 				callback(false);
 				return;
+			}
+			if (typeof point[0] !== "number" || typeof point[1] !== "number" ||
+			    !isFinite(point[0]) || !isFinite(point[1]) ||
+			    Math.abs(point[0]) > 1000000000 || Math.abs(point[1]) > 1000000000) {
+				callback(false);
+				return;
+			}
+
+			var cleanPoint = [point[0], point[1]];
+			if (point.length === 3) {
+				if (typeof point[2] !== "number" || !isFinite(point[2])) {
+					callback(false);
+					return;
+				}
+				cleanPoint.push(Math.max(0, Math.min(1, point[2])));
 			}
 
 			if (protocol.gameRooms[socket.room] && protocol.gameRooms[socket.room].currentPlayer !== socket) {
@@ -1422,16 +1437,16 @@ Protocol.prototype.bindIO = function bindIO () {
 			}
 			
 			if (!socket.firstPathPoint) {
-				socket.firstPathPoint = point;
+				socket.firstPathPoint = cleanPoint;
 			} else {
-				if (protocol.utils.distance(point[0], point[1], socket.firstPathPoint[0], socket.firstPathPoint[1]) > MAX_DISTANCE_FROM_LINE_START) {
+				if (protocol.utils.distance(cleanPoint[0], cleanPoint[1], socket.firstPathPoint[0], socket.firstPathPoint[1]) > MAX_DISTANCE_FROM_LINE_START) {
 					callback(false);
 					protocol.informClient(socket, "PATH TOO FAR FROM STARTPOINT");
 					return;
 				}
 			}
 
-			var objects = protocol.satObjectsFromBrush(point, socket.lastPathPoint || point, socket.lastPathSize);
+			var objects = protocol.satObjectsFromBrush(cleanPoint, socket.lastPathPoint || cleanPoint, socket.lastPathSize);
 
 			var regionData = protocol.isInsideProtectedRegion(socket.reputation, socket.userid, objects, socket.room);
 
@@ -1464,7 +1479,7 @@ Protocol.prototype.bindIO = function bindIO () {
 			// If we aren't in a private room, check our ink
 			if (socket.room.indexOf("private_") !== 0 && socket.room.indexOf("game_") !== 0 
 				&& !(socket.reputation > IGNORE_INK_REP) && !socket.memberlevel) {
-				var usage = protocol.drawTogether.inkUsageFromPath(point, socket.lastPathPoint, socket.lastPathSize);
+				var usage = protocol.drawTogether.inkUsageFromPath(cleanPoint, socket.lastPathPoint, socket.lastPathSize);
 
 				if (socket.ink < usage) {
 					protocol.informClient(socket, "Not enough ink!");
@@ -1477,15 +1492,15 @@ Protocol.prototype.bindIO = function bindIO () {
 			
 			// Yeah we need to take into account negative rep for the special snowflakes that are willing to pay for it
 			var rep = socket.reputation < 0 ? 100 : (socket.reputation || 1);
-			if (socket.lastPathPoint && protocol.utils.distance(point[0], point[1], socket.lastPathPoint[0], socket.lastPathPoint[1]) > MAX_DISTANCE_BETWEEN_PATH_POINTS * rep) {
+			if (socket.lastPathPoint && protocol.utils.distance(cleanPoint[0], cleanPoint[1], socket.lastPathPoint[0], socket.lastPathPoint[1]) > MAX_DISTANCE_BETWEEN_PATH_POINTS * rep) {
 				protocol.informClient(socket, "Something went wrong. (#PPTF)");
 				callback(false);
 				return;
 			}
 
-			socket.lastPathPoint = point;
-			callback(protocol.drawTogether.addPathPoint(socket.room, socket.id, point));
-			socket.broadcast.to(socket.room).emit("pp", socket.id, point);
+			socket.lastPathPoint = cleanPoint;
+			callback(protocol.drawTogether.addPathPoint(socket.room, socket.id, cleanPoint));
+			socket.broadcast.to(socket.room).emit("pp", socket.id, cleanPoint);
 		});
 
 		socket.on("layerid", function (layerId, callback) {
