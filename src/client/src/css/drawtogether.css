@@ -553,6 +553,11 @@ input.paint-texttool {
   padding:.4em;
 }
 
+.drawtogether-player-drawing {
+  margin-left:.35em;
+  color:#fff;
+}
+
 .drawtogether-ink-container {
   position:relative;
   margin:0.2em;
