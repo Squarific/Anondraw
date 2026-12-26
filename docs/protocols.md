@@ -171,7 +171,7 @@ Event groups handled by `Network.js`:
 
 - Room/state: `changeroom`, `uKey`, `changename`, `setafk`, `isMyOldIpBanned`,
   `uploadimage`, `getmyprotectedregions`, `playerfromsocketid`, `undo`, `redo`,
-  `drawingstatus`, `cursor`
+  `drawingstatus`, `cursor`, `roomstatus` (read-only current-room save status)
 - Drawing/live collaboration: `drawing`, `sp`, `pp`, `ep`, `layerid`,
   `addlayer`; the server emits `finalize` to the room
 - Chat/moderation: `chatmessage`, `chatanimation`, `upvote`, `kickban`,
@@ -213,6 +213,37 @@ directly on their originating layer (public content and persisted background
 chunks) with `destination-out` while points arrive, without altering the
 protocol; rejected points/strokes roll back to the layer's base snapshots and
 accepted strokes flow through normal finalization and undo/redo.
+
+### Read-only room status
+
+`roomstatus(callback)` returns a read-only snapshot of the calling socket's
+current room save buffer (no account/session fields or secrets). It never
+mutates room state, triggers a save, or changes layer/drawing data. The client
+status window polls it about once per second only while the window is open and
+visible. Response shape:
+
+```
+{
+  room, at,
+  pendingDrawings, currentParts, livePaths,
+  sending, sendLength, ignoreCache,
+  lastSendAt, isGameRoom,
+  partsOk, countOk, cooldownOk, cooldownRemainingMs,
+  remainingParts, remainingDrawings, canSaveNow,
+  thresholds: { cacheLength, partsPerDrawing, cacheIgnore, retryWaitMs }
+}
+```
+
+`currentParts` is the accumulated in-memory counter checked by the real-time
+server (`CACHE_LENGTH = 4000`, strict `>`), `pendingDrawings` must exceed
+`CACHE_IGNORE = 200`, and saves are spaced by `WAIT_BEFORE_SYNC_RETRY = 20000`
+ms. `ignoreCache` represents an admin forced-sync request, which bypasses the
+part and drawing thresholds but still respects the in-flight/cooldown/game-room
+checks. Game rooms (`game_`, `private_game_`) are excluded from room-cache
+saves; ordinary public and `private_` rooms use this buffer. When the socket
+is not in a room the callback receives `{error: "You are not in a room."}`. If
+the server has no pending room entry it reports zero pending drawings/parts and
+no mutation occurs.
 
 ### Chat anti-spam and validation
 

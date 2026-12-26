@@ -14,6 +14,8 @@ verification pitfall changes.
   Socket.IO flows, chat moderation limits and protocol audit notes.
 - [docs/database.md](docs/database.md): table reference, schema audit,
   migrations and constraints/indexes.
+- [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md): audited third-party libraries,
+  fonts, services and license links.
 - [src/server/loadBalancer/SwitchApi.md](src/server/loadBalancer/SwitchApi.md):
   short load-balancer operator/API reference.
 

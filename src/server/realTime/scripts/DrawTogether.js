@@ -15,6 +15,12 @@ function DrawTogether (background) {
 	this.background = background;
 }
 
+// Expose the room save thresholds for read-only status reporting.
+DrawTogether.prototype.CACHE_LENGTH = CACHE_LENGTH;
+DrawTogether.prototype.PARTS_PER_DRAWING = PARTS_PER_DRAWING;
+DrawTogether.prototype.CACHE_IGNORE = CACHE_IGNORE;
+DrawTogether.prototype.WAIT_BEFORE_SYNC_RETRY = WAIT_BEFORE_SYNC_RETRY;
+
 DrawTogether.prototype.defaultLayers = function defaultLayers () {
 	var layers = [];
 	for (var k = 0; k < DEFAULT_LAYER_COUNT; k++) {

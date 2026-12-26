@@ -312,6 +312,7 @@ Anondraw.prototype.initCollab = function initCollab () {
 		imageServer: this.settings.imageServer,
 		accountServer: this.settings.accountServer,
 		brightfoxServer: this.settings.brightfoxServer,
+		buildInfo: this.settings.buildInfo,
 		room: room || "main",
 		mode: (room) ? "join" : "ask",
 		leftTopX: x || 0,

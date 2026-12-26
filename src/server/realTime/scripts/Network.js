@@ -788,6 +788,57 @@ Protocol.prototype.getUserCount = function getUserCount (room) {
 	return Object.keys(this.io.nsps['/'].adapter.rooms[room].sockets || {}).length;
 };
 
+// Read-only snapshot of the current room's in-memory save buffer. Does not
+// mutate room state, trigger a save, or expose account/session secrets.
+Protocol.prototype.getRoomStatus = function getRoomStatus (room) {
+	var cacheLength = this.drawTogether.CACHE_LENGTH;
+	var partsPerDrawing = this.drawTogether.PARTS_PER_DRAWING;
+	var cacheIgnore = this.drawTogether.CACHE_IGNORE;
+	var waitBeforeSyncRetry = this.drawTogether.WAIT_BEFORE_SYNC_RETRY;
+	var drawings = this.drawTogether.drawings[room];
+	var pendingDrawings = Array.isArray(drawings) ? drawings.length : 0;
+	var currentParts = (drawings && typeof drawings.currentParts === "number") ? drawings.currentParts : 0;
+	var sending = !!(drawings && drawings.sending);
+	var sendLength = sending && typeof drawings.sendLength === "number" ? drawings.sendLength : 0;
+	var ignoreCache = !!(drawings && drawings.ignoreCache);
+	var lastSendAt = (drawings && drawings.last_send_to_img_server instanceof Date) ? drawings.last_send_to_img_server.getTime() : null;
+	var now = Date.now();
+	var isGameRoom = room.indexOf("game_") === 0 || room.indexOf("private_game_") === 0;
+	var timeSinceLastSend = lastSendAt === null ? null : now - lastSendAt;
+	var cooldownRemainingMs = timeSinceLastSend === null ? 0 : Math.max(0, waitBeforeSyncRetry - timeSinceLastSend);
+	var partsOk = currentParts > cacheLength;
+	var countOk = pendingDrawings > cacheIgnore;
+	var cooldownOk = timeSinceLastSend === null || timeSinceLastSend > waitBeforeSyncRetry;
+	var thresholdsOk = (partsOk || ignoreCache) && (countOk || ignoreCache);
+	var livePaths = this.drawTogether.paths[room] ? Object.keys(this.drawTogether.paths[room]).length : 0;
+
+	return {
+		room: room,
+		at: now,
+		pendingDrawings: pendingDrawings,
+		currentParts: currentParts,
+		livePaths: livePaths,
+		sending: sending,
+		sendLength: sendLength,
+		ignoreCache: ignoreCache,
+		lastSendAt: lastSendAt,
+		isGameRoom: isGameRoom,
+		partsOk: partsOk,
+		countOk: countOk,
+		cooldownOk: cooldownOk,
+		cooldownRemainingMs: cooldownRemainingMs,
+		remainingParts: Math.max(0, cacheLength + 1 - currentParts),
+		remainingDrawings: Math.max(0, cacheIgnore + 1 - pendingDrawings),
+		canSaveNow: !isGameRoom && !sending && thresholdsOk && cooldownOk,
+		thresholds: {
+			cacheLength: cacheLength,
+			partsPerDrawing: partsPerDrawing,
+			cacheIgnore: cacheIgnore,
+			retryWaitMs: waitBeforeSyncRetry
+		}
+	};
+};
+
 Protocol.prototype.informClient = function informClient (socket, message, extraPayload, minInterval) {
 	var interval = typeof minInterval === "number" ? minInterval : INFORM_CLIENT_TIME_BETWEEN_MESSAGE;
 	if (socket.messages[message] &&
@@ -1659,6 +1710,15 @@ Protocol.prototype.bindIO = function bindIO () {
 			}
 			socket.activeLayer = id;
 			callback(true, id);
+		});
+
+		socket.on("roomstatus", function (callback) {
+			if (typeof callback !== "function") return;
+			if (!socket.room) {
+				callback({ error: "You are not in a room." });
+				return;
+			}
+			callback(protocol.getRoomStatus(socket.room));
 		});
 
 		socket.on("addlayer", function (position, callback) {

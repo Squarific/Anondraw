@@ -84,6 +84,21 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.keybindingsListeningButton = null;
 	this.keybindingsKeyHandler = null;
 
+	this.statusWindow = null;
+	this.statusSections = null;
+	this.statusFeedback = null;
+	this.statusUpdated = null;
+	this.statusCloseButton = null;
+	this.statusPollTimer = null;
+	this.statusRequestTimeout = null;
+	this.statusRequestId = 0;
+	this.statusRoomStatus = null;
+	this.statusRoomStatusReceivedAt = 0;
+	this.statusRoomStatusError = null;
+	this.statusRoomStatusPending = false;
+	this.statusPreviousFocus = null;
+	this.lastFinalize = null;
+
 	this.network = new Network(this.settings.loadbalancer);
 	this.account = account || new Account(this.settings.accountServer);
 	this.bindSocketHandlers();
@@ -149,6 +164,7 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 			this.closeRoomWindow();
 			this.closeSettingsWindow();
 			this.closeKeybindingsWindow();
+			this.closeStatusWindow();
 		}
 	}.bind(this));
 
@@ -1011,10 +1027,15 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 			self.network.socket.emit("uKey", self.account.uKey);
 
 		self.network.socket.emit("setafk", !!self.isAfk);
+		if (self.isStatusWindowOpen()) self.refreshStatusWindow(true);
 	});
 
 	this.network.on("disconnect", function () {
 		self.isDrawing = false;
+		if (typeof self.clearStatusRequest === "function") self.clearStatusRequest();
+		self.statusRoomStatus = null;
+		self.statusRoomStatusError = "Not connected to the realtime server.";
+		if (self.isStatusWindowOpen()) self.renderStatusWindow();
 		if (self.current_room) {
 			var room = self.current_room;
 			delete self.current_room;
@@ -1031,7 +1052,12 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 	});
 
 	this.network.on("finalize", function (amountToKeep) {
+		self.lastFinalize = {
+			time: Date.now(),
+			amountToKeep: typeof amountToKeep === "number" ? amountToKeep : 0
+		};
 		self.paint.finalizeAll(amountToKeep);
+		if (self.isStatusWindowOpen()) self.renderStatusWindow();
 	});
 
 	this.network.on("clear", function () {
@@ -1662,6 +1688,10 @@ DrawTogether.prototype.setName = function setName(name) {
 DrawTogether.prototype.setRoom = function setRoom(room) {
 	this.current_room = room;
 	this.isDrawing = false;
+	if (typeof this.clearStatusRequest === "function") this.clearStatusRequest();
+	this.statusRoomStatus = null;
+	this.statusRoomStatusError = null;
+	this.statusRoomStatusReceivedAt = 0;
 	this.localCursorActive = false;
 	this.lastCursorWorld = null;
 	this.pendingCursorPayload = undefined;
@@ -1962,6 +1992,7 @@ DrawTogether.prototype.initDom = function initDom() {
 	this.createModeSelector();
 	this.createSettingsWindow();
 	this.createKeybindingsWindow();
+	this.createStatusWindow();
 };
 
 DrawTogether.prototype.usernameFromSocketid = function usernameFromSocketid(socketid) {
@@ -6083,6 +6114,15 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 	openKeybindingsButton.className = "drawtogether-button";
 	openKeybindingsButton.addEventListener("click", function () {
 		this.openKeybindingsWindow();
+	}.bind(this));
+
+	var openStatusButton = settingsContainer.appendChild(document.createElement("button"));
+	openStatusButton.type = "button";
+	openStatusButton.appendChild(document.createTextNode("Open status & about"));
+	openStatusButton.className = "drawtogether-button drawtogether-status-open-button";
+	openStatusButton.addEventListener("click", function () {
+		this.closeSettingsWindow();
+		this.openStatusWindow();
 	}.bind(this));
 
 	var videoExportSettingsButton = settingsContainer.appendChild(document.createElement("div"));
