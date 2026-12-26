@@ -34,7 +34,7 @@ lowercase).
 | `GET /getrooms` | none | `{"rooms":{"room":count}}` | Aggregates room player counts; rooms beginning with `private_` are omitted. |
 | `GET /isourroom` | `room`, `id` | `{"isours":true}` or `{"isours":false}` | Used by the real-time server during `changeroom` to ask whether it owns the room. It returns an error if no server has the room. |
 | `GET /register` | `key=JOINKEY`, `url=host:port` | `{"success":"Registered","id":"..."}` | Internal registration; same URL re-registering resets its rooms/load and keeps the id. |
-| `GET /update` | `id`, `rooms` (URL-encoded JSON object such as `{"main":12}`) | `{"success":"Player count updated"}` | Replaces the server's room map and recalculates load. Real-time servers send this every 120 seconds and after room changes. |
+| `GET /update` | `id`, `rooms` (JSON object such as `{"main":12}`; raw JSON or URL-encoded JSON is accepted) | `{"success":"Player count updated"}` | Replaces the server's room map and recalculates load. Real-time servers send this every 120 seconds and after room changes. |
 | `GET /status` | `pass=STATUSPASSWORD` | `{"servers":[...]}` | Operator status dump. |
 | `GET /closeroom` | `room`, `code=JOINKEY` | `{"success":"..."}` | Sent by the load balancer to a real-time server to evict everyone from a room and discard its room caches. |
 
@@ -169,12 +169,13 @@ Important connection flow:
 
 Event groups handled by `Network.js`:
 
-- Room/state: `changeroom`, `uKey`, `getmyprotectedregions`,
-  `playerfromsocketid`, `undo`, `redo`, `drawingstatus`, `cursor`
+- Room/state: `changeroom`, `uKey`, `changename`, `setafk`, `isMyOldIpBanned`,
+  `uploadimage`, `getmyprotectedregions`, `playerfromsocketid`, `undo`, `redo`,
+  `drawingstatus`, `cursor`
 - Drawing/live collaboration: `drawing`, `sp`, `pp`, `ep`, `layerid`,
-  `addlayer`, `finalize`
-- Chat/moderation: `chatmessage`, `chatanimation`, `emote`, `setreputation`,
-  `upvote`, `kickban`, `setpermission`
+  `addlayer`; the server emits `finalize` to the room
+- Chat/moderation: `chatmessage`, `chatanimation`, `upvote`, `kickban`,
+  `setpermission`; the server emits `emote` and `setreputation`
 - Protected regions: `createprotectedregion`, `resetprotectedregions`,
   `removeprotectedregion`, `setnameofprotectedregion`,
   `adduserstomyprotectedregion`, `removeUsersFromMyProtectedRegion`,
@@ -227,6 +228,13 @@ account (750 ms minimum, 5/10s burst, 25/60s, duplicate suppression for 15s)
 with a temporary cooldown after repeated violations; because the endpoint
 requires a logged-in account, no IP bucket is applied. Blocked sends return an
 `{error}` response explaining how long to wait.
+
+Private-message notifications use a separate Socket.IO server on the same
+player server container's `service.messages.port` (2552), with the client using
+the websocket transport. The client emits `listen` with its `uKey`; the server
+records the socket for that account (an invalid/expired `uKey` is ignored).
+After a successful `/sendmessage`, the server emits
+`message(fromId, toId, send, message)` to the recipient's listening sockets.
 
 Important behavior documented in the schema audit:
 

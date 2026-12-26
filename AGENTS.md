@@ -1,0 +1,120 @@
+# Contributor and coding-agent guide
+
+This file records practical guidance and lessons learned for people and coding
+agents working on Anondraw. Keep it concise and update it when a setup or
+verification pitfall changes.
+
+## Start with the source of truth
+
+- [README.md](README.md): Docker and manual local setup, ports, certificates,
+  configuration lookup and rebuild rules.
+- [docs/README.md](docs/README.md): service topology, trust boundaries and data
+  ownership.
+- [docs/protocols.md](docs/protocols.md): service-to-service HTTP endpoints,
+  Socket.IO flows, chat moderation limits and protocol audit notes.
+- [docs/database.md](docs/database.md): table reference, schema audit,
+  migrations and constraints/indexes.
+- [src/server/loadBalancer/SwitchApi.md](src/server/loadBalancer/SwitchApi.md):
+  short load-balancer operator/API reference.
+
+Product code lives under `src/client`, `src/server/*` and shared helpers in
+`src/common`. Schema initialization is in `data/start/`, and incremental schema
+changes are in `data/migrations/`.
+
+## Local development and verification
+
+- Initialize submodules before building or running the stack:
+  `git submodule update --init --recursive`. The submodule URLs use SSH; use
+  the HTTPS rewrite shown in the README if SSH keys are not configured.
+- The default Docker stack publishes host ports 4300, 2556, 4552, 2552, 5552,
+  3552, 6552, 7552 and 4400. Do not stop, recreate or point an isolated test at
+  an already-running shared stack on those ports.
+- `docker compose.override.yml` is required for the local stack and is loaded
+  automatically by `docker compose`. It pins MySQL to 8.0 because the unversioned
+  `mysql` image is MySQL 9 (which removed `mysql_native_password` and the
+  `--default-authentication-plugin` flag), runs Brightfox from inside its Yarn
+  PnP submodule project, keeps the real-time service restarting, and defines
+  the one-shot `clientbuilder`.
+- Build the client with `docker compose run --rm clientbuilder`. It is a
+  one-shot Node 20 build, not a watcher; rerun it after client source or config
+  changes. Generated client HTML/JS/CSS are ignored and `src/client/dist` is
+  mounted into the nginx container.
+- Server images copy source and `src/common/configs/config.json` at build time
+  and only mount certificates. Rebuild affected services after server code or
+  config changes. Docker does not automatically load `<env>.config.json`.
+- For runtime tests, use a unique Compose project name and a unique host-port
+  override file (for example `docker compose -p anondraw-docs-test -f
+  docker-compose.yml -f docker-compose.override.yml -f
+  docker-compose.test.yml ...`). Never run `docker compose down -v` against the
+  shared default stack.
+- There is currently no automated test suite. Verify changes with the closest
+  available checks: `docker compose config`, client builds, and targeted
+  runtime/API smoke tests. If a change cannot be runtime-tested, say so
+  explicitly in the pull request/report.
+
+## Local development lessons learned
+
+- Use Docker Compose v2 (`docker compose`), not legacy `docker-compose`.
+- Server images use Node 18 because `node-canvas` builds for the real-time and
+  image servers are known to work there. The client builder uses Node 20.
+- Each project uses committed Yarn Berry files and PnP; do not reintroduce
+  `npm install` or commit `node_modules`. The Brightfox server is a submodule
+  with its own Yarn PnP project and wrapper (`main-as-module.js`), which is why
+  Compose overrides its working directory/command.
+- Tracked development certificates live in `src/common/certs` and are mounted
+  at `/etc/letsencrypt/live/direct.anondraw.com`. The `private.key` material is
+  shared with Brightfox JWT verification; keep player-server and Brightfox key
+  material consistent. Local untracked certificate artifacts can appear in
+  `src/common/certs`; do not commit them or submodule pointer changes.
+- `src/common/config.js` walks upward from `src/common` looking for
+  `configs/config.json` (or `configs/<normalized NODE_ENV>.config.json`).
+  `src/common/configs/config.json` is the tracked local example; non-default
+  `*.config.json` files are gitignored and must never contain committed
+  production secrets.
+- MySQL is only reachable on the Compose network by default. Use Adminer
+  (`http://localhost:4400`) or `docker compose exec database mysql ...`; do not
+  document a published host MySQL port unless Compose actually publishes one.
+
+## Database changes
+
+- A fresh database runs `data/start/database.sql` and
+  `data/start/siteplugins.sql` once, when the MySQL data directory is empty.
+  Docker does not run `data/migrations/`.
+- There is no automatic migration runner (tracked by #253). Apply files in
+  `data/migrations/` in filename order before deploying servers that need the
+  new schema. Migrations are not all idempotent; take a backup first,
+  especially for data-changing migrations such as duplicate cleanup before
+  adding keys.
+- For schema changes, add a migration for existing installations and keep
+  `data/start/*.sql` in sync for fresh installations. Update the table
+  reference and schema notes in `docs/database.md`.
+- Preserve intentional soft deletes, moderation/history rows and legacy tables
+  unless the issue explicitly changes them. There are no SQL foreign keys;
+  service code and natural primary/unique keys enforce relationships. Do not
+  add cascades or foreign keys without auditing existing/orphan data.
+
+## Protocols and service changes
+
+- Internal HTTP calls use HTTPS certificates from `config.permfolder`.
+  `config.insecure` is a local-development certificate-verification escape
+  hatch, not a production setting.
+- Internal control endpoints are authenticated with shared secrets from the
+  config (load-balancer join/status, player kickban/status, image draw). Do not
+  expose them publicly without network filtering or a reverse proxy, and avoid
+  logging secrets even though existing endpoints pass them in query strings.
+- Update `docs/protocols.md` (and `SwitchApi.md` for load-balancer changes)
+  when adding or changing an endpoint, Socket.IO event, rate limit or deployment
+  invariant. Update `docs/README.md` when topology, ownership or config secrets
+  change.
+- Deploy database migrations before server code that depends on them; there is
+  no protocol version negotiation. Keep real-time fail-fast registration
+  behavior and load-balancer room ownership in mind when changing server
+  startup or registration.
+
+## Git and review hygiene
+
+- Keep changes focused on the issue and preserve existing accurate content.
+- Never commit unrelated local changes, untracked files, generated build
+  artifacts or local submodule state unless the task requires them.
+- Check `git status` before committing; use relative links in docs and keep
+  commands copy-pasteable.

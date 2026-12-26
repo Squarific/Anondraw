@@ -11,7 +11,7 @@ code and, where added by this audit, by natural primary/unique keys.
 | --- | --- |
 | `data/start/database.sql` | Main fresh-database initialization (accounts, social, feed, favorites, regions, messages, moderation, contest automation and seeded historical contest winners) |
 | `data/start/siteplugins.sql` | Brightfox `plugins` and `versions` tables in the same database |
-| `data/migrations/*.sql` | Incremental changes for existing databases; apply in filename order (including contest automation in `20261226_contest_automation.sql`) |
+| `data/migrations/*.sql` | Incremental changes for existing databases; apply in filename order. The current set covers favorite visibility, region creation/modification metadata and history, feed features, contest automation and linked members, and schema constraints |
 
 Docker's MySQL entrypoint runs `data/start/*.sql` only when initializing an
 empty data directory. It does **not** run `data/migrations/`. The Brightfox
@@ -53,6 +53,7 @@ including the author. See migration `20261226_add_feed_features.sql`.
 
 | Table | Key columns | Purpose / notes |
 | --- | --- | --- |
+| `permissions` | PK `(roomid, userid)` | Room permission levels for `user_<ownerId>` rooms, keyed by the room owner's user id and the granted user id. The primary key prevents duplicate grants; see the `/setpermission` protocol audit note in `protocols.md`. |
 | `clickableareas` | `id` PK; `room` and `(owner, room)` indexes | Clickable links embedded in rooms. Ownership is checked on delete. |
 | `regions` | `id` PK; `room` and `(owner, maxX, minX, maxY, minY, room)` indexes | Protected region bounds, owner, `name`, `minRepAllowed`, `created`, `modified`, `modified_by`. Collision checks use the owner/room/bounds index; the current query uses overlapping inequalities. |
 | `regions_permissions` | PK `(regionId, userId)` | Users allowed to edit a protected region. Duplicate grants are prevented by the primary key. |
@@ -75,7 +76,11 @@ The former hardcoded March/April 2018 winners and the initial `medieval` theme a
 ### Brightfox plugin tables
 
 These are created by `data/start/siteplugins.sql` in the same database unless
-an installation uses a separate Brightfox database.
+an installation uses a separate Brightfox database. If a separate database is
+used, run `data/start/siteplugins.sql` there and also create the
+`UUID_TO_BIN`/`BIN_TO_UUID` helper functions in that database (copies are
+commented out in `siteplugins.sql`; the definitions used by the main `anondraw`
+database are in `data/start/database.sql`).
 
 | Table | Key columns | Purpose / notes |
 | --- | --- | --- |
@@ -135,14 +140,16 @@ migration is not idempotent, matching the existing migration style.
 
 For an existing database, apply files from `data/migrations/` in lexical order
 before deploying services that require the new schema. Example for the local
-Docker database:
+Docker database (the Compose service does not publish MySQL on a host port, and
+the container has `MYSQL_ROOT_PASSWORD` from `docker-compose.yml`):
 
 ```sh
-docker compose exec -T database mysql -uroot -p"$MYSQL_ROOT_PASSWORD" anondraw \
+docker compose exec -T database sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" anondraw' \
   < data/migrations/20261226_schema_constraints.sql
 ```
 
-Use a backup or dump first on production, and verify with:
+In production substitute your own database credentials. Use a backup or dump
+first on production, and verify with:
 
 ```sql
 SHOW CREATE TABLE friendlist;
@@ -156,3 +163,14 @@ Fresh local databases get the final layout from `data/start/database.sql` and
 `data/start/siteplugins.sql`; do not run the incremental migrations on top of a
 brand-new database that already contains later schema changes unless they are
 idempotent (the historical migrations are not all idempotent).
+
+### Protected-region historical dates
+
+Existing protected regions created before the creation-date migration have no
+stored creation timestamp and stay `NULL` (`Created: Unknown` in the UI). During
+a production migration, consider a best-effort manual backfill from retained
+player-server logs: `/createprotectedregion` request URLs and
+`[PROTECTED REGION ADDED]` entries contain the room, owner and coordinates with
+timestamps, but not the inserted region id. Match carefully by owner, room and
+bounding coordinates, and leave unmatched or ambiguous rows `NULL` instead of
+guessing.
