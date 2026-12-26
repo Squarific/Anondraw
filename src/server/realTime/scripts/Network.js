@@ -89,6 +89,31 @@ function isChatCommand (message, command) {
 	return message === command || message.indexOf(command + " ") === 0;
 }
 
+// Only uber/lukas/float can use administrative chat commands.
+var CHAT_ADMIN_USER_IDS = [1, 27, 2659];
+var CHAT_PUBLIC_COMMANDS = [
+	"/help - Show this help",
+	"/me [text] - Emote",
+	"/shortcuts - Show the shortcuts"
+];
+var CHAT_ADMIN_COMMANDS = [
+	"/forcesync - Mark non-sending rooms for sync",
+	"/shutdown - Save all rooms and restart the server"
+];
+
+function isChatAdmin (socket) {
+	return !!socket && CHAT_ADMIN_USER_IDS.indexOf(socket.userid) > -1;
+}
+
+function getChatHelpMessages (socket) {
+	var helpText = ["The following commands are available:"].concat(CHAT_PUBLIC_COMMANDS);
+	if (isChatAdmin(socket)) {
+		helpText.push("Admin commands:");
+		helpText = helpText.concat(CHAT_ADMIN_COMMANDS);
+	}
+	return helpText;
+}
+
 function validChatAnimation (anim) {
 	function finiteNumber (value) {
 		return typeof value === "number" && isFinite(value);
@@ -1019,11 +1044,7 @@ Protocol.prototype.bindIO = function bindIO () {
 						message: partial
 					});
 				} else if (isChatCommand(chatText, "/help")) {
-					var helpText = [
-						"The following commands are avaialble:",
-						"/me [text] - Emote",
-						"/shortcuts - Show the shortcuts"
-					];
+					var helpText = getChatHelpMessages(socket);
 					for (var k = 0; k < helpText.length; k++) {
 						socket.emit("chatmessage", {
 							user: "SERVER",
@@ -1047,7 +1068,7 @@ Protocol.prototype.bindIO = function bindIO () {
 						});
 					}
 				} else if (isChatCommand(chatText, "/forcesync")) {
-					if ([1,27,2659].indexOf(socket.userid) > -1) { // only uber/lukas/float can force send for syncing
+					if (isChatAdmin(socket)) {
 						protocol.drawTogether.forceSend(function(syncMessage){
 							socket.emit("chatmessage", {
 								user: "SERVER",
@@ -1056,7 +1077,7 @@ Protocol.prototype.bindIO = function bindIO () {
 						});
 					}
 				} else if (isChatCommand(chatText, "/shutdown")) {
-					if ([1,27,2659].indexOf(socket.userid) > -1) { // only uber/lukas/float can force send for server restart
+					if (isChatAdmin(socket)) {
 						protocol.saveAndShutdown();
 					}
 				} else {
