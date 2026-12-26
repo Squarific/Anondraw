@@ -101,9 +101,10 @@ Register.prototype.register = function register () {
 		res.on("data", function (chunk) {
 			var data = JSON.parse(chunk);
 			if (data.error) {
-				console.log("[REGISTER][ERROR]", data.error);
-				this.scheduleRegister();
-				return;
+				// Fail fast on purpose: room ownership is tracked by the load
+				// balancer. Let the supervisor restart this server cleanly instead
+				// of leaving clients split across servers for the same room.
+				throw data.error;
 			}
 
 			console.log("[REGISTER] Our id is ", data.id);
@@ -115,20 +116,13 @@ Register.prototype.register = function register () {
 	}.bind(this));
 
 	req.on("error", function (e) {
-		console.log("[REGISTER] Could not contact load balancer:", e.message);
-		this.scheduleRegister();
-	}.bind(this));
+		console.log(config.insecure);
+
+		// Fail fast on purpose; see the registration error comment above.
+		throw e.message;
+	});
 
 	req.end();
-};
-
-Register.prototype.scheduleRegister = function scheduleRegister () {
-	if (this.registerTimer) return;
-
-	this.registerTimer = setTimeout(function () {
-		this.registerTimer = null;
-		this.register();
-	}.bind(this), 5000);
 };
 
 Register.prototype.getUserListCount = function getUserListCount(room) {

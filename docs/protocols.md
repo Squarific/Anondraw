@@ -49,9 +49,11 @@ Notes on load-balancer behavior:
   the registered `host:port`, not a mutated `http://` URL (the server now keeps
   the registered URL unchanged when sending `/closeroom`).
 
-- Real-time servers retry registration every 5 seconds when the load balancer
-  is unavailable or returns an error, so a load-balancer restart does not take
-  active drawing servers down.
+- Real-time registration is fail-fast: if `/register` fails or is rejected, the
+  server crashes intentionally so a process supervisor can restart it cleanly.
+  The load balancer owns room assignment; keeping an unregistered server alive
+  could split clients for the same room across different servers after the
+  load balancer expires its entry.
 - `src/server/loadBalancer/SwitchApi.md` is the short operator-facing reference
   for this API.
 
@@ -224,12 +226,13 @@ this change.
 - `SwitchApi.md` previously documented obsolete parameter names (`ip`/`port`
   and `players`); it is updated to match the actual `/register?url=...` and
   `/update?rooms=<JSON>` protocol.
-- Real-time `Register.js` now retries registration instead of crashing when the
-  load balancer is temporarily unavailable or rejects an update, no longer
-  crashes when `/closeroom` arrives for a room that is no longer in Socket.IO's
-  adapter, and its `/closeroom` handler is wired to the protocol room caches.
-  The load balancer handles `/closeroom` request errors and no longer mutates a
-  server's registered URL while sending `/closeroom`.
+- Real-time `Register.js` keeps its intentional fail-fast behavior when
+  registration fails or is rejected (the supervisor restarts the server cleanly
+  so room ownership cannot split), no longer crashes when `/closeroom` arrives
+  for a room that is no longer in Socket.IO's adapter, and its `/closeroom`
+  handler is wired to the protocol room caches. The load balancer handles
+  `/closeroom` request errors and keeps a server's registered URL unchanged
+  while sending `/closeroom`.
 - `setPermission` had an `UPDATE premissions` table-name typo and an unbound
   query callback; both are fixed in `PlayerDatabase.js`. The legacy
   `/setpermission` HTTP path still deserves a
