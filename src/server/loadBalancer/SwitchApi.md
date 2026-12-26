@@ -40,10 +40,11 @@ returns it to clients.
 
 ## Update
 
-`GET /update?id=YOURID&rooms=URL_ENCODED_JSON`
+`GET /update?id=YOURID&rooms=<JSON>`
 
 `rooms` is a JSON object mapping room names to current connected player
-counts, for example `{"main": 12, "user_42": 1}`.
+counts, for example `{"main": 12, "user_42": 1}`. Raw JSON (as sent by the
+real-time server) or URL-encoded JSON is accepted.
 
 Success: `{"success": "Player count updated"}`
 
@@ -60,5 +61,5 @@ registrations expire after 140 seconds without an update.
 - `GET /status?pass=STATUSPASSWORD` -> `{"servers": [...]}`. Operator-only internal status.
 - `GET /closeroom?room=ROOM&code=JOINKEY` -> sent by the load balancer to a real-time server to disconnect a room and clear its in-memory caches.
 
-See [docs/protocols.md](../../docs/protocols.md) for the full service topology
+See [docs/protocols.md](../../../docs/protocols.md) for the full service topology
 and the caller flows.

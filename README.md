@@ -6,83 +6,187 @@ Source code of <http://www.anondraw.com>
 
 Are you just getting started and want to try to contribute? Check out the starter issues: https://github.com/Squarific/Anondraw/issues?q=is%3Aissue+is%3Aopen+label%3AStarter
 
-They are easier problems which should be solveable by people starting out. Still too hard? Feel free to message me and I'll work on it with you.
+They are easier problems which should be solvable by people starting out. Still too hard? Feel free to message me and I'll work on it with you.
 
 ## Questions
 
-Have questions you need answered? Feel free to email filipsmetsbelgium@gmail.com I promise I won't bite.
-Or alternativly join this discord: https://discord.gg/MDXx8qE
-Or use the issues
+Have questions you need answered? Open an issue, or join this discord: https://discord.gg/MD5x8qE
 
-## Starting
+## Getting started
 
-Start by pulling all the submodules with: `git submodule update --init --recursive`
+Start by pulling all the submodules with:
 
-### Option 1: Docker
+```sh
+git submodule update --init --recursive
+```
 
-##### Running
+The submodules use SSH URLs. If you do not have GitHub SSH keys configured, you can let Git rewrite them to HTTPS for this command:
 
-Install docker.
-Run docker-compose up --build -d in the root folder (where the docker-compose.yml file is)
-To find the url and port go in the docker-compose.yml file.
+```sh
+git -c url."https://github.com/".insteadOf="git@github.com:" submodule update --init --recursive
+```
 
-To get around certificate errors you need to open all the urls yourself and accept the certificates.
-To accept the certificates for the websockets you need to change the url from wss:// to https://
-Example: anondraw.min.js?v=2825593:847 WebSocket connection to 'wss://192.168.99.100:2552/socket.io/?EIO=3&transport=websocket' failed: Error in connection establishment: net::ERR_CERT_AUTHORITY_INVALID
-Means goto: https://192.168.99.100:2552 and accept.
+### Option 1: Docker (recommended)
 
-If you are not using localhost (for example if you use docker legacy on windows), you need to change the certificates in all Dockerfile to the right ip. (E.g. localhost should be changed to 192.168.99.100 if that is the ip docker gives your virtual machine).
-You also need to change all clienthost in the config.json file to this ip.
-ALTERNATIVLY launch your browser in a way that it ignores certificates (THIS IS UNSAFE, DO NOT USE TO BROWSE EXTERNAL SITES)
+You need Docker with Docker Compose v2 (`docker compose`). The
+`docker-compose.override.yml` in the repository root is loaded automatically
+and contains the local development overrides (MySQL 8.0 pin, Brightfox command,
+real-time restart policy and the `clientbuilder` helper).
 
-##### Clientbuilder
-The clientbuilder uses a volume for /src/client/src and /src/client/dist So changes in these directories are instant and will result in a rebuild. Changes above those directories (package.json, info.json, config.json, ...) are not instantly reflected and require a rebuild of the docker images.
+#### First run
 
-###### Seeing the client build logs
-To see the javascript errors of the build, you can use the following command:
-``` docker-compose logs -t -f clientbuilder ```
+```sh
+docker compose up --build -d
+docker compose run --rm clientbuilder
+```
 
-#### Login to database
+Then open <http://localhost:4300>.
 
-Go to localhost:4400
-The details are in the docker-compose.yml file.
+`clientbuilder` is a one-shot build, not a watcher. The generated client files
+in `src/client/dist` are gitignored and host-mounted into the nginx container,
+so run `docker compose run --rm clientbuilder` once after cloning and again
+after changing anything under `src/client` or the client configuration.
+Server images copy server code and `src/common/configs/config.json` at image
+build time, so after changing server code or config rebuild the affected
+services with `docker compose up --build -d` (or name a service, for example
+`docker compose up --build -d realtime`).
 
-### Option 2: Manual
+To see build errors, run `docker compose run --rm clientbuilder` directly or
+inspect its last run with `docker compose logs -t clientbuilder`. For running
+services use `docker compose logs -f` or `docker compose logs -t -f realtime`.
 
-You will need to have node installed for your system. More info: https://nodejs.org/en/
-You will need npm aswell. This normally is included with your node installation.
+#### Local services and ports
 
-You will need the system dependencies for node-canvas: https://github.com/Automattic/node-canvas
-You will also need the java jdk to run the build process.
+| Service | Local URL |
+| --- | --- |
+| Client | <http://localhost:4300> |
+| Load balancer | <https://localhost:3552> |
+| Player/account API | <https://localhost:4552> |
+| Private-message Socket.IO | <https://localhost:2552> |
+| Real-time drawing server | <https://localhost:2556> |
+| Image server | <https://localhost:5552> |
+| Brightfox plugin server | <https://localhost:6552> |
+| Simple broadcast service (optional submodule) | `ws://localhost:7552` (plain WebSocket; mapped to container port 8080) |
+| Adminer | <http://localhost:4400> |
 
-First you will have to install the npm modules for the server.
-Go into src/server and in every subfolder run `npm install`
+MySQL is not published on a host port by default. Use Adminer at
+<http://localhost:4400> with server `database`, or use
+`docker compose exec database mysql ...`. The local credentials are in
+`docker-compose.yml` and match `src/common/configs/config.json`; they are for
+local development only. Fresh MySQL data directories are initialized from
+`data/start/database.sql` and `data/start/siteplugins.sql`; existing databases
+need the manual migration steps described below.
 
-Afterwards go back to src and make a config for your local machine. (You probably want to change all references of direct.anondraw.com to localhost). More info on the configuration is down below.
+See [docs/README.md](docs/README.md) for the service topology, trust boundaries,
+secrets and data ownership.
 
-The next step is going into src/client and running `node build.js` this will build the client into the dist folder with the right configs.
+#### HTTPS certificates
 
-Then you want to run all the js files in the server folders. Example for the realtime server: go into the realTime folder and run `node anondraw.js`
+The services use TLS from `src/common/certs`, mounted into the containers at
+`/etc/letsencrypt/live/direct.anondraw.com` (`config.permfolder`). The tracked
+local development certificates are for localhost.
 
-Now you can go to the src/client/dist folder and open index.html, you should now have anondraw running locally.
+Before using the client, open the HTTPS origins you use (for example
+<https://localhost:3552>, <https://localhost:4552>,
+<https://localhost:2552>, <https://localhost:5552>,
+<https://localhost:6552> and <https://localhost:2556>) and accept the
+certificate warning. If a WebSocket fails with an error such as
+`ERR_CERT_AUTHORITY_INVALID`, change the `wss://` URL in the error to
+`https://`, open that URL, accept the certificate, and reconnect.
 
+If you are not using localhost (for example a LAN IP, remote VM or Docker
+Desktop VM address), generate certificates for that hostname/IP and place
+`cert.pem`, `privkey.pem` and `chain.pem` in `src/common/certs` (`generatecets.sh`
+is a starting point; keep the existing `private.key` used for JWTs). Then set
+each `clienthost` in `src/common/configs/config.json` to that address, rebuild
+the server images and rerun `clientbuilder`. Do not edit Dockerfiles to swap
+certificate paths.
+
+### Option 2: Manual setup
+
+You need Node.js 18 (the version used by the Dockerfiles; the real-time and
+image servers use `node-canvas`, whose builds may not work on newer Node
+versions), Yarn, and the system dependencies for
+[node-canvas](https://github.com/Automattic/node-canvas) (see also
+`src/server/imageServer/INSTALL`). You also need a local MySQL database. Java
+is not required.
+
+Each Node project uses the committed Yarn Berry setup (`.yarnrc.yml`, Yarn
+release and PnP files). Use Yarn rather than npm. For example, run
+`node .yarn/releases/yarn-berry.cjs <script>` or use a global `yarn` that
+respects the project's `.yarnrc.yml`.
+
+1. Install dependencies in `src/client` and in each server project you run:
+   `src/server/loadBalancer`, `src/server/playerServer`,
+   `src/server/imageServer` and `src/server/realTime`. Run `yarn install` in
+   each of those directories.
+2. Create a local config as described under [Configuration](#configuration).
+   Outside Docker, set the MySQL host/credentials to your local database, set
+   the service `host` values (which default to Compose service names such as
+   `playerserver` and `database`) to hosts reachable from your machine, point
+   `permfolder` at your local certificate directory (for example an absolute
+   path to `src/common/certs`) and keep the `clienthost` values pointing at
+   `localhost` or your local hostname. Initialize a fresh database from
+   `data/start/database.sql` and `data/start/siteplugins.sql`.
+3. Build the client:
+
+   ```sh
+   cd src/client
+   yarn run build
+   ```
+
+   This builds `src/client/dist` using the configured values.
+4. Start the servers from their directories with `yarn run server`. Start the
+   load balancer, player server and image server before the real-time server;
+   the real-time server registers with the load balancer and intentionally
+   exits if registration fails. The player server listens on both port 4552
+   (HTTPS API) and port 2552 (private-message Socket.IO). Brightfox is a git
+   submodule with its own Yarn PnP project; the Docker override runs the
+   wrapper from `src/server/brightfoxServer/libs/Brightfox-server`:
+
+   ```sh
+   cd src/server/brightfoxServer/libs/Brightfox-server
+   node -r ./.pnp.js ../../main.js
+   ```
+5. After accepting the certificates for the local HTTPS ports, open
+   `src/client/dist/index.html` in your browser.
 
 ## Configuration
 
-Properties live in the `config.json` file *closest* to 
-`src/server/common/config.js`. Therefore it does not matter where the config
-file is placed, as long as it is in a directory that is a parent of any server.
+`src/common/config.js` locates the config file by walking upward from
+`src/common`. In each candidate directory it looks in `configs/` for:
 
-A default `config.json` is provided in `src/config.json` as an example, but 
-**should not be used in production**. 
-Instead a `$NODE_ENV$.config.json` will be chosen if the environmental variable 
-`NODE_ENV` is set.
+- `config.json` when `NODE_ENV` is unset or empty;
+- `<env>.config.json` when `NODE_ENV` is set, where `<env>` is `NODE_ENV`
+  trimmed and lowercased.
 
-### Example:
+Candidate directories are therefore `src/common/configs/`, `src/configs/` and
+`configs/` at the repository root. The tracked local example is
+`src/common/configs/config.json`; it uses Compose service names for internal
+`host` values, `localhost` for browser-facing `clienthost` values, the Compose
+database credentials and `permfolder` pointing at the container certificate
+directory. **Do not use the tracked example config in production.** Non-default
+`*.config.json` files are gitignored; never commit production passwords,
+tokens or private keys.
 
-- `export NODE_ENV=` can use `src/config.json`
-- `export NODE_ENV=beta` can use `/beta.config.json`
-- `export NODE_ENV=production` can use `/production.config.json`
+Examples:
+
+- `NODE_ENV` unset: uses `src/common/configs/config.json` (or another
+  `configs/config.json` higher up the tree).
+- `NODE_ENV=beta`: uses `configs/beta.config.json` in the first candidate
+  directory that contains it, for example
+  `src/common/configs/beta.config.json`.
+- `NODE_ENV=production`: uses `configs/production.config.json`.
+
+The Docker server images copy only `src/common/configs/config.json` into the
+image at build time. They do not copy environment-specific config files or
+switch on `NODE_ENV`, so rebuild the image (or mount/override the config file)
+when changing Docker configuration. The client build reads the config from the
+mounted `./src` tree, so rerun `clientbuilder` after changing config used by
+the client.
+
+See [docs/README.md](docs/README.md) for the shared secrets and trust
+boundaries that the config controls.
 
 ## Architecture, protocols and database documentation
 
@@ -94,6 +198,8 @@ boundaries and data ownership. Detailed references:
   [src/server/loadBalancer/SwitchApi.md](src/server/loadBalancer/SwitchApi.md).
 - [docs/database.md](docs/database.md): table reference, schema audit,
   migration workflow and constraints/indexes.
+- [AGENTS.md](AGENTS.md): contributor and coding-agent notes, verification
+  steps and local development lessons learned.
 
 ### Database schema changes
 
@@ -101,18 +207,6 @@ boundaries and data ownership. Detailed references:
 initializes a fresh database. For existing databases, apply SQL files from
 `data/migrations/` in filename order before deploying servers that depend on
 the schema change (currently done manually; see #253). Take a backup first for
-data-changing migrations such as duplicate cleanup before adding keys.
-
-For existing protected regions, historical dates are not stored. During a
-production migration, consider a best-effort manual backfill from retained
-player-server logs: `/createprotectedregion` URLs and
-`[PROTECTED REGION ADDED]` entries contain the room, owner and coordinates with
-timestamps, but not the inserted region id. Match carefully and leave
-unmatched or ambiguous rows `NULL` so the UI shows `Created: Unknown`.
-
-## Hotfixes
-
-- https://github.com/websockets/ws/pull/810
-    - applied this pull request changes to ws in realtime's `node_modules/ws/lib/Sender.js` which prevents call stack crashes.
-
-- The brightfox server uuid requires a seperate SQL file
+data-changing migrations such as duplicate cleanup before adding keys. See
+[docs/database.md](docs/database.md) for the table reference, current
+migrations and the protected-region historical backfill notes.
