@@ -8,6 +8,7 @@ var mysql = require("mysql");
 var mailgun = require('mailgun-send');
 var fs = require('fs');
 var jwt = require('jsonwebtoken');
+var crypto = require('crypto');
 
 var options = {
 	key: fs.readFileSync(config.permfolder + '/privkey.pem'),
@@ -16,7 +17,9 @@ var options = {
 };
 
 // fix to use config
-var privateKey = fs.readFileSync(config.permfolder + '/private.key');
+// jsonwebtoken 9 parses PEM-looking buffers as asymmetric keys even when using HS256.
+// Keep treating the configured key material as an HMAC secret, matching the previous behavior.
+var privateKey = crypto.createSecretKey(fs.readFileSync(config.permfolder + '/private.key'));
 
 var kickbancode = config.service.player.password.kickban;
 var statuscode = config.service.player.password.status;
@@ -254,7 +257,7 @@ var server = https.createServer(options, function (req, res) {
 			console.log(uuid);
 
 			res.end(JSON.stringify({
-				jwt: jwt.sign({ uuid: uuid }, privateKey, { expiresIn: '1d' })
+				jwt: jwt.sign({ uuid: uuid }, privateKey, { algorithm: 'HS256', expiresIn: '1d' })
 			}));
 		});
 
