@@ -1,6 +1,7 @@
 var names = require("./names.js");
 var GameRoom = require("./GameRoom.js");
 var Canvas = require("canvas");
+var SpamGuard = require("../../../common/spamGuard.js");
 
 var rbush = require("rbush");
 var SAT = require('sat');
@@ -40,6 +41,91 @@ var MAX_MOVE_PIXELS = 500000;
 var MAX_MOVE_IMAGE_CHARS = 4000000;
 var IMAGE_IMPORT_MIN_REP = 25;
 var CURSOR_TOOLS = ["brush", "pressure", "eraser", "fill", "line", "curve", "block", "text", "picker", "zoom", "grab", "select", "move", "copy", "importimage"];
+
+// Chat anti-spam settings
+var CHAT_MAX_LENGTH = 256;
+var MAX_CHAT_ANIMATION_LENGTH = 8192;
+var CHAT_SPAM_WARNING_INTERVAL = 2000;
+var CHAT_SPAM_RULES = {
+	socket: {
+		minIntervalMs: 600,
+		shortWindowMs: 10 * 1000, shortMax: 5,
+		longWindowMs: 60 * 1000, longMax: 18,
+		duplicateWindowMs: 30 * 1000,
+		violationWindowMs: 10 * 1000, violationMax: 5, penaltyMs: 30 * 1000
+	},
+	account: {
+		minIntervalMs: 400,
+		shortWindowMs: 10 * 1000, shortMax: 8,
+		longWindowMs: 60 * 1000, longMax: 25,
+		duplicateWindowMs: 30 * 1000,
+		violationWindowMs: 10 * 1000, violationMax: 6, penaltyMs: 30 * 1000
+	},
+	ip: {
+		minIntervalMs: 0,
+		shortWindowMs: 10 * 1000, shortMax: 15,
+		longWindowMs: 60 * 1000, longMax: 45,
+		duplicateWindowMs: 0,
+		violationWindowMs: 10 * 1000, violationMax: 20, penaltyMs: 30 * 1000
+	}
+};
+
+function normalizeChatMessage (value, maxLength) {
+	if (typeof value !== "string") return { error: "invalid" };
+	if (value.length > maxLength * 4) return { error: "too_long" };
+
+	var text = value
+		.replace(/[\u0000-\u001F\u007F]/g, " ")
+		.replace(/[\u200B-\u200D\uFEFF]/g, "")
+		.replace(/\s+/g, " ")
+		.trim();
+
+	if (!text) return { error: "empty" };
+	if (text.length > maxLength) return { error: "too_long" };
+	return { text: text };
+}
+
+function isChatCommand (message, command) {
+	return message === command || message.indexOf(command + " ") === 0;
+}
+
+function validChatAnimation (anim) {
+	function finiteNumber (value) {
+		return typeof value === "number" && isFinite(value);
+	}
+
+	if (!anim || typeof anim !== "object" || Array.isArray(anim)) return false;
+	if (!finiteNumber(anim.fps) || anim.fps <= 0 || anim.fps > 240) return false;
+	if (!Array.isArray(anim.leftTop) || anim.leftTop.length !== 2) return false;
+	if (!finiteNumber(anim.leftTop[0]) || !finiteNumber(anim.leftTop[1])) return false;
+	if (Math.abs(anim.leftTop[0]) > 1000000000 || Math.abs(anim.leftTop[1]) > 1000000000) return false;
+
+	if (!isIntegerNumber(anim.squares) || anim.squares < 1 || anim.squares > 1000) return false;
+	if (!finiteNumber(anim.sqwidth) || anim.sqwidth <= 0 || anim.sqwidth > 1000000) return false;
+	if (!finiteNumber(anim.sqheight) || anim.sqheight <= 0 || anim.sqheight > 1000000) return false;
+	if (!finiteNumber(anim.gutter) || anim.gutter < 0 || anim.gutter > 1000000) return false;
+
+	if (!anim.bufferFrames || typeof anim.bufferFrames !== "object" || Array.isArray(anim.bufferFrames)) return false;
+	var frameKeys = Object.keys(anim.bufferFrames);
+	if (frameKeys.length > 1000) return false;
+	for (var k = 0; k < frameKeys.length; k++) {
+		var frameValue = anim.bufferFrames[frameKeys[k]];
+		if (!finiteNumber(frameValue) || frameValue < 0 || frameValue > 10000) return false;
+	}
+
+	return true;
+}
+
+function parseChatAnimation (value) {
+	if (typeof value !== "string" || value.length > MAX_CHAT_ANIMATION_LENGTH) return null;
+	try {
+		var anim = JSON.parse(value);
+		if (!validChatAnimation(anim)) return null;
+		return JSON.stringify(anim);
+	} catch (e) {
+		return null;
+	}
+}
 
 function isIntegerNumber (value) {
 	return typeof value === "number" && isFinite(value) && Math.floor(value) === value;
@@ -181,6 +267,7 @@ function Protocol (io, drawtogether, imgur, players, register, saveAndShutdown) 
 	}.bind(this);
 
 	this.gameRooms = {};
+	this.chatGuard = new SpamGuard({ rules: CHAT_SPAM_RULES });
 	this.leftSocketIpAndId = {};  // socketid: {ip: "", uKey: "", rep: rep, time: Date.now()}
 	setInterval(this.inkTick.bind(this), 5 * 1000);
 	setInterval(this.clearLeftTick.bind(this, 180 * 1000));
@@ -676,9 +763,10 @@ Protocol.prototype.getUserCount = function getUserCount (room) {
 	return Object.keys(this.io.nsps['/'].adapter.rooms[room].sockets || {}).length;
 };
 
-Protocol.prototype.informClient = function informClient (socket, message, extraPayload) {
+Protocol.prototype.informClient = function informClient (socket, message, extraPayload, minInterval) {
+	var interval = typeof minInterval === "number" ? minInterval : INFORM_CLIENT_TIME_BETWEEN_MESSAGE;
 	if (socket.messages[message] &&
-	    Date.now() - socket.messages[message] < INFORM_CLIENT_TIME_BETWEEN_MESSAGE) {
+	    Date.now() - socket.messages[message] < interval) {
 		return;
 	}
 
@@ -689,6 +777,37 @@ Protocol.prototype.informClient = function informClient (socket, message, extraP
 	});
 
 	socket.messages[message] = Date.now();
+};
+
+Protocol.prototype.getChatGuardKeys = function getChatGuardKeys (socket) {
+	var keys = [];
+	if (socket.id) keys.push({ type: "socket", id: socket.id });
+	if (socket.userid) {
+		// Verified logged-in sessions are limited by account across sockets/tabs,
+		// not by IP, so shared IPs/NAT do not penalise unrelated logged-in users.
+		keys.push({ type: "account", id: socket.userid });
+	} else if (socket.ip) {
+		// Guests (and sockets still awaiting verification) use the IP bucket to
+		// make reconnect/new-socket flooding less useful.
+		keys.push({ type: "ip", id: socket.ip });
+	}
+	return keys;
+};
+
+Protocol.prototype.checkChatSpam = function checkChatSpam (socket, signature, now) {
+	return this.chatGuard.check(this.getChatGuardKeys(socket), signature, now);
+};
+
+Protocol.prototype.informChatSpam = function informChatSpam (socket, result) {
+	var message;
+	if (result.reason === "muted") {
+		message = "You are temporarily muted for spamming chat.";
+	} else if (result.reason === "duplicate") {
+		message = "You just sent that message. Please avoid repeating yourself.";
+	} else {
+		message = "You are chatting too fast. Please wait a moment before sending another message.";
+	}
+	this.informClient(socket, message, undefined, CHAT_SPAM_WARNING_INTERVAL);
 };
 
 Protocol.prototype.getUserList = function getUserList (room) {
@@ -835,29 +954,28 @@ Protocol.prototype.bindIO = function bindIO () {
 			});
 		});
 		socket.on("chatanimation", function (animation) {
-			if (!animation) return;
-			
 			if (!socket.room) {
-				socket.emit("chatmessage", {
-					user: "SERVER",
-					message: "You can't chat when not in room."
-				});
+				protocol.informClient(socket, "You can't chat when not in room.", undefined, CHAT_SPAM_WARNING_INTERVAL);
 				return;
 			}
 
-			if (Date.now() - socket.lastMessage < 600) {
-				socket.emit("chatmessage", {
-					user: "SERVER",
-					message: "Don't send messages too fast!."
-				});
+			var safeAnimation = parseChatAnimation(animation);
+			if (!safeAnimation) {
+				protocol.informClient(socket, "Invalid chat animation.", undefined, CHAT_SPAM_WARNING_INTERVAL);
 				return;
 			}
-			
+
+			var spam = protocol.checkChatSpam(socket, "animation:" + safeAnimation, Date.now());
+			if (!spam.allowed) {
+				protocol.informChatSpam(socket, spam);
+				return;
+			}
+
 			socket.lastMessage = Date.now();
-			
-			protocol.sendAnimationMessage(socket.room ,{
+
+			protocol.sendAnimationMessage(socket.room, {
 				user: socket.name,
-				animation: animation,
+				animation: safeAnimation,
 				userid: socket.userid,
 				id: socket.id
 			});
@@ -866,38 +984,41 @@ Protocol.prototype.bindIO = function bindIO () {
 			// User is trying to send a message, if he is in a room
 			// send the message to all other users, otherwise show an error
 
-			if (!message) return;
-
 			if (!socket.room) {
-				socket.emit("chatmessage", {
-					user: "SERVER",
-					message: "You can't chat when not in room."
-				});
+				protocol.informClient(socket, "You can't chat when not in room.", undefined, CHAT_SPAM_WARNING_INTERVAL);
 				return;
 			}
 
-			if (Date.now() - socket.lastMessage < 600) {
-				socket.emit("chatmessage", {
-					user: "SERVER",
-					message: "Don't send messages too fast!."
-				});
+			var parsed = normalizeChatMessage(message, CHAT_MAX_LENGTH);
+			if (parsed.error) {
+				if (parsed.error === "too_long") {
+					protocol.informClient(socket, "Chat messages are limited to " + CHAT_MAX_LENGTH + " characters.", undefined, CHAT_SPAM_WARNING_INTERVAL);
+				}
 				return;
 			}
 
-			if (message[0] == "/") {
-				var command = message.split(" ");
+			var chatText = parsed.text;
+			var spam = protocol.checkChatSpam(socket, chatText.toLowerCase(), Date.now());
+			if (!spam.allowed) {
+				protocol.informChatSpam(socket, spam);
+				return;
+			}
 
-				if (message.indexOf("/me") == 0) {
-					var partial = command.slice(1).join(" ");
+			socket.lastMessage = Date.now();
 
-					socket.lastMessage = Date.now();
-					if (message.length > 256) return;
+			if (chatText[0] == "/") {
+				if (isChatCommand(chatText, "/me")) {
+					var partial = chatText.slice(3).trim();
+					if (!partial) {
+						protocol.informClient(socket, "Use /me followed by an action.", undefined, CHAT_SPAM_WARNING_INTERVAL);
+						return;
+					}
 
 					protocol.sendEmote(socket.room, {
 						user: socket.name,
 						message: partial
 					});
-				} else if (message.indexOf("/help") == 0) {
+				} else if (isChatCommand(chatText, "/help")) {
 					var helpText = [
 						"The following commands are avaialble:",
 						"/me [text] - Emote",
@@ -909,7 +1030,7 @@ Protocol.prototype.bindIO = function bindIO () {
 							message: helpText[k]
 						});
 					}
-				} else if (message.indexOf("/shortcuts") == 0) {
+				} else if (isChatCommand(chatText, "/shortcuts")) {
 					var helpText = [
 						"The following default shortcuts are available (customize them in Settings -> Customize keybindings):",
 						"0-9: Change transparency",
@@ -925,46 +1046,39 @@ Protocol.prototype.bindIO = function bindIO () {
 							message: helpText[k]
 						});
 					}
-				} else if (message.indexOf("/forcesync") == 0) {
+				} else if (isChatCommand(chatText, "/forcesync")) {
 					if ([1,27,2659].indexOf(socket.userid) > -1) { // only uber/lukas/float can force send for syncing
 						protocol.drawTogether.forceSend(function(syncMessage){
 							socket.emit("chatmessage", {
 								user: "SERVER",
 								message: syncMessage
 							});
-						}.bind(this));
-						
+						});
 					}
-				} else if (message.indexOf("/shutdown") == 0) {
+				} else if (isChatCommand(chatText, "/shutdown")) {
 					if ([1,27,2659].indexOf(socket.userid) > -1) { // only uber/lukas/float can force send for server restart
 						protocol.saveAndShutdown();
 					}
 				} else {
-					socket.emit("chatmessage", {
-						user: "SERVER",
-						message: "Command not found!"
-					});
+					protocol.informClient(socket, "Command not found!", undefined, CHAT_SPAM_WARNING_INTERVAL);
 				}
 
 				// If the message started with a '/' don't send it to the other clients 
 				return;
 			}
 
-			socket.lastMessage = Date.now();
-			if (message.length > 256) return;
-
 			if (protocol.gameRooms[socket.room]) {
-			 	if (protocol.gameRooms[socket.room].chatmessage(socket, message)) {
-			 		// Word was found, don't send the rest
-			 		// We should update the playerlist
-			 		protocol.io.to(socket.room).emit("playerlist", protocol.getUserList(socket.room));
+				if (protocol.gameRooms[socket.room].chatmessage(socket, chatText)) {
+					// Word was found, don't send the rest
+					// We should update the playerlist
+					protocol.io.to(socket.room).emit("playerlist", protocol.getUserList(socket.room));
 					return;
-			 	}
+				}
 			}
 
 			protocol.sendChatMessage(socket.room ,{
 				user: socket.name,
-				message: message,
+				message: chatText,
 				userid: socket.userid,
 				id: socket.id
 			});

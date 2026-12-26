@@ -182,6 +182,34 @@ Event groups handled by `Network.js`:
 - Clickable areas: `createclickablearea`, `deleteclickablearea`
 - Game rooms: `word`, `endturn`, `gameword`, `gamestatus` (see `GameRoom.js`)
 
+### Chat anti-spam and validation
+
+`chatmessage` and `chatanimation` are guarded in-memory by the shared
+`src/common/spamGuard.js` helper (`Network.js` owns the real-time instance):
+
+- Text payloads must be strings. Control characters and zero-width characters
+  are removed, whitespace is collapsed and trimmed, empty messages are ignored,
+  and messages longer than 256 characters are rejected with a throttled notice.
+- Chat commands (`/me`, `/help`, `/shortcuts`, privileged commands) must match
+  the command name exactly and count against the same rate budget as regular
+  messages. `/me` requires a non-empty action.
+- `chatanimation` must be a string under 8 KB containing a JSON object with
+  bounded `fps`, `leftTop`, `squares`, `sqwidth`, `sqheight`, `gutter` and
+  `bufferFrames` values. Valid animations are broadcast as canonical JSON.
+- Limits are layered across sliding windows per socket (600 ms minimum,
+  5 messages/10s, 18/60s) and per verified logged-in account (8/10s, 25/60s).
+  Guests (and sockets still awaiting account verification) are additionally
+  limited per IP (15/10s, 45/60s) to make reconnect/multi-socket flooding less
+  useful; verified logged-in sessions are **not** subject to IP limits, so
+  shared IPs/NAT do not penalise unrelated accounts. The same socket/account
+  may not repeat identical text within 30 seconds.
+- Repeated blocked attempts temporarily mute the bucket for about 30 seconds
+  (IP buckets use a higher violation threshold before muting). Blocked or
+  invalid attempts only receive a throttled `SERVER` notice through
+  `informClient` (at most roughly once every 2 seconds).
+- Limits are per real-time process and in-memory only, matching existing
+  socket/IP state; cross-process aggregation would require shared storage.
+
 ## 6. Browser -> player/account server
 
 The client calls the account server over HTTPS with query parameters and
@@ -192,6 +220,13 @@ The client calls the account server over HTTPS with query parameters and
 `/createfavorite`, `/getregionhistory`). Feed post/comment bodies are sent as
 the request body for create/edit operations; the server enforces the length
 limits in `playerserver.js`.
+
+Private messages sent to `/sendmessage` are trimmed, must contain non-whitespace
+text, and are limited to 1024 characters. Sends are rate-limited in-memory per
+account (750 ms minimum, 5/10s burst, 25/60s, duplicate suppression for 15s)
+with a temporary cooldown after repeated violations; because the endpoint
+requires a logged-in account, no IP bucket is applied. Blocked sends return an
+`{error}` response explaining how long to wait.
 
 Important behavior documented in the schema audit:
 

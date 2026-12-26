@@ -9,7 +9,10 @@ function Chat (container, onmessage, userSettings, emotesHash) {
 
 	this.input = this.inputContainerDom.appendChild(document.createElement("input"));
 	this.input.placeholder = "Chatmessage here...";
-	this.input.className = "drawtogheter-chat-input"
+	this.input.className = "drawtogheter-chat-input";
+	this.input.setAttribute("aria-label", "Chat message");
+	this.lastSentAt = 0;
+	this.lastWarningAt = 0;
 	this.input.addEventListener("keypress", function (event) {
 		if (event.keyCode == 13) {
 			this.sendChat();
@@ -445,6 +448,22 @@ Chat.prototype.setShowJoinLeaveMessages = function setShowJoinLeaveMessages (sho
 };
 
 Chat.prototype.sendChat = function sendChat () {
-	this.onMessage(this.input.value);
+	var text = this.input.value;
+	if (!text || !text.trim()) {
+		this.input.value = "";
+		return;
+	}
+
+	var now = Date.now();
+	if (this.lastSentAt && now - this.lastSentAt < 600) {
+		if (!this.lastWarningAt || now - this.lastWarningAt >= 2000) {
+			this.lastWarningAt = now;
+			this.addMessage("SERVER", "You are chatting too fast. Please wait a moment before sending another message.", undefined, undefined, true);
+		}
+		return;
+	}
+
+	this.lastSentAt = now;
 	this.input.value = "";
+	this.onMessage(text);
 };
