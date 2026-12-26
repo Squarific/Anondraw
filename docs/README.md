@@ -12,19 +12,31 @@ Anondraw is split into several small Node.js services. They run behind a
 client/browser bundle and share one MySQL database. Images and saved drawing
 tiles live on the image server's filesystem instead of in MySQL.
 
-| Service | Source | Default local address | Responsibility |
-| --- | --- | --- | --- |
-| Client | `src/client` | `http://localhost:4300` | Browser UI, canvas, Socket.IO client, account/feed views |
-| Player/account server | `src/server/playerServer` | `https://localhost:4552` | Accounts, sessions, profiles, feed, friends, regions metadata, favorites, clickable areas, private messages |
-| Real-time server | `src/server/realTime` | `https://localhost:2556` | Collaborative drawing rooms, live chat, Socket.IO protocol, room authorization |
-| Image server | `src/server/imageServer` | `https://localhost:5552` | PNG tiles/chunks, saved drawings, room layers, random drawing lookups |
-| Load balancer | `src/server/loadBalancer` | `https://localhost:3552` | Tracks real-time servers/rooms and routes clients to a server |
-| Brightfox plugin server | `src/server/brightfoxServer` | `https://localhost:6552` | Plugin and plugin-version registry backed by MySQL |
-| Simple broadcast service | `src/server/simpleBroadcast` | `https://localhost:7552` | Small reusable real-time broadcast service (separate submodule) |
-| MySQL | `database` service | `localhost:3306` (Adminer on `http://localhost:4400`) | Shared relational database |
+| Service | Compose service | Source | Default local address | Responsibility |
+| --- | --- | --- | --- | --- |
+| Client | `client-nginx-only` | `src/client` | `http://localhost:4300` | Browser UI, canvas, Socket.IO client, account/feed views |
+| Player/account server | `playerserver` | `src/server/playerServer` | `https://localhost:4552` (API), `https://localhost:2552` (private-message Socket.IO) | Accounts, sessions, profiles, feed, friends, regions metadata, favorites, clickable areas, private messages |
+| Real-time server | `realtime` | `src/server/realTime` | `https://localhost:2556` | Collaborative drawing rooms, live chat, Socket.IO protocol, room authorization |
+| Image server | `imageserver` | `src/server/imageServer` | `https://localhost:5552` | PNG tiles/chunks, saved drawings, room layers, random drawing lookups |
+| Load balancer | `loadbalancer` | `src/server/loadBalancer` | `https://localhost:3552` | Tracks real-time servers/rooms and routes clients to a server |
+| Brightfox plugin server | `brightfox` | `src/server/brightfoxServer` | `https://localhost:6552` | Plugin and plugin-version registry backed by MySQL |
+| Simple broadcast service | `simplerealtimebroadcast` | `src/server/simpleBroadcast` | `ws://localhost:7552` (plain WebSocket, mapped to container port 8080) | Small reusable real-time broadcast service (separate submodule) |
+| MySQL | `database` | `data/start/*.sql`, `data/migrations/` | Not published on a host port by default; use Adminer at `http://localhost:4400` (server `database`) or `docker compose exec database mysql ...` | Shared relational database |
 
 In production, the public hostnames in `src/common/configs/config.json` (or an
-environment-specific `<env>.config.json`) are used instead of localhost.
+environment-specific `<env>.config.json`) are used instead of localhost. See
+[README.md](../README.md) for Docker/manual setup, certificate trust and
+client/server rebuild rules.
+
+## Local development and verification
+
+There is no automated test suite in this repository. Run
+`docker compose config` to validate the local Compose files and
+`docker compose run --rm clientbuilder` to verify client builds. For runtime
+smoke tests, use a separate Compose project name and non-default host ports so
+the shared default-port stack is not disturbed. [AGENTS.md](../AGENTS.md)
+records contributor and coding-agent verification steps and local development
+lessons learned.
 
 ### Data ownership
 
@@ -59,8 +71,9 @@ environment-specific `<env>.config.json`) are used instead of localhost.
 - These endpoints are internal control-plane APIs. They should not be exposed
   publicly without network filtering or a reverse proxy.
 - `config.js` searches upward from `src/common` for
-  `configs/<NODE_ENV>.config.json` (or `configs/config.json` when `NODE_ENV` is
-  unset). Do not ship non-default production passwords in a public config.
+  `configs/<NODE_ENV>.config.json` (trimmed and lowercased; or
+  `configs/config.json` when `NODE_ENV` is unset/empty). Do not ship non-default
+  production passwords in a public config.
 
 ## Schema initialization vs migrations
 
