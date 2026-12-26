@@ -5096,7 +5096,7 @@ DrawTogether.prototype.exportImage = function (from, to) {
 
 	button.addEventListener("click", function () {
 		form.classList.add("disabled");
-		this.account.sharePicture(imageBase64, textarea.value, function (err) {
+		this.account.sharePicture(imageBase64, textarea.value, "story", function (err) {
 			form.classList.remove("disabled");
 			while (status.firstChild) status.removeChild(status.firstChild);
 

@@ -48,7 +48,7 @@ Anondraw.prototype.createProfileHeaderImage = function createProfileHeaderImage 
 	if (!data.headerImage) {
 		img.src = "images/profile/header.png";
 	} else {
-		img.src = "https://www.anondraw.com/userimages/" + data.headerImage + ".png";
+		img.src = this.getUserImageUrl(data.headerImage);
 	}
 	
 	img.alt = data.last_username + " header";
@@ -68,7 +68,7 @@ Anondraw.prototype.createProfilePicture = function createProfilePicture (data, c
 	if (!data.profileImage) {
 		img.src = "images/profile/profile.png";
 	} else {
-		img.src = "https://www.anondraw.com/userimages/" + data.profileImage + ".png";
+		img.src = this.getUserImageUrl(data.profileImage);
 	}
 	
 	img.alt = data.last_username + " profile picture";
@@ -94,6 +94,79 @@ Anondraw.prototype.openProfileEditWindow = function openProfileEditWindow (data)
 	this.createProfileBioInput(data, content);
 };
 
+Anondraw.prototype.prepareProfileImageFile = function prepareProfileImageFile (file, targetWidth, targetHeight, callback) {
+	if (!file) {
+		callback("Please select an image first.");
+		return;
+	}
+
+	if (file.type && file.type.indexOf("image/") !== 0) {
+		callback("Please select an image file.");
+		return;
+	}
+
+	if (file.size > 10 * 1024 * 1024) {
+		callback("Image is too large (max 10MB).");
+		return;
+	}
+
+	var reader = new FileReader();
+	reader.onerror = function () {
+		callback("Could not read that image.");
+	};
+	reader.onload = function () {
+		var img = new Image();
+		img.onerror = function () {
+			callback("Could not load that image.");
+		};
+		img.onload = function () {
+			try {
+				var sourceWidth = img.naturalWidth || img.width;
+				var sourceHeight = img.naturalHeight || img.height;
+				if (!sourceWidth || !sourceHeight) {
+					callback("Could not load that image.");
+					return;
+				}
+
+				var targetRatio = targetWidth / targetHeight;
+				var sourceRatio = sourceWidth / sourceHeight;
+				var cropWidth, cropHeight, sx, sy;
+
+				if (sourceRatio > targetRatio) {
+					cropHeight = sourceHeight;
+					cropWidth = cropHeight * targetRatio;
+					sx = (sourceWidth - cropWidth) / 2;
+					sy = 0;
+				} else {
+					cropWidth = sourceWidth;
+					cropHeight = cropWidth / targetRatio;
+					sx = 0;
+					sy = (sourceHeight - cropHeight) / 2;
+				}
+
+				var canvas = document.createElement("canvas");
+				canvas.width = targetWidth;
+				canvas.height = targetHeight;
+				var ctx = canvas.getContext("2d");
+				ctx.imageSmoothingEnabled = true;
+				ctx.drawImage(img, sx, sy, cropWidth, cropHeight, 0, 0, targetWidth, targetHeight);
+
+				var dataUrl = canvas.toDataURL("image/png");
+				if (dataUrl.length > 8 * 1024 * 1024) {
+					callback("Processed image is too large.");
+					return;
+				}
+
+				callback(null, dataUrl);
+			} catch (e) {
+				callback("Could not process that image.");
+			}
+		};
+		img.src = reader.result;
+	};
+	reader.readAsDataURL(file);
+};
+
 Anondraw.prototype.createProfileBioInput = function createProfileBioInput (data, content) {
 	var title = content.appendChild(document.createElement("h3"));
 	title.appendChild(document.createTextNode("Change profile bio"));
@@ -102,7 +175,9 @@ Anondraw.prototype.createProfileBioInput = function createProfileBioInput (data,
 	status.className = "status";
 	
 	var textarea = content.appendChild(document.createElement("textarea"));
-	textarea.value = data.bio;
+	textarea.maxLength = 4096;
+	textarea.placeholder = "Tell people about yourself...";
+	textarea.value = data.bio || "";
 	
 	var a = content.appendChild(document.createElement("div"));
 	a.className = "button";
@@ -115,8 +190,8 @@ Anondraw.prototype.createProfileBioInput = function createProfileBioInput (data,
 		this.account.setBio(textarea.value, function (err, data) {
 			status.classList.remove("disabled");
 			
-			if (err || data.err || data.error) {
-				status.appendChild(document.createTextNode(err || data.err || data.error));	
+			if (err || !data || data.err || data.error) {
+				status.appendChild(document.createTextNode(err || (data && (data.err || data.error)) || "Could not update bio."));
 				status.classList.add("error");
 			} else {
 				status.appendChild(document.createTextNode("Bio updated!"));
@@ -130,13 +205,27 @@ Anondraw.prototype.createProfileBioInput = function createProfileBioInput (data,
 
 Anondraw.prototype.createProfilePictureInput = function createProfilePictureInput (content) {
 	var title = content.appendChild(document.createElement("h3"));
-	title.appendChild(document.createTextNode("Change profile picture (best ratio: 1:1)"));
+	title.appendChild(document.createTextNode("Change profile picture (cropped to 1:1, 512x512)"));
 	
 	var status = content.appendChild(document.createElement("span"));
 	status.className = "status";
 	
 	var input = content.appendChild(document.createElement("input"));
 	input.type = "file";
+	input.accept = "image/*";
+
+	var preview = content.appendChild(document.createElement("img"));
+	preview.className = "profile-upload-preview profile-upload-preview-square";
+	preview.alt = "Selected profile picture preview";
+	preview.style.display = "none";
+	input.addEventListener("change", function () {
+		if (!input.files[0]) {
+			preview.style.display = "none";
+			return;
+		}
+		preview.src = URL.createObjectURL(input.files[0]);
+		preview.style.display = "block";
+	});
 	
 	var a = content.appendChild(document.createElement("div"));
 	a.className = "button";
@@ -154,14 +243,19 @@ Anondraw.prototype.createProfilePictureInput = function createProfilePictureInpu
 			status.classList.add("error");
 			return;
 		}
-		
-		var reader = new FileReader();
-		reader.addEventListener("load", function () {
-			console.log(reader.result);
-			this.account.sharePicture(reader.result, "New profile picture.", "profile", function (err, data) {
+
+		this.prepareProfileImageFile(input.files[0], 512, 512, function (prepareErr, dataUrl) {
+			if (prepareErr) {
 				status.classList.remove("disabled");
-				if (err || data.err || data.error) {
-					status.appendChild(document.createTextNode(err || data.err || data.error));	
+				status.appendChild(document.createTextNode(prepareErr));
+				status.classList.add("error");
+				return;
+			}
+
+			this.account.sharePicture(dataUrl, "New profile picture.", "profile", function (err, data) {
+				status.classList.remove("disabled");
+				if (err || !data || data.err || data.error) {
+					status.appendChild(document.createTextNode(err || (data && (data.err || data.error)) || "Could not update profile picture."));
 					status.classList.add("error");
 					return;
 				}
@@ -173,19 +267,32 @@ Anondraw.prototype.createProfilePictureInput = function createProfilePictureInpu
 				this.router.navigate("/profile");
 			}.bind(this));
 		}.bind(this));
-		reader.readAsDataURL(input.files[0]);
 	}.bind(this));
 };
 
 Anondraw.prototype.createProfileHeaderInput = function createProfileHeaderInput (content) {
 	var title = content.appendChild(document.createElement("h3"));
-	title.appendChild(document.createTextNode("Change profile header (best ratio: 4:1)"));
+	title.appendChild(document.createTextNode("Change profile header (cropped to 4:1, 1200x300)"));
 	
 	var status = content.appendChild(document.createElement("span"));
 	status.className = "status";
 	
 	var input = content.appendChild(document.createElement("input"));
 	input.type = "file";
+	input.accept = "image/*";
+
+	var preview = content.appendChild(document.createElement("img"));
+	preview.className = "profile-upload-preview profile-upload-preview-wide";
+	preview.alt = "Selected profile header preview";
+	preview.style.display = "none";
+	input.addEventListener("change", function () {
+		if (!input.files[0]) {
+			preview.style.display = "none";
+			return;
+		}
+		preview.src = URL.createObjectURL(input.files[0]);
+		preview.style.display = "block";
+	});
 	
 	var a = content.appendChild(document.createElement("div"));
 	a.className = "button";
@@ -201,13 +308,19 @@ Anondraw.prototype.createProfileHeaderInput = function createProfileHeaderInput 
 			status.classList.add("error");
 			return;
 		}
-		
-		var reader = new FileReader();
-		reader.addEventListener("load", function () {
-			this.account.sharePicture(reader.result, "New header image.", "header", function (err, data) {
+
+		this.prepareProfileImageFile(input.files[0], 1200, 300, function (prepareErr, dataUrl) {
+			if (prepareErr) {
 				status.classList.remove("disabled");
-				if (err || data.err || data.error) {
-					status.appendChild(document.createTextNode(err || data.err || data.error));	
+				status.appendChild(document.createTextNode(prepareErr));
+				status.classList.add("error");
+				return;
+			}
+
+			this.account.sharePicture(dataUrl, "New header image.", "header", function (err, data) {
+				status.classList.remove("disabled");
+				if (err || !data || data.err || data.error) {
+					status.appendChild(document.createTextNode(err || (data && (data.err || data.error)) || "Could not update header image."));
 					status.classList.add("error");
 					return;
 				}
@@ -219,7 +332,6 @@ Anondraw.prototype.createProfileHeaderInput = function createProfileHeaderInput 
 				this.router.navigate("/profile");
 			}.bind(this));
 		}.bind(this));
-		reader.readAsDataURL(input.files[0]);
 	}.bind(this));
 };
 

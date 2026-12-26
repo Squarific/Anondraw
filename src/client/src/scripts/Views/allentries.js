@@ -58,11 +58,11 @@ Anondraw.prototype.view.allentries.createEntry = function createEntry (entry) {
 	imageContainer.className = "imagecontainer";
 	
 	var a = imageContainer.appendChild(document.createElement("a"));
-	a.href = "https://www.anondraw.com/userimages/" + entry.image + ".png";
+	a.href = this.getUserImageUrl(entry.image);
 	a.target = "_blank";
 	
 	var image = a.appendChild(document.createElement("img"));
-	image.src = "https://www.anondraw.com/userimages/" + entry.image + ".png";
+	image.src = this.getUserImageUrl(entry.image);
 	
 	var members = story.appendChild(document.createElement("span"));
 	

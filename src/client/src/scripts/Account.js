@@ -124,7 +124,11 @@ Account.prototype.enterContest = function enterContest(image, team, callback) {
 // Types: "profile", "header", "story"
 // If type is profile or header, our profile or header will be updated
 Account.prototype.sharePicture = function sharePicture(image, story, type, callback) {
-	if (typeof type == "function") callback = type;
+	if (typeof type == "function") {
+		callback = type;
+		type = "story";
+	}
+	if (typeof callback !== "function") callback = function () {};
 	this.request("/sharepicture", {
 		uKey: this.uKey,
 		story: story,

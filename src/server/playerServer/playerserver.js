@@ -75,15 +75,36 @@ var server = https.createServer(options, function (req, res) {
 
 	console.log(req.url);
 
-	res.writeHead(200, {
-		"Access-Control-Allow-Origin": "*",
-		"Content-Type": "application/json"
-	});
+	res.setHeader("Access-Control-Allow-Origin", "*");
+	res.setHeader("Content-Type", "application/json");
+
+	if (parsedUrl.pathname == "/userimage") {
+		var imageId = parsedUrl.query.id;
+		if (typeof imageId !== "string" || !/^[a-z0-9]{48}$/.test(imageId)) {
+			res.statusCode = 400;
+			res.end(JSON.stringify({ error: "Invalid image id." }));
+			return;
+		}
+
+		fs.readFile("images/" + imageId + ".png", function (err, data) {
+			if (err) {
+				res.statusCode = 404;
+				res.end(JSON.stringify({ error: "Image not found." }));
+				return;
+			}
+
+			res.setHeader("Content-Type", "image/png");
+			res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+			res.end(data);
+		});
+		return;
+	}
 
 	if (parsedUrl.pathname == "/setbio") {
 		var uKey = parsedUrl.query.uKey;
 		var user = sessions.getUser("uKey", uKey);
 		var bio = parsedUrl.query.bio;
+		if (typeof bio !== "string") bio = "";
 
 		if (!user) {
 			res.end(JSON.stringify({ error: "User not logged in!" }));
@@ -351,6 +372,7 @@ var server = https.createServer(options, function (req, res) {
 		var user = sessions.getUser("uKey", uKey);
 		var story = parsedUrl.query.story;
 		var type = parsedUrl.query.type;
+		if (typeof story !== "string") story = "";
 
 		if (!user) {
 			res.end(JSON.stringify({ error: "User not logged in!" }));
@@ -373,8 +395,14 @@ var server = https.createServer(options, function (req, res) {
 				return;
 			}
 
+			var imageMatch = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(body);
+			if (!imageMatch || !imageMatch[1].length) {
+				res.end(JSON.stringify({ error: "Only PNG images are supported." }));
+				return;
+			}
+
 			var id = randomString(48);
-			var data = body.replace(/^data:image\/\w+;base64,/, "");
+			var data = imageMatch[1];
 			fs.writeFile("images/" + id + ".png", data, 'base64', function (err) {
 				if (err) {
 					res.end(JSON.stringify({ error: "Could not save image." }));

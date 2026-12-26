@@ -55,11 +55,11 @@ Anondraw.prototype.view.createEntry = function createEntry (entry) {
 	imageContainer.className = "imagecontainer";
 	
 	var a = imageContainer.appendChild(document.createElement("a"));
-	a.href = "http://anondraw.com/userimages/" + entry.image + ".png";
+	a.href = this.getUserImageUrl(entry.image);
 	a.target = "_blank";
 	
 	var image = a.appendChild(document.createElement("img"));
-	image.src = "http://anondraw.com/userimages/" + entry.image + ".png";
+	image.src = this.getUserImageUrl(entry.image);
 	
 	var voteButton = story.appendChild(document.createElement("div"));
 	voteButton.className = "button secondary vote";
