@@ -116,7 +116,7 @@ Anondraw.prototype.createSideMenu = function createSideMenu () {
 };
 
 Anondraw.prototype.createRouter = function createRouter () {
-	this.router = new Navigo();
+	this.router = new Navigo(window.location.protocol + "//" + window.location.host);
 	
 	this.router
 	.on('/collab*', function () {	
@@ -287,7 +287,7 @@ Anondraw.prototype.createRouter = function createRouter () {
 	}.bind(this))
 	.notFound(function (query) {
 		console.log(query);
-		this.setContent(document.createTextNode("This page does not seem to exist. Did you type it wrong? If not, contact info@anondraw.com"));
+		this.setContent(this.createNotFoundPage());
 		ga('set', 'page', '/notfound');
 		ga('send', 'pageview');
 	}.bind(this));
@@ -324,11 +324,44 @@ Anondraw.prototype.initCollab = function initCollab () {
 	this.collab = new DrawTogether(this.collabContainer, settings, this.settings.emotesHash, this.account, this.router, this.privateChats);
 };
 
+Anondraw.prototype.createNotFoundPage = function createNotFoundPage () {
+	var container = document.createElement("div");
+
+	container.appendChild(this.createTopBar());
+
+	var card = container.appendChild(document.createElement("div"));
+	card.className = "card notfoundcard";
+
+	var title = card.appendChild(document.createElement("h1"));
+	title.appendChild(document.createTextNode("Page not found"));
+
+	var message = card.appendChild(document.createElement("p"));
+	message.appendChild(document.createTextNode("This page does not seem to exist. Check the address, or use one of the links below."));
+
+	var actions = card.appendChild(document.createElement("div"));
+	actions.className = "notfound-actions";
+
+	var homeLink = actions.appendChild(document.createElement("a"));
+	homeLink.className = "button secondary";
+	homeLink.href = "/";
+	homeLink.setAttribute("data-navigo", "");
+	homeLink.appendChild(document.createTextNode("Go to home"));
+
+	var collabLink = actions.appendChild(document.createElement("a"));
+	collabLink.className = "button";
+	collabLink.href = "/collab";
+	collabLink.setAttribute("data-navigo", "");
+	collabLink.appendChild(document.createTextNode("Open Collab App"));
+
+	return container;
+};
+
 Anondraw.prototype.setContent = function setContent (domNode) {
 	while (this.sideMenu.content.firstChild)
 		this.sideMenu.content.removeChild(this.sideMenu.content.firstChild);
 	
 	this.sideMenu.content.appendChild(domNode);
+	this.sideMenu.content.scrollTop = 0;
 	this.sideMenu.updateActive();
 	this.router.updatePageLinks();
 };

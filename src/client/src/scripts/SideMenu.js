@@ -15,7 +15,16 @@ function SideMenu (menuItems, container) {
 SideMenu.prototype.setupDom = function setupDom() {
 	while (this.container.firstChild)
 		this.container.removeChild(this.container.firstChild);
-	
+
+	var skipLink = document.createElement("button");
+	skipLink.type = "button";
+	skipLink.className = "skip-link";
+	skipLink.appendChild(document.createTextNode("Skip to content"));
+	skipLink.addEventListener("click", function () {
+		if (this.content) this.content.focus();
+	}.bind(this));
+	this.container.appendChild(skipLink);
+
 	this.container.appendChild(this.createMenu());
 	this.container.appendChild(this.createTarget());
 };
@@ -122,6 +131,9 @@ SideMenu.prototype.createMenu = function createMenu () {
 SideMenu.prototype.createTarget = function createTarget () {
 	var div = document.createElement("div");
 	div.className = "content-container";
+	div.id = "main-content";
+	div.setAttribute("role", "main");
+	div.setAttribute("tabindex", "-1");
 	
 	this.content = div;
 	

@@ -35,12 +35,15 @@
 	padding: 0.75em;
 	padding-left: 1.5em;
 	padding-right: 1.5em;
+	border:none;
 	background: #252d35;
     color: white;
     text-decoration: none;
 	border-radius: 0.2em;
 	margin:0.25em;
 	transition:0.1s;
+	font:inherit;
+	text-align:center;
 }
 
 .button:hover {
@@ -241,7 +244,8 @@
     background-color: #e6e6e6;
 }
 
-.accountform span {
+.accountform span,
+.accountform label {
 	display:inline-block;
 	min-width: 10em;
 	text-align:left;
@@ -297,6 +301,10 @@
 	margin: 2em;
 }
 
+.accountform label {
+	cursor: pointer;
+}
+
 .disabled:after {
 	content: " ";
 	display:block;
@@ -315,15 +323,22 @@
 	overflow:auto;
 }
 
-.conversations div {
+.conversations .conversation-item {
+	display:block;
+	width:100%;
+	box-sizing:border-box;
+	border:0;
+	margin:0;
+	font:inherit;
+	color:inherit;
+	text-align:left;
 	background:#364350;
 	padding:1em;
 	cursor:pointer;
 }
 
-.conversations div:hover {
+.conversations .conversation-item:hover {
 	background:#526475;
-	padding:1em;
 }
 
 .messagecard {
@@ -371,17 +386,18 @@
 	color:white;
 	float:right;
 	overflow:hidden;
+	overflow-wrap:anywhere;
 }
 
 .message.fromPartner {
     float: left;
 }
 
-.conversations div.unread {
+.conversations .conversation-item.unread {
 	background:#798896;
 }
 
-.conversations div.unread:hover {
+.conversations .conversation-item.unread:hover {
 	background:#6e7b88;
 }
 
@@ -810,7 +826,9 @@
 	}
 
 	.form-container span,
-	.accountform span {
+	.form-container label,
+	.accountform span,
+	.accountform label {
 		display:block;
 		min-width:0;
 		width:100%;
@@ -992,7 +1010,7 @@
 		padding:0 !important;
 	}
 
-	.conversations div {
+	.conversations .conversation-item {
 		padding:0.9em 1em;
 	}
 

@@ -74,22 +74,36 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 			
 			var conversations = messages.appendChild(document.createElement("div"));
 			conversations.className = "conversations";
+			conversations.setAttribute("role", "navigation");
+			conversations.setAttribute("aria-label", "Conversations");
 			
 			var conversationContainer = messages.appendChild(document.createElement("div"));
 			conversationContainer.className = "conversationContainer";
 			
 			var lastSelected;
-			function showConversation (partner, conversation) {
-				lastSelected ? lastSelected.classList.remove("selected") : "";
+			function showConversation (partner, conversation, partnerName) {
+				if (lastSelected) {
+					lastSelected.classList.remove("selected");
+					lastSelected.setAttribute("aria-pressed", "false");
+				}
 				conversation.classList.add("selected");
+				conversation.setAttribute("aria-pressed", "true");
 				conversation.classList.remove("unread");
+				if (partnerName) conversation.setAttribute("aria-label", partnerName);
 				lastSelected = conversation;
 				
 				while (conversationContainer.firstChild) conversationContainer.removeChild(conversationContainer.firstChild);
 				var messageContainer = conversationContainer.appendChild(document.createElement("div"));
 				messageContainer.className = "messageContainer";
+				messageContainer.setAttribute("role", "log");
+				messageContainer.setAttribute("aria-live", "polite");
+				messageContainer.setAttribute("aria-label", "Messages with " + (partnerName || partner));
 				
 				var messageInput = conversationContainer.appendChild(document.createElement("input"));
+				messageInput.type = "text";
+				messageInput.placeholder = "Type a message...";
+				messageInput.setAttribute("aria-label", "Message");
+				messageInput.setAttribute("enterkeyhint", "send");
 				messageInput.focus();
 				messageInput.maxLength = 1024;
 				messageInput.addEventListener("keydown", function (event) {
@@ -149,11 +163,16 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 			}
 			
 			for (var k = 0; k < data.list.length; k++) {
-				var conversation = conversations.appendChild(document.createElement("div"));
+				var conversation = conversations.appendChild(document.createElement("button"));
+				conversation.type = "button";
+				conversation.className = "conversation-item";
+				conversation.setAttribute("aria-pressed", "false");
 				conversation.appendChild(document.createTextNode(data.list[k].last_username));
-				conversation.addEventListener("click", showConversation.bind(this, data.list[k].partner, conversation));
-				data.list[k].isRead ? "" : conversation.classList.add("unread");
-				if (k == target) showConversation.call(this, data.list[target].partner, conversation);
+				var unread = !data.list[k].isRead;
+				conversation.addEventListener("click", showConversation.bind(this, data.list[k].partner, conversation, data.list[k].last_username));
+				if (unread) conversation.classList.add("unread");
+				conversation.setAttribute("aria-label", data.list[k].last_username + (unread ? " (unread)" : ""));
+				if (k == target) showConversation.call(this, data.list[target].partner, conversation, data.list[target].last_username);
 			}
 		}.bind(this));
 	}.bind(this));

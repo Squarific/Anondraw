@@ -110,12 +110,19 @@ PrivateChats.prototype.setupMessages = function setupMessages (userId) {
 	// Container for the messages
 	var messageContainer = this.windows[userId].appendChild(document.createElement("div"));
 	messageContainer.className = "pmwindowcontent";
+	messageContainer.setAttribute("role", "log");
+	messageContainer.setAttribute("aria-live", "polite");
+	messageContainer.setAttribute("aria-label", "Chat messages");
 	
 	this.windows[userId].messageContainer = messageContainer;
 };
 
 PrivateChats.prototype.setupInput = function setupInput (userId) {
 	var messageInput = this.windows[userId].appendChild(document.createElement("input"));
+	messageInput.type = "text";
+	messageInput.placeholder = "Type a message...";
+	messageInput.setAttribute("aria-label", "Message");
+	messageInput.setAttribute("enterkeyhint", "send");
 	messageInput.focus();
 	messageInput.maxLength = 1024;
 	messageInput.addEventListener("keydown", function (event) {
