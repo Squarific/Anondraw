@@ -4187,6 +4187,11 @@ DrawTogether.prototype.insertOneRegionToDom = function insertOneRegionToDom(owne
 	regionContainer.dataset.name = name;
 	regionContainer.dataset.index = index;
 
+	var myRegion = this.myRegions[index];
+	if (myRegion) {
+		regionContainer.title = "Created: " + this.formatRegionTimestamp(myRegion.created) + "\nModified: " + this.formatRegionModified(myRegion);
+	}
+
 	var regionPositionButton = regionContainer.appendChild(document.createElement("div"));
 	regionPositionButton.className = "coords-button reg-position-button";
 	regionPositionButton.textContent = minX + ", " + minY;
@@ -4303,6 +4308,16 @@ DrawTogether.prototype.insertOneRegionToDom = function insertOneRegionToDom(owne
 	permissionsButtonImage.alt = "Open Permissions Menu";
 	permissionsButtonImage.title = "Open Permissions Menu";
 
+	var regionHistoryButton = regionContainer.appendChild(document.createElement("div"));
+	regionHistoryButton.className = "coords-button reg-history-button";
+	regionHistoryButton.textContent = "History";
+	regionHistoryButton.title = "View region modification history";
+	regionHistoryButton.addEventListener("click", function (e) {
+		var regionListIndex = regionContainer.dataset.index;
+		var region = this.myRegions[regionListIndex];
+		if (region) this.openRegionHistoryWindow(region);
+	}.bind(this));
+
 	var regionDeleteButton = regionContainer.appendChild(document.createElement("div"));
 	regionDeleteButton.className = "coords-button reg-delete-button";
 	regionDeleteButton.textContent = "X";
@@ -4404,6 +4419,123 @@ DrawTogether.prototype.toggleRegionView = function toggleRegionView() {
 	}
 };
 
+DrawTogether.prototype.formatRegionTimestamp = function formatRegionTimestamp (value) {
+	if (!value) return "Unknown";
+	var date = new Date(value);
+	return isNaN(date.getTime()) ? "Unknown" : date.toLocaleString();
+};
+
+DrawTogether.prototype.formatRegionMinRep = function formatRegionMinRep (value) {
+	var parsed = Number(value);
+	if (!isFinite(parsed)) return value === null || typeof value === "undefined" ? "Unknown" : String(value);
+	if (parsed <= this.MAX_REP_TO_DISPLAY) return parsed + "R+";
+	return "Invite only";
+};
+
+DrawTogether.prototype.formatRegionModified = function formatRegionModified (region) {
+	if (!region || !region.modified) return "Unknown";
+	var text = this.formatRegionTimestamp(region.modified);
+	if (region.modifiedByName) text += " by " + region.modifiedByName;
+	else if (region.modifiedBy) text += " by User #" + region.modifiedBy;
+	return text;
+};
+
+DrawTogether.prototype.canViewRegionHistory = function canViewRegionHistory (region) {
+	if (!region) return false;
+	if (this.account && this.account.id && String(region.owner) === String(this.account.id)) return true;
+	return typeof this.reputation === "number" && this.reputation >= this.MODERATE_REGION_MIN_REP;
+};
+
+DrawTogether.prototype.formatRegionHistoryAction = function formatRegionHistoryAction (entry) {
+	var target = entry.targetName || ("User #" + entry.targetUserId);
+	switch (entry.action) {
+		case "created":
+			return "Created region.";
+		case "renamed":
+			return "Renamed from \"" + (entry.oldValue || "(unnamed)") + "\" to \"" + (entry.newValue || "(unnamed)") + "\".";
+		case "min_rep_changed":
+			return "Minimum reputation changed from " + this.formatRegionMinRep(entry.oldValue) + " to " + this.formatRegionMinRep(entry.newValue) + ".";
+		case "permission_added":
+			return "Permission added for " + target + ".";
+		case "permission_removed":
+			return "Permission removed for " + target + ".";
+		case "deleted":
+			return "Region deleted.";
+		default:
+			return "Region updated (" + entry.action + ").";
+	}
+};
+
+DrawTogether.prototype.createRegionHistoryButton = function createRegionHistoryButton (region, extraClass) {
+	var button = document.createElement("button");
+	button.type = "button";
+	button.className = "region-history-button" + (extraClass ? " " + extraClass : "");
+	button.textContent = "History";
+	button.title = "View region modification history";
+	button.addEventListener("click", function (event) {
+		if (event) {
+			event.preventDefault();
+			event.stopPropagation();
+		}
+		this.openRegionHistoryWindow(region);
+	}.bind(this));
+	return button;
+};
+
+DrawTogether.prototype.openRegionHistoryWindow = function openRegionHistoryWindow (region) {
+	if (!region) return;
+	var regionId = region.id || region.regionId;
+	if (!regionId) return;
+
+	var historyWindow = this.gui.createWindow({ title: "Region history" });
+	historyWindow.classList.add("region-history-window");
+
+	var content = historyWindow.appendChild(document.createElement("div"));
+	content.className = "region-history-content";
+
+	var header = content.appendChild(document.createElement("div"));
+	header.className = "region-history-header";
+	header.textContent = (region.name || ("Region #" + regionId)) + " (#" + regionId + ")";
+
+	var body = content.appendChild(document.createElement("div"));
+	body.className = "region-history-list";
+	body.textContent = "Loading history...";
+
+	this.account.getRegionHistory(regionId, function (err, data) {
+		while (body.firstChild) body.removeChild(body.firstChild);
+
+		if (err || !data || data.error) {
+			body.className = "region-history-error";
+			body.textContent = err || (data && data.error) || "Could not load region history.";
+			return;
+		}
+
+		var history = data.history || [];
+		if (!history.length) {
+			body.className = "region-history-empty";
+			body.textContent = "No modification history recorded for this region.";
+			return;
+		}
+
+		body.className = "region-history-list";
+		for (var k = 0; k < history.length; k++) {
+			var entry = history[k];
+			var row = body.appendChild(document.createElement("div"));
+			row.className = "region-history-entry";
+
+			var meta = row.appendChild(document.createElement("div"));
+			meta.className = "region-history-meta";
+			var actor = entry.actorName || ("User #" + entry.actorId);
+			var role = entry.actorId == entry.regionOwner ? "owner" : "moderator";
+			meta.textContent = this.formatRegionTimestamp(entry.createdAt) + " \u00b7 " + actor + " (" + role + ")";
+
+			var action = row.appendChild(document.createElement("div"));
+			action.className = "region-history-action";
+			action.textContent = this.formatRegionHistoryAction(entry);
+		}
+	}.bind(this));
+};
+
 DrawTogether.prototype.renderRegionView = function renderRegionView() {
 	while (this.regionViewOverlay.firstChild) {
 		this.regionViewOverlay.removeChild(this.regionViewOverlay.firstChild);
@@ -4442,12 +4574,23 @@ DrawTogether.prototype.renderRegionView = function renderRegionView() {
 			: "Invite only";
 		minRep.textContent = "Min rep: " + minRepValue;
 
+		var regionWidth = Math.abs(region.maxX - region.minX);
+		var regionHeight = Math.abs(region.maxY - region.minY);
 		var coords = info.appendChild(document.createElement("div"));
-		coords.textContent = "Area: (" + region.minX + ", " + region.minY + ") - (" + region.maxX + ", " + region.maxY + ")";
+		coords.textContent = "Area: (" + region.minX + ", " + region.minY + ") - (" + region.maxX + ", " + region.maxY + ") \u00b7 Size: " + regionWidth + " \u00d7 " + regionHeight;
 
 		var created = info.appendChild(document.createElement("div"));
-		var createdDate = region.created ? new Date(region.created) : null;
-		created.textContent = "Created: " + (createdDate && !isNaN(createdDate.getTime()) ? createdDate.toLocaleString() : "Unknown");
+		created.textContent = "Created: " + this.formatRegionTimestamp(region.created);
+
+		var modified = info.appendChild(document.createElement("div"));
+		modified.textContent = "Modified: " + this.formatRegionModified(region);
+
+		var permissionsCount = info.appendChild(document.createElement("div"));
+		permissionsCount.textContent = "Permissions: " + (typeof region.permissionCount === "number" ? region.permissionCount : 0);
+
+		if (this.canViewRegionHistory(region)) {
+			info.appendChild(this.createRegionHistoryButton(region));
+		}
 
 		this.regionViewElements.push({
 			element: box,
@@ -4663,6 +4806,14 @@ DrawTogether.prototype.renderPublicList = function renderPublicList() {
 				? region.minRepAllowed + "R+"
 				: "Invite only";
 			regionMeta.textContent = "Owner: " + (region.ownerName || ("User #" + region.owner)) + " \u00b7 Min rep: " + minRep + " \u00b7 (" + region.minX + ", " + region.minY + ")";
+
+			var regionTimes = regionRow.appendChild(document.createElement("div"));
+			regionTimes.className = "public-list-meta";
+			regionTimes.textContent = "Created: " + this.formatRegionTimestamp(region.created) + " \u00b7 Modified: " + this.formatRegionModified(region) + " \u00b7 Permissions: " + (typeof region.permissionCount === "number" ? region.permissionCount : 0);
+
+			if (this.canViewRegionHistory(region)) {
+				regionRow.appendChild(this.createRegionHistoryButton(region, "public-list-history-button"));
+			}
 		}
 	}
 

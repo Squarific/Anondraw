@@ -1681,6 +1681,34 @@ var server = https.createServer(options, function (req, res) {
 		return;
 	}
 
+	if (parsedUrl.pathname == "/getregionhistory") {
+		var regionHistoryKey = parsedUrl.query.uKey;
+		var regionHistoryId = parsePositiveInt(parsedUrl.query.regionId);
+		var regionHistoryUser = sessions.getUser("uKey", regionHistoryKey);
+
+		if (!regionHistoryUser) {
+			res.end(JSON.stringify({
+				error: "No user found with that uKey!"
+			}));
+			return;
+		}
+
+		if (!regionHistoryId) {
+			res.end(JSON.stringify({
+				error: "Region not found."
+			}));
+			return;
+		}
+
+		playerDatabase.getRegionHistory(regionHistoryId, regionHistoryUser.id, function (err, history) {
+			res.end(JSON.stringify({
+				error: err,
+				history: history || []
+			}));
+		});
+		return;
+	}
+
 	if (parsedUrl.pathname == "/setnameofprotectedregion") {
 		var uKey = parsedUrl.query.uKey;
 		var room = parsedUrl.query.room;

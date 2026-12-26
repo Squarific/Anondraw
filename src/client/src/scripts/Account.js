@@ -101,6 +101,13 @@ Account.prototype.setBio = function setBio(bio, callback) {
 		this.parseData.bind(this, callback));
 };
 
+Account.prototype.getRegionHistory = function getRegionHistory(regionId, callback) {
+	this.request("/getregionhistory", {
+		uKey: this.uKey,
+		regionId: regionId
+	}, this.parseData.bind(this, callback));
+};
+
 Account.prototype.getPictureStories = function getPictureStories(callback) {
 	this.request("/getpicturestories", {}, this.parseData.bind(this, callback));
 };

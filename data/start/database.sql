@@ -206,6 +206,8 @@ CREATE TABLE IF NOT EXISTS regions (
     maxY BIGINT,
     room VARCHAR(255),
     created DATETIME DEFAULT CURRENT_TIMESTAMP,
+    modified DATETIME DEFAULT CURRENT_TIMESTAMP,
+    modified_by INT UNSIGNED,
     INDEX (room),
     INDEX (owner, maxX, minX, maxY, minY, room)
 );
@@ -214,6 +216,23 @@ CREATE TABLE IF NOT EXISTS regions_permissions (
     regionId INT UNSIGNED,
     userId INT UNSIGNED,
     INDEX (regionId)    
+);
+
+CREATE TABLE IF NOT EXISTS region_history (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    regionId INT UNSIGNED NOT NULL,
+    room VARCHAR(255) NOT NULL,
+    regionOwner INT UNSIGNED NOT NULL,
+    action VARCHAR(32) NOT NULL,
+    actorId INT UNSIGNED NOT NULL,
+    targetUserId INT UNSIGNED NULL DEFAULT NULL,
+    oldValue TEXT NULL,
+    newValue TEXT NULL,
+    createdAt DATETIME NOT NULL,
+    PRIMARY KEY (id),
+    INDEX (regionId, createdAt),
+    INDEX (room, createdAt),
+    INDEX (regionOwner, createdAt)
 );
 
 CREATE TABLE IF NOT EXISTS favorites (
