@@ -1,0 +1,249 @@
+# Protocols between services and clients
+
+This document describes the protocol boundaries that are not obvious from a
+single service's source file. The exact request handlers remain the source of
+truth:
+
+- Load balancer: `src/server/loadBalancer/switch.js`,
+  `src/server/loadBalancer/scripts/Servers.js`
+- Real-time server: `src/server/realTime/anondraw.js`,
+  `src/server/realTime/scripts/Register.js`,
+  `src/server/realTime/scripts/Players.js`,
+  `src/server/realTime/scripts/Background.js`,
+  `src/server/realTime/scripts/Network.js`
+- Player/account server: `src/server/playerServer/playerserver.js`
+- Image server: `src/server/imageServer/imageserver.js`
+- Brightfox: `src/server/brightfoxServer/libs/Brightfox-server/main-as-module.js`
+  and `routes/`
+
+All internal HTTP endpoints use JSON responses. Unless noted otherwise,
+parameters are sent in the query string and errors are returned as
+`{"error":"..."}` or `{"err":"..."}` depending on the endpoint.
+
+## 1. Browser -> load balancer
+
+The client obtains a real-time server URL before opening its Socket.IO
+connection. Room names are validated by the load balancer with
+`/^[a-z0-9_]+$/i` (the code accepts letters in either case; the client uses
+lowercase).
+
+| Endpoint | Parameters | Response | Notes |
+| --- | --- | --- | --- |
+| `GET /getserver` | `room`, optional `specificoverride=true`, optional `maxoverride=true` | `{"server":"host:port"}` | Returns a server that has the room, or reserves the room on the least-loaded server. Fails if no server is available or the room is full. |
+| `GET /getgameroom` | optional `maxoverride=true` | `{"room":"game_xxxxxx","server":"host:port"}` | Picks an open `game_` room or creates a new room name and reserves it on a server. |
+| `GET /getrooms` | none | `{"rooms":{"room":count}}` | Aggregates room player counts; rooms beginning with `private_` are omitted. |
+| `GET /isourroom` | `room`, `id` | `{"isours":true}` or `{"isours":false}` | Used by the real-time server during `changeroom` to ask whether it owns the room. It returns an error if no server has the room. |
+| `GET /register` | `key=JOINKEY`, `url=host:port` | `{"success":"Registered","id":"..."}` | Internal registration; same URL re-registering resets its rooms/load and keeps the id. |
+| `GET /update` | `id`, `rooms` (URL-encoded JSON object such as `{"main":12}`) | `{"success":"Player count updated"}` | Replaces the server's room map and recalculates load. Real-time servers send this every 120 seconds and after room changes. |
+| `GET /status` | `pass=STATUSPASSWORD` | `{"servers":[...]}` | Operator status dump. |
+| `GET /closeroom` | `room`, `code=JOINKEY` | `{"success":"..."}` | Sent by the load balancer to a real-time server to evict everyone from a room and discard its room caches. |
+
+Notes on load-balancer behavior:
+
+- A registered server expires after 140 seconds without `/update` (or
+  re-registration).
+- Server load is `sum(50 + players_in_room^2)` over its rooms. Rebalancing
+  checks every 40 seconds and moves a room when the highest load exceeds the
+  least load by `REBALANCE_LOAD` (400) within the configured margin.
+- The client treats `server` as an HTTPS origin. The load balancer must return
+  the registered `host:port`, not a mutated `http://` URL (the server now keeps
+  the registered URL unchanged when sending `/closeroom`).
+
+- Real-time registration is fail-fast: if `/register` fails or is rejected, the
+  server crashes intentionally so a process supervisor can restart it cleanly.
+  The load balancer owns room assignment; keeping an unregistered server alive
+  could split clients for the same room across different servers after the
+  load balancer expires its entry.
+- `src/server/loadBalancer/SwitchApi.md` is the short operator-facing reference
+  for this API.
+
+## 2. Real-time server -> load balancer
+
+The real-time server keeps a persistent registration and makes these calls:
+
+| Call | Request | Purpose |
+| --- | --- | --- |
+| Register | `GET /register?key=<join>&url=<host:port>` | Obtains the server id and starts periodic room-count updates. |
+| Ownership check | `GET /isourroom?room=<room>&id=<serverId>` | Performed inside `changeroom` before accepting a socket into a room. If the load balancer reports no server, the real-time server re-registers. |
+| Player counts | `GET /update?id=<serverId>&rooms=<JSON rooms>` | Reports every non-empty room and its connected socket count. |
+| Close room | Inbound `GET /closeroom?room=<room>&code=<join>` from the load balancer | Disconnects room sockets and clears protected-region/clickable-area/game-room caches. Missing rooms are now a safe no-op. |
+
+## 3. Real-time server -> player/account server
+
+The real-time server calls the player server's HTTPS port with the helper
+`Players.request(method, query, callback)`:
+
+```
+GET /<method>?<querystring.stringify(query)>
+```
+
+The `uKey` values are opaque session keys issued by the player server's
+`/login`, `/register` or `/reset` endpoints. They are stored in player-server
+memory (`Sessions.js`) and expire after 30 minutes of inactivity.
+
+### Moderation
+
+| Method | Parameters | Response / effect |
+| --- | --- | --- |
+| `/kickban` | `kickbancode`, `by` (moderator `uKey`), plus `target` (target `uKey`) or `ip`; `minutes`, `reason` | Creates an `accountbans` or `ipbans` row and logs the target out for account bans. The real-time server then disconnects the target sockets. |
+| `/isbanned` | `ip` | `{error, banned, info}` where `info` contains `enddate` and `reason`. Used when a socket joins. |
+
+### Reputation and names
+
+| Method | Parameters | Response / effect |
+| --- | --- | --- |
+| `/getreputation` | `userid` or `uKey` | `{rep: <sum of reputations.weight>}`. |
+| `/givereputation` | `uKey` (giver), and `userid` or `uKeyTo` (receiver) | Applies the reputation rules in `PlayerDatabase.giveReputation` and may insert referral reputation. |
+| `/setname` | `uKey`, `name` | Updates `users.last_username` and `last_online`. The real-time server then broadcasts the name change. |
+
+### Room permissions and clickable areas
+
+| Method | Parameters | Response / effect |
+| --- | --- | --- |
+| `/getpermission` | `roomid` (owner user id), `uKey` | Returns `{err, level}` for the logged-in user in that owner's `user_*` room. |
+| `/setpermission` | `roomid`, `uKey`, `level` | Legacy room-permission write path; see the audit note below. |
+| `/getpermissionlist` | `roomid` | Returns permission rows joined with user names. |
+| `/getclickableareas` | `room` | `{error, areas}` from `clickableareas`. |
+| `/createclickablearea` | `uKey`, `room`, `x`, `y`, `width`, `height`, `url` | Enforces the free-account area limit and inserts a row. |
+| `/deleteClickableArea` | `uKey`, `room`, `areaId` | Deletes only an area owned by the logged-in user. |
+
+### Protected regions
+
+These endpoints are used by real-time room authorization and region editing.
+Region history authorization is checked against the region owner or a
+moderator (reputation >= 100, or configured moderator ids).
+
+| Method | Parameters | Response / effect |
+| --- | --- | --- |
+| `/getProtectedRegionsAndPermissions` | `room` | `{regions:[...], permissions:[...]}` used to build the real-time protected-region index. |
+| `/createprotectedregion` | `uKey`, `room`, `from=x,y`, `to=x,y` | Checks overlap/ownership/limits and inserts a `regions` row plus a `region_history` `created` entry. |
+| `/resetprotectedregions` | `uKey`, `room` | Deletes all of the user's regions in that room and records `deleted` history entries. |
+| `/removeprotectedregion` | `uKey`, `room`, `regionId`, optional `overrideOwner=true` | Deletes a region and its permission rows; owner can delete own regions, moderators can override. |
+| `/setnameofprotectedregion` | `uKey`, `room`, `name`, `regionId` | Renames an owned region and appends a `renamed` history entry. |
+| `/adduserstomyprotectedregion` | `uKey`, `room`, `regionId`, `userIdArr` | Adds missing `regions_permissions` rows and records `permission_added` entries. |
+| `/removeUsersFromMyProtectedRegion` | `uKey`, `room`, `regionId`, `userIdArr` | Removes selected `regions_permissions` rows and records `permission_removed` entries. |
+| `/setminimumrepinprotectedregion` | `uKey`, `room`, `regionId`, `repAmount` | Updates `minRepAllowed` and records `min_rep_changed`. |
+
+Array query parameters are serialized by `querystring.stringify` as repeated
+keys (for example `userIdArr=1&userIdArr=2`).
+
+## 4. Real-time server -> image server
+
+The image server persists room layers, saved drawings and tile images. Its
+`drawcode` is `service.image.password.draw`.
+
+| Endpoint | Request | Response / purpose |
+| --- | --- | --- |
+| `GET /layers` | `?room=<room>` | Returns saved `layers.json` (or `{error:null,layers:null}` if absent). |
+| `POST /layers` | `?room=<room>&drawcode=<draw>` with JSON `{layers:[...]}` or `[...]` | Validates/sanitizes layer ids/names, writes `images/<room>/layers.json`, returns `{success:"done",layers:[...]}`. |
+| `POST /drawings` | `?room=<room>&drawcode=<draw>` with JSON array of drawing objects | Groups drawings by layer, renders tiles under `images/<room>/...`, returns `{success:"done"}`. Rejects concurrent saves for the same room with `{"error":"This room is busy"}`. Body limit is about 10 MB. |
+| `GET /chunk` | `?room=<room>&layer=<id>&x=<x>&y=<y>` | Returns a PNG tile or a transparent PNG when the tile is absent/invalid. |
+| `GET /tiles` | `?room=<room>` | Lists legacy layer-0 (`*.png`) tile names for a room. |
+| `GET /randomdrawing` | `?room=<room>` | Picks a random opaque pixel from a tile and returns `{error, drawing:{x,y,layer}}` (or `null` if none). |
+
+Layer 0 uses the historical path `images/<room>/<x>_<y>.png`. Other layers use
+`images/<room>/layer_<id>/<x>_<y>.png`. The real-time server fetches layers
+before joining a room so persisted layer metadata is available to clients.
+
+## 5. Browser -> real-time server (Socket.IO)
+
+Clients connect to the URL returned by `/getserver` with Socket.IO 2.x using
+the `websocket` transport only. Socket.IO's default namespace `/` is used.
+The server-side handler is `src/server/realTime/scripts/Network.js`.
+
+Important connection flow:
+
+1. Client connects; server sends initial `setink`.
+2. Client sends `uKey` with its account session key. The server verifies it via
+   the player server, fetches reputation and member level, then emits
+   `setreputation`, `setmemberlevel` and updated `playerlist`/`reputation`
+   events.
+3. Client sends `changeroom(room, callback)`. The server validates the room
+   name, capacity, permissions for `user_<ownerId>` rooms, asks the load
+   balancer `/isourroom`, loads room state and replies through the callback
+   with saved drawings; it then emits room events such as `layers`, `paths`,
+   `protectedregions`, `playerlist` and `clickableareas`.
+4. Room-scoped events are emitted through `io.to(room)` or
+   `socket.broadcast.to(room)`, so a client only receives broadcasts for its
+   current room.
+
+Event groups handled by `Network.js`:
+
+- Room/state: `changeroom`, `uKey`, `getmyprotectedregions`,
+  `playerfromsocketid`, `undo`, `redo`, `drawingstatus`, `cursor`
+- Drawing/live collaboration: `drawing`, `sp`, `pp`, `ep`, `layerid`,
+  `addlayer`, `finalize`
+- Chat/moderation: `chatmessage`, `chatanimation`, `emote`, `setreputation`,
+  `upvote`, `kickban`, `setpermission`
+- Protected regions: `createprotectedregion`, `resetprotectedregions`,
+  `removeprotectedregion`, `setnameofprotectedregion`,
+  `adduserstomyprotectedregion`, `removeUsersFromMyProtectedRegion`,
+  `setminimumrepinprotectedregion`
+- Clickable areas: `createclickablearea`, `deleteclickablearea`
+- Game rooms: `word`, `endturn`, `gameword`, `gamestatus` (see `GameRoom.js`)
+
+## 6. Browser -> player/account server
+
+The client calls the account server over HTTPS with query parameters and
+`uKey` authentication (for example `/login`, `/register`, `/checklogin`,
+`/getprofiledata`, `/getfeed`, `/createpost`, `/editpost`, `/deletepost`,
+`/togglepostlike`, `/getpostcomments`, `/addcomment`, `/editcomment`,
+`/deletecomment`, `/addfriend`, `/removefriend`, `/getfavorites`,
+`/createfavorite`, `/getregionhistory`). Feed post/comment bodies are sent as
+the request body for create/edit operations; the server enforces the length
+limits in `playerserver.js`.
+
+Important behavior documented in the schema audit:
+
+- Feed posts/comments are soft-deleted with a timestamp, kept for moderation,
+  and hidden from all normal queries including their author.
+- Edit revisions are retained in `imagepost_revisions` and
+  `imagepost_comment_revisions`.
+- Uploaded PNGs are saved under the player server's `images/` directory and
+  the generated id is stored in the relevant row.
+
+## 7. Browser/real-time -> Brightfox
+
+Brightfox exposes an Express HTTPS API under `/plugins` and `/versions` plus
+static plugin sources under `/sources`. It uses the same `plugins` and
+`versions` MySQL tables initialized by `data/start/siteplugins.sql`.
+
+Authentication uses a JWT issued by the player server:
+
+- Player server `GET /getJWT?uKey=...` signs `{uuid: <user uuid>}` as HS256
+  with `service.player`'s configured `private.key` material.
+- Brightfox verifies the JWT with
+  `libs/Brightfox-server/jwtsignkey.key`.
+- **Deployment invariant:** those two key files must contain the same secret
+  in production. Rotating one without the other breaks plugin writes.
+
+## 8. Protocol audit notes and follow-ups
+
+The following were observed while documenting the protocols. They are kept
+here so future changes have context; only the safe fixes noted below are in
+this change.
+
+- `SwitchApi.md` previously documented obsolete parameter names (`ip`/`port`
+  and `players`); it is updated to match the actual `/register?url=...` and
+  `/update?rooms=<JSON>` protocol.
+- Real-time `Register.js` keeps its intentional fail-fast behavior when
+  registration fails or is rejected (the supervisor restarts the server cleanly
+  so room ownership cannot split), no longer crashes when `/closeroom` arrives
+  for a room that is no longer in Socket.IO's adapter, and its `/closeroom`
+  handler is wired to the protocol room caches. The load balancer handles
+  `/closeroom` request errors and keeps a server's registered URL unchanged
+  while sending `/closeroom`.
+- `setPermission` had an `UPDATE premissions` table-name typo and an unbound
+  query callback; both are fixed in `PlayerDatabase.js`. The legacy
+  `/setpermission` HTTP path still deserves a
+  dedicated review of its caller contract (it compares the authenticated user
+  id to the query string and does not read a `level` query parameter in
+  `playerserver.js`), so do not treat that endpoint as a complete permission
+  API yet.
+- Mutating operations use GET query parameters in several internal endpoints,
+  and shared secrets are sent in query strings. This matches the existing
+  deployment and HTTPS setup, but future protocol versions should move writes
+  to authenticated request bodies and avoid logging query secrets.
+- There is no protocol version negotiation between services. Deploy schema
+  migrations and server changes in compatible order; see
+  [database.md](database.md).

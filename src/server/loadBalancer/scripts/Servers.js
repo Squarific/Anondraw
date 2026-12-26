@@ -145,8 +145,9 @@ Servers.prototype.sendCloseRoom = function sendCloseRoom(servers, room) {
 };
 
 Servers.prototype.sendCloseRoomServer = function sendCloseRoomServer(server, room) {
-	if (server.url.indexOf("http") == -1) server.url = "http://" + server.url;
-	var parsedUrl = url.parse(server.url);
+	// Do not mutate server.url: it is later returned to clients by /getserver.
+	var requestUrl = server.url.indexOf("http") == -1 ? "http://" + server.url : server.url;
+	var parsedUrl = url.parse(requestUrl);
 
 	var req = https.request({
 		hostname: parsedUrl.hostname,
@@ -156,6 +157,7 @@ Servers.prototype.sendCloseRoomServer = function sendCloseRoomServer(server, roo
 		rejectUnauthorized: config.insecure
 	}, function (res) {
 		res.on("data", function (chunk) {
+			var data;
 			try {
 				data = JSON.parse(chunk);
 			} catch (e) {
@@ -170,6 +172,9 @@ Servers.prototype.sendCloseRoomServer = function sendCloseRoomServer(server, roo
 
 			console.log("[CLOSEROOM] " + server.url + " was made to close room " + room);
 		});
+	});
+	req.on("error", function (e) {
+		console.log("[CLOSEROOM][REQUEST ERROR]", server.url, room, e.message);
 	});
 	req.end();
 

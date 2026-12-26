@@ -900,13 +900,13 @@ PlayerDatabase.prototype.setPermission = function setPermission(roomid, userid, 
 				console.log("PERMISSION ERROR: Too many rows", roomid, userid);
 				callback("An internal error occured. (Too many rows)");
 			} else if (rows.length == 1) {
-				this.database.query("UPDATE premissions SET level = ? WHERE roomid = ? AND userid = ?",
+				this.database.query("UPDATE permissions SET level = ? WHERE roomid = ? AND userid = ?",
 					[level, roomid, userid], callback);
 			} else {
 				this.database.query("INSERT INTO permissions VALUES (?, ?, ?)",
 					[roomid, userid, level], callback);
 			}
-		});
+		}.bind(this));
 };
 
 PlayerDatabase.prototype.getPermissionList = function getPermissionList(roomid, callback) {

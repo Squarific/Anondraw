@@ -42,6 +42,7 @@ imgur.setCredentials(config.service.realtime.imgur.user, config.service.realtime
 
 var Protocol = require("./scripts/Network.js");
 var protocol = new Protocol(io, drawTogether, imgur, players, register, saveAndShutdown);
+register.protocol = protocol;
 
 function roomSavedCallbackSync(rooms, attempts, err) {
 	var currentRoomName = rooms.pop();
