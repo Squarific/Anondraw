@@ -443,9 +443,10 @@ ContestManager.prototype.getContestEntriesForUser = function getContestEntriesFo
 		self.database.query(
 			"SELECT t.image FROM teams t " +
 			"WHERE t.submittime >= ? AND t.submittime <= ? " +
+			"AND (t.owner IS NULL OR t.owner <> ?) " +
 			"AND NOT EXISTS (SELECT 1 FROM votes v WHERE v.userid = ? AND v.image = t.image) " +
 			"ORDER BY t.submittime ASC, t.id ASC",
-			[formatUtc(parseUtc(contest.entry_start)), formatUtc(parseUtc(contest.entry_end)), userid],
+			[formatUtc(parseUtc(contest.entry_start)), formatUtc(parseUtc(contest.entry_end)), userid, userid],
 			callback
 		);
 	});

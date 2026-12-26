@@ -149,15 +149,28 @@ PlayerDatabase.prototype.createClickableArea = function createClickableArea(user
 // Don't allow two votes
 // Weight with reputation
 PlayerDatabase.prototype.vote = function vote(userid, imageid, callback) {
-	this.database.query("INSERT INTO votes (SELECT ?, ?, (SELECT count(*) FROM users INNER JOIN reputations AS r ON users.id = r.to_id WHERE users.id = ? GROUP BY users.id), ?)", [userid, new Date(), userid, imageid], function (err) {
+	this.database.query("SELECT 1 FROM teams WHERE image = ? AND owner = ? LIMIT 1", [imageid, userid], function (err, ownRows) {
 		if (err) {
-			console.log("VOTE DB ERROR", err, userid, imageid);
-			callback("Voting failed, did you vote for this image already?");
+			console.log("VOTE OWNER CHECK DB ERROR", err, userid, imageid);
+			callback("Voting failed, a database error occured.");
 			return;
 		}
 
-		callback(null);
-	});
+		if (ownRows && ownRows.length) {
+			callback("You cannot vote for your own drawing.");
+			return;
+		}
+
+		this.database.query("INSERT INTO votes (SELECT ?, ?, (SELECT count(*) FROM users INNER JOIN reputations AS r ON users.id = r.to_id WHERE users.id = ? GROUP BY users.id), ?)", [userid, new Date(), userid, imageid], function (err) {
+			if (err) {
+				console.log("VOTE DB ERROR", err, userid, imageid);
+				callback("Voting failed, did you vote for this image already?");
+				return;
+			}
+
+			callback(null);
+		});
+	}.bind(this));
 };
 
 PlayerDatabase.prototype.getProfileData = function getProfileData(userid, viewerId, callback) {

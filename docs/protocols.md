@@ -207,6 +207,8 @@ Important behavior documented in the schema audit:
   from day 28. `/getContest` returns the current theme/phase/deadlines and
   recent finalized winner podiums; `/getFullEntries` returns stored ranked
   results for finalized contests (or live standings before finalization).
+  `/getContestEntries` hides the voter's own entries and `/vote` rejects votes
+  for images owned by the voter.
 
 ## 7. Browser/real-time -> Brightfox
 
