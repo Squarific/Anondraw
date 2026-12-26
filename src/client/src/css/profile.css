@@ -42,6 +42,31 @@
 	height:7em;
 }
 
+.editwindow input[type=file] {
+	display:block;
+	margin-bottom:0.5em;
+}
+
+.editwindow .profile-upload-preview {
+	display:block;
+	object-fit:cover;
+	background-image:url(images/transparent.png);
+	border:1px solid #ddd;
+	border-radius:0.2em;
+	margin:0.5em 0;
+}
+
+.editwindow .profile-upload-preview-square {
+	width:8em;
+	height:8em;
+}
+
+.editwindow .profile-upload-preview-wide {
+	width:24em;
+	height:6em;
+	max-width:100%;
+}
+
 .editwindow .status {
 	display: block;
     padding: 1em;

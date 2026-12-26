@@ -48,11 +48,11 @@ Anondraw.prototype.createPictureStoryDom = function createPictureStoryDom (story
 	imageContainer.className = "imagecontainer";
 	
 	var a = imageContainer.appendChild(document.createElement("a"));
-	a.href = "https://www.anondraw.com/userimages/" + storyData.image + ".png";
+	a.href = this.getUserImageUrl(storyData.image);
 	a.target = "_blank";
 	
 	var image = a.appendChild(document.createElement("img"));
-	image.src = "https://www.anondraw.com/userimages/" + storyData.image + ".png";
+	image.src = this.getUserImageUrl(storyData.image);
 	image.alt = storyData.story;
 	image.title = storyData.story;
 	

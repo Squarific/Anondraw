@@ -27,6 +27,11 @@ function Anondraw (container, settings) {
 
 Anondraw.prototype.view = {};
 
+Anondraw.prototype.getUserImageUrl = function getUserImageUrl (imageId) {
+	if (!imageId) return "";
+	return this.settings.accountServer + "/userimage?id=" + encodeURIComponent(imageId);
+};
+
 Anondraw.prototype.createSideMenu = function createSideMenu () {
 	this.sideMenu = new SideMenu([
 		{
