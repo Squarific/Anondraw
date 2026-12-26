@@ -97,50 +97,6 @@ PlayerDatabase.prototype.getAllMods = function getAllMods(callback) {
 	});
 }
 
-PlayerDatabase.prototype.getContestEntries = function getContestEntries(userid, callback) {
-	this.database.query("SELECT image FROM teams WHERE MONTH(submittime) = MONTH(CURRENT_DATE()) AND YEAR(submittime) = YEAR(CURRENT_DATE()) AND NOT EXISTS (SELECT 1 FROM votes WHERE userid = ? AND votes.image = teams.image)", [userid], function (err, rows) {
-		if (err) {
-			console.log("GETCONTESTENTRIES DB ERROR", err, userid);
-			callback("Could not get entries. Please contact support.");
-			return;
-		}
-
-		callback(null, rows);
-	});
-};
-
-PlayerDatabase.prototype.getFullEntries = function getFullEntries(month, year, callback) {
-	this.database.query("SELECT image, name, social FROM teams JOIN members ON teams.id = members.teamid WHERE MONTH(submittime) = ? AND YEAR(submittime) = ? ORDER BY (SELECT SUM(weight) FROM votes WHERE votes.image = teams.image), image DESC", [month, year], function (err, rows) {
-		if (err) {
-			console.log("GETFULLENTRIES DB ERROR", err, month, year);
-			callback("Could not get entries. Please contact support.");
-			return;
-		}
-
-		rows = rows || [];
-		var teams = [];
-
-		// This code expects members to be sorted by score and then by image
-		// We loop trough all the members
-		for (var k = 0; k < rows.length; k++) {
-
-			// If the current last team is the one we are in, just push ourselves into the member list
-			if (teams[teams.length - 1] && teams[teams.length - 1].image == rows[k].image) {
-				teams[teams.length - 1].members.push({ name: rows[k].name, social: rows[k].social });
-
-				// Otherwise we create a new team, with us as only member
-			} else {
-				teams.push({
-					image: rows[k].image,
-					members: [{ name: rows[k].name, social: rows[k].social }]
-				});
-			}
-		}
-
-		callback(null, teams);
-	});
-};
-
 PlayerDatabase.prototype.getClickableAreas = function getClickableAreas(room, callback) {
 	this.database.query("SELECT * FROM clickableareas WHERE room = ?", [room], function (err, rows) {
 		if (err) {

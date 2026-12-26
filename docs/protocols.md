@@ -201,6 +201,12 @@ Important behavior documented in the schema audit:
   `imagepost_comment_revisions`.
 - Uploaded PNGs are saved under the player server's `images/` directory and
   the generated id is stored in the relevant row.
+- Contest endpoints (`/getContest`, `/getContestEntries`, `/entercontest`,
+  `/vote`, `/getFullEntries`) use the UTC monthly contest schedule in the
+  database: entries days 1-21, voting days 22-27, and finalized ranked results
+  from day 28. `/getContest` returns the current theme/phase/deadlines and
+  recent finalized winner podiums; `/getFullEntries` returns stored ranked
+  results for finalized contests (or live standings before finalization).
 
 ## 7. Browser/real-time -> Brightfox
 

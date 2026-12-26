@@ -41,10 +41,13 @@ mailgun.config({
 
 var PlayerDatabase = require("./scripts/PlayerDatabase.js");
 var MessageDatabase = require("./scripts/MessageDatabase.js");
+var ContestManager = require("./scripts/ContestManager.js");
 var Sessions = require("./scripts/Sessions.js");
 
 var playerDatabase = new PlayerDatabase(database);
 var messageDatabase = new MessageDatabase(database);
+var contestManager = new ContestManager(database);
+contestManager.start(60 * 1000);
 var sessions = new Sessions();
 
 var forgot = {};
@@ -224,14 +227,25 @@ var server = https.createServer(options, function (req, res) {
 		return;
 	}
 
+	if (parsedUrl.pathname == "/getContest") {
+		contestManager.getContestOverview(function (err, data) {
+			res.end(JSON.stringify({
+				error: err,
+				contest: data ? data.contest : null,
+				winners: data ? data.winners : []
+			}));
+		});
+		return;
+	}
+
 	if (parsedUrl.pathname == "/getFullEntries") {
 		var month = parsedUrl.query.month;
 		var year = parsedUrl.query.year;
 
-		playerDatabase.getFullEntries(month, year, function (err, data) {
+		contestManager.getFullEntries(month, year, function (err, data) {
 			res.end(JSON.stringify({
 				error: err,
-				entries: data
+				entries: data || []
 			}));
 		});
 		return;
@@ -273,18 +287,10 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		if (new Date().getDate() <= 21) {
-			res.end(JSON.stringify({ error: "Voting will be possible the 21nd of this month." }));
-			return;
-		} else if (new Date().getDate() > 27) {
-			res.end(JSON.stringify({ error: "A new theme will be announced the first of next month. The 21nd of next month you will be able to vote again. For now, check out the winners!" }));
-			return;
-		}
-
-		playerDatabase.getContestEntries(user.id, function (err, data) {
+		contestManager.getContestEntriesForUser(user.id, function (err, data) {
 			res.end(JSON.stringify({
 				error: err,
-				entries: data
+				entries: data || []
 			}));
 		});
 		return;
@@ -300,18 +306,17 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		if (new Date().getDate() <= 21) {
-			res.end(JSON.stringify({ error: "Voting will be possible the 21nd of this month." }));
-			return;
-		} else if (new Date().getDate() > 27) {
-			res.end(JSON.stringify({ error: "A new theme will be announced the first of next month. The 21nd of next month you will be able to vote again. For now, check out the winners!" }));
-			return;
-		}
+		contestManager.canVote(function (voteErr) {
+			if (voteErr) {
+				res.end(JSON.stringify({ error: voteErr }));
+				return;
+			}
 
-		playerDatabase.vote(user.id, imageId, function (err) {
-			res.end(JSON.stringify({
-				error: err
-			}));
+			playerDatabase.vote(user.id, imageId, function (err) {
+				res.end(JSON.stringify({
+					error: err
+				}));
+			});
 		});
 		return;
 	}
@@ -619,11 +624,6 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		if (new Date().getDate() > 21) {
-			res.end(JSON.stringify({ error: "You can enter again the first of next month!" }));
-			return;
-		}
-
 		// If only one name or social is provided it will get parsed as a string instead of an array
 		if (!Array.isArray(names)) {
 			names = [names];
@@ -641,6 +641,9 @@ var server = https.createServer(options, function (req, res) {
 		var body = [];
 		req.on('data', function (chunk) {
 			body.push(chunk);
+		}).on('error', function (err) {
+			console.error(err);
+			res.end(JSON.stringify({ error: "Something went wrong." }));
 		}).on('end', function () {
 			body = Buffer.concat(body).toString();
 
@@ -649,25 +652,28 @@ var server = https.createServer(options, function (req, res) {
 				return;
 			}
 
-			var postId = randomString(48);
-			var data = body.replace(/^data:image\/\w+;base64,/, "");
-			fs.writeFile("images/" + postId + ".png", data, 'base64', function (err) {
-				if (err) {
-					res.end(JSON.stringify({ error: "Could not save image." }));
-					console.log(err);
+			contestManager.canEnter(function (entryErr) {
+				if (entryErr) {
+					res.end(JSON.stringify({ error: entryErr }));
 					return;
 				}
 
-				playerDatabase.enterContest(user.id, postId, team, function (err) {
-					res.end(JSON.stringify({
-						error: err
-					}));
+				var postId = randomString(48);
+				var data = body.replace(/^data:image\/\w+;base64,/, "");
+				fs.writeFile("images/" + postId + ".png", data, 'base64', function (err) {
+					if (err) {
+						res.end(JSON.stringify({ error: "Could not save image." }));
+						console.log(err);
+						return;
+					}
+
+					playerDatabase.enterContest(user.id, postId, team, function (err) {
+						res.end(JSON.stringify({
+							error: err
+						}));
+					});
 				});
 			});
-
-		}).on('error', function (err) {
-			console.error(err);
-			res.end(JSON.stringify({ error: "Something went wrong." }));
 		});
 
 		return;

@@ -69,6 +69,10 @@ Account.prototype.getProfileData = function getProfileData(id, callback) {
 	this.request("/getprofiledata", { id: id, uKey: this.uKey }, this.parseData.bind(this, callback));
 };
 
+Account.prototype.getContest = function getContest(callback) {
+	this.request("/getContest", {}, this.parseData.bind(this, callback));
+};
+
 Account.prototype.getContestEntries = function getContestEntries(callback) {
 	this.request("/getContestEntries", {
 		uKey: this.uKey

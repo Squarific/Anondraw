@@ -9,9 +9,9 @@ code and, where added by this audit, by natural primary/unique keys.
 
 | Source | Used for |
 | --- | --- |
-| `data/start/database.sql` | Main fresh-database initialization (accounts, social, feed, favorites, regions, messages, moderation, legacy contest tables) |
+| `data/start/database.sql` | Main fresh-database initialization (accounts, social, feed, favorites, regions, messages, moderation, contest automation and seeded historical contest winners) |
 | `data/start/siteplugins.sql` | Brightfox `plugins` and `versions` tables in the same database |
-| `data/migrations/*.sql` | Incremental changes for existing databases; apply in filename order |
+| `data/migrations/*.sql` | Incremental changes for existing databases; apply in filename order (including contest automation in `20261226_contest_automation.sql`) |
 
 Docker's MySQL entrypoint runs `data/start/*.sql` only when initializing an
 empty data directory. It does **not** run `data/migrations/`. The Brightfox
@@ -59,13 +59,18 @@ including the author. See migration `20261226_add_feed_features.sql`.
 | `region_history` | `id` PK; `(regionId, createdAt)`, `(room, createdAt)`, `(regionOwner, createdAt)` indexes | Append-only audit entries for region create/rename/min-rep/permission changes/delete. `regionId` is retained after the region row is deleted so history remains queryable by the owner and moderators. |
 | `favorites` | PK `(room, owner, x, y)`; `(room, isPublic, name, x, y)` index | Saved coordinates per user/room. `isPublic` controls the public favorites listing. Duplicate coordinate rows for the same owner/room are prevented; names are mutable metadata on the coordinate. |
 
-### Contest/legacy tables
+### Contest tables
 
 | Table | Key columns | Purpose / notes |
 | --- | --- | --- |
-| `teams` | `id` PK; `image`, `(submittime, image)` indexes | Legacy monthly contest entries. |
-| `members` | `teamid` index | Contest team member names/socials. |
-| `votes` | unique `(userid, image)`; `userid,image` and `image` indexes | One contest vote per user/image. |
+| `contest_themes` | `id` PK; `theme` unique; `(active, last_used_at, id)` index | Theme rotation list. `active = 1` themes are picked for new monthly contests, preferring never-used themes and then least-recently-used ones. Seeded with `medieval`; user theme proposals/voting will be a later follow-up. |
+| `contests` | `id` PK; unique `(year, month)`; `finalized_at` index | One monthly contest row with theme snapshot and UTC windows: entries day 1 00:00:00 through day 21 23:59:59, voting day 22 00:00:00 through day 27 23:59:59, finalization from day 28 00:00:00. The player server creates the current month lazily/on its timer and finalizes expired contests. |
+| `contest_results` | `id` PK; unique `(contestId, teamId)`; `(contestId, rank)` index | Full ranked results snapshot for finalized contests (`rank`, `score`, `voteCount`). Historical `votes` rows remain untouched; subsequent vote edits do not rewrite the snapshot. |
+| `teams` | `id` PK; `image`, `(submittime, image)` indexes | Contest entries. Multiple entries per account are allowed. Existing rows are linked to archived monthly contests by submission timestamps. |
+| `members` | `teamid` index | Team member names/social links for contest entries. |
+| `votes` | unique `(userid, image)`; `userid,image` and `image` indexes | Contest votes with vote-time reputation weight. Votes are retained after contest finalization. |
+
+The former hardcoded March/April 2018 winners and the initial `medieval` theme are seeded by `data/migrations/20261226_contest_automation.sql` and mirrored in `data/start/database.sql`. Finalization ranks entries by total vote weight descending, breaking ties by earliest submission and then team id.
 
 ### Brightfox plugin tables
 
