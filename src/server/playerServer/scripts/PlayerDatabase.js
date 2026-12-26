@@ -4,6 +4,7 @@ var SHA256 = require("crypto-js/sha256");
 // Will be removed once the title system is in place
 var MULTIPLE_REP_GIVE = [1, 27, 87, 1529, 2028, 2659, 5866]; // Filip, Lukas, Nyrrti, Corro, Sonny, intOrFloat
 var PROTECTED_REGIONS_IDS = [1, 27, 2659];
+var MODERATE_REGION_MIN_REP = 100;
 var UPVOTE_MIN_REP = 7;
 var DEFAULT_MIN_REGION_REP = 2000000000;
 var REFERRAL_CONFIRMED_REP = 9;
@@ -1048,6 +1049,118 @@ PlayerDatabase.prototype.addFavorite = function addFavorite(userid, x, y, name, 
 	);
 };
 
+PlayerDatabase.prototype.insertRegionHistory = function insertRegionHistory(entries, callback) {
+	if (!entries || !entries.length) {
+		callback(null);
+		return;
+	}
+
+	var values = [];
+	for (var k = 0; k < entries.length; k++) {
+		var entry = entries[k];
+		values.push([
+			entry.regionId,
+			entry.room,
+			entry.regionOwner,
+			entry.action,
+			entry.actorId,
+			typeof entry.targetUserId === "number" ? entry.targetUserId : null,
+			entry.oldValue === undefined || entry.oldValue === null ? null : String(entry.oldValue),
+			entry.newValue === undefined || entry.newValue === null ? null : String(entry.newValue),
+			entry.createdAt || new Date()
+		]);
+	}
+
+	this.database.query("INSERT INTO region_history (regionId, room, regionOwner, action, actorId, targetUserId, oldValue, newValue, createdAt) VALUES ?", [values], function (err) {
+		if (err) {
+			console.log("INSERT REGION HISTORY DB ERROR", err, entries);
+			callback("Database error while recording region history.");
+			return;
+		}
+
+		callback(null);
+	});
+};
+
+PlayerDatabase.prototype.isRegionModerator = function isRegionModerator(userid, callback) {
+	if (!userid) {
+		callback(null, false);
+		return;
+	}
+
+	if (PROTECTED_REGIONS_IDS.indexOf(parseInt(userid, 10)) !== -1) {
+		callback(null, true);
+		return;
+	}
+
+	this.getReputation(userid, function (err, reputation) {
+		if (err) {
+			callback(err);
+			return;
+		}
+
+		callback(null, Number(reputation) >= MODERATE_REGION_MIN_REP);
+	});
+};
+
+PlayerDatabase.prototype.canViewRegionHistory = function canViewRegionHistory(regionId, regionOwner, viewerId, callback) {
+	this.isRegionModerator(viewerId, function (err, isModerator) {
+		if (err) {
+			callback(err);
+			return;
+		}
+
+		if (!viewerId || (viewerId != regionOwner && !isModerator)) {
+			callback("You don't have permission to view this region's history.");
+			return;
+		}
+
+		this.database.query("SELECT h.id, h.regionId, h.room, h.regionOwner, h.action, h.actorId, actor.last_username AS actorName, h.targetUserId, target.last_username AS targetName, h.oldValue, h.newValue, h.createdAt " +
+			"FROM region_history h " +
+			"LEFT JOIN users actor ON actor.id = h.actorId " +
+			"LEFT JOIN users target ON target.id = h.targetUserId " +
+			"WHERE h.regionId = ? ORDER BY h.createdAt ASC, h.id ASC", [regionId], function (err, rows) {
+				if (err) {
+					console.log("GET REGION HISTORY DB ERROR", err, regionId, viewerId);
+					callback("Could not load region history.");
+					return;
+				}
+
+				callback(null, rows || []);
+			});
+	}.bind(this));
+};
+
+PlayerDatabase.prototype.getRegionHistory = function getRegionHistory(regionId, viewerId, callback) {
+	this.database.query("SELECT owner FROM regions WHERE id = ? LIMIT 1", [regionId], function (err, rows) {
+		if (err) {
+			console.log("GET REGION HISTORY OWNER DB ERROR", err, regionId, viewerId);
+			callback("Could not load region history.");
+			return;
+		}
+
+		if (rows && rows[0]) {
+			this.canViewRegionHistory(regionId, rows[0].owner, viewerId, callback);
+			return;
+		}
+
+		this.database.query("SELECT regionOwner FROM region_history WHERE regionId = ? ORDER BY id DESC LIMIT 1", [regionId], function (err, historyRows) {
+			if (err) {
+				console.log("GET REGION HISTORY DELETED OWNER DB ERROR", err, regionId, viewerId);
+				callback("Could not load region history.");
+				return;
+			}
+
+			if (!historyRows || !historyRows[0]) {
+				callback("Region not found.");
+				return;
+			}
+
+			this.canViewRegionHistory(regionId, historyRows[0].regionOwner, viewerId, callback);
+		}.bind(this));
+	}.bind(this));
+};
+
 PlayerDatabase.prototype.addProtectedRegion = function addProtectedRegion(userid, from, to, room, callback) {
 	this.database.query("select count(*) as amountOfRegions from regions left join premium on userid=owner where owner = ? AND userid is null AND room = ?",
 		[userid, room],
@@ -1061,8 +1174,7 @@ PlayerDatabase.prototype.addProtectedRegion = function addProtectedRegion(userid
 			if (rows[0].amountOfRegions > 0) { // amountOfRegions always equals 0 when user is premium
 				callback("Having more than one region is premium only!");
 				return;
-			}//
-
+			}
 
 			var minX = Math.min(from[0], to[0]);
 			var minY = Math.min(from[1], to[1]);
@@ -1089,51 +1201,158 @@ PlayerDatabase.prototype.addProtectedRegion = function addProtectedRegion(userid
 						return;
 					}
 
-					this.database.query("INSERT INTO regions (owner, minX, minY, maxX, maxY, room, minRepAllowed, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [userid, minX, minY, maxX, maxY, room, DEFAULT_MIN_REGION_REP, new Date()], function (err) {
+					var now = new Date();
+					this.database.query("INSERT INTO regions (owner, minX, minY, maxX, maxY, room, minRepAllowed, created, modified, modified_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [userid, minX, minY, maxX, maxY, room, DEFAULT_MIN_REGION_REP, now, now, userid], function (err, result) {
 						if (err) {
 							callback("Database error. Please contact an admin. (ADDPREGIONINSERT)");
 							console.log("Add protected region database error", err);
 							return;
 						}
-						callback();
-					});
+
+						var regionId = result.insertId;
+						this.insertRegionHistory([{
+							regionId: regionId,
+							room: room,
+							regionOwner: userid,
+							action: "created",
+							actorId: userid,
+							createdAt: now
+						}], function (historyErr) {
+							if (historyErr) {
+								console.log("Add protected region history error", historyErr, regionId, userid, room);
+								callback("Region was created, but its history could not be saved.");
+								return;
+							}
+							callback();
+						});
+					}.bind(this));
 				}.bind(this)
 			);
-
 		}.bind(this)
 	);
-
-
 };
 
 PlayerDatabase.prototype.resetProtectedRegions = function resetProtectedRegions(userid, room, callback) {
-	this.database.query("DELETE FROM regions WHERE owner = ? AND room = ?", [userid, room], function (err) {
-		callback(err);
-	});
-};
-
-PlayerDatabase.prototype.removeProtectedRegion = function removeProtectedRegion(userid, room, regionId, overrideOwner, callback) {
-	if (overrideOwner && PROTECTED_REGIONS_IDS.indexOf(userid) == -1) {
-		callback("Sorry this is an admin only feature.");
-		return;
-	}
-
-	this.database.query("DELETE FROM regions WHERE (owner = ? OR 1 = ?) AND room = ? AND id = ?", [userid, overrideOwner ? 1 : 0, room, regionId], function (err) {
+	this.database.query("SELECT id, owner FROM regions WHERE owner = ? AND room = ?", [userid, room], function (err, rows) {
 		if (err) {
-			callback(err);
-			console.log("Delete protected region database error", err);
+			console.log("Reset protected regions lookup database error", err, userid, room);
+			callback("Could not reset protected regions, a database error occured.");
 			return;
 		}
 
-		this.database.query("delete from regions_permissions where regionId = ?", [regionId], function (err) {
-			callback(err);
-			console.log("Delete protected region permissions database error", err);
+		rows = rows || [];
+		if (!rows.length) {
+			callback(null);
+			return;
+		}
+
+		var ids = [];
+		for (var k = 0; k < rows.length; k++) ids.push(rows[k].id);
+
+		this.database.query("DELETE FROM regions WHERE owner = ? AND room = ?", [userid, room], function (err) {
+			if (err) {
+				console.log("Reset protected regions database error", err, userid, room);
+				callback("Could not reset protected regions, a database error occured.");
+				return;
+			}
+
+			var placeholders = [];
+			for (var p = 0; p < ids.length; p++) placeholders.push("?");
+			this.database.query("DELETE FROM regions_permissions WHERE regionId IN (" + placeholders.join(",") + ")", ids, function (err) {
+				if (err) {
+					console.log("Reset protected region permissions database error", err, userid, room);
+					callback("Could not reset protected regions, a database error occured.");
+					return;
+				}
+
+				var now = new Date();
+				var entries = [];
+				for (var i = 0; i < rows.length; i++) {
+					entries.push({
+						regionId: rows[i].id,
+						room: room,
+						regionOwner: rows[i].owner,
+						action: "deleted",
+						actorId: userid,
+						createdAt: now
+					});
+				}
+
+				this.insertRegionHistory(entries, callback);
+			}.bind(this));
 		}.bind(this));
 	}.bind(this));
 };
 
+PlayerDatabase.prototype.removeProtectedRegion = function removeProtectedRegion(userid, room, regionId, overrideOwner, callback) {
+	this.database.query("SELECT id, owner FROM regions WHERE id = ? AND room = ? LIMIT 1", [regionId, room], function (err, rows) {
+		if (err) {
+			console.log("Remove protected region lookup database error", err, userid, regionId, room);
+			callback("Could not remove protected region, a database error occured.");
+			return;
+		}
+
+		if (!rows || !rows[0]) {
+			callback("Region not found.");
+			return;
+		}
+
+		var regionOwner = rows[0].owner;
+
+		function deleteRegion () {
+			this.database.query("DELETE FROM regions WHERE id = ? AND room = ?", [regionId, room], function (err) {
+				if (err) {
+					console.log("Delete protected region database error", err, userid, regionId, room);
+					callback("Could not remove protected region, a database error occured.");
+					return;
+				}
+
+				this.database.query("DELETE FROM regions_permissions WHERE regionId = ?", [regionId], function (err) {
+					if (err) {
+						console.log("Delete protected region permissions database error", err, regionId);
+						callback("Could not remove protected region, a database error occured.");
+						return;
+					}
+
+					this.insertRegionHistory([{
+						regionId: regionId,
+						room: room,
+						regionOwner: regionOwner,
+						action: "deleted",
+						actorId: userid,
+						createdAt: new Date()
+					}], callback);
+				}.bind(this));
+			}.bind(this));
+		}
+
+		if (overrideOwner) {
+			this.isRegionModerator(userid, function (err, isModerator) {
+				if (err) {
+					callback(err);
+					return;
+				}
+
+				if (!isModerator) {
+					callback("Sorry this is an admin only feature.");
+					return;
+				}
+
+				deleteRegion.call(this);
+			}.bind(this));
+		} else {
+			if (regionOwner != userid) {
+				callback("You don't own this region!");
+				return;
+			}
+
+			deleteRegion.call(this);
+		}
+	}.bind(this));
+};
+
 PlayerDatabase.prototype.getProtectedRegions = function getProtectedRegions(room, callback) {
-	this.database.query("SELECT regions.id, created, name, owner, minX, minY, maxX, maxY, minRepAllowed, users.last_username FROM regions inner join users on users.id = regions.owner WHERE room = ? ORDER BY id;",
+	this.database.query("SELECT regions.id, regions.created, regions.modified, regions.modified_by, modifier.last_username AS modified_by_name, regions.name, regions.owner, regions.minX, regions.minY, regions.maxX, regions.maxY, regions.minRepAllowed, users.last_username, (SELECT COUNT(*) FROM regions_permissions WHERE regions_permissions.regionId = regions.id) AS permissionCount FROM regions INNER JOIN users ON users.id = regions.owner LEFT JOIN users modifier ON modifier.id = regions.modified_by WHERE regions.room = ? ORDER BY regions.id;",
 		[room], function (err, rows, fields) {
 			if (err) {
 				callback("Database error. Please contact an admin. (GETPREGION)");
@@ -1178,118 +1397,280 @@ PlayerDatabase.prototype.getProtectedRegionsAndPermissions = function getProtect
 };
 
 PlayerDatabase.prototype.setNameOfProtectedRegion = function setNameOfProtectedRegion(userid, room, name, regionId, callback) {
-	this.database.query("UPDATE regions SET name = ? WHERE room = ? AND owner = ? AND id = ?",
-		[name, room, userid, regionId],
-		function (err, rows) {
-			if (err) {
-				callback("Database error. Please contact an admin. (setNameOfProtectedRegion)");
-				console.log("Set region name database error", err);
-				return;
-			}
+	this.database.query("SELECT name, owner FROM regions WHERE id = ? AND room = ? LIMIT 1", [regionId, room], function (err, rows) {
+		if (err) {
+			callback("Database error. Please contact an admin. (setNameOfProtectedRegion)");
+			console.log("Set region name lookup database error", err);
+			return;
+		}
 
-			callback(null);
-		}.bind(this)
-	);
-};
+		if (!rows || !rows[0]) {
+			callback("Region not found.");
+			return;
+		}
 
-PlayerDatabase.prototype.addUsersToMyProtectedRegion = function addUsersToMyProtectedRegion(userid, room, userIdArr, regionId, callback) {
-	this.database.query("select * from regions where id = ? and owner = ?", [regionId, userid], function (err, rows) {
-		if (rows.length === 0) {
+		if (rows[0].owner != userid) {
 			callback("You don't own this region!");
 			return;
 		}
-		var values = [];
-		var sqlText = "INSERT INTO regions_permissions (regionId, userId) VALUES (?, ?)";
-		var isArray = typeof userIdArr != "string";
 
-		if (isArray) // check if userIdArr is actually an array
-		{
-			for (var i = 0; i < userIdArr.length; i++) {
-				if (isNaN(userIdArr[i])) {
-					console.log("Error: Userid " + userid + " sent nonNumber userId as a permission(1)", userIdArr, room);
+		var oldName = rows[0].name || "";
+		var newName = name || "";
+		if (oldName == newName) {
+			callback(null);
+			return;
+		}
+
+		var now = new Date();
+		this.database.query("UPDATE regions SET name = ?, modified = ?, modified_by = ? WHERE room = ? AND owner = ? AND id = ?",
+			[newName, now, userid, room, userid, regionId],
+			function (err) {
+				if (err) {
+					callback("Database error. Please contact an admin. (setNameOfProtectedRegion)");
+					console.log("Set region name database error", err);
 					return;
 				}
-				values.push([regionId, userIdArr[i]]);
-			}
 
+				this.insertRegionHistory([{
+					regionId: regionId,
+					room: room,
+					regionOwner: userid,
+					action: "renamed",
+					actorId: userid,
+					oldValue: oldName,
+					newValue: newName,
+					createdAt: now
+				}], callback);
+			}.bind(this)
+		);
+	}.bind(this));
+};
+
+PlayerDatabase.prototype.addUsersToMyProtectedRegion = function addUsersToMyProtectedRegion(userid, room, userIdArr, regionId, callback) {
+	var inputIds = Array.isArray(userIdArr) ? userIdArr : [userIdArr];
+	var userIds = [];
+	for (var i = 0; i < inputIds.length; i++) {
+		var parsedId = parseInt(inputIds[i], 10);
+		if (isNaN(parsedId) || parsedId <= 0) {
+			console.log("Error: Userid " + userid + " sent nonNumber userId as a permission(1)", userIdArr, room);
+			callback("Invalid user id.");
+			return;
 		}
-		else { // not an array
-			if (isNaN(userIdArr)) {
-				console.log("Error: Userid " + userid + " sent nonNumber userId as a permission(2)", userIdArr, room);
+		if (parsedId != userid && userIds.indexOf(parsedId) === -1) userIds.push(parsedId);
+	}
+
+	if (!userIds.length) {
+		callback(null);
+		return;
+	}
+
+	this.database.query("SELECT id, owner FROM regions WHERE id = ? AND room = ? AND owner = ?", [regionId, room, userid], function (err, rows) {
+		if (err) {
+			console.log("Add users region lookup database error", err, userid, regionId, room);
+			callback("Database error while adding permissions.");
+			return;
+		}
+
+		if (!rows || !rows.length) {
+			callback("You don't own this region!");
+			return;
+		}
+
+		var regionOwner = rows[0].owner;
+		this.database.query("SELECT userId FROM regions_permissions WHERE regionId = ?", [regionId], function (err, permissionRows) {
+			if (err) {
+				console.log("Add users permission lookup database error", err, userid, regionId);
+				callback("Database error while adding permissions.");
 				return;
 			}
-			values = [[regionId, userIdArr]];
-		}
-		for (var i = 0; i < values.length; i++) {
-			this.database.query(sqlText, [values[i][0], values[i][1]], function (err) {
+
+			var existing = {};
+			permissionRows = permissionRows || [];
+			for (var e = 0; e < permissionRows.length; e++) existing[permissionRows[e].userId] = true;
+
+			var newIds = [];
+			for (var u = 0; u < userIds.length; u++) {
+				if (!existing[userIds[u]]) newIds.push(userIds[u]);
+			}
+
+			if (!newIds.length) {
+				callback(null);
+				return;
+			}
+
+			var values = [];
+			for (var v = 0; v < newIds.length; v++) values.push([regionId, newIds[v]]);
+
+			this.database.query("INSERT INTO regions_permissions (regionId, userId) VALUES ?", [values], function (err) {
 				if (err) {
 					console.log("Add Users to protected region database error", err);
+					callback("Database error while adding permissions.");
 					return;
 				}
-			});
-		}
-		callback();
 
+				var now = new Date();
+				this.database.query("UPDATE regions SET modified = ?, modified_by = ? WHERE id = ?", [now, userid, regionId], function (err) {
+					if (err) {
+						console.log("Add users update region metadata database error", err, regionId);
+						callback("Database error while adding permissions.");
+						return;
+					}
+
+					var entries = [];
+					for (var h = 0; h < newIds.length; h++) {
+						entries.push({
+							regionId: regionId,
+							room: room,
+							regionOwner: regionOwner,
+							action: "permission_added",
+							actorId: userid,
+							targetUserId: newIds[h],
+							createdAt: now
+						});
+					}
+
+					this.insertRegionHistory(entries, callback);
+				}.bind(this));
+			}.bind(this));
+		}.bind(this));
 	}.bind(this));
 };
 
 PlayerDatabase.prototype.removeUsersToMyProtectedRegion = function removeUsersToMyProtectedRegion(userid, room, userIdArr, regionId, callback) {
-	this.database.query("select * from regions where id = ? and owner = ?", [regionId, userid], function (err, rows) {
-		if (rows.length === 0) {
+	var inputIds = Array.isArray(userIdArr) ? userIdArr : [userIdArr];
+	var userIds = [];
+	for (var i = 0; i < inputIds.length; i++) {
+		var parsedId = parseInt(inputIds[i], 10);
+		if (isNaN(parsedId) || parsedId <= 0) {
+			console.log("Error: Userid " + userid + " sent nonNumber userId as a permission(2)", userIdArr, room);
+			callback("Invalid user id.");
+			return;
+		}
+		if (userIds.indexOf(parsedId) === -1) userIds.push(parsedId);
+	}
+
+	if (!userIds.length) {
+		callback(null);
+		return;
+	}
+
+	this.database.query("SELECT id, owner FROM regions WHERE id = ? AND room = ? AND owner = ?", [regionId, room, userid], function (err, rows) {
+		if (err) {
+			console.log("Remove users region lookup database error", err, userid, regionId, room);
+			callback("Database error while removing permissions.");
+			return;
+		}
+
+		if (!rows || !rows.length) {
 			callback("You don't own this region!");
 			return;
 		}
-		var values = [];
-		var sqlText = "DELETE FROM regions_permissions WHERE regionId=? AND userId=?";
-		var isArray = typeof userIdArr != "string";
 
-		if (isArray) // check if userIdArr is actually an array
-		{
-			for (var i = 0; i < userIdArr.length; i++) {
-				if (isNaN(userIdArr[i])) {
-					console.log("Error: Userid " + userid + " sent nonNumber userId as a permission(1)", userIdArr, room);
-					return;
-				}
-				values.push([regionId, userIdArr[i]]);
-			}
-
-		}
-		else { // not an array
-			if (isNaN(userIdArr)) {
-				console.log("Error: Userid " + userid + " sent nonNumber userId as a permission(2)", userIdArr, room);
+		var regionOwner = rows[0].owner;
+		this.database.query("SELECT userId FROM regions_permissions WHERE regionId = ?", [regionId], function (err, permissionRows) {
+			if (err) {
+				console.log("Remove users permission lookup database error", err, userid, regionId);
+				callback("Database error while removing permissions.");
 				return;
 			}
-			values = [[regionId, userIdArr]];
-		}
-		for (var i = 0; i < values.length; i++) {
-			this.database.query(sqlText, [values[i][0], values[i][1]], function (err) {
+
+			var existing = {};
+			permissionRows = permissionRows || [];
+			for (var e = 0; e < permissionRows.length; e++) existing[permissionRows[e].userId] = true;
+
+			var removedIds = [];
+			for (var u = 0; u < userIds.length; u++) {
+				if (existing[userIds[u]]) removedIds.push(userIds[u]);
+			}
+
+			if (!removedIds.length) {
+				callback(null);
+				return;
+			}
+
+			var placeholders = [];
+			for (var p = 0; p < removedIds.length; p++) placeholders.push("?");
+			var deleteArgs = [regionId].concat(removedIds);
+
+			this.database.query("DELETE FROM regions_permissions WHERE regionId = ? AND userId IN (" + placeholders.join(",") + ")", deleteArgs, function (err) {
 				if (err) {
 					console.log("Remove Users to protected region database error", err);
+					callback("Database error while removing permissions.");
 					return;
 				}
-			});
-		}
-		callback();
 
+				var now = new Date();
+				this.database.query("UPDATE regions SET modified = ?, modified_by = ? WHERE id = ?", [now, userid, regionId], function (err) {
+					if (err) {
+						console.log("Remove users update region metadata database error", err, regionId);
+						callback("Database error while removing permissions.");
+						return;
+					}
+
+					var entries = [];
+					for (var h = 0; h < removedIds.length; h++) {
+						entries.push({
+							regionId: regionId,
+							room: room,
+							regionOwner: regionOwner,
+							action: "permission_removed",
+							actorId: userid,
+							targetUserId: removedIds[h],
+							createdAt: now
+						});
+					}
+
+					this.insertRegionHistory(entries, callback);
+				}.bind(this));
+			}.bind(this));
+		}.bind(this));
 	}.bind(this));
 };
 
 PlayerDatabase.prototype.setMinimunRepInProtectedRegion = function setMinimunRepInProtectedRegion(userid, room, repAmount, regionId, callback) {
-	this.database.query("select * from regions where id = ? and owner = ?", [regionId, userid], function (err, rows) {
-		if (rows.length === 0) {
+	var newRep = parseInt(repAmount, 10);
+	if (isNaN(newRep) || newRep < 0) {
+		callback("Invalid rep amount");
+		return;
+	}
+
+	this.database.query("SELECT minRepAllowed, owner FROM regions WHERE id = ? AND room = ? AND owner = ?", [regionId, room, userid], function (err, rows) {
+		if (err) {
+			callback("Database error. Please contact an admin. (GETPREGION)");
+			console.log("Set minimum rep region lookup database error", err);
+			return;
+		}
+
+		if (!rows || !rows.length) {
 			callback("You don't own this region!");
 			return;
 		}
-		this.database.query("update regions set minRepAllowed=? where owner=? and id=? and room=?", [repAmount, userid, regionId, room], function (err, rows2, fields2) {
+
+		var oldRep = parseInt(rows[0].minRepAllowed, 10);
+		if (oldRep === newRep) {
+			callback(null);
+			return;
+		}
+
+		var now = new Date();
+		this.database.query("UPDATE regions SET minRepAllowed = ?, modified = ?, modified_by = ? WHERE owner = ? AND id = ? AND room = ?", [newRep, now, userid, userid, regionId, room], function (err) {
 			if (err) {
 				callback("Database error. Please contact an admin. (GETPREGION)");
-				console.log("Get protected region databse error", err);
+				console.log("Set minimum rep database error", err);
 				return;
 			}
-			callback();
 
-		});
-
+			this.insertRegionHistory([{
+				regionId: regionId,
+				room: room,
+				regionOwner: userid,
+				action: "min_rep_changed",
+				actorId: userid,
+				oldValue: oldRep,
+				newValue: newRep,
+				createdAt: now
+			}], callback);
+		}.bind(this));
 	}.bind(this));
 };
 

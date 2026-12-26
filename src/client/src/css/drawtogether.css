@@ -1057,6 +1057,84 @@ input.paint-texttool {
 	pointer-events:none;
 }
 
+.region-history-button {
+	display:inline-block;
+	margin-top:0.25em;
+	padding:0.25em 0.55em;
+	border:none;
+	border-radius:0.2em;
+	background:#456789;
+	color:#fff;
+	font:inherit;
+	cursor:pointer;
+	pointer-events:auto;
+}
+
+.region-history-button:hover {
+	background:#5c7fa3;
+}
+
+.public-list-history-button {
+	display:block;
+	margin:0.1em 0.25em 0.25em;
+	font-size:0.8em;
+}
+
+.reg-history-button {
+	display:inline-block;
+	min-width:0;
+	font-size:0.8em;
+}
+
+.region-history-window {
+	max-width: 32em;
+}
+
+.region-history-content {
+	min-width: 18em;
+	max-height: 26em;
+	overflow: auto;
+	padding: 0.6em;
+	background: #eef2f5;
+	color: #1b2733;
+}
+
+.region-history-header {
+	font-weight: bold;
+	margin-bottom: 0.5em;
+	color: #1b2733;
+}
+
+.region-history-entry {
+	padding: 0.45em 0.35em;
+	border-bottom: 1px solid #ccd4dc;
+	font-size: 0.85em;
+}
+
+.region-history-entry:last-child {
+	border-bottom: none;
+}
+
+.region-history-meta {
+	color: #456789;
+	margin-bottom: 0.15em;
+}
+
+.region-history-action {
+	color: #1b2733;
+	overflow-wrap: anywhere;
+}
+
+.region-history-empty,
+.region-history-error {
+	padding: 0.5em 0.25em;
+	color: #1b2733;
+}
+
+.region-history-error {
+	color: #8b1e1e;
+}
+
 .region-view-name {
 	font-weight:bold;
 }
