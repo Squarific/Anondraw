@@ -20,9 +20,13 @@
     padding: 0.5em;
     margin: 0.2em;
     margin-left: 8em;
+    border: 0;
     border-radius: 50%;
     color: #eef2f5;
 	cursor:pointer;
+	-webkit-appearance:none;
+	appearance:none;
+	line-height:1;
 }
 
 .profile .edit:hover {

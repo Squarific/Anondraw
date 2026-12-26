@@ -79,8 +79,11 @@ Anondraw.prototype.createProfilePicture = function createProfilePicture (data, c
 };
 
 Anondraw.prototype.createProfileEditButton = function createProfileEditButton (data, container) {
-	var edit = container.appendChild(document.createElement("span"));
+	var edit = container.appendChild(document.createElement("button"));
+	edit.type = "button";
 	edit.className = "edit fa fa-pencil";
+	edit.setAttribute("aria-label", "Edit profile");
+	edit.title = "Edit profile";
 	edit.addEventListener("click", this.openProfileEditWindow.bind(this, data));
 };
 
@@ -173,21 +176,28 @@ Anondraw.prototype.createProfileBioInput = function createProfileBioInput (data,
 
 	var status = content.appendChild(document.createElement("span"));
 	status.className = "status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
 
 	var textarea = content.appendChild(document.createElement("textarea"));
 	textarea.maxLength = 4096;
 	textarea.placeholder = "Tell people about yourself...";
+	textarea.setAttribute("aria-label", "Profile bio");
 	textarea.value = data.bio || "";
 
-	var a = content.appendChild(document.createElement("div"));
+	var a = content.appendChild(document.createElement("button"));
+	a.type = "button";
 	a.className = "button";
 	a.appendChild(document.createTextNode("Update"));
 	a.addEventListener("click", function () {
+		if (a.disabled) return;
+		a.disabled = true;
 		status.classList.add("disabled");
 		while (status.firstChild) status.removeChild(status.firstChild);
 		status.classList.remove("error");
 
 		this.account.setBio(textarea.value, function (err, data) {
+			a.disabled = false;
 			status.classList.remove("disabled");
 
 			if (err || !data || data.err || data.error) {
@@ -209,10 +219,13 @@ Anondraw.prototype.createProfilePictureInput = function createProfilePictureInpu
 
 	var status = content.appendChild(document.createElement("span"));
 	status.className = "status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
 
 	var input = content.appendChild(document.createElement("input"));
 	input.type = "file";
 	input.accept = "image/*";
+	input.setAttribute("aria-label", "Profile picture");
 
 	var preview = content.appendChild(document.createElement("img"));
 	preview.className = "profile-upload-preview profile-upload-preview-square";
@@ -227,12 +240,13 @@ Anondraw.prototype.createProfilePictureInput = function createProfilePictureInpu
 		preview.style.display = "block";
 	});
 
-	var a = content.appendChild(document.createElement("div"));
+	var a = content.appendChild(document.createElement("button"));
+	a.type = "button";
 	a.className = "button";
 	a.appendChild(document.createTextNode("Upload"));
 
-	
 	a.addEventListener("click", function () {
+		if (a.disabled) return;
 		status.classList.add("disabled");
 		while (status.firstChild) status.removeChild(status.firstChild);
 		status.classList.remove("error");
@@ -244,8 +258,10 @@ Anondraw.prototype.createProfilePictureInput = function createProfilePictureInpu
 			return;
 		}
 
+		a.disabled = true;
 		this.prepareProfileImageFile(input.files[0], 512, 512, function (prepareErr, dataUrl) {
 			if (prepareErr) {
+				a.disabled = false;
 				status.classList.remove("disabled");
 				status.appendChild(document.createTextNode(prepareErr));
 				status.classList.add("error");
@@ -253,6 +269,7 @@ Anondraw.prototype.createProfilePictureInput = function createProfilePictureInpu
 			}
 
 			this.account.sharePicture(dataUrl, "New profile picture.", "profile", function (err, data) {
+				a.disabled = false;
 				status.classList.remove("disabled");
 				if (err || !data || data.err || data.error) {
 					status.appendChild(document.createTextNode(err || (data && (data.err || data.error)) || "Could not update profile picture."));
@@ -276,10 +293,13 @@ Anondraw.prototype.createProfileHeaderInput = function createProfileHeaderInput 
 
 	var status = content.appendChild(document.createElement("span"));
 	status.className = "status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
 
 	var input = content.appendChild(document.createElement("input"));
 	input.type = "file";
 	input.accept = "image/*";
+	input.setAttribute("aria-label", "Profile header image");
 
 	var preview = content.appendChild(document.createElement("img"));
 	preview.className = "profile-upload-preview profile-upload-preview-wide";
@@ -294,10 +314,12 @@ Anondraw.prototype.createProfileHeaderInput = function createProfileHeaderInput 
 		preview.style.display = "block";
 	});
 
-	var a = content.appendChild(document.createElement("div"));
+	var a = content.appendChild(document.createElement("button"));
+	a.type = "button";
 	a.className = "button";
 	a.appendChild(document.createTextNode("Upload"));
 	a.addEventListener("click", function () {
+		if (a.disabled) return;
 		status.classList.add("disabled");
 		while (status.firstChild) status.removeChild(status.firstChild);
 		status.classList.remove("error");
@@ -309,8 +331,10 @@ Anondraw.prototype.createProfileHeaderInput = function createProfileHeaderInput 
 			return;
 		}
 
+		a.disabled = true;
 		this.prepareProfileImageFile(input.files[0], 1200, 300, function (prepareErr, dataUrl) {
 			if (prepareErr) {
+				a.disabled = false;
 				status.classList.remove("disabled");
 				status.appendChild(document.createTextNode(prepareErr));
 				status.classList.add("error");
@@ -318,6 +342,7 @@ Anondraw.prototype.createProfileHeaderInput = function createProfileHeaderInput 
 			}
 
 			this.account.sharePicture(dataUrl, "New header image.", "header", function (err, data) {
+				a.disabled = false;
 				status.classList.remove("disabled");
 				if (err || !data || data.err || data.error) {
 					status.appendChild(document.createTextNode(err || (data && (data.err || data.error)) || "Could not update header image."));
@@ -348,11 +373,14 @@ Anondraw.prototype.createProfileColumn = function createProfileColumn (data, con
 Anondraw.prototype.createProfileFriendAction = function createProfileFriendAction (data, container) {
 	if (!this.account.uKey || this.account.id == data.id) return;
 
-	var button = container.appendChild(document.createElement("div"));
+	var button = container.appendChild(document.createElement("button"));
+	button.type = "button";
 	button.className = "button sendmessage friendbutton";
 
 	var status = container.appendChild(document.createElement("span"));
 	status.className = "friendstatus";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
 
 	function updateButton () {
 		button.textContent = data.isFriend ? "Remove friend" : "Add friend";
@@ -364,12 +392,14 @@ Anondraw.prototype.createProfileFriendAction = function createProfileFriendActio
 		if (button.classList.contains("friendbutton-busy")) return;
 
 		button.classList.add("friendbutton-busy");
+		button.disabled = true;
 		status.className = "friendstatus";
 		status.textContent = "";
 
 		var action = data.isFriend ? "removeFriend" : "addFriend";
 		this.account[action](data.id, function (err, response) {
 			button.classList.remove("friendbutton-busy");
+			button.disabled = false;
 
 			if (err || !response || response.error) {
 				status.className = "friendstatus error";

@@ -1,9 +1,11 @@
 .pluginstore-button {
     text-align:center;
     padding: .5em;
+    border:none;
     border-bottom: 0.2em solid #233445;
     background-color: #456789;
     color: #fff;
+    font:inherit;
     cursor: pointer;
     margin:.3em;
     margin-left:.5em;

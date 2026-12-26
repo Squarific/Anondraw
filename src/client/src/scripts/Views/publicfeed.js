@@ -45,6 +45,8 @@ Anondraw.prototype.createFeedPage = function createFeedPage (options) {
 
 	var tabs = header.appendChild(document.createElement("div"));
 	tabs.className = "feed-tabs";
+	tabs.setAttribute("role", "group");
+	tabs.setAttribute("aria-label", "Feed source");
 	var tabButtons = {};
 
 	var scopes = [
@@ -55,6 +57,7 @@ Anondraw.prototype.createFeedPage = function createFeedPage (options) {
 		var scopeButton = tabs.appendChild(document.createElement("button"));
 		scopeButton.type = "button";
 		scopeButton.className = "feed-tab";
+		scopeButton.setAttribute("aria-pressed", scopes[k].id == state.scope ? "true" : "false");
 		scopeButton.appendChild(document.createTextNode(scopes[k].label));
 		if (scopes[k].id == "friends" && !loggedIn) {
 			scopeButton.disabled = true;
@@ -66,6 +69,7 @@ Anondraw.prototype.createFeedPage = function createFeedPage (options) {
 	function updateTabs () {
 		for (var key in tabButtons) {
 			tabButtons[key].classList.toggle("active", key == state.scope);
+			tabButtons[key].setAttribute("aria-pressed", key == state.scope ? "true" : "false");
 		}
 	}
 	updateTabs();
@@ -78,6 +82,7 @@ Anondraw.prototype.createFeedPage = function createFeedPage (options) {
 		var composerTextarea = composer.appendChild(document.createElement("textarea"));
 		composerTextarea.maxLength = 4096;
 		composerTextarea.placeholder = "Share something...";
+		composerTextarea.setAttribute("aria-label", "Write a post");
 
 		var composerActions = composer.appendChild(document.createElement("div"));
 		composerActions.className = "feed-composer-actions";
@@ -89,6 +94,8 @@ Anondraw.prototype.createFeedPage = function createFeedPage (options) {
 
 		var composerStatus = composerActions.appendChild(document.createElement("span"));
 		composerStatus.className = "feed-status";
+		composerStatus.setAttribute("role", "status");
+		composerStatus.setAttribute("aria-live", "polite");
 
 		function setComposerStatus (message, isError) {
 			composerStatus.textContent = message || "";
@@ -160,6 +167,8 @@ Anondraw.prototype.createFeedList = function createFeedList (container, options)
 
 	var status = footer.appendChild(document.createElement("div"));
 	status.className = "feed-status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
 
 	var loadMore = footer.appendChild(document.createElement("button"));
 	loadMore.type = "button";
@@ -306,6 +315,8 @@ Anondraw.prototype.createFeedPostDom = function createFeedPostDom (post, onDelet
 
 	var postStatus = article.appendChild(document.createElement("div"));
 	postStatus.className = "feed-post-status";
+	postStatus.setAttribute("role", "status");
+	postStatus.setAttribute("aria-live", "polite");
 
 	function setPostStatus (message, isError) {
 		postStatus.textContent = message || "";
@@ -315,6 +326,7 @@ Anondraw.prototype.createFeedPostDom = function createFeedPostDom (post, onDelet
 	function updateLikeButton () {
 		likeButton.textContent = (post.liked ? "Liked" : "Like") + " (" + (post.likeCount || 0) + ")";
 		likeButton.classList.toggle("liked", !!post.liked);
+		likeButton.setAttribute("aria-pressed", post.liked ? "true" : "false");
 	}
 	function updateCommentsButton () {
 		commentsButton.textContent = "Comments (" + (post.commentCount || 0) + ")";
@@ -361,6 +373,7 @@ Anondraw.prototype.createFeedPostDom = function createFeedPostDom (post, onDelet
 		editTextarea = editForm.appendChild(document.createElement("textarea"));
 		editTextarea.maxLength = 4096;
 		editTextarea.value = post.story || "";
+		editTextarea.setAttribute("aria-label", "Edit post");
 
 		var editActions = editForm.appendChild(document.createElement("div"));
 		editActions.className = "feed-post-edit-actions";
@@ -435,7 +448,12 @@ Anondraw.prototype.createFeedPostDom = function createFeedPostDom (post, onDelet
 
 	var commentsPanel = article.appendChild(document.createElement("div"));
 	commentsPanel.className = "feed-post-comments";
+	commentsPanel.id = "feed-post-comments-" + post.id;
+	commentsPanel.setAttribute("role", "region");
+	commentsPanel.setAttribute("aria-label", "Comments");
 	commentsPanel.style.display = "none";
+	commentsButton.setAttribute("aria-expanded", "false");
+	commentsButton.setAttribute("aria-controls", commentsPanel.id);
 
 	var commentsList = commentsPanel.appendChild(document.createElement("div"));
 	commentsList.className = "feed-comments-list";
@@ -451,6 +469,8 @@ Anondraw.prototype.createFeedPostDom = function createFeedPostDom (post, onDelet
 
 	var commentsStatus = commentsPanel.appendChild(document.createElement("div"));
 	commentsStatus.className = "feed-post-status";
+	commentsStatus.setAttribute("role", "status");
+	commentsStatus.setAttribute("aria-live", "polite");
 
 	var commentsOffset = 0;
 	var commentsHasMore = false;
@@ -512,6 +532,7 @@ Anondraw.prototype.createFeedPostDom = function createFeedPostDom (post, onDelet
 	commentsButton.addEventListener("click", function () {
 		var isHidden = commentsPanel.style.display == "none";
 		commentsPanel.style.display = isHidden ? "block" : "none";
+		commentsButton.setAttribute("aria-expanded", isHidden ? "true" : "false");
 		if (isHidden && !commentsLoaded) loadComments(true);
 	});
 
@@ -522,6 +543,7 @@ Anondraw.prototype.createFeedPostDom = function createFeedPostDom (post, onDelet
 		var commentTextarea = composer.appendChild(document.createElement("textarea"));
 		commentTextarea.maxLength = 2000;
 		commentTextarea.placeholder = "Write a comment...";
+		commentTextarea.setAttribute("aria-label", "Write a comment");
 
 		var addCommentButton = composer.appendChild(document.createElement("button"));
 		addCommentButton.type = "button";
@@ -595,6 +617,8 @@ Anondraw.prototype.createFeedCommentDom = function createFeedCommentDom (comment
 
 	var commentStatus = commentNode.appendChild(document.createElement("div"));
 	commentStatus.className = "feed-post-status";
+	commentStatus.setAttribute("role", "status");
+	commentStatus.setAttribute("aria-live", "polite");
 
 	function setCommentStatus (message, isError) {
 		commentStatus.textContent = message || "";
@@ -622,6 +646,7 @@ Anondraw.prototype.createFeedCommentDom = function createFeedCommentDom (comment
 		var editTextarea = editForm.appendChild(document.createElement("textarea"));
 		editTextarea.maxLength = 2000;
 		editTextarea.value = comment.story;
+		editTextarea.setAttribute("aria-label", "Edit comment");
 
 		var editActions = editForm.appendChild(document.createElement("div"));
 		editActions.className = "feed-post-edit-actions";

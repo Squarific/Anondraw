@@ -210,6 +210,10 @@
   background: #894545;
   padding-left: 2em;
   padding-right: 2em;
+  border: 0;
+  color: #fff;
+  font: inherit;
+  line-height: inherit;
   cursor:pointer;
 }
 
@@ -311,9 +315,12 @@
 
 .gui-prompt-button {
   padding: 1em;
+  border: none;
   border-bottom: 0.2em solid #233445;
   background-color: #456789;
   color: #fff;
+  font: inherit;
+  text-align:center;
   cursor: pointer;
   margin:.3em;
   margin-left:.5em;

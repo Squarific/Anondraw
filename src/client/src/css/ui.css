@@ -1,0 +1,86 @@
+/* Shared UI polish: keyboard focus, skip link and reduced motion */
+
+.skip-link {
+	position:fixed;
+	top:0.5rem;
+	left:0.5rem;
+	z-index:5000;
+	padding:0.75rem 1rem;
+	background:#233445;
+	color:#fff;
+	border:2px solid #89b59a;
+	border-radius:0.25rem;
+	font:inherit;
+	font-weight:700;
+	cursor:pointer;
+	transform:translateY(-200%);
+	transition:transform 0.15s ease;
+}
+
+.skip-link:focus,
+.skip-link:focus-visible {
+	transform:none;
+}
+
+:focus-visible {
+	outline:3px solid #89b59a;
+	outline-offset:2px;
+}
+
+.content-container:focus,
+.content-container:focus-visible {
+	outline:none;
+}
+
+.notfoundcard {
+	flex-direction:column;
+	padding:2em;
+	text-align:center;
+}
+
+.notfoundcard h1 {
+	margin-top:0;
+}
+
+.notfoundcard p {
+	max-width:40em;
+	margin:0.5em auto 0;
+}
+
+.notfound-actions {
+	display:flex;
+	flex-wrap:wrap;
+	gap:0.5em;
+	justify-content:center;
+	margin-top:1em;
+}
+
+.account-help-text {
+	margin:1em 0;
+}
+
+.account-next-steps {
+	margin-top:1em;
+}
+
+button.button:disabled,
+.button[aria-disabled="true"] {
+	opacity:0.6;
+	cursor:default;
+	pointer-events:none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration:0.01ms !important;
+		animation-iteration-count:1 !important;
+		transition-duration:0.01ms !important;
+		scroll-behavior:auto !important;
+	}
+
+	.skip-link {
+		transition:none;
+	}
+}
