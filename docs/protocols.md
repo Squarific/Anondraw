@@ -183,6 +183,16 @@ Event groups handled by `Network.js`:
 - Clickable areas: `createclickablearea`, `deleteclickablearea`
 - Game rooms: `word`, `endturn`, `gameword`, `gamestatus` (see `GameRoom.js`)
 
+### Live eraser paths
+
+`sp(color, size, captype, erase)` starts a path for the sender's active layer;
+`erase: true` marks an eraser stroke. `pp` appends world-space points and `ep`
+finalizes the path into saved drawings. The client previews eraser paths
+directly on their originating layer (public content and persisted background
+chunks) with `destination-out` while points arrive, without altering the
+protocol; rejected points/strokes roll back to the layer's base snapshots and
+accepted strokes flow through normal finalization and undo/redo.
+
 ### Chat anti-spam and validation
 
 `chatmessage` and `chatanimation` are guarded in-memory by the shared
