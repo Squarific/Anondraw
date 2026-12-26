@@ -10,9 +10,7 @@ They are easier problems which should be solvable by people starting out. Still 
 
 ## Questions
 
-Have questions you need answered? Feel free to email filipsmetsbelgium@gmail.com I promise I won't bite.
-Or alternatively join this discord: https://discord.gg/MD5x8qE
-Or use the issues.
+Have questions you need answered? Open an issue, or join this discord: https://discord.gg/MD5x8qE
 
 ## Getting started
 
