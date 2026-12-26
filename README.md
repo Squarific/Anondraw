@@ -47,12 +47,6 @@ To see the javascript errors of the build, you can use the following command:
 Go to localhost:4400
 The details are in the docker-compose.yml file.
 
-#### Database schema changes
-
-`data/start/database.sql` only runs when MySQL initializes a fresh database. For existing databases, apply SQL files from `data/migrations/` in filename order before deploying servers that depend on the schema change.
-
-For existing protected regions, historical dates are not stored. During a production migration, consider a best-effort manual backfill from retained player-server logs: `/createprotectedregion` URLs and `[PROTECTED REGION ADDED]` entries contain the room, owner and coordinates with timestamps, but not the inserted region id. Match carefully and leave unmatched or ambiguous rows `NULL` so the UI shows `Created: Unknown`.
-
 ### Option 2: Manual
 
 You will need to have node installed for your system. More info: https://nodejs.org/en/
@@ -73,7 +67,7 @@ Then you want to run all the js files in the server folders. Example for the rea
 Now you can go to the src/client/dist folder and open index.html, you should now have anondraw running locally.
 
 
-##  Configuration
+## Configuration
 
 Properties live in the `config.json` file *closest* to 
 `src/server/common/config.js`. Therefore it does not matter where the config
@@ -89,6 +83,32 @@ Instead a `$NODE_ENV$.config.json` will be chosen if the environmental variable
 - `export NODE_ENV=` can use `src/config.json`
 - `export NODE_ENV=beta` can use `/beta.config.json`
 - `export NODE_ENV=production` can use `/production.config.json`
+
+## Architecture, protocols and database documentation
+
+See [docs/README.md](docs/README.md) for the service topology, trust
+boundaries and data ownership. Detailed references:
+
+- [docs/protocols.md](docs/protocols.md): inter-service HTTP APIs, Socket.IO
+  flow and protocol audit notes. The load-balancer quick reference is
+  [src/server/loadBalancer/SwitchApi.md](src/server/loadBalancer/SwitchApi.md).
+- [docs/database.md](docs/database.md): table reference, schema audit,
+  migration workflow and constraints/indexes.
+
+### Database schema changes
+
+`data/start/database.sql` and `data/start/siteplugins.sql` only run when MySQL
+initializes a fresh database. For existing databases, apply SQL files from
+`data/migrations/` in filename order before deploying servers that depend on
+the schema change (currently done manually; see #253). Take a backup first for
+data-changing migrations such as duplicate cleanup before adding keys.
+
+For existing protected regions, historical dates are not stored. During a
+production migration, consider a best-effort manual backfill from retained
+player-server logs: `/createprotectedregion` URLs and
+`[PROTECTED REGION ADDED]` entries contain the room, owner and coordinates with
+timestamps, but not the inserted region id. Match carefully and leave
+unmatched or ambiguous rows `NULL` so the UI shows `Created: Unknown`.
 
 ## Hotfixes
 

@@ -1,32 +1,64 @@
 # Switch api
 
+This is the load-balancer API used by real-time servers and clients. The
+authoritative implementation is `switch.js` and `scripts/Servers.js`. All
+endpoints are HTTPS GET requests under the load balancer's configured port.
+
 ## Query to find a server
 
-Get the player with the most players that has open slots.
+`GET /getserver?room=ROOM[&specificoverride=true][&maxoverride=true]`
 
-Send an http request to /getserver
+Returns a server that has the room or reserves the room on the least-loaded
+server.
 
-Returns {"error": "No server available!"} if no server could be found.    
-Returns {"server": "ip:port"} on successs.
+Success: `{"server": "host:port"}`
 
-You should update the player count every time it changes and at least once every 120 seconds.
+Errors:
+
+- `{"error": "No server available!"}` if no server is registered
+- `{"error": "You did not provide the required room query"}` if `room` is absent
+- `{"error": "Room names should only contain lowercase letters, numbers and _"}`
+  if the room does not match `/^[a-z0-9_]+$/i`
+- capacity errors when the room is full unless an override is supplied
+
+The returned `server` is a `host:port` value; clients connect using HTTPS and
+Socket.IO websocket transport.
 
 ## Register a server
 
-Register your server to get players.
+`GET /register?key=JOINKEY&url=YOURHOST:YOURPORT`
 
-Send an http request to /register?key=JOINKEY&ip=YOURIP&port=YOURPORT
+Registers a real-time server and returns its id. Re-registering the same URL
+resets its room map/load and returns the existing id.
 
-Returns {"error": "example error message"} on failure.    
-Returns {"success": "Registered", "id": "SOMEID"} on success.
+Success: `{"success": "Registered", "id": "SOMEID"}`
 
-You should remember the id as it will be used for the other commands.
+Failure: `{"error": "..."}` (for example a wrong key or missing `url`).
+
+Remember `id` for updates. Keep the exact registered `url`; the load balancer
+returns it to clients.
 
 ## Update
 
-Update the playercount
+`GET /update?id=YOURID&rooms=URL_ENCODED_JSON`
 
-Send an http request to /update?id=YOURID&players=PLAYERCOUNT
+`rooms` is a JSON object mapping room names to current connected player
+counts, for example `{"main": 12, "user_42": 1}`.
 
-Returns {"error", "No server with this id"} if the provided id does not exist.    
-Returns {"success": "Player count updated"} on success.
+Success: `{"success": "Player count updated"}`
+
+Failure: `{"error": "No server with this id"}` or a rooms JSON parsing error.
+
+Update every time the room counts change and at least once every 120 seconds;
+registrations expire after 140 seconds without an update.
+
+## Other endpoints
+
+- `GET /getgameroom[?maxoverride=true]` -> `{"room":"game_xxxxxx","server":"host:port"}` or an error. Reserves an open public game room or creates one.
+- `GET /isourroom?room=ROOM&id=SERVERID` -> `{"isours": true|false}`. Used by real-time servers before allowing a socket into a room.
+- `GET /getrooms` -> `{"rooms": {"room": count, ...}}`. Aggregated counts with `private_` rooms omitted.
+- `GET /status?pass=STATUSPASSWORD` -> `{"servers": [...]}`. Operator-only internal status.
+- `GET /closeroom?room=ROOM&code=JOINKEY` -> sent by the load balancer to a real-time server to disconnect a room and clear its in-memory caches.
+
+See [docs/protocols.md](../../docs/protocols.md) for the full service topology
+and the caller flows.

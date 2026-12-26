@@ -43,17 +43,21 @@ function Register(server, key, io, port, listenServer) {
 
 			// Disconnect all clients in the room
 			var sRoom = this.io.nsps['/'].adapter.rooms[room];
-			for (var id in sRoom.sockets) {
-				if (this.io.nsps['/'].connected[id])
-					this.io.nsps['/'].connected[id].disconnect();
+			if (sRoom) {
+				for (var id in sRoom.sockets) {
+					if (this.io.nsps['/'].connected[id])
+						this.io.nsps['/'].connected[id].disconnect();
+				}
 			}
 
 			// Clear the room
-			delete this.protocol.protectedRegions[room];
-			delete this.protocol.clickableAreas[room];
-			delete this.protocol.gameRooms[room];
+			if (this.protocol) {
+				delete this.protocol.protectedRegions[room];
+				delete this.protocol.clickableAreas[room];
+				delete this.protocol.gameRooms[room];
+			}
 
-			res.end('{"success": "Disconnected all clients in room ' + room + '"}');
+			res.end(JSON.stringify({ success: "Disconnected all clients in room " + room }));
 			return;
 		}
 	}.bind(this));
@@ -68,7 +72,7 @@ Register.prototype.isOurs = function isOurs(room, callback) {
 		rejectUnauthorized: config.insecure
 	}, function (res) {
 		res.on("data", function (chunk) {
-			data = JSON.parse(chunk);
+			var data = JSON.parse(chunk);
 			if (data.error) {
 				if (data.error.indexOf("No server") !== -1) this.register();
 				callback(data.error);
@@ -86,7 +90,7 @@ Register.prototype.isOurs = function isOurs(room, callback) {
 	req.end();
 };
 
-Register.prototype.register = function register() {
+Register.prototype.register = function register () {
 	var req = https.request({
 		hostname: this.server,
 		port: config.service.loadbalancer.port,
@@ -95,10 +99,11 @@ Register.prototype.register = function register() {
 		rejectUnauthorized: config.insecure
 	}, function (res) {
 		res.on("data", function (chunk) {
-			data = JSON.parse(chunk);
+			var data = JSON.parse(chunk);
 			if (data.error) {
-				// If we can't register there is no point in staying online
-				throw data.error;
+				console.log("[REGISTER][ERROR]", data.error);
+				this.scheduleRegister();
+				return;
 			}
 
 			console.log("[REGISTER] Our id is ", data.id);
@@ -110,12 +115,20 @@ Register.prototype.register = function register() {
 	}.bind(this));
 
 	req.on("error", function (e) {
-		console.log(config.insecure);
-
-		throw e.message;
-	});
+		console.log("[REGISTER] Could not contact load balancer:", e.message);
+		this.scheduleRegister();
+	}.bind(this));
 
 	req.end();
+};
+
+Register.prototype.scheduleRegister = function scheduleRegister () {
+	if (this.registerTimer) return;
+
+	this.registerTimer = setTimeout(function () {
+		this.registerTimer = null;
+		this.register();
+	}.bind(this), 5000);
 };
 
 Register.prototype.getUserListCount = function getUserListCount(room) {
@@ -153,7 +166,7 @@ Register.prototype.updatePlayerCount = function updatePlayerCount() {
 		rejectUnauthorized: config.insecure
 	}, function (res) {
 		res.on("data", function (chunk) {
-			data = JSON.parse(chunk);
+			var data = JSON.parse(chunk);
 
 			if (data.error) {
 				console.log("[PLAYERUPDATECOUNT][ERROR]", data.error);

@@ -60,7 +60,8 @@ CREATE TABLE IF NOT EXISTS teams (
 CREATE TABLE IF NOT EXISTS members (
 	teamid INT UNSIGNED,
 	name VARCHAR(32),
-	social VARCHAR(128)
+	social VARCHAR(128),
+	INDEX(teamid)
 );
 
 CREATE TABLE IF NOT EXISTS votes (
@@ -83,24 +84,25 @@ CREATE TABLE IF NOT EXISTS forgotkeys (
 );
 
 CREATE TABLE IF NOT EXISTS friendlist (
-    from_id INT,
-    to_id INT,
+    from_id INT NOT NULL,
+    to_id INT NOT NULL,
     friendtime DATETIME,
-    INDEX(from_id, to_id),
+    PRIMARY KEY(from_id, to_id),
     INDEX(to_id, from_id)
 );
 
 CREATE TABLE IF NOT EXISTS premium (
     userid INT UNSIGNED,
     startdate DATETIME,
-    level INT
+    level INT,
+    INDEX(userid)
 );
 
 CREATE TABLE IF NOT EXISTS permissions (
-    roomid INT UNSIGNED,
-    userid INT UNSIGNED,
+    roomid INT UNSIGNED NOT NULL,
+    userid INT UNSIGNED NOT NULL,
     level INT UNSIGNED,
-    INDEX(roomid, userid)
+    PRIMARY KEY(roomid, userid)
 );
 
 CREATE TABLE IF NOT EXISTS reputations (
@@ -213,9 +215,9 @@ CREATE TABLE IF NOT EXISTS regions (
 );
 
 CREATE TABLE IF NOT EXISTS regions_permissions (
-    regionId INT UNSIGNED,
-    userId INT UNSIGNED,
-    INDEX (regionId)    
+    regionId INT UNSIGNED NOT NULL,
+    userId INT UNSIGNED NOT NULL,
+    PRIMARY KEY(regionId, userId)
 );
 
 CREATE TABLE IF NOT EXISTS region_history (
@@ -236,13 +238,14 @@ CREATE TABLE IF NOT EXISTS region_history (
 );
 
 CREATE TABLE IF NOT EXISTS favorites (
-    owner INT UNSIGNED,
-    x BIGINT,
-    y BIGINT,
-    room VARCHAR(255),
+    owner INT UNSIGNED NOT NULL,
+    x BIGINT NOT NULL,
+    y BIGINT NOT NULL,
+    room VARCHAR(255) NOT NULL,
     name VARCHAR(255),
     isPublic TINYINT(1) NOT NULL DEFAULT 0,
-    INDEX (room, owner, x, y)
+    PRIMARY KEY(room, owner, x, y),
+    INDEX(room, isPublic, name, x, y)
 );
 
 ALTER TABLE ipbans ADD INDEX banned_by (banned_by);
@@ -262,10 +265,10 @@ CREATE TABLE IF NOT EXISTS messages (
 	toId INT,
 	message TEXT,
 	send DATETIME,
-	isRead BIT,
-	INDEX(id),
-	INDEX(fromId),
-	INDEX(toId),
+	isRead BIT NOT NULL DEFAULT 0,
+	PRIMARY KEY(id),
+	INDEX(fromId, toId, send, id),
+	INDEX(toId, fromId, send, id),
 	INDEX(send)
 );
 

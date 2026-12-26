@@ -102,7 +102,7 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		res.end('{"server": "' + server.url + '"}');
+		res.end(JSON.stringify({ server: server.url }));
 		return;
 	}
 

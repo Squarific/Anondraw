@@ -1,0 +1,153 @@
+# Database schema and audit notes
+
+Anondraw uses MySQL with one database (`anondraw` in the default config). Most
+tables use InnoDB and the server default collation. There are no SQL foreign
+keys in the existing production schema; relationships are enforced by service
+code and, where added by this audit, by natural primary/unique keys.
+
+## Schema sources
+
+| Source | Used for |
+| --- | --- |
+| `data/start/database.sql` | Main fresh-database initialization (accounts, social, feed, favorites, regions, messages, moderation, legacy contest tables) |
+| `data/start/siteplugins.sql` | Brightfox `plugins` and `versions` tables in the same database |
+| `data/migrations/*.sql` | Incremental changes for existing databases; apply in filename order |
+
+Docker's MySQL entrypoint runs `data/start/*.sql` only when initializing an
+empty data directory. It does **not** run `data/migrations/`. The Brightfox
+submodule also contains a historical `database/siteplugins.sql`; the active
+fresh initialization copy is the one under this repository's `data/start/`.
+
+## Table reference
+
+### Accounts, sessions and moderation
+
+| Table | Key columns | Purpose / notes |
+| --- | --- | --- |
+| `users` | `id` PK; `email` unique; `uuid` BINARY(16) | `pass` stores a SHA-256 hex digest. `uuid` is filled by the `before_insert_anondrawusers` trigger using `UUID_TO_BIN(uuid())`. Profile fields and last-online timestamps are updated in place. |
+| `premium` | index on `userid` | Premium/member levels; `level` is read by the player server and real-time server to gate premium features. |
+| `reputations` | `id` PK; indexes on `(to_id, from_id)` and `(from_id, to_id)` | Reputation rows; absence of a unique key is intentional because configured moderators may give multiple reputation entries. `weight` sums into profile reputation; `source` distinguishes normal/premium/referral/bounty. |
+| `friendlist` | PK `(from_id, to_id)` | Symmetric friendships are stored as two directed rows. The player server inserts/removes both directions. The PK plus reverse index `(to_id, from_id)` replaces unbounded duplicate rows. |
+| `messages` | PK `id`; `(fromId, toId, send, id)` and `(toId, fromId, send, id)` indexes; `send` index | Private messages. `isRead` is `BIT NOT NULL DEFAULT 0`; `id` is now the real primary key instead of a non-unique index. |
+| `forgotkeys` | `code` unique | Password-reset codes with `active` flag and creation time. |
+| `ipbans` | index on `(ip, enddate)`; `banned_by` index | IP ban records used by `/isbanned` and `/kickban`. Multiple ban records per IP are allowed. |
+| `accountbans` | index on `(userid, enddate)` | Account ban records; active ban check compares `enddate > now`. |
+| `usermods` | `title` unique | Legacy mod/plugin metadata table. It is not on the active feed/account path; the current `/getallmods` query has a legacy `SELECT * mods` typo and is not relied on by the client. |
+
+### Feed and social content
+
+| Table | Key columns | Purpose / notes |
+| --- | --- | --- |
+| `imageposts` | `id` PK; indexes on `image`, `(userid, created)`, `created` | Feed posts and legacy profile/header upload rows. `posttype` separates `story` from `profile`/`header`; `deleted_at` is a soft-delete timestamp; `edited_at` marks edits. Deleted posts stay in MySQL for moderation. |
+| `imagepost_revisions` | `id` PK; `(postid, id)` index | Full replaced post text per edit, including editor id and archive timestamp. |
+| `imagepost_likes` | PK `(postid, userid)`; `userid` index | One like per user/post and fast counts per post. |
+| `imagepost_comments` | `id` PK; `(postid, created)` and `userid` indexes | Comments; soft-deleted with `deleted_at` and edited with `edited_at`. Queries exclude deleted comments/posts for all viewers. |
+| `imagepost_comment_revisions` | `id` PK; `(commentid, id)` index | Full replaced comment text per edit. |
+
+Feed deletion is intentionally not a cascading SQL delete. Posts, comments,
+likes and revision rows are retained for moderation; normal queries filter
+`deleted_at IS NULL` and never expose deleted content to ordinary users,
+including the author. See migration `20261226_add_feed_features.sql`.
+
+### Drawing rooms and region metadata
+
+| Table | Key columns | Purpose / notes |
+| --- | --- | --- |
+| `clickableareas` | `id` PK; `room` and `(owner, room)` indexes | Clickable links embedded in rooms. Ownership is checked on delete. |
+| `regions` | `id` PK; `room` and `(owner, maxX, minX, maxY, minY, room)` indexes | Protected region bounds, owner, `name`, `minRepAllowed`, `created`, `modified`, `modified_by`. Collision checks use the owner/room/bounds index; the current query uses overlapping inequalities. |
+| `regions_permissions` | PK `(regionId, userId)` | Users allowed to edit a protected region. Duplicate grants are prevented by the primary key. |
+| `region_history` | `id` PK; `(regionId, createdAt)`, `(room, createdAt)`, `(regionOwner, createdAt)` indexes | Append-only audit entries for region create/rename/min-rep/permission changes/delete. `regionId` is retained after the region row is deleted so history remains queryable by the owner and moderators. |
+| `favorites` | PK `(room, owner, x, y)`; `(room, isPublic, name, x, y)` index | Saved coordinates per user/room. `isPublic` controls the public favorites listing. Duplicate coordinate rows for the same owner/room are prevented; names are mutable metadata on the coordinate. |
+
+### Contest/legacy tables
+
+| Table | Key columns | Purpose / notes |
+| --- | --- | --- |
+| `teams` | `id` PK; `image`, `(submittime, image)` indexes | Legacy monthly contest entries. |
+| `members` | `teamid` index | Contest team member names/socials. |
+| `votes` | unique `(userid, image)`; `userid,image` and `image` indexes | One contest vote per user/image. |
+
+### Brightfox plugin tables
+
+These are created by `data/start/siteplugins.sql` in the same database unless
+an installation uses a separate Brightfox database.
+
+| Table | Key columns | Purpose / notes |
+| --- | --- | --- |
+| `plugins` | `uuid` PK; indexes `name`, `useruuid`, `verified`, `creation`, `updatedatetime` | User-created plugins with verification flag. UUIDs are BINARY(16) and converted with `UUID_TO_BIN`/`BIN_TO_UUID`. |
+| `versions` | unique `(pluginuuid, major, minor, patch)`; `pluginuuid`, `verified`, `creation`, `updatedatetime`, `(major, minor, patch)` indexes | Plugin versions and release notes/source metadata. |
+
+## Schema audit and changes in migration `20261226_schema_constraints.sql`
+
+The audit focused on invariants already assumed by the application, duplicate
+risks, ambiguous keys and query access paths. The migration is safe for the
+existing queries and is mirrored in `data/start/database.sql` for fresh
+databases.
+
+### Constraints and keys
+
+| Table | Change | Reason |
+| --- | --- | --- |
+| `friendlist` | PK `(from_id, to_id)` | `addFriend` intended a pair to exist once, but only checked with `SELECT` before inserting; concurrent calls could create duplicate rows. Migration keeps the earliest `friendtime` for duplicates. |
+| `permissions` | PK `(roomid, userid)` | One permission level is assumed per room/user pair. Migration collapses duplicates with `MAX(level)`; `PlayerDatabase.setPermission` now updates `permissions` (typo fix) and keeps its callback bound to the database instance. |
+| `regions_permissions` | PK `(regionId, userId)` | One grant per region/user; prevents duplicate permission rows and simplifies history/count queries. |
+| `favorites` | PK `(room, owner, x, y)` | The UI assumes one favorite per owner/room coordinate. Migration prefers a public duplicate when collapsing rows. |
+| `messages` | PK `id`; `isRead NOT NULL DEFAULT 0` | Auto-increment ids should be the primary key, not a non-unique secondary index. NULL read flags are normalized to 0. |
+
+The migration removes rows with `NULL` in key columns for these tables because
+every writer supplies non-null values and those rows cannot participate in the
+new keys. It is a data-changing migration: **take a database backup before
+applying it** to a production database and review duplicate rows first. The
+migration is not idempotent, matching the existing migration style.
+
+### Query indexes
+
+- `messages`: replaced separate `fromId`/`toId` indexes with
+  `(fromId, toId, send, id)` and `(toId, fromId, send, id)` for conversation
+  lookup, read/unread updates and pagination. Kept the `send` index.
+- `favorites`: added `(room, isPublic, name, x, y)` for public per-room
+  favorite listing ordered by name/coordinates.
+- `members`: added `teamid` for contest joins.
+- `premium`: added `userid` for member-level lookups and left joins.
+
+### Deliberately not changed
+
+- **No foreign keys** were added. Existing production data may contain
+  orphans, and soft-deleted feed rows/history rows intentionally keep
+  references after parent rows disappear. A future migration should audit and
+  backfill relationships first.
+- **No automatic migration runner** exists; this remains tracked by #253.
+- **Legacy tables** (`teams`, `members`, `votes`, `usermods`) are left intact
+  for compatibility and historical data.
+- **Message pagination ties** (`ORDER BY send` with `send < ...`) can skip
+  rows with identical timestamps; the composite indexes support a future
+  `(send, id)` cursor change without another schema rewrite.
+- **Image file references** (`imageposts.image`, `users.profileImage`,
+  `users.headerImage`, `clickableareas.url`) have no SQL foreign keys because
+  files live on the image/player-server filesystems.
+
+## Applying a migration manually
+
+For an existing database, apply files from `data/migrations/` in lexical order
+before deploying services that require the new schema. Example for the local
+Docker database:
+
+```sh
+docker compose exec -T database mysql -uroot -p"$MYSQL_ROOT_PASSWORD" anondraw \
+  < data/migrations/20261226_schema_constraints.sql
+```
+
+Use a backup or dump first on production, and verify with:
+
+```sql
+SHOW CREATE TABLE friendlist;
+SHOW CREATE TABLE permissions;
+SHOW CREATE TABLE regions_permissions;
+SHOW CREATE TABLE favorites;
+SHOW CREATE TABLE messages;
+```
+
+Fresh local databases get the final layout from `data/start/database.sql` and
+`data/start/siteplugins.sql`; do not run the incremental migrations on top of a
+brand-new database that already contains later schema changes unless they are
+idempotent (the historical migrations are not all idempotent).
