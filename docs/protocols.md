@@ -201,6 +201,25 @@ Important behavior documented in the schema audit:
   `imagepost_comment_revisions`.
 - Uploaded PNGs are saved under the player server's `images/` directory and
   the generated id is stored in the relevant row.
+- Contest endpoints (`/getContest`, `/getContestEntries`, `/entercontest`,
+  `/vote`, `/getFullEntries`) use the UTC monthly contest schedule in the
+  database: entries days 1-21, voting days 22-27, and finalized ranked results
+  from day 28. `/getContest` returns the current theme/phase/deadlines and
+  recent finalized winner podiums; `/getFullEntries` returns stored ranked
+  results for finalized contests (or live standings before finalization).
+  `/getContestEntries` hides the voter's own entries and `/vote` rejects votes
+  for entries owned by or linked to the voter.
+- Contest teams use a server-side account picker:
+  - `/searchusers?uKey=...&query=...` requires a logged-in session and returns
+    up to 10 matching `{id, last_username}` users.
+  - `/entercontest` accepts `ownerSocial`, registered teammate arrays
+    `memberUserIds`/`memberUserSocials`, and optional external guest arrays
+    `names`/`socials`. Missing profile URLs default to
+    `https://www.anondraw.com/profile/<userId>` for the owner/registered users.
+  - The submitting owner is always written as a linked member; linked accounts
+    are validated against `users`. External guests keep `members.userId = NULL`.
+  - The old `names`/`socials` array payload remains accepted as external guests;
+    a solo entry (owner only) is allowed.
 
 ## 7. Browser/real-time -> Brightfox
 

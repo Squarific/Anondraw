@@ -73,6 +73,29 @@ PlayerDatabase.prototype.getName = function getName(id, callback) {
 	});
 };
 
+PlayerDatabase.prototype.searchUsers = function searchUsers(query, callback) {
+	this.database.query(
+		"SELECT id, last_username FROM users WHERE last_username IS NOT NULL AND LOCATE(?, last_username) > 0 " +
+		"ORDER BY (last_username = ?) DESC, CHAR_LENGTH(last_username) ASC, last_username ASC LIMIT 10",
+		[query, query],
+		callback
+	);
+};
+
+PlayerDatabase.prototype.getContestUsers = function getContestUsers(userids, callback) {
+	if (!userids || !userids.length) {
+		callback(null, []);
+		return;
+	}
+	var placeholders = [];
+	for (var k = 0; k < userids.length; k++) placeholders.push("?");
+	this.database.query(
+		"SELECT id, last_username FROM users WHERE id IN (" + placeholders.join(",") + ")",
+		userids,
+		callback
+	);
+};
+
 PlayerDatabase.prototype.setBio = function setBio(id, bio, callback) {
 	this.database.query("UPDATE users SET bio = ? WHERE id = ?", [bio, id], function (err) {
 		if (err) {
@@ -96,50 +119,6 @@ PlayerDatabase.prototype.getAllMods = function getAllMods(callback) {
 		callback(null, result)
 	});
 }
-
-PlayerDatabase.prototype.getContestEntries = function getContestEntries(userid, callback) {
-	this.database.query("SELECT image FROM teams WHERE MONTH(submittime) = MONTH(CURRENT_DATE()) AND YEAR(submittime) = YEAR(CURRENT_DATE()) AND NOT EXISTS (SELECT 1 FROM votes WHERE userid = ? AND votes.image = teams.image)", [userid], function (err, rows) {
-		if (err) {
-			console.log("GETCONTESTENTRIES DB ERROR", err, userid);
-			callback("Could not get entries. Please contact support.");
-			return;
-		}
-
-		callback(null, rows);
-	});
-};
-
-PlayerDatabase.prototype.getFullEntries = function getFullEntries(month, year, callback) {
-	this.database.query("SELECT image, name, social FROM teams JOIN members ON teams.id = members.teamid WHERE MONTH(submittime) = ? AND YEAR(submittime) = ? ORDER BY (SELECT SUM(weight) FROM votes WHERE votes.image = teams.image), image DESC", [month, year], function (err, rows) {
-		if (err) {
-			console.log("GETFULLENTRIES DB ERROR", err, month, year);
-			callback("Could not get entries. Please contact support.");
-			return;
-		}
-
-		rows = rows || [];
-		var teams = [];
-
-		// This code expects members to be sorted by score and then by image
-		// We loop trough all the members
-		for (var k = 0; k < rows.length; k++) {
-
-			// If the current last team is the one we are in, just push ourselves into the member list
-			if (teams[teams.length - 1] && teams[teams.length - 1].image == rows[k].image) {
-				teams[teams.length - 1].members.push({ name: rows[k].name, social: rows[k].social });
-
-				// Otherwise we create a new team, with us as only member
-			} else {
-				teams.push({
-					image: rows[k].image,
-					members: [{ name: rows[k].name, social: rows[k].social }]
-				});
-			}
-		}
-
-		callback(null, teams);
-	});
-};
 
 PlayerDatabase.prototype.getClickableAreas = function getClickableAreas(room, callback) {
 	this.database.query("SELECT * FROM clickableareas WHERE room = ?", [room], function (err, rows) {
@@ -193,15 +172,28 @@ PlayerDatabase.prototype.createClickableArea = function createClickableArea(user
 // Don't allow two votes
 // Weight with reputation
 PlayerDatabase.prototype.vote = function vote(userid, imageid, callback) {
-	this.database.query("INSERT INTO votes (SELECT ?, ?, (SELECT count(*) FROM users INNER JOIN reputations AS r ON users.id = r.to_id WHERE users.id = ? GROUP BY users.id), ?)", [userid, new Date(), userid, imageid], function (err) {
+	this.database.query("SELECT 1 FROM teams t LEFT JOIN members m ON m.teamid = t.id WHERE t.image = ? AND (t.owner = ? OR m.userId = ?) LIMIT 1", [imageid, userid, userid], function (err, ownRows) {
 		if (err) {
-			console.log("VOTE DB ERROR", err, userid, imageid);
-			callback("Voting failed, did you vote for this image already?");
+			console.log("VOTE OWNER CHECK DB ERROR", err, userid, imageid);
+			callback("Voting failed, a database error occured.");
 			return;
 		}
 
-		callback(null);
-	});
+		if (ownRows && ownRows.length) {
+			callback("You cannot vote for your own drawing.");
+			return;
+		}
+
+		this.database.query("INSERT INTO votes (SELECT ?, ?, (SELECT count(*) FROM users INNER JOIN reputations AS r ON users.id = r.to_id WHERE users.id = ? GROUP BY users.id), ?)", [userid, new Date(), userid, imageid], function (err) {
+			if (err) {
+				console.log("VOTE DB ERROR", err, userid, imageid);
+				callback("Voting failed, did you vote for this image already?");
+				return;
+			}
+
+			callback(null);
+		});
+	}.bind(this));
 };
 
 PlayerDatabase.prototype.getProfileData = function getProfileData(userid, viewerId, callback) {
@@ -253,9 +245,9 @@ PlayerDatabase.prototype.enterContest = function enterContest(userid, imageid, t
 
 		var members = [];
 		for (var k = 0; k < team.length; k++)
-			members.push([teamId, team[k].name, team[k].social]);
+			members.push([teamId, team[k].userId || null, team[k].name, team[k].social]);
 
-		var query = "INSERT INTO members (teamid, name, social) VALUES ?";
+		var query = "INSERT INTO members (teamid, userId, name, social) VALUES ?";
 		this.database.query(query, [members], function (err, result) {
 			if (err) {
 				callback("Couldn't save members, a database error occured.");

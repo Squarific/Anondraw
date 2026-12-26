@@ -39,7 +39,7 @@ Anondraw.prototype.view.allentries.createContestEntries = function createContest
 	var entriesDom = container.appendChild(document.createElement("div"));
 	entriesDom.classList.add("entries");
 	
-	for (var k = data.entries.length - 1; k >= 0; k--) {
+	for (var k = 0; k < data.entries.length; k++) {
 		entriesDom.appendChild(this.view.allentries.createEntry.call(this, data.entries[k]));
 	}
 };
@@ -65,6 +65,7 @@ Anondraw.prototype.view.allentries.createEntry = function createEntry (entry) {
 	image.src = this.getUserImageUrl(entry.image);
 	
 	var members = story.appendChild(document.createElement("span"));
+	if (entry.rank) members.appendChild(document.createTextNode("#" + entry.rank + " "));
 	
 	for (var k = 0; k < entry.members.length; k++) {
 		var name = members.appendChild(document.createElement("a"));
@@ -72,8 +73,11 @@ Anondraw.prototype.view.allentries.createEntry = function createEntry (entry) {
 		name.appendChild(document.createTextNode(entry.members[k].name + (last ? "" : ", ")));
 		name.className = "member";
 		
-		if (entry.members[k].href) name.href = entry.members[k].href;
-		name.target = "_blank";
+		if (entry.members[k].social && /^https?:\/\//i.test(entry.members[k].social)) {
+			name.href = entry.members[k].social;
+			name.target = "_blank";
+			name.rel = "noopener noreferrer";
+		}
 	}
 	
 	return story;
