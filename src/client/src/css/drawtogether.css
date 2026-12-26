@@ -1239,39 +1239,20 @@ input.paint-texttool {
   }
 }
 
-@media (max-width: 750px) {
+@media (max-width: 1024px) {
   .drawtogether-paint-container.fullscreen {
     height: 100% !important;
   }
   .drawtogether-selectwindow {
     justify-content: normal !important;
   }
-  .content-container {
-    left: 3em !important;
-    overflow: hidden;
-  }
-  .menu {
-    width: 3em !important;
-  }
-  .menu a.menuItem {
-    display: block !important;
-    width: 3em !important;
-    padding: 0.7em 0 !important;
-  }
-  .menu i.menuIcon {
-    font-size: 1.5em !important;
-  }
-  .menu span.menuText {
-    display: none !important;
-  }
   .furjbqy {
     display:none;
   }
   #fullscreen {
-    left: auto;
-    right: auto;
-    bottom: auto;
     overflow-x:hidden;
+    height:100vh;
+    height:100dvh;
   }
   .fillParent {
     overflow:hidden;
@@ -1329,12 +1310,12 @@ input.paint-texttool {
     top:0;
     left:0;
     right:0;
-    height:2.8rem;
+    height:calc(2.8rem + env(safe-area-inset-top));
     width:100%;
     display:flex;
     align-items:center;
     gap:.15em;
-    padding:.25em .35em;
+    padding:calc(.25em + env(safe-area-inset-top)) .35em .25em;
     background:#eef2f5;
     overflow-x:auto;
     overflow-y:hidden;
@@ -1357,7 +1338,7 @@ input.paint-texttool {
     margin:0 .1em;
     padding:.25em .4em;
     border-radius:.35em;
-    font-size:.85em;
+    font-size:16px;
     box-sizing:border-box;
   }
   .drawtogether-control-container .control-button {
@@ -1381,10 +1362,10 @@ input.paint-texttool {
   /* Drawing view */
   .drawtogether-paint-container {
     position:absolute;
-    top:2.8rem;
+    top:calc(2.8rem + env(safe-area-inset-top));
     left:0;
     right:0;
-    bottom:3.3rem;
+    bottom:calc(3.3rem + env(safe-area-inset-bottom));
     width:100%;
     height:auto !important;
     overflow:hidden;
@@ -1671,6 +1652,9 @@ input.paint-texttool {
   .drawtogether-mobile-chat .drawtogether-control-container {
     display:none !important;
   }
+  .drawtogether-mobile-chat {
+    --dt-chat-info-height:max(28%, 7rem);
+  }
   .drawtogether-mobile-chat .drawtogether-info-container {
     display:block !important;
     position:absolute;
@@ -1679,9 +1663,11 @@ input.paint-texttool {
     right:0;
     bottom:auto;
     width:100%;
-    height:28%;
-    min-height:8em;
-    max-height:45%;
+    height:calc(var(--dt-chat-info-height) + env(safe-area-inset-top));
+    min-height:0;
+    max-height:none;
+    padding-top:env(safe-area-inset-top);
+    box-sizing:border-box;
     overflow-y:auto;
     z-index:120;
   }
@@ -1691,10 +1677,10 @@ input.paint-texttool {
   .drawtogether-mobile-chat .drawtogether-chat-container {
     display:block !important;
     position:absolute;
-    top:28%;
+    top:calc(var(--dt-chat-info-height) + env(safe-area-inset-top));
     left:0;
     right:0;
-    bottom:3.3rem;
+    bottom:calc(3.3rem + env(safe-area-inset-bottom));
     width:100%;
     height:auto !important;
     overflow:hidden;
@@ -1712,6 +1698,9 @@ input.paint-texttool {
   .drawtogether-chat-container .inputcontainer {
     height:3rem;
   }
+  .drawtogether-chat-container .drawtogheter-chat-input {
+    font-size:16px;
+  }
 
   /* Mobile view switcher */
   .drawtogether-mobile-tabs {
@@ -1721,8 +1710,8 @@ input.paint-texttool {
     left:0;
     right:0;
     bottom:0;
-    height:3.3rem;
-    padding:.25em;
+    height:calc(3.3rem + env(safe-area-inset-bottom));
+    padding:.25em .25em calc(.25em + env(safe-area-inset-bottom));
     gap:.35em;
     background:#233445;
     box-shadow:0 -1px 6px rgba(0,0,0,.35);
@@ -1764,14 +1753,45 @@ input.paint-texttool {
     max-width:100%;
     box-sizing:border-box;
   }
+  .drawtogether-roomwindow-content,
+  .drawtogether-account-formcontainer {
+    width:100%;
+    box-sizing:border-box;
+  }
   .drawtogether-roomwindow input,
   .drawtogether-accountwindow input {
     min-width:0;
     width:100%;
+    margin:.4em 0;
+    box-sizing:border-box;
+    font-size:16px;
   }
-  .drawtogether-roomwindow .drawtogether-room-button {
+  .drawtogether-roomwindow .drawtogether-button,
+  .drawtogether-accountwindow .drawtogether-button {
+    display:block;
     min-width:0;
     width:100%;
+    margin:.3em 0;
+    box-sizing:border-box;
+  }
+  .drawtogether-sharewindow {
+    padding:1em .5em;
+  }
+  .drawtogether-sharewindow .drawtogether-preview-canvas {
+    max-width:100%;
+    max-height:45vh;
+    margin:1em auto;
+  }
+  .drawtogether-sharewindow .drawtogether-button {
+    min-width:0;
+    width:100%;
+    padding:.75em;
+    margin:.3em 0;
+    box-sizing:border-box;
+  }
+  .drawtogether-sharewindow .drawtogether-share-url {
+    font-size:1em;
+    overflow-wrap:anywhere;
   }
   body > .msettings_main {
     max-width:calc(100vw - 1em);
@@ -1779,10 +1799,38 @@ input.paint-texttool {
     right:.5em;
     width:auto;
     box-sizing:border-box;
+    z-index:1100 !important;
   }
   .msettings_content {
     max-height:60vh;
     overflow-y:auto;
+  }
+}
+
+/* Phone layout sits above the fixed bottom navigation, which already reserves
+   the bottom safe area itself. Avoid adding that inset a second time here. */
+@media (max-width: 750px) {
+  .drawtogether-window,
+  .drawtogether-sharewindow {
+    z-index:1100;
+    padding-top:calc(.8em + env(safe-area-inset-top));
+  }
+  .drawtogether-keybindings-container {
+    min-width:0;
+    width:100%;
+    max-width:100%;
+    box-sizing:border-box;
+    padding:.8em .6em;
+  }
+  .drawtogether-paint-container {
+    bottom:3.3rem;
+  }
+  .drawtogether-mobile-tabs {
+    height:3.3rem;
+    padding-bottom:.25em;
+  }
+  .drawtogether-mobile-chat .drawtogether-chat-container {
+    bottom:3.3rem;
   }
 }
 

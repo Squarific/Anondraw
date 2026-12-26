@@ -333,7 +333,7 @@
   justify-content:center;
   
   float:left;
-  max-width:90%:
+  max-width:90%;
 }
 
 .gui-prompt-answers {
@@ -361,5 +361,234 @@
 
 .gui-prompt-button-text {
 	flex-grow:1;
+}
+
+/* Tablet / phone responsive dialogs */
+@media (max-width: 1024px) {
+	.gui-window {
+		position:fixed;
+		left:50%;
+		top:4vh;
+		transform:translateX(-50%);
+		max-width:calc(100vw - 7em);
+		max-height:92vh;
+		max-height:92dvh;
+		display:flex;
+		flex-direction:column;
+		box-sizing:border-box;
+		z-index:1200;
+	}
+
+	.gui-prompt-container {
+		z-index:1300;
+	}
+
+	.gui-window.contestwindow {
+		max-width:calc(100vw - 7em);
+	}
+
+	.gui-window .titlecontainer {
+		flex:0 0 auto;
+		cursor:default;
+	}
+
+	.gui-window .titlecontainer .close {
+		min-width:2.75em;
+		min-height:2.75em;
+		line-height:2.75em;
+		box-sizing:border-box;
+		text-align:center;
+	}
+
+	.gui-window .content {
+		flex:1 1 auto;
+		max-height:none;
+		overflow-y:auto;
+		-webkit-overflow-scrolling:touch;
+		margin:0.75em;
+	}
+
+	.contestwindow .contest-entry-fields .contest-member-row input,
+	.gui-window input,
+	.gui-window select,
+	.gui-window textarea {
+		font-size:16px;
+	}
+
+	.premiumwindow ol {
+		column-count:2;
+	}
+
+	.gui-prompt-button {
+		max-width:90%;
+	}
+}
+
+@media (max-width: 750px) {
+	.gui-window,
+	.gui-window.contestwindow {
+		left:0.5em !important;
+		right:0.5em !important;
+		top:calc(0.5em + env(safe-area-inset-top)) !important;
+		transform:none !important;
+		width:auto !important;
+		max-width:none !important;
+		max-height:calc(100vh - 1em - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
+		max-height:calc(100dvh - 1em - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
+		display:flex;
+		flex-direction:column;
+		border-radius:0.5em;
+		overflow:hidden;
+		box-sizing:border-box;
+		z-index:1200;
+	}
+
+	.gui-window .titlecontainer {
+		line-height:2.75rem;
+		min-height:2.75rem;
+		box-sizing:border-box;
+	}
+
+	.gui-window .titlecontainer .close {
+		min-width:2.75rem;
+		line-height:2.75rem;
+		min-height:2.75rem;
+	}
+
+	.gui-window .content {
+		margin:0.5em;
+		padding:0.75em;
+		font-size:1em;
+		max-height:none;
+		flex:1 1 auto;
+		overflow-y:auto;
+		-webkit-overflow-scrolling:touch;
+	}
+
+	.contestwindow .content {
+		margin:0.35em;
+		padding:0.5em;
+	}
+
+	.contestwindow .form {
+		margin:0.25em 0;
+	}
+
+	.contestwindow .contest-entry-fields .contest-member-row {
+		flex-wrap:wrap;
+		gap:0.35em;
+	}
+
+	.contestwindow .contest-entry-fields .contest-member-row .contest-member-name {
+		flex:1 1 100%;
+		max-width:none;
+		min-width:0;
+	}
+
+	.contestwindow .contest-entry-fields .contest-member-row input {
+		flex:1 1 10em;
+		width:auto;
+		min-width:0;
+		font-size:16px;
+	}
+
+	.contestwindow input,
+	.gui-window input,
+	.gui-window select,
+	.gui-window textarea {
+		font-size:16px;
+	}
+
+	.contestwindow .contest-entry-fields .contest-user-search {
+		width:100%;
+	}
+
+	.contestwindow .contest-user-suggestion {
+		padding:0.65em 0.6em;
+		min-height:2.75em;
+		box-sizing:border-box;
+	}
+
+	.contestwindow .contest-remove-member,
+	.contestwindow .contest-add-external {
+		padding:0.55em 0.7em;
+		min-height:2.5em;
+		box-sizing:border-box;
+	}
+
+	.gui-prompt-container {
+		padding:0.5em;
+		padding-top:calc(0.5em + env(safe-area-inset-top));
+		padding-bottom:calc(0.5em + env(safe-area-inset-bottom));
+		box-sizing:border-box;
+	}
+
+	.gui-prompt-content {
+		display:block;
+		width:100%;
+		max-width:100%;
+		max-height:calc(100vh - 1em - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+		max-height:calc(100dvh - 1em - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+		overflow-y:auto;
+		box-sizing:border-box;
+		padding:0.75em;
+	}
+
+	.gui-prompt-question {
+		max-width:100%;
+		font-size:1.05em;
+	}
+
+	.gui-prompt-content input {
+		min-width:0;
+		width:100%;
+		margin:0.4em 0;
+		box-sizing:border-box;
+		font-size:16px;
+	}
+
+	.gui-prompt-answers {
+		max-width:100%;
+	}
+
+	.gui-prompt-button {
+		float:none;
+		width:100%;
+		height:auto;
+		min-height:3em;
+		padding:0.75em 0.5em;
+		margin:0.4em 0;
+		max-width:100%;
+		box-sizing:border-box;
+	}
+
+	.exportwindow {
+		max-width:100%;
+		border-left:0;
+		border-right:0;
+	}
+
+	.exportwindow .content {
+		flex-direction:column;
+	}
+
+	.exportwindow .imagecontainer {
+		text-align:center;
+	}
+
+	.exportwindow .form {
+		width:100%;
+		box-sizing:border-box;
+		margin:0.5em 0;
+	}
+
+	.exportwindow textarea {
+		width:100%;
+		box-sizing:border-box;
+	}
+
+	.premiumwindow ol {
+		column-count:1;
+	}
 }
 

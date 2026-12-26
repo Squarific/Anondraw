@@ -1,25 +1,31 @@
 .topbar {
+	display:flex;
+	align-items:center;
+	flex-wrap:wrap;
+	gap:0.25em;
+	padding:0.35em 0.5em;
 	background:#364350;
 	font-family: 'Noto Sans', sans-serif;
 }
 
 .topbar a {
-	float:right;
+	float:none;
 }
 
 .topbar a.button {
-	margin-bottom:1em;
+	margin:0.25em;
 }
 
 .topbar .logo {
+	flex:1 1 auto;
+	min-width:0;
 	font-size: 2em;
     font-weight: bold;
-    padding: 0.5em;
-    padding-left: 1.5em;
+    padding: 0.5em 0.75em;
     display: inline-block;
     color: #eef2f5;
     text-shadow: -2px 2px 4px #111921;
-	float:initial;
+	float:none;
 	text-decoration:none;
 }
 
@@ -68,8 +74,7 @@
 .signup {
 	background:#6c987d;
 	position: relative;
-    top: 0.5em;
-	margin-right:3em;
+	margin-right:0.5em;
 }
 
 .signup:hover {
@@ -79,7 +84,6 @@
 .login {
 	background:#566b80;
 	position: relative;
-    top: 0.5em;
 }
 
 .login:hover {
@@ -646,6 +650,391 @@
 	}
 	
 	.conversationContainer {
+		width:100%;
+	}
+}
+
+/* Tablet responsive polish */
+@media (min-width: 751px) and (max-width: 1024px) {
+	.feature-container,
+	.card {
+		width:calc(100% - 2em);
+		max-width:none;
+		margin:2em auto;
+	}
+
+	.feature-text-container {
+		padding:2em;
+	}
+
+	.feature-image {
+		width:14em;
+	}
+
+	.podium .team img {
+		max-width:85%;
+		height:11em;
+	}
+
+	.podium .piece.first {
+		font-size:60px;
+	}
+
+	.podium .piece.second {
+		font-size:40px;
+	}
+
+	.accountform input,
+	.accountform .button {
+		min-width:0;
+	}
+
+	.messagecard {
+		height:auto;
+		min-height:30em;
+	}
+
+	.conversationContainer {
+		min-width:0;
+	}
+}
+
+/* Phone responsive redesign */
+@media (max-width: 750px) {
+	.topbar {
+		padding:0.35em 0.45em;
+		flex-wrap:nowrap;
+		gap:0.15em;
+		position:sticky;
+		top:0;
+		z-index:300;
+	}
+
+	.topbar .logo {
+		font-size:1.45em;
+		padding:0.45em 0.35em;
+		overflow:hidden;
+		text-overflow:ellipsis;
+		white-space:nowrap;
+	}
+
+	.topbar a.button {
+		padding:0.55em 0.75em;
+		font-size:0.82em;
+		margin:0.15em 0;
+		min-height:2.75em;
+		display:flex;
+		align-items:center;
+		justify-content:center;
+		white-space:nowrap;
+		flex:0 0 auto;
+	}
+
+	.signup {
+		margin-right:0;
+	}
+
+	.headerImage {
+		max-height:32vh;
+		object-fit:cover;
+	}
+
+	.feature-container,
+	.feature-container:nth-child(even) {
+		flex-direction:column;
+		width:100%;
+		max-width:none;
+		margin:1.25em auto;
+		padding:0 0 0.75em;
+		box-sizing:border-box;
+	}
+
+	.feature-image {
+		width:auto;
+		max-width:80%;
+		max-height:11em;
+		margin:0.8em auto 0.2em;
+	}
+
+	.feature-text-container {
+		width:100%;
+		box-sizing:border-box;
+		padding:1.1em 1.2em;
+	}
+
+	.feature-text-container h2 {
+		display:block;
+		font-size:1.35em;
+		padding:0.35em 0;
+		margin-bottom:0.25em;
+	}
+
+	.feature-container .feature-text {
+		display:block;
+		padding:0.35em 0;
+		font-size:1em;
+		line-height:1.45;
+	}
+
+	.feature-container .button,
+	.card .button {
+		display:block;
+		width:100%;
+		box-sizing:border-box;
+		margin:0.65em 0 0;
+		text-align:center;
+		padding:0.75em 1em;
+	}
+
+	.card {
+		width:100%;
+		max-width:none;
+		margin:1.25em auto;
+		box-sizing:border-box;
+		border-radius:0;
+	}
+
+	.accountform {
+		padding:1em 1em 1.5em;
+	}
+
+	.accountform h1 {
+		padding:0.75em 0.5em;
+		font-size:1.4em;
+	}
+
+	.form-container {
+		margin:0.75em 0 0;
+		width:100%;
+		box-sizing:border-box;
+	}
+
+	.form-container span,
+	.accountform span {
+		display:block;
+		min-width:0;
+		width:100%;
+		text-align:left;
+		padding:0.25em 0;
+	}
+
+	.accountform input {
+		min-width:0;
+		width:100%;
+		box-sizing:border-box;
+		margin:0.25em 0 0.75em;
+		font-size:16px;
+	}
+
+	.accountform .button {
+		min-width:0;
+		width:100%;
+		box-sizing:border-box;
+		margin:0.5em 0;
+	}
+
+	.loginhelp {
+		text-align:center;
+	}
+
+	.faqcard {
+		padding:1em;
+	}
+
+	.question-container {
+		padding:1em;
+		margin-bottom:1em;
+	}
+
+	.contest-info.feature-container {
+		padding:0 0 1em;
+	}
+
+	.contest-tutorial {
+		display:grid;
+		grid-template-columns:1fr;
+		gap:0.25em;
+	}
+
+	.contest-tutorial .feature-text.feature-text {
+		min-width:0;
+		padding:1em 0.75em;
+	}
+
+	.contest-tutorial img {
+		max-width:100%;
+		height:auto;
+		max-height:7em;
+		object-fit:contain;
+		margin-bottom:0.5em;
+	}
+
+	.winners-container {
+		padding:1em 0.75em;
+		box-sizing:border-box;
+	}
+
+	.winners-container .podium {
+		flex-direction:column;
+		gap:1em;
+		margin-top:1em;
+	}
+
+	.podium .team {
+		display:flex;
+		flex-direction:column;
+		align-items:center;
+	}
+
+	.team:nth-child(1) {
+		order:1;
+	}
+
+	.team:nth-child(2) {
+		order:2;
+	}
+
+	.team:nth-child(3) {
+		order:3;
+	}
+
+	.team img {
+		height:auto;
+		max-height:10em;
+		width:auto;
+		max-width:80%;
+		margin-top:0 !important;
+	}
+
+	.podium .piece {
+		font-size:1.2em;
+		padding:0.5em;
+		line-height:1.2;
+		margin-top:0.4em;
+		box-sizing:border-box;
+	}
+
+	.podium .piece.first,
+	.podium .piece.second,
+	.podium .piece.third {
+		font-size:1.4em;
+		padding-top:0.5em;
+		padding-bottom:0.5em;
+	}
+
+	.winners-container .button {
+		min-width:0;
+		width:100%;
+		box-sizing:border-box;
+		margin-top:1em;
+		display:block;
+		text-align:center;
+	}
+
+	.entries {
+		padding:0.5em 0;
+		display:flex;
+		flex-direction:column;
+		gap:0.75em;
+		align-items:stretch;
+	}
+
+	.story,
+	.showstories .story {
+		display:flex;
+		flex-direction:column;
+		width:100%;
+		min-width:0;
+		min-height:0;
+		margin:0;
+		padding:0.75em;
+		box-sizing:border-box;
+	}
+
+	.story .imagecontainer,
+	.entry .imagecontainer {
+		min-width:0;
+		min-height:0;
+		margin:0 0 0.5em;
+	}
+
+	.story img {
+		max-width:100%;
+		max-height:65vh;
+		width:auto;
+		height:auto;
+		object-fit:contain;
+	}
+
+	.entry .imagecontainer img {
+		max-width:100%;
+		max-height:55vh;
+	}
+
+	.vote {
+		margin:0.5em 0 0;
+		width:100%;
+		box-sizing:border-box;
+		text-align:center;
+	}
+
+	.messagecard {
+		flex-direction:column;
+		height:auto;
+		min-height:0;
+		align-items:stretch;
+		padding:0 !important;
+	}
+
+	.conversations {
+		width:100%;
+		max-height:30vh;
+		padding:0 !important;
+	}
+
+	.conversations div {
+		padding:0.9em 1em;
+	}
+
+	.conversationContainer {
+		width:100%;
+		box-sizing:border-box;
+		padding:0.75em;
+		height:auto;
+		min-height:45vh;
+	}
+
+	.conversationContainer:empty {
+		display:none;
+	}
+
+	.conversationContainer input,
+	.pmcontainer input {
+		min-width:0;
+		width:100%;
+		box-sizing:border-box;
+		margin:0.25em 0 0.75em;
+		font-size:16px;
+	}
+
+	.messageContainer {
+		min-height:18em;
+		max-height:50vh;
+	}
+
+	.message {
+		width:88%;
+	}
+
+	.premiumwindow ol {
+		column-count:1;
+	}
+
+	.gallery .storiescontainer {
+		padding:1em 0.75em;
+	}
+
+	.headerImage {
 		width:100%;
 	}
 }

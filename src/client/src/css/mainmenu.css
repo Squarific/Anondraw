@@ -1,14 +1,3 @@
-@media (max-width: 750px) {
-  .menuItem {
-    display: block !important;
-    width: inherit !important;
-  }
-  .menu {
-    width: 3em !important;
-  }
-}
-
-
 .menu {
 	font-family: 'Noto Sans', sans-serif;
 	position:relative;
@@ -19,6 +8,12 @@
 	overflow-y:auto;
     text-shadow: -2px 2px 4px #111921;
 	z-index:400;
+	-webkit-overflow-scrolling:touch;
+}
+
+.menuPrimary,
+.menuOverflow {
+	display:block;
 }
 
 .menu a.menuItem {
@@ -37,6 +32,12 @@
 	color:white;
 }
 
+.menu a.menuItem.active {
+	background:#485869;
+	color:white;
+	box-shadow: inset 0.2em 0 0 #89b59a;
+}
+
 .menu i.menuIcon {
 	box-sizing:content-box;
 	vertical-align: middle;
@@ -52,6 +53,11 @@
     margin-top: 0.2em;
 }
 
+.menu span.menuTextMobile,
+.menu .menuMoreButton {
+	display:none;
+}
+
 .content-container {
 	position:absolute;
 	left:5em;
@@ -60,6 +66,7 @@
 	right:0;
 	background:#eef2f5;
 	overflow:auto;
+	-webkit-overflow-scrolling:touch;
 }
 
 .collab-container {
@@ -69,4 +76,200 @@
 	bottom:0;
 	top:0;
 	background:white;
+}
+
+@media (min-width: 751px) and (max-width: 1024px) {
+	.menu {
+		width:4.75em;
+	}
+
+	.menu a.menuItem {
+		width:4.75em;
+		padding-top:0.75em;
+		padding-bottom:0.75em;
+	}
+
+	.menu span.menuText {
+		font-size:0.58em;
+		line-height:1.15;
+		overflow-wrap:anywhere;
+	}
+
+	.content-container {
+		left:4.75em;
+	}
+}
+
+@media (max-width: 750px) {
+	.menu {
+		position:fixed;
+		left:0;
+		right:0;
+		bottom:0;
+		top:auto;
+		width:100% !important;
+		height:calc(3.5rem + env(safe-area-inset-bottom));
+		padding:0 0 env(safe-area-inset-bottom) 0;
+		box-sizing:border-box;
+		display:flex;
+		align-items:stretch;
+		background:#233445;
+		overflow:visible;
+		overflow-y:visible;
+		text-shadow:none;
+		box-shadow:0 -2px 10px rgba(0,0,0,0.35);
+		z-index:1000;
+	}
+
+	.menuPrimary {
+		display:flex;
+		flex:1 1 auto;
+		min-width:0;
+		min-height:3.5rem;
+	}
+
+	.menuPrimary a.menuItem {
+		flex:1 1 0;
+		min-width:0;
+		width:auto !important;
+		display:flex;
+		flex-direction:column;
+		align-items:center;
+		justify-content:center;
+		gap:0.1em;
+		padding:0.45em 0.1em 0.35em;
+		min-height:3.5rem;
+		background:#2a3644;
+		color:#bdcddd;
+		border-top:0.18em solid transparent;
+		font-size:1em;
+	}
+
+	.menuPrimary a.menuItem:hover,
+	.menuPrimary a.menuItem.active {
+		background:#364350;
+		color:#fff;
+		box-shadow:none;
+		border-top-color:#89b59a;
+	}
+
+	.menu i.menuIcon {
+		font-size:1.25em !important;
+		box-sizing:border-box;
+	}
+
+	.menu span.menuText {
+		display:block;
+		font-size:0.62em;
+		margin-top:0;
+		padding:0 0.15em;
+		max-width:100%;
+		overflow:hidden;
+		text-overflow:ellipsis;
+		white-space:nowrap;
+	}
+
+	.menu span.menuTextDesktop {
+		display:none;
+	}
+
+	.menu span.menuTextMobile {
+		display:block;
+	}
+
+	.menu .menuOverflow {
+		display:none;
+		position:fixed;
+		left:0.5em;
+		right:0.5em;
+		bottom:calc(3.5rem + env(safe-area-inset-bottom) + 0.35em);
+		background:#364350;
+		border-radius:0.6em;
+		box-shadow:0 4px 18px rgba(0,0,0,0.45);
+		padding:0.35em;
+		grid-template-columns:repeat(2, minmax(0, 1fr));
+		gap:0.25em;
+		z-index:1001;
+		max-height:60vh;
+		overflow-y:auto;
+		text-shadow:-2px 2px 4px #111921;
+	}
+
+	.menu.more-open .menuOverflow {
+		display:grid;
+	}
+
+	.menu .menuOverflow a.menuItem {
+		display:flex;
+		align-items:center;
+		gap:0.5em;
+		width:auto !important;
+		padding:0.75em 0.8em;
+		background:#2a3644;
+		border-radius:0.35em;
+		color:#dbe5ee;
+		text-align:left;
+		font-size:0.95em;
+	}
+
+	.menu .menuOverflow a.menuItem:hover,
+	.menu .menuOverflow a.menuItem.active {
+		background:#485869;
+		color:#fff;
+		box-shadow:none;
+	}
+
+	.menu .menuOverflow a.menuItem i.menuIcon {
+		font-size:1.1em !important;
+		width:1.2em;
+	}
+
+	.menu .menuOverflow a.menuItem span.menuText {
+		font-size:0.8em;
+		margin:0;
+		padding:0;
+	}
+
+	.menu .menuMoreButton {
+		display:flex;
+		flex-direction:column;
+		align-items:center;
+		justify-content:center;
+		flex:0 0 4.2em;
+		width:4.2em;
+		min-height:3.5rem;
+		padding:0.45em 0.1em 0.35em;
+		margin:0;
+		background:#2a3644;
+		color:#bdcddd;
+		border:0;
+		border-top:0.18em solid transparent;
+		border-radius:0;
+		font:inherit;
+		cursor:pointer;
+	}
+
+	.menu.more-open .menuMoreButton,
+	.menu .menuMoreButton.active {
+		color:#fff;
+		border-top-color:#89b59a;
+		background:#364350;
+	}
+
+	.menu .menuMoreButton .menuTextMobile {
+		font-size:0.62em;
+		margin-top:0.1em;
+	}
+
+	.content-container,
+	.content-container:focus {
+		position:absolute;
+		left:0 !important;
+		top:0;
+		right:0;
+		bottom:calc(3.5rem + env(safe-area-inset-bottom));
+		width:auto;
+		overflow-y:auto;
+		-webkit-overflow-scrolling:touch;
+	}
 }
