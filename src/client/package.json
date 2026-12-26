@@ -13,7 +13,7 @@
     "@node-minify/core": "^6.2.0",
     "@node-minify/uglify-es": "^6.2.0",
     "chokidar": "^3.4.0",
-    "lodash": "^4.16.4",
+    "lodash": "^4.18.1",
     "mustache": "^2.2.1"
   },
   "devDependencies": {

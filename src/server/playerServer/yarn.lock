@@ -94,7 +94,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"buffer-equal-constant-time@npm:1.0.1":
+"buffer-equal-constant-time@npm:^1.0.1":
   version: 1.0.1
   resolution: "buffer-equal-constant-time@npm:1.0.1"
   checksum: a38a6fead170594b97894658d0e62e3686ccaecea480051c0bf69ba29274eca87203452590c3b6a1b589a7da1baef89420da00a8f08c010675c1dbc25f58edf9
@@ -171,10 +171,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"crypto-js@npm:^3.1.5":
-  version: 3.3.0
-  resolution: "crypto-js@npm:3.3.0"
-  checksum: 7cf8de489f9f25084a3b22cc6e944e2e11e03b6374777a7a554739ee27e3b35d5dfdac490e0a66bc191c9ecbbea13ad716f59345657335b39d95f9bc19c40ac5
+"crypto-js@npm:^4.2.0":
+  version: 4.2.0
+  resolution: "crypto-js@npm:4.2.0"
+  checksum: 4bef8a1959e6c50a5fb28d15f15f6ae33ea369f87c4ad5644a3b1a56e46ce799c5c44f5cd51a71826a8f434f144fd6eb4192cd6d6fddf61aa53c78157568fe1e
   languageName: node
   linkType: hard
 
@@ -244,17 +244,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"engine.io@npm:~3.5.0":
-  version: 3.5.0
-  resolution: "engine.io@npm:3.5.0"
+"engine.io@npm:~3.6.0":
+  version: 3.6.3
+  resolution: "engine.io@npm:3.6.3"
   dependencies:
     accepts: ~1.3.4
     base64id: 2.0.0
     cookie: ~0.4.1
     debug: ~4.1.0
     engine.io-parser: ~2.2.0
-    ws: ~7.4.2
-  checksum: 4a2251452542b9669f014d4edeff602c95b68c21635b85510b19810f93788a87787bf0ff2686f260107ad133eda14c40ab9e9eb10bd796906865d3cd94f1d992
+    ws: ~7.5.14
+  checksum: bf3d892d9f141d7ab04ac6e33c93909205f4a4486066b8b6a5e39a8dfed20442a72876b6108e327f6d29294f685c6c624690aa1262a9944b3cde50b822089676
   languageName: node
   linkType: hard
 
@@ -320,11 +320,11 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jsonwebtoken@npm:^8.5.1":
-  version: 8.5.1
-  resolution: "jsonwebtoken@npm:8.5.1"
+"jsonwebtoken@npm:^9.0.3":
+  version: 9.0.3
+  resolution: "jsonwebtoken@npm:9.0.3"
   dependencies:
-    jws: ^3.2.2
+    jws: ^4.0.1
     lodash.includes: ^4.3.0
     lodash.isboolean: ^3.0.3
     lodash.isinteger: ^4.0.4
@@ -333,29 +333,29 @@ __metadata:
     lodash.isstring: ^4.0.1
     lodash.once: ^4.0.0
     ms: ^2.1.1
-    semver: ^5.6.0
-  checksum: ea44bbb7a7abab87eee57711a04093a2a04a5757faa3253f521327b840e07eff751986ed6c20985886c5aaa86245a833aa1eeda6eacb0c3fa9ea4e7074cdb0c3
+    semver: ^7.5.4
+  checksum: 34dbabe8eefb1773141c51f660456d62461dca3a94db8cfb66287bc1eefd62c8a5fde3dc443bb7a8c66cb9dfda2a174f5541ef4e442af96f62e02c7490265112
   languageName: node
   linkType: hard
 
-"jwa@npm:^1.4.1":
-  version: 1.4.1
-  resolution: "jwa@npm:1.4.1"
+"jwa@npm:^2.0.1":
+  version: 2.0.2
+  resolution: "jwa@npm:2.0.2"
   dependencies:
-    buffer-equal-constant-time: 1.0.1
+    buffer-equal-constant-time: ^1.0.1
     ecdsa-sig-formatter: 1.0.11
     safe-buffer: ^5.0.1
-  checksum: e3a6234a3a33b0390c35cc7393890b1ca1bac22382755035ad252f6df9e1272dcf0ff0a717c7865657fc30e04b8d5ab07ea27e26f0763c60c557946963402752
+  checksum: 7643c1237ea4a6df8807f77c2bd9ec3b7e2c4edd1fc039e742b80df07aaf04206ddd739ef34206e75d76d0570e5e2396785921f882f99876113d9611cf93ed60
   languageName: node
   linkType: hard
 
-"jws@npm:^3.2.2":
-  version: 3.2.2
-  resolution: "jws@npm:3.2.2"
+"jws@npm:^4.0.1":
+  version: 4.0.1
+  resolution: "jws@npm:4.0.1"
   dependencies:
-    jwa: ^1.4.1
+    jwa: ^2.0.1
     safe-buffer: ^5.0.1
-  checksum: 3990b26ebb6f368bf6c53bf580cd327f207052adedeb7900dde665e143fff9ea5d96d0b4282e85a631a6e3af76ada281a1ccc450b1916d579d07e9d36b564a19
+  checksum: 1ba8ad2b597fa24e6267241dd0fa854adb4938b7f345db5ce2cce5f3e2bcdef8541006c9bd551ae900dc839913e986e466a07dff2c99d23ed30ab8c9cffc1673
   languageName: node
   linkType: hard
 
@@ -567,11 +567,11 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "playerserver@workspace:."
   dependencies:
-    crypto-js: ^3.1.5
-    jsonwebtoken: ^8.5.1
+    crypto-js: ^4.2.0
+    jsonwebtoken: ^9.0.3
     mailgun-send: ^1.0.2
     mysql: ^2.7.0
-    socket.io: ^2.0.3
+    socket.io: ^2.5.1
   languageName: unknown
   linkType: soft
 
@@ -648,12 +648,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"semver@npm:^5.6.0":
-  version: 5.7.1
-  resolution: "semver@npm:5.7.1"
+"semver@npm:^7.5.4":
+  version: 7.8.6
+  resolution: "semver@npm:7.8.6"
   bin:
-    semver: ./bin/semver
-  checksum: 06ff0ed753ebf741b7602be8faad620d6e160a2cb3f61019d00d919c8bca141638aa23c34da779b8595afdc9faa3678bfbb5f60366b6a4f65f98cf86605bbcdb
+    semver: bin/semver.js
+  checksum: 1fc85ea66397c489a820ce94e42cf04ea6801c85b329d6ac2eec5d855ee607a0928bced0acd5ca8f75ec88a7ae9375f23594d832f533132f624e31c2edb4b0b9
   languageName: node
   linkType: hard
 
@@ -664,9 +664,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"socket.io-client@npm:2.4.0":
-  version: 2.4.0
-  resolution: "socket.io-client@npm:2.4.0"
+"socket.io-client@npm:2.5.0":
+  version: 2.5.0
+  resolution: "socket.io-client@npm:2.5.0"
   dependencies:
     backo2: 1.0.2
     component-bind: 1.0.0
@@ -679,7 +679,7 @@ __metadata:
     parseuri: 0.0.6
     socket.io-parser: ~3.3.0
     to-array: 0.1.4
-  checksum: 75a8f9b69a0a47c41c9cff80fe5bfff02b7f75eefd4fdbe2f6b74ca0f0f408d3eccd734f5d8cc8c180859bb75b24fdb9f97110c36ac4015a0f4d2b41c891e99f
+  checksum: 98ccdde4fda3a1c7ed213d7277dc7d7c50bbc72bf924a1d053dcd4e056de725906b154b78b2e22aa2d675498a2d63ac38121572d39562d0ec35cc8054dc83a74
   languageName: node
   linkType: hard
 
@@ -705,17 +705,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"socket.io@npm:^2.0.3":
-  version: 2.4.1
-  resolution: "socket.io@npm:2.4.1"
+"socket.io@npm:^2.5.1":
+  version: 2.5.1
+  resolution: "socket.io@npm:2.5.1"
   dependencies:
     debug: ~4.1.0
-    engine.io: ~3.5.0
+    engine.io: ~3.6.0
     has-binary2: ~1.0.2
     socket.io-adapter: ~1.1.0
-    socket.io-client: 2.4.0
+    socket.io-client: 2.5.0
     socket.io-parser: ~3.4.0
-  checksum: c78ea71ecef149b53ec7297b853aadf0438ae7a32df81b46e9789ae156638fb6da9303a5fcb029685b0a230a3255529d492cfb575a6332f79baa13d6bd0777ca
+  checksum: a0861462ddb01f256f75c5e26a57223fcae8736bc6750b0d60d4da5a857cbc4eb487a1cb41e423283cf53bd5febece54051217ff29da4d6ee43bd18cffd6adc4
   languageName: node
   linkType: hard
 
@@ -785,6 +785,21 @@ __metadata:
     utf-8-validate:
       optional: true
   checksum: 20731aa1075336b94677f6741b674469c3c7fce9b70115bb535827c7c108a9d714f0b38ce39289b63c652870f9801afaf096f8aab32da96be62d919e80e4ed32
+  languageName: node
+  linkType: hard
+
+"ws@npm:~7.5.14":
+  version: 7.5.16
+  resolution: "ws@npm:7.5.16"
+  peerDependencies:
+    bufferutil: ^4.0.1
+    utf-8-validate: ^5.0.2
+  peerDependenciesMeta:
+    bufferutil:
+      optional: true
+    utf-8-validate:
+      optional: true
+  checksum: c56609d726af5552962dec6a354c2804c8d9c84d42aa253aed8c1e0e1b73e9ffec500a88ba2240bfd1c913b51a2182cf9c5f7fb022a3d791956aeb160b08dc11
   languageName: node
   linkType: hard
 

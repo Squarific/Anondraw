@@ -41,7 +41,7 @@ function $$SETUP_STATE(hydrateRuntimeState, basePath) {
             ["imgur", "npm:1.0.2"],
             ["rbush", "npm:2.0.2"],
             ["sat", "npm:0.5.0"],
-            ["socket.io", "npm:2.4.1"]
+            ["socket.io", "npm:2.5.1"]
           ],
           "linkType": "SOFT",
         }]
@@ -207,7 +207,7 @@ function $$SETUP_STATE(hydrateRuntimeState, basePath) {
             ["imgur", "npm:1.0.2"],
             ["rbush", "npm:2.0.2"],
             ["sat", "npm:0.5.0"],
-            ["socket.io", "npm:2.4.1"]
+            ["socket.io", "npm:2.5.1"]
           ],
           "linkType": "SOFT",
         }]
@@ -572,11 +572,11 @@ function $$SETUP_STATE(hydrateRuntimeState, basePath) {
           ],
           "linkType": "HARD",
         }],
-        ["virtual:4d5b41b4c144bc0f7c0e4c4c2164d0bc5d527811557a2fd7f2ec3307b1cf1ca97f42a730a90b32caada41091b3e922a1e5a2d8c6ff2841b6857305532c68aca8#npm:4.3.2", {
-          "packageLocation": "./.yarn/$$virtual/debug-virtual-e152771b72/0/cache/debug-npm-4.3.2-f0148b6afe-5543570879.zip/node_modules/debug/",
+        ["virtual:3b2da6315e0eeb6cc6913edbf7d60a2afa4d0486786a25149ce6c976959a0a0e3f6bdb5c389745943233335c12fc631e473be66abd68fc7c76823773eed85012#npm:4.1.1", {
+          "packageLocation": "./.yarn/$$virtual/debug-virtual-5fb5ec7aac/0/cache/debug-npm-4.1.1-540248b3aa-3601a6ce96.zip/node_modules/debug/",
           "packageDependencies": [
-            ["debug", "virtual:4d5b41b4c144bc0f7c0e4c4c2164d0bc5d527811557a2fd7f2ec3307b1cf1ca97f42a730a90b32caada41091b3e922a1e5a2d8c6ff2841b6857305532c68aca8#npm:4.3.2"],
-            ["ms", "npm:2.1.2"],
+            ["debug", "virtual:3b2da6315e0eeb6cc6913edbf7d60a2afa4d0486786a25149ce6c976959a0a0e3f6bdb5c389745943233335c12fc631e473be66abd68fc7c76823773eed85012#npm:4.1.1"],
+            ["ms", "npm:2.1.3"],
             ["supports-color", null]
           ],
           "packagePeers": [
@@ -584,11 +584,11 @@ function $$SETUP_STATE(hydrateRuntimeState, basePath) {
           ],
           "linkType": "HARD",
         }],
-        ["virtual:e1f30803942a24b65833c140871a2d33218915153179817078a609a515eee9a17fae5e5c0d87f9c2b3841c870353815db84411d24bf9b018ffc58bbc74099975#npm:4.1.1", {
-          "packageLocation": "./.yarn/$$virtual/debug-virtual-3ed3f5bae4/0/cache/debug-npm-4.1.1-540248b3aa-3601a6ce96.zip/node_modules/debug/",
+        ["virtual:4d5b41b4c144bc0f7c0e4c4c2164d0bc5d527811557a2fd7f2ec3307b1cf1ca97f42a730a90b32caada41091b3e922a1e5a2d8c6ff2841b6857305532c68aca8#npm:4.3.2", {
+          "packageLocation": "./.yarn/$$virtual/debug-virtual-e152771b72/0/cache/debug-npm-4.3.2-f0148b6afe-5543570879.zip/node_modules/debug/",
           "packageDependencies": [
-            ["debug", "virtual:e1f30803942a24b65833c140871a2d33218915153179817078a609a515eee9a17fae5e5c0d87f9c2b3841c870353815db84411d24bf9b018ffc58bbc74099975#npm:4.1.1"],
-            ["ms", "npm:2.1.3"],
+            ["debug", "virtual:4d5b41b4c144bc0f7c0e4c4c2164d0bc5d527811557a2fd7f2ec3307b1cf1ca97f42a730a90b32caada41091b3e922a1e5a2d8c6ff2841b6857305532c68aca8#npm:4.3.2"],
+            ["ms", "npm:2.1.2"],
             ["supports-color", null]
           ],
           "packagePeers": [
@@ -690,16 +690,16 @@ function $$SETUP_STATE(hydrateRuntimeState, basePath) {
         }]
       ]],
       ["engine.io", [
-        ["npm:3.5.0", {
-          "packageLocation": "./.yarn/cache/engine.io-npm-3.5.0-e1f3080394-4a22514525.zip/node_modules/engine.io/",
+        ["npm:3.6.3", {
+          "packageLocation": "./.yarn/cache/engine.io-npm-3.6.3-3b2da6315e-bf3d892d9f.zip/node_modules/engine.io/",
           "packageDependencies": [
-            ["engine.io", "npm:3.5.0"],
+            ["engine.io", "npm:3.6.3"],
             ["accepts", "npm:1.3.7"],
             ["base64id", "npm:2.0.0"],
             ["cookie", "npm:0.4.1"],
-            ["debug", "virtual:e1f30803942a24b65833c140871a2d33218915153179817078a609a515eee9a17fae5e5c0d87f9c2b3841c870353815db84411d24bf9b018ffc58bbc74099975#npm:4.1.1"],
+            ["debug", "virtual:3b2da6315e0eeb6cc6913edbf7d60a2afa4d0486786a25149ce6c976959a0a0e3f6bdb5c389745943233335c12fc631e473be66abd68fc7c76823773eed85012#npm:4.1.1"],
             ["engine.io-parser", "npm:2.2.1"],
-            ["ws", "virtual:e1f30803942a24b65833c140871a2d33218915153179817078a609a515eee9a17fae5e5c0d87f9c2b3841c870353815db84411d24bf9b018ffc58bbc74099975#npm:7.4.5"]
+            ["ws", "virtual:3b2da6315e0eeb6cc6913edbf7d60a2afa4d0486786a25149ce6c976959a0a0e3f6bdb5c389745943233335c12fc631e473be66abd68fc7c76823773eed85012#npm:7.5.16"]
           ],
           "linkType": "HARD",
         }]
@@ -717,7 +717,7 @@ function $$SETUP_STATE(hydrateRuntimeState, basePath) {
             ["indexof", "npm:0.0.1"],
             ["parseqs", "npm:0.0.6"],
             ["parseuri", "npm:0.0.6"],
-            ["ws", "virtual:e1f30803942a24b65833c140871a2d33218915153179817078a609a515eee9a17fae5e5c0d87f9c2b3841c870353815db84411d24bf9b018ffc58bbc74099975#npm:7.4.5"],
+            ["ws", "virtual:05cee90a2850af8c1e5fe07e18103ff7ebeaa1e5fe2949ab66519290410d68d984daf762f125ecc342acdf5166f33455a467875faca30ccd5d55f61e5662138e#npm:7.4.5"],
             ["xmlhttprequest-ssl", "npm:1.6.2"],
             ["yeast", "npm:0.1.2"]
           ],
@@ -1873,15 +1873,15 @@ function $$SETUP_STATE(hydrateRuntimeState, basePath) {
         }]
       ]],
       ["socket.io", [
-        ["npm:2.4.1", {
-          "packageLocation": "./.yarn/cache/socket.io-npm-2.4.1-e29f3a7766-c78ea71ece.zip/node_modules/socket.io/",
+        ["npm:2.5.1", {
+          "packageLocation": "./.yarn/cache/socket.io-npm-2.5.1-0d9816433b-a0861462dd.zip/node_modules/socket.io/",
           "packageDependencies": [
-            ["socket.io", "npm:2.4.1"],
-            ["debug", "virtual:e1f30803942a24b65833c140871a2d33218915153179817078a609a515eee9a17fae5e5c0d87f9c2b3841c870353815db84411d24bf9b018ffc58bbc74099975#npm:4.1.1"],
-            ["engine.io", "npm:3.5.0"],
+            ["socket.io", "npm:2.5.1"],
+            ["debug", "virtual:3b2da6315e0eeb6cc6913edbf7d60a2afa4d0486786a25149ce6c976959a0a0e3f6bdb5c389745943233335c12fc631e473be66abd68fc7c76823773eed85012#npm:4.1.1"],
+            ["engine.io", "npm:3.6.3"],
             ["has-binary2", "npm:1.0.3"],
             ["socket.io-adapter", "npm:1.1.2"],
-            ["socket.io-client", "npm:2.4.0"],
+            ["socket.io-client", "npm:2.5.0"],
             ["socket.io-parser", "npm:3.4.1"]
           ],
           "linkType": "HARD",
@@ -1897,10 +1897,10 @@ function $$SETUP_STATE(hydrateRuntimeState, basePath) {
         }]
       ]],
       ["socket.io-client", [
-        ["npm:2.4.0", {
-          "packageLocation": "./.yarn/cache/socket.io-client-npm-2.4.0-250c5c728d-75a8f9b69a.zip/node_modules/socket.io-client/",
+        ["npm:2.5.0", {
+          "packageLocation": "./.yarn/cache/socket.io-client-npm-2.5.0-8ac5a41930-98ccdde4fd.zip/node_modules/socket.io-client/",
           "packageDependencies": [
-            ["socket.io-client", "npm:2.4.0"],
+            ["socket.io-client", "npm:2.5.0"],
             ["backo2", "npm:1.0.2"],
             ["component-bind", "npm:1.0.0"],
             ["component-emitter", "npm:1.3.0"],
@@ -1932,7 +1932,7 @@ function $$SETUP_STATE(hydrateRuntimeState, basePath) {
           "packageDependencies": [
             ["socket.io-parser", "npm:3.4.1"],
             ["component-emitter", "npm:1.2.1"],
-            ["debug", "virtual:e1f30803942a24b65833c140871a2d33218915153179817078a609a515eee9a17fae5e5c0d87f9c2b3841c870353815db84411d24bf9b018ffc58bbc74099975#npm:4.1.1"],
+            ["debug", "virtual:3b2da6315e0eeb6cc6913edbf7d60a2afa4d0486786a25149ce6c976959a0a0e3f6bdb5c389745943233335c12fc631e473be66abd68fc7c76823773eed85012#npm:4.1.1"],
             ["isarray", "npm:2.0.1"]
           ],
           "linkType": "HARD",
@@ -2133,10 +2133,34 @@ function $$SETUP_STATE(hydrateRuntimeState, basePath) {
           ],
           "linkType": "SOFT",
         }],
-        ["virtual:e1f30803942a24b65833c140871a2d33218915153179817078a609a515eee9a17fae5e5c0d87f9c2b3841c870353815db84411d24bf9b018ffc58bbc74099975#npm:7.4.5", {
-          "packageLocation": "./.yarn/$$virtual/ws-virtual-6b1b94a396/0/cache/ws-npm-7.4.5-5c28d7e14e-20731aa107.zip/node_modules/ws/",
+        ["npm:7.5.16", {
+          "packageLocation": "./.yarn/cache/ws-npm-7.5.16-709b4a493e-c56609d726.zip/node_modules/ws/",
           "packageDependencies": [
-            ["ws", "virtual:e1f30803942a24b65833c140871a2d33218915153179817078a609a515eee9a17fae5e5c0d87f9c2b3841c870353815db84411d24bf9b018ffc58bbc74099975#npm:7.4.5"],
+            ["ws", "npm:7.5.16"]
+          ],
+          "linkType": "SOFT",
+        }],
+        ["virtual:05cee90a2850af8c1e5fe07e18103ff7ebeaa1e5fe2949ab66519290410d68d984daf762f125ecc342acdf5166f33455a467875faca30ccd5d55f61e5662138e#npm:7.4.5", {
+          "packageLocation": "./.yarn/$$virtual/ws-virtual-41a2d52f85/0/cache/ws-npm-7.4.5-5c28d7e14e-20731aa107.zip/node_modules/ws/",
+          "packageDependencies": [
+            ["ws", "virtual:05cee90a2850af8c1e5fe07e18103ff7ebeaa1e5fe2949ab66519290410d68d984daf762f125ecc342acdf5166f33455a467875faca30ccd5d55f61e5662138e#npm:7.4.5"],
+            ["@types/bufferutil", null],
+            ["@types/utf-8-validate", null],
+            ["bufferutil", null],
+            ["utf-8-validate", null]
+          ],
+          "packagePeers": [
+            "@types/bufferutil",
+            "@types/utf-8-validate",
+            "bufferutil",
+            "utf-8-validate"
+          ],
+          "linkType": "HARD",
+        }],
+        ["virtual:3b2da6315e0eeb6cc6913edbf7d60a2afa4d0486786a25149ce6c976959a0a0e3f6bdb5c389745943233335c12fc631e473be66abd68fc7c76823773eed85012#npm:7.5.16", {
+          "packageLocation": "./.yarn/$$virtual/ws-virtual-0740ae8395/0/cache/ws-npm-7.5.16-709b4a493e-c56609d726.zip/node_modules/ws/",
+          "packageDependencies": [
+            ["ws", "virtual:3b2da6315e0eeb6cc6913edbf7d60a2afa4d0486786a25149ce6c976959a0a0e3f6bdb5c389745943233335c12fc631e473be66abd68fc7c76823773eed85012#npm:7.5.16"],
             ["@types/bufferutil", null],
             ["@types/utf-8-validate", null],
             ["bufferutil", null],

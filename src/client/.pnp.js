@@ -41,7 +41,7 @@ function $$SETUP_STATE(hydrateRuntimeState, basePath) {
             ["@node-minify/core", "npm:6.2.0"],
             ["@node-minify/uglify-es", "npm:6.2.0"],
             ["chokidar", "npm:3.5.1"],
-            ["lodash", "npm:4.17.21"],
+            ["lodash", "npm:4.18.1"],
             ["mustache", "npm:2.3.2"],
             ["nodemon", "npm:2.0.7"]
           ],
@@ -513,7 +513,7 @@ function $$SETUP_STATE(hydrateRuntimeState, basePath) {
             ["@node-minify/core", "npm:6.2.0"],
             ["@node-minify/uglify-es", "npm:6.2.0"],
             ["chokidar", "npm:3.5.1"],
-            ["lodash", "npm:4.17.21"],
+            ["lodash", "npm:4.18.1"],
             ["mustache", "npm:2.3.2"],
             ["nodemon", "npm:2.0.7"]
           ],
@@ -1384,10 +1384,10 @@ function $$SETUP_STATE(hydrateRuntimeState, basePath) {
         }]
       ]],
       ["lodash", [
-        ["npm:4.17.21", {
-          "packageLocation": "./.yarn/cache/lodash-npm-4.17.21-6382451519-4983720b9a.zip/node_modules/lodash/",
+        ["npm:4.18.1", {
+          "packageLocation": "./.yarn/cache/lodash-npm-4.18.1-a64c3070ac-5301095112.zip/node_modules/lodash/",
           "packageDependencies": [
-            ["lodash", "npm:4.17.21"]
+            ["lodash", "npm:4.18.1"]
           ],
           "linkType": "HARD",
         }]

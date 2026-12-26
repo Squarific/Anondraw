@@ -417,7 +417,7 @@ __metadata:
     "@node-minify/core": ^6.2.0
     "@node-minify/uglify-es": ^6.2.0
     chokidar: ^3.4.0
-    lodash: ^4.16.4
+    lodash: ^4.18.1
     mustache: ^2.2.1
     nodemon: ^2.0.7
   languageName: unknown
@@ -1148,10 +1148,10 @@ fsevents@~2.3.1:
   languageName: node
   linkType: hard
 
-"lodash@npm:^4.16.4":
-  version: 4.17.21
-  resolution: "lodash@npm:4.17.21"
-  checksum: 4983720b9abca930a4a46f18db163d7dad8dd00dbed6db0cc7b499b33b717cce69f80928b27bbb1ff2cbd3b19d251ee90669a8b5ea466072ca81c2ebe91e7468
+"lodash@npm:^4.18.1":
+  version: 4.18.1
+  resolution: "lodash@npm:4.18.1"
+  checksum: 53010951126731ba374c7f4ad513103f91b16c71f19acf606587647d551df5f645e5e3faeadc20f4e01be468ed4e6fb196121315fc0c0d98dfc51293a78bd223
   languageName: node
   linkType: hard
 
