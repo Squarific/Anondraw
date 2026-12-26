@@ -39,7 +39,7 @@ var MAX_FILL_RECTS = 20000;
 var MAX_MOVE_PIXELS = 500000;
 var MAX_MOVE_IMAGE_CHARS = 4000000;
 var IMAGE_IMPORT_MIN_REP = 25;
-var CURSOR_TOOLS = ["brush", "pressure", "eraser", "fill", "line", "block", "text", "picker", "zoom", "grab", "select", "move", "copy", "importimage"];
+var CURSOR_TOOLS = ["brush", "pressure", "eraser", "fill", "line", "curve", "block", "text", "picker", "zoom", "grab", "select", "move", "copy", "importimage"];
 
 function isIntegerNumber (value) {
 	return typeof value === "number" && isFinite(value) && Math.floor(value) === value;
