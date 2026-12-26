@@ -183,6 +183,27 @@ Event groups handled by `Network.js`:
 - Clickable areas: `createclickablearea`, `deleteclickablearea`
 - Game rooms: `word`, `endturn`, `gameword`, `gamestatus` (see `GameRoom.js`)
 
+### Chat commands
+
+Free-text chat messages beginning with `/` are handled by the real-time
+server instead of being broadcast. Command names must match exactly
+(`isChatCommand`); commands are subject to the same validation and chat rate
+limits as regular messages.
+
+| Command | Who sees it in `/help` | Effect |
+| --- | --- | --- |
+| `/help` | Everyone | Emits the available command list to the requesting socket. Public commands are always listed. |
+| `/me [text]` | Everyone | Broadcasts an `emote` with the non-empty action text. |
+| `/shortcuts` | Everyone | Emits the default keybindings list. |
+| `/forcesync` | Admins only | Marks non-sending rooms for sync (`drawTogether.forceSend`) and emits the resulting room list to the requesting socket. |
+| `/shutdown` | Admins only | Saves rooms and restarts the real-time server (`saveAndShutdown`). |
+
+Admin-only commands are authorized with the existing hard-coded user ID
+allowlist (`CHAT_ADMIN_USER_IDS`, currently `[1, 27, 2659]`). `/help` includes
+the admin command entries only for sockets whose `userid` matches that
+allowlist; other sockets see the public commands only. Unauthorized attempts
+at admin commands are ignored.
+
 ### Live eraser paths
 
 `sp(color, size, captype, erase)` starts a path for the sender's active layer;
