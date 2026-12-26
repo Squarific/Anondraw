@@ -83,7 +83,7 @@ Anondraw.prototype.view.contest.createInfo = function createContestInfo (contest
 	
 	var p = div.appendChild(document.createElement("p"));
 	p.className = "feature-text";
-	p.appendChild(document.createTextNode("The first of each month we will announce a theme. Teams of at least 2 people can then use the collab tool to create a drawing for the given theme. On the 22nd of each month the voting period starts, and on the 28th the winners are announced."));
+	p.appendChild(document.createTextNode("The first of each month we will announce a theme. Anyone can use the collab tool to create a drawing for the given theme, either solo or with registered teammates and external guests. On the 22nd of each month the voting period starts, and on the 28th the winners are announced."));
 	
 	var p = div.appendChild(document.createElement("p"));
 	p.className = "feature-text";

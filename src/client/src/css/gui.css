@@ -58,6 +58,73 @@
 	color:white;
 }
 
+.contestwindow .contest-entry-fields {
+	text-align:left;
+}
+
+.contestwindow .contest-section {
+	margin:0.75em 0;
+}
+
+.contestwindow .contest-section h4 {
+	margin:0.25em 0;
+}
+
+.contestwindow .contest-entry-fields .contest-member-row {
+	display:flex;
+	gap:0.4em;
+	align-items:center;
+	margin:0.25em 0;
+}
+
+.contestwindow .contest-entry-fields .contest-member-row input {
+	width:auto;
+	flex:1;
+	min-width:0;
+	margin:0;
+}
+
+.contestwindow .contest-entry-fields .contest-user-search {
+	width:100%;
+	box-sizing:border-box;
+	margin:0 0 0.25em 0;
+}
+
+.contestwindow .contest-member-name {
+	min-width:9em;
+	max-width:12em;
+	overflow:hidden;
+	text-overflow:ellipsis;
+}
+
+.contestwindow .contest-user-suggestions {
+	max-height:10em;
+	overflow-y:auto;
+}
+
+.contestwindow .contest-user-suggestion {
+	padding:0.35em 0.5em;
+	cursor:pointer;
+	background:rgba(255,255,255,0.06);
+	border-bottom:1px solid rgba(255,255,255,0.1);
+}
+
+.contestwindow .contest-user-suggestion:hover {
+	background:rgba(255,255,255,0.14);
+}
+
+.contestwindow .contest-remove-member {
+	cursor:pointer;
+	padding:0.25em 0.5em;
+	white-space:nowrap;
+}
+
+.contestwindow .contest-add-external {
+	display:inline-block;
+	margin-top:0.3em;
+	cursor:pointer;
+}
+
 .roomTileCanvas canvas {
 	width:500px;
 	height:300px;

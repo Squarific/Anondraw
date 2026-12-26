@@ -444,9 +444,10 @@ ContestManager.prototype.getContestEntriesForUser = function getContestEntriesFo
 			"SELECT t.image FROM teams t " +
 			"WHERE t.submittime >= ? AND t.submittime <= ? " +
 			"AND (t.owner IS NULL OR t.owner <> ?) " +
+			"AND NOT EXISTS (SELECT 1 FROM members fm WHERE fm.teamid = t.id AND fm.userId = ?) " +
 			"AND NOT EXISTS (SELECT 1 FROM votes v WHERE v.userid = ? AND v.image = t.image) " +
 			"ORDER BY t.submittime ASC, t.id ASC",
-			[formatUtc(parseUtc(contest.entry_start)), formatUtc(parseUtc(contest.entry_end)), userid, userid],
+			[formatUtc(parseUtc(contest.entry_start)), formatUtc(parseUtc(contest.entry_end)), userid, userid, userid],
 			callback
 		);
 	});
@@ -468,7 +469,7 @@ ContestManager.prototype.attachMembers = function attachMembers(entries, callbac
 	var placeholders = [];
 	for (var p = 0; p < ids.length; p++) placeholders.push("?");
 	this.database.query(
-		"SELECT teamid, name, social FROM members WHERE teamid IN (" + placeholders.join(",") + ") ORDER BY teamid, name",
+		"SELECT teamid, userId, name, social FROM members WHERE teamid IN (" + placeholders.join(",") + ") ORDER BY teamid, name",
 		ids,
 		function (err, rows) {
 			if (err) {
@@ -478,7 +479,7 @@ ContestManager.prototype.attachMembers = function attachMembers(entries, callbac
 			rows = rows || [];
 			for (var k = 0; k < rows.length; k++) {
 				var entry = byTeam[rows[k].teamid];
-				if (entry) entry.members.push({ name: rows[k].name, social: rows[k].social || "" });
+				if (entry) entry.members.push({ userId: rows[k].userId || null, name: rows[k].name, social: rows[k].social || "" });
 			}
 			callback(null, entries);
 		}
@@ -680,7 +681,7 @@ ContestManager.prototype.getWinnerContests = function getWinnerContests(callback
 					var teamPlaceholders = [];
 					for (var q = 0; q < teamIds.length; q++) teamPlaceholders.push("?");
 					self.database.query(
-						"SELECT teamid, name, social FROM members WHERE teamid IN (" + teamPlaceholders.join(",") + ") ORDER BY teamid, name",
+						"SELECT teamid, userId, name, social FROM members WHERE teamid IN (" + teamPlaceholders.join(",") + ") ORDER BY teamid, name",
 						teamIds,
 						function (err, memberRows) {
 							if (err) {
@@ -692,6 +693,7 @@ ContestManager.prototype.getWinnerContests = function getWinnerContests(callback
 								for (var m = 0; m < (memberRows || []).length; m++) {
 									if (teamMap[memberRows[m].teamid]) {
 										teamMap[memberRows[m].teamid].members.push({
+											userId: memberRows[m].userId || null,
 											name: memberRows[m].name,
 											social: memberRows[m].social || ""
 										});

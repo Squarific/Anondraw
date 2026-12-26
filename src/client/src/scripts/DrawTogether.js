@@ -5170,49 +5170,246 @@ DrawTogether.prototype.enterTheContest = function (from, to) {
 	var status = form.appendChild(document.createElement("div"));
 	status.classList.add("status");
 
-	var infoInputs = [];
-	for (var k = 0; k < 5; k++) {
-		var memberInput = form.appendChild(document.createElement("input"));
-		memberInput.placeholder = "Member " + (k + 1);
-
-		var socialInput = form.appendChild(document.createElement("input"));
-		socialInput.placeholder = "Twitch/FB/profile url";
-
-		infoInputs.push({ name: memberInput, social: socialInput });
+	function setStatus(message, isError) {
+		while (status.firstChild) status.removeChild(status.firstChild);
+		status.classList.toggle("error", !!isError);
+		if (message) status.appendChild(document.createTextNode(message));
 	}
+
+	var fields = form.appendChild(document.createElement("div"));
+	fields.className = "contest-entry-fields";
+
+	var defaultProfileUrl = function (userId) {
+		return window.location.origin + "/profile/" + userId;
+	};
+
+	// Team owner is always a member; they only need to provide/confirm their profile URL.
+	var ownerSection = fields.appendChild(document.createElement("div"));
+	ownerSection.className = "contest-section";
+	var ownerTitle = ownerSection.appendChild(document.createElement("h4"));
+	ownerTitle.appendChild(document.createTextNode("Team owner (you)"));
+
+	var ownerRow = ownerSection.appendChild(document.createElement("div"));
+	ownerRow.className = "contest-member-row";
+	var ownerName = ownerRow.appendChild(document.createElement("span"));
+	ownerName.className = "contest-member-name";
+	ownerName.appendChild(document.createTextNode("You"));
+
+	var ownerSocialInput = ownerRow.appendChild(document.createElement("input"));
+	ownerSocialInput.type = "text";
+	ownerSocialInput.placeholder = "Anondraw profile url";
+	if (this.account.id) ownerSocialInput.value = defaultProfileUrl(this.account.id);
+
+	if (this.account.uKey && this.account.id) {
+		this.account.getProfileData(this.account.id, function (err, data) {
+			if (!err && data && data.profile && data.profile.last_username) {
+				while (ownerName.firstChild) ownerName.removeChild(ownerName.firstChild);
+				ownerName.appendChild(document.createTextNode(data.profile.last_username));
+			}
+		});
+	}
+
+	// Registered teammates via user search picker.
+	var registeredSection = fields.appendChild(document.createElement("div"));
+	registeredSection.className = "contest-section";
+	var registeredTitle = registeredSection.appendChild(document.createElement("h4"));
+	registeredTitle.appendChild(document.createTextNode("Registered teammates"));
+
+	var searchInput = registeredSection.appendChild(document.createElement("input"));
+	searchInput.type = "text";
+	searchInput.className = "contest-user-search";
+	searchInput.placeholder = "Search Anondraw users by name (min 2 characters)";
+	searchInput.autocomplete = "off";
+
+	var suggestions = registeredSection.appendChild(document.createElement("div"));
+	suggestions.className = "contest-user-suggestions";
+
+	var selectedMembersContainer = registeredSection.appendChild(document.createElement("div"));
+	selectedMembersContainer.className = "contest-selected-members";
+
+	var selectedMembers = [];
+	var selectedMemberIds = {};
+	var searchTimer = null;
+	var searchRequestId = 0;
+	var account = this.account;
+
+	function clearSuggestions() {
+		while (suggestions.firstChild) suggestions.removeChild(suggestions.firstChild);
+	}
+
+	function renderSelectedMembers() {
+		while (selectedMembersContainer.firstChild) selectedMembersContainer.removeChild(selectedMembersContainer.firstChild);
+
+		for (var k = 0; k < selectedMembers.length; k++) {
+			var member = selectedMembers[k];
+			var row = selectedMembersContainer.appendChild(document.createElement("div"));
+			row.className = "contest-member-row";
+
+			var name = row.appendChild(document.createElement("span"));
+			name.className = "contest-member-name";
+			name.appendChild(document.createTextNode(member.last_username));
+
+			var urlInput = row.appendChild(document.createElement("input"));
+			urlInput.type = "text";
+			urlInput.placeholder = "Anondraw profile url";
+			urlInput.value = member.social;
+			urlInput.addEventListener("input", function (member, event) {
+				member.social = event.target.value;
+			}.bind(null, member));
+
+			var remove = row.appendChild(document.createElement("div"));
+			remove.className = "button-small contest-remove-member";
+			remove.appendChild(document.createTextNode("Remove"));
+			remove.addEventListener("click", function (member) {
+				delete selectedMemberIds[member.userId];
+				selectedMembers.splice(selectedMembers.indexOf(member), 1);
+				renderSelectedMembers();
+			}.bind(null, member));
+		}
+	}
+
+	function addSelectedMember(user) {
+		if (!user || !user.id || user.id === account.id || selectedMemberIds[user.id]) return;
+		selectedMemberIds[user.id] = true;
+		selectedMembers.push({
+			userId: user.id,
+			last_username: user.last_username || ("User " + user.id),
+			social: defaultProfileUrl(user.id)
+		});
+		renderSelectedMembers();
+	}
+
+	function showSuggestions(users) {
+		clearSuggestions();
+		for (var k = 0; k < users.length; k++) {
+			var item = suggestions.appendChild(document.createElement("div"));
+			item.className = "contest-user-suggestion";
+			item.appendChild(document.createTextNode(users[k].last_username));
+			item.addEventListener("click", function (user) {
+				addSelectedMember(user);
+				searchInput.value = "";
+				clearSuggestions();
+			}.bind(null, users[k]));
+		}
+	}
+
+	searchInput.addEventListener("input", function () {
+		clearTimeout(searchTimer);
+		var query = searchInput.value.trim();
+		if (query.length < 2) {
+			clearSuggestions();
+			return;
+		}
+
+		searchTimer = setTimeout(function () {
+			var requestId = ++searchRequestId;
+			account.searchUsers(query, function (err, data) {
+				if (requestId !== searchRequestId) return;
+				if (err || !data) {
+					clearSuggestions();
+					return;
+				}
+				showSuggestions(data.users || []);
+			});
+		}, 250);
+	});
+
+	// Optional external guests without Anondraw accounts.
+	var externalSection = fields.appendChild(document.createElement("div"));
+	externalSection.className = "contest-section";
+	var externalTitle = externalSection.appendChild(document.createElement("h4"));
+	externalTitle.appendChild(document.createTextNode("External guests (optional)"));
+
+	var externalContainer = externalSection.appendChild(document.createElement("div"));
+	externalContainer.className = "contest-external-members";
+	var externalRows = [];
+
+	function addExternalRow() {
+		var row = externalContainer.appendChild(document.createElement("div"));
+		row.className = "contest-member-row";
+
+		var nameInput = row.appendChild(document.createElement("input"));
+		nameInput.type = "text";
+		nameInput.placeholder = "Guest's name";
+
+		var socialInput = row.appendChild(document.createElement("input"));
+		socialInput.type = "text";
+		socialInput.placeholder = "Profile/social url (optional)";
+
+		var record = { row: row, nameInput: nameInput, socialInput: socialInput };
+		externalRows.push(record);
+
+		var remove = row.appendChild(document.createElement("div"));
+		remove.className = "button-small contest-remove-member";
+		remove.appendChild(document.createTextNode("Remove"));
+		remove.addEventListener("click", function () {
+			var index = externalRows.indexOf(record);
+			if (index !== -1) externalRows.splice(index, 1);
+			if (record.row.parentNode) record.row.parentNode.removeChild(record.row);
+		});
+	}
+
+	addExternalRow();
+
+	var addExternalButton = externalSection.appendChild(document.createElement("div"));
+	addExternalButton.className = "button-small contest-add-external";
+	addExternalButton.appendChild(document.createTextNode("+ Add external member"));
+	addExternalButton.addEventListener("click", addExternalRow);
 
 	var button = form.appendChild(document.createElement("div"));
 	button.classList = "drawtogether-button share-to-feed";
 	button.appendChild(document.createTextNode("Enter"));
+	var submitting = false;
 
 	button.addEventListener("click", function () {
-		form.classList.add("disabled");
-		var team = [];
-		for (var k = 0; k < infoInputs.length; k++) {
-			if (!infoInputs[k].name.value && !infoInputs[k].social.value) continue;
-			team.push({ name: infoInputs[k].name.value, social: infoInputs[k].social.value });
+		if (submitting) return;
+
+		var externalTeam = [];
+		for (var k = 0; k < externalRows.length; k++) {
+			var guestName = externalRows[k].nameInput.value.trim();
+			var guestSocial = externalRows[k].socialInput.value.trim();
+			if (!guestName && !guestSocial) continue;
+			if (!guestName) {
+				setStatus("Each external member needs a display name.", true);
+				return;
+			}
+			externalTeam.push({ name: guestName, social: guestSocial });
 		}
-		this.account.enterContest(imageBase64, team, function (err) {
-			form.classList.remove("disabled");
-			while (status.firstChild) status.removeChild(status.firstChild);
+
+		var selectedTeam = [];
+		for (var s = 0; s < selectedMembers.length; s++) {
+			selectedTeam.push({
+				userId: selectedMembers[s].userId,
+				social: selectedMembers[s].social.trim()
+			});
+		}
+
+		submitting = true;
+		fields.classList.add("disabled");
+		setStatus("", false);
+
+		account.enterContest(imageBase64, {
+			ownerSocial: ownerSocialInput.value.trim(),
+			members: selectedTeam,
+			external: externalTeam
+		}, function (err) {
+			submitting = false;
+			fields.classList.remove("disabled");
 
 			if (err) {
-				status.appendChild(document.createTextNode(err));
-				status.classList.add("error");
+				setStatus(err, true);
 				return;
 			}
 
-			status.classList.remove("error");
-
-			for (var k = 0; k < infoInputs.length; k++) {
-				infoInputs[k].name.parentNode.removeChild(infoInputs[k].name);
-				infoInputs[k].social.parentNode.removeChild(infoInputs[k].social);
-			}
-			button.parentNode.removeChild(button);
-
-			status.appendChild(document.createTextNode("Your entry has been registered!"));
+			fields.style.display = "none";
+			button.style.display = "none";
+			setStatus("Your entry has been registered!", false);
 		});
-	}.bind(this));
+	});
+
+	fields.addEventListener("input", function () {
+		if (status.classList.contains("error")) setStatus("", false);
+	});
 };
 
 DrawTogether.prototype.exportImage = function (from, to) {

@@ -208,7 +208,18 @@ Important behavior documented in the schema audit:
   recent finalized winner podiums; `/getFullEntries` returns stored ranked
   results for finalized contests (or live standings before finalization).
   `/getContestEntries` hides the voter's own entries and `/vote` rejects votes
-  for images owned by the voter.
+  for entries owned by or linked to the voter.
+- Contest teams use a server-side account picker:
+  - `/searchusers?uKey=...&query=...` requires a logged-in session and returns
+    up to 10 matching `{id, last_username}` users.
+  - `/entercontest` accepts `ownerSocial`, registered teammate arrays
+    `memberUserIds`/`memberUserSocials`, and optional external guest arrays
+    `names`/`socials`. Missing profile URLs default to
+    `https://www.anondraw.com/profile/<userId>` for the owner/registered users.
+  - The submitting owner is always written as a linked member; linked accounts
+    are validated against `users`. External guests keep `members.userId = NULL`.
+  - The old `names`/`socials` array payload remains accepted as external guests;
+    a solo entry (owner only) is allowed.
 
 ## 7. Browser/real-time -> Brightfox
 

@@ -80,6 +80,13 @@ Account.prototype.getContestEntries = function getContestEntries(callback) {
 		this.parseData.bind(this, callback));
 };
 
+Account.prototype.searchUsers = function searchUsers(query, callback) {
+	this.request("/searchusers", {
+		uKey: this.uKey,
+		query: query
+	}, this.parseData.bind(this, callback));
+};
+
 Account.prototype.getAllEntries = function getAllEntries(params, callback) {
 	console.log(params, callback)
 	this.request("/getFullEntries", {
@@ -117,15 +124,38 @@ Account.prototype.getPictureStories = function getPictureStories(callback) {
 };
 
 Account.prototype.enterContest = function enterContest(image, team, callback) {
-	var names = [], socials = [];
+	var names = [], socials = [], memberUserIds = [], memberUserSocials = [];
 
-	for (var k = 0; k < team.length; k++) {
-		names.push(team[k].name);
-		socials.push(team[k].social);
+	if (Array.isArray(team)) {
+		for (var k = 0; k < team.length; k++) {
+			names.push(team[k].name);
+			socials.push(team[k].social);
+		}
+		this.request("/entercontest", {
+			uKey: this.uKey,
+			names: names,
+			socials: socials
+		}, image, this.parseData.bind(this, callback));
+		return;
+	}
+
+	var members = team.members || [];
+	for (var k = 0; k < members.length; k++) {
+		memberUserIds.push(members[k].userId);
+		memberUserSocials.push(members[k].social || "");
+	}
+
+	var external = team.external || [];
+	for (var e = 0; e < external.length; e++) {
+		names.push(external[e].name);
+		socials.push(external[e].social || "");
 	}
 
 	this.request("/entercontest", {
 		uKey: this.uKey,
+		ownerSocial: team.ownerSocial || "",
+		memberUserIds: memberUserIds,
+		memberUserSocials: memberUserSocials,
 		names: names,
 		socials: socials
 	}, image, this.parseData.bind(this, callback));

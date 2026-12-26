@@ -73,6 +73,29 @@ PlayerDatabase.prototype.getName = function getName(id, callback) {
 	});
 };
 
+PlayerDatabase.prototype.searchUsers = function searchUsers(query, callback) {
+	this.database.query(
+		"SELECT id, last_username FROM users WHERE last_username IS NOT NULL AND LOCATE(?, last_username) > 0 " +
+		"ORDER BY (last_username = ?) DESC, CHAR_LENGTH(last_username) ASC, last_username ASC LIMIT 10",
+		[query, query],
+		callback
+	);
+};
+
+PlayerDatabase.prototype.getContestUsers = function getContestUsers(userids, callback) {
+	if (!userids || !userids.length) {
+		callback(null, []);
+		return;
+	}
+	var placeholders = [];
+	for (var k = 0; k < userids.length; k++) placeholders.push("?");
+	this.database.query(
+		"SELECT id, last_username FROM users WHERE id IN (" + placeholders.join(",") + ")",
+		userids,
+		callback
+	);
+};
+
 PlayerDatabase.prototype.setBio = function setBio(id, bio, callback) {
 	this.database.query("UPDATE users SET bio = ? WHERE id = ?", [bio, id], function (err) {
 		if (err) {
@@ -149,7 +172,7 @@ PlayerDatabase.prototype.createClickableArea = function createClickableArea(user
 // Don't allow two votes
 // Weight with reputation
 PlayerDatabase.prototype.vote = function vote(userid, imageid, callback) {
-	this.database.query("SELECT 1 FROM teams WHERE image = ? AND owner = ? LIMIT 1", [imageid, userid], function (err, ownRows) {
+	this.database.query("SELECT 1 FROM teams t LEFT JOIN members m ON m.teamid = t.id WHERE t.image = ? AND (t.owner = ? OR m.userId = ?) LIMIT 1", [imageid, userid, userid], function (err, ownRows) {
 		if (err) {
 			console.log("VOTE OWNER CHECK DB ERROR", err, userid, imageid);
 			callback("Voting failed, a database error occured.");
@@ -222,9 +245,9 @@ PlayerDatabase.prototype.enterContest = function enterContest(userid, imageid, t
 
 		var members = [];
 		for (var k = 0; k < team.length; k++)
-			members.push([teamId, team[k].name, team[k].social]);
+			members.push([teamId, team[k].userId || null, team[k].name, team[k].social]);
 
-		var query = "INSERT INTO members (teamid, name, social) VALUES ?";
+		var query = "INSERT INTO members (teamid, userId, name, social) VALUES ?";
 		this.database.query(query, [members], function (err, result) {
 			if (err) {
 				callback("Couldn't save members, a database error occured.");

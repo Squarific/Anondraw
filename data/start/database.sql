@@ -59,9 +59,11 @@ CREATE TABLE IF NOT EXISTS teams (
 
 CREATE TABLE IF NOT EXISTS members (
 	teamid INT UNSIGNED,
+	userId INT UNSIGNED NULL DEFAULT NULL,
 	name VARCHAR(32),
 	social VARCHAR(128),
-	INDEX(teamid)
+	INDEX(teamid),
+	INDEX(userId)
 );
 
 CREATE TABLE IF NOT EXISTS votes (

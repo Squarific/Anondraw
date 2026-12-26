@@ -84,6 +84,15 @@ function parsePositiveInt(value) {
 	return parsed;
 }
 
+function toQueryArray(value) {
+	if (value === undefined || value === null || value === "") return [];
+	return Array.isArray(value) ? value : [value];
+}
+
+function contestProfileUrl(userid) {
+	return "https://www.anondraw.com/profile/" + userid;
+}
+
 function readSmallBody(req, maxBytes, callback) {
 	var chunks = [];
 	var size = 0;
@@ -611,32 +620,64 @@ var server = https.createServer(options, function (req, res) {
 	if (parsedUrl.pathname == "/entercontest") {
 		var uKey = parsedUrl.query.uKey;
 		var user = sessions.getUser("uKey", uKey);
-		var names = parsedUrl.query.names;
-		var socials = parsedUrl.query.socials;
+		var names = toQueryArray(parsedUrl.query.names);
+		var socials = toQueryArray(parsedUrl.query.socials);
+		var rawMemberIds = toQueryArray(parsedUrl.query.memberUserIds);
+		var rawMemberSocials = toQueryArray(parsedUrl.query.memberUserSocials);
+		var ownerSocial = typeof parsedUrl.query.ownerSocial == "string" ? parsedUrl.query.ownerSocial.trim() : "";
 
 		if (!user) {
 			res.end(JSON.stringify({ error: "User not logged in!" }));
 			return;
 		}
 
-		if (!names || !names.length) {
-			res.end(JSON.stringify({ error: "No names provided." }));
+		if (ownerSocial.length > 128) {
+			res.end(JSON.stringify({ error: "Profile url is too long (max 128 chars)." }));
 			return;
 		}
 
-		// If only one name or social is provided it will get parsed as a string instead of an array
-		if (!Array.isArray(names)) {
-			names = [names];
+		var memberRequests = [];
+		var seenMemberIds = {};
+		for (var m = 0; m < rawMemberIds.length; m++) {
+			var memberId = parsePositiveInt(String(rawMemberIds[m]));
+			if (!memberId) {
+				res.end(JSON.stringify({ error: "Invalid member user id." }));
+				return;
+			}
+			if (memberId === user.id || seenMemberIds[memberId]) continue;
+			seenMemberIds[memberId] = true;
+
+			var memberSocial = rawMemberSocials[m] !== undefined ? String(rawMemberSocials[m]).trim() : "";
+			if (memberSocial.length > 128) {
+				res.end(JSON.stringify({ error: "Member profile url is too long (max 128 chars)." }));
+				return;
+			}
+			memberRequests.push({ userId: memberId, social: memberSocial });
 		}
 
-		if (!Array.isArray(socials)) {
-			socials = [socials];
+		var externalTeam = [];
+		var maxExternal = Math.max(names.length, socials.length);
+		for (var e = 0; e < maxExternal; e++) {
+			var externalName = names[e] !== undefined ? String(names[e]).trim() : "";
+			var externalSocial = socials[e] !== undefined ? String(socials[e]).trim() : "";
+			if (!externalName && !externalSocial) continue;
+			if (!externalName) {
+				res.end(JSON.stringify({ error: "External members need a display name." }));
+				return;
+			}
+			if (externalName.length > 32) {
+				res.end(JSON.stringify({ error: "Member name is too long (max 32 chars)." }));
+				return;
+			}
+			if (externalSocial.length > 128) {
+				res.end(JSON.stringify({ error: "Member url is too long (max 128 chars)." }));
+				return;
+			}
+			externalTeam.push({ name: externalName, social: externalSocial });
 		}
 
-		var team = [];
-		for (var k = 0; k < names.length; k++) {
-			team.push({ name: names[k], social: socials[k] });
-		}
+		var lookupIds = [user.id];
+		for (var m = 0; m < memberRequests.length; m++) lookupIds.push(memberRequests[m].userId);
 
 		var body = [];
 		req.on('data', function (chunk) {
@@ -658,19 +699,63 @@ var server = https.createServer(options, function (req, res) {
 					return;
 				}
 
-				var postId = randomString(48);
-				var data = body.replace(/^data:image\/\w+;base64,/, "");
-				fs.writeFile("images/" + postId + ".png", data, 'base64', function (err) {
-					if (err) {
-						res.end(JSON.stringify({ error: "Could not save image." }));
-						console.log(err);
+				playerDatabase.getContestUsers(lookupIds, function (userErr, userRows) {
+					if (userErr) {
+						console.log("ENTERCONTEST USER LOOKUP ERROR", userErr);
+						res.end(JSON.stringify({ error: "Could not verify team members." }));
 						return;
 					}
 
-					playerDatabase.enterContest(user.id, postId, team, function (err) {
-						res.end(JSON.stringify({
-							error: err
-						}));
+					var usersById = {};
+					userRows = userRows || [];
+					for (var u = 0; u < userRows.length; u++) usersById[userRows[u].id] = userRows[u];
+
+					if (!usersById[user.id]) {
+						res.end(JSON.stringify({ error: "User not found!" }));
+						return;
+					}
+
+					var team = [{
+						userId: user.id,
+						name: usersById[user.id].last_username || ("User " + user.id),
+						social: ownerSocial || contestProfileUrl(user.id)
+					}];
+
+					for (var r = 0; r < memberRequests.length; r++) {
+						var foundMember = usersById[memberRequests[r].userId];
+						if (!foundMember) {
+							res.end(JSON.stringify({ error: "One or more selected members could not be found." }));
+							return;
+						}
+						team.push({
+							userId: foundMember.id,
+							name: foundMember.last_username || ("User " + foundMember.id),
+							social: memberRequests[r].social || contestProfileUrl(foundMember.id)
+						});
+					}
+
+					for (var x = 0; x < externalTeam.length; x++) {
+						team.push({
+							userId: null,
+							name: externalTeam[x].name,
+							social: externalTeam[x].social
+						});
+					}
+
+					var postId = randomString(48);
+					var data = body.replace(/^data:image\/\w+;base64,/, "");
+					fs.writeFile("images/" + postId + ".png", data, 'base64', function (err) {
+						if (err) {
+							res.end(JSON.stringify({ error: "Could not save image." }));
+							console.log(err);
+							return;
+						}
+
+						playerDatabase.enterContest(user.id, postId, team, function (err) {
+							res.end(JSON.stringify({
+								error: err
+							}));
+						});
 					});
 				});
 			});
@@ -972,6 +1057,32 @@ var server = https.createServer(options, function (req, res) {
 			}));
 		});
 
+		return;
+	}
+
+	if (parsedUrl.pathname == "/searchusers") {
+		var searchKey = parsedUrl.query.uKey;
+		var searchUser = sessions.getUser("uKey", searchKey);
+		var searchQuery = typeof parsedUrl.query.query == "string" ? parsedUrl.query.query.trim() : "";
+
+		if (!searchUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+
+		if (searchQuery.length < 2) {
+			res.end(JSON.stringify({ error: null, users: [] }));
+			return;
+		}
+
+		if (searchQuery.length > 64) searchQuery = searchQuery.slice(0, 64);
+
+		playerDatabase.searchUsers(searchQuery, function (err, rows) {
+			res.end(JSON.stringify({
+				error: err ? "Could not search users." : null,
+				users: rows || []
+			}));
+		});
 		return;
 	}
 
