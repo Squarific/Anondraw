@@ -1,13 +1,38 @@
 const _ = require("lodash");
 const fs = require("fs");
 const path = require("path");
+const childProcess = require("child_process");
 const minify = require("@node-minify/core");
 const uglifyES = require("@node-minify/uglify-es");
 const cleanCSS = require("@node-minify/clean-css");
 const mustache = require("mustache");
 const environment = require("./environment.js")
-// const exec = require("child_process").execSync;
 // const chokidar = require('chokidar');
+
+function readCommit () {
+	if (process.env.ANONDRAW_COMMIT) return String(process.env.ANONDRAW_COMMIT).trim();
+	try {
+		return childProcess.execFileSync("git", ["rev-parse", "--short", "HEAD"], {
+			cwd: path.resolve(__dirname, "../.."),
+			stdio: ["ignore", "pipe", "ignore"]
+		}).toString().trim();
+	} catch (e) {
+		return "";
+	}
+}
+
+function createBuildInfo () {
+	const commit = readCommit();
+	const builtAt = new Date();
+	const version = (commit || "dev") + "-" + builtAt.getTime().toString(36);
+	const buildInfo = {
+		version: version,
+		commit: commit,
+		builtAt: builtAt.toISOString()
+	};
+	buildInfo.json = JSON.stringify(buildInfo).replace(/</g, "\\u003c");
+	return buildInfo;
+}
 
 var imagefolder = './dist/images/emotes';
 
@@ -28,12 +53,9 @@ if (emojiList.length > 0)
 
 console.log("Read emojis");
 
-let config = _.merge(
+let baseConfig = _.merge(
 	require("./info.json"),
 	require(environment.config),
-	{
-		version: "2825593"
-	},
 	{
 		"emojiList": emojiList,
 		"emojiName": function () {
@@ -64,6 +86,14 @@ function build() {
 
 	console.log("=== Starting a build ===");
 	building = 3;
+
+	const buildInfo = createBuildInfo();
+	const config = _.merge({}, baseConfig, {
+		version: buildInfo.version,
+		buildInfo: buildInfo,
+		buildJson: buildInfo.json
+	});
+	console.log("Build version:", buildInfo.version, buildInfo.commit ? "(commit " + buildInfo.commit + ")" : "(no git commit available)");
 
 	minify({
 		compressor: uglifyES,

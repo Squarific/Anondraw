@@ -2,6 +2,10 @@
 
 Source code of <http://www.anondraw.com>
 
+Third-party credits and license notices are in
+[ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md); the project license is in
+[LICENSE.md](LICENSE.md).
+
 ## Starting out with programming?
 
 Are you just getting started and want to try to contribute? Check out the starter issues: https://github.com/Squarific/Anondraw/issues?q=is%3Aissue+is%3Aopen+label%3AStarter
