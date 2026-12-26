@@ -43,12 +43,31 @@ var PlayerDatabase = require("./scripts/PlayerDatabase.js");
 var MessageDatabase = require("./scripts/MessageDatabase.js");
 var ContestManager = require("./scripts/ContestManager.js");
 var Sessions = require("./scripts/Sessions.js");
+var SpamGuard = require("../../common/spamGuard.js");
 
 var playerDatabase = new PlayerDatabase(database);
 var messageDatabase = new MessageDatabase(database);
 var contestManager = new ContestManager(database);
 contestManager.start(60 * 1000);
 var sessions = new Sessions();
+var messageSpamGuard = new SpamGuard({
+	rules: {
+		account: {
+			minIntervalMs: 750,
+			shortWindowMs: 10 * 1000, shortMax: 5,
+			longWindowMs: 60 * 1000, longMax: 25,
+			duplicateWindowMs: 15 * 1000,
+			violationWindowMs: 10 * 1000, violationMax: 5, penaltyMs: 30 * 1000
+		},
+		ip: {
+			minIntervalMs: 0,
+			shortWindowMs: 10 * 1000, shortMax: 15,
+			longWindowMs: 60 * 1000, longMax: 60,
+			duplicateWindowMs: 0,
+			violationWindowMs: 10 * 1000, violationMax: 10, penaltyMs: 30 * 1000
+		}
+	}
+});
 
 var forgot = {};
 var MAX_STORY_LENGTH = 4096;
@@ -1092,10 +1111,22 @@ var server = https.createServer(options, function (req, res) {
 		var to = parsedUrl.query.to;
 		var message = parsedUrl.query.message;
 
-		if (!message) {
+		if (!user) {
+			res.end('{"error": "You are not logged in!"}');
+			return;
+		}
+
+		if (typeof message !== "string" || !message.trim()) {
 			res.end('{"error": "You need to put something in the message"}');
 			return;
 		}
+
+		if (message.length > 4096) {
+			res.end('{"error": "Messages should not be longer than 1024 characters"}');
+			return;
+		}
+
+		message = message.trim();
 
 		if (!to) {
 			res.end('{"error": "You need to specify who you want to send a message to"}');
@@ -1107,8 +1138,18 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		if (!user) {
-			res.end('{"error": "You are not logged in!"}');
+		var remoteIp = req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : "unknown";
+		var messageSignature = message.toLowerCase().replace(/\s+/g, " ");
+		var spam = messageSpamGuard.check([
+			{ type: "account", id: user.id },
+			{ type: "ip", id: remoteIp }
+		], messageSignature, Date.now());
+
+		if (!spam.allowed) {
+			var waitSeconds = Math.max(1, Math.ceil(spam.retryAfterMs / 1000));
+			res.end(JSON.stringify({
+				error: "You are sending messages too fast. Please wait " + waitSeconds + " second" + (waitSeconds === 1 ? "" : "s") + " and try again."
+			}));
 			return;
 		}
 

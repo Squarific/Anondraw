@@ -21,6 +21,7 @@ WORKDIR /usr/src/app
 COPY ./src/server/realTime/ ./server/realTime/
 COPY ./src/common/configs/config.json ./common/configs/config.json
 COPY ./src/common/nice_console_log.js ./common/nice_console_log.js
+COPY ./src/common/spamGuard.js ./common/spamGuard.js
 COPY ./src/common/config.js ./common/config.js
 
 # # Generate self signed certificate
