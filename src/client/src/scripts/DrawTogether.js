@@ -774,6 +774,7 @@ DrawTogether.prototype.getCursorToolLabel = function getCursorToolLabel(tool) {
 		eraser: "Eraser",
 		fill: "Fill",
 		line: "Line",
+		curve: "Curve",
 		block: "Block",
 		text: "Text",
 		picker: "Picker",
@@ -794,6 +795,7 @@ DrawTogether.prototype.getCursorIcon = function getCursorIcon(tool) {
 		eraser: "images/icons/eraser.png",
 		fill: "images/icons/fill.png",
 		line: "images/icons/line.png",
+		curve: "images/icons/curve.png",
 		block: "images/icons/block.png",
 		text: "images/icons/text.png",
 		picker: "images/icons/picker.png",
@@ -838,7 +840,7 @@ DrawTogether.prototype.drawPlayerCursor = function drawPlayerCursor(player, curs
 	var tool = cursor.tool || "brush";
 
 	ctx.save();
-	if (["brush", "eraser", "line", "block", "fill"].indexOf(tool) !== -1) {
+	if (["brush", "eraser", "line", "curve", "block", "fill"].indexOf(tool) !== -1) {
 		var radius = Math.max(1, size * zoom / 2);
 		ctx.beginPath();
 		ctx.arc(x, y, radius, 0, 2 * Math.PI, false);
