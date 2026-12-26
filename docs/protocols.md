@@ -197,9 +197,12 @@ Event groups handled by `Network.js`:
   bounded `fps`, `leftTop`, `squares`, `sqwidth`, `sqheight`, `gutter` and
   `bufferFrames` values. Valid animations are broadcast as canonical JSON.
 - Limits are layered across sliding windows per socket (600 ms minimum,
-  5 messages/10s, 18/60s), per logged-in account/session (8/10s, 25/60s) and
-  per IP (15/10s, 45/60s). The same socket/account may not repeat identical
-  text within 30 seconds.
+  5 messages/10s, 18/60s) and per verified logged-in account (8/10s, 25/60s).
+  Guests (and sockets still awaiting account verification) are additionally
+  limited per IP (15/10s, 45/60s) to make reconnect/multi-socket flooding less
+  useful; verified logged-in sessions are **not** subject to IP limits, so
+  shared IPs/NAT do not penalise unrelated accounts. The same socket/account
+  may not repeat identical text within 30 seconds.
 - Repeated blocked attempts temporarily mute the bucket for about 30 seconds
   (IP buckets use a higher violation threshold before muting). Blocked or
   invalid attempts only receive a throttled `SERVER` notice through
@@ -221,8 +224,9 @@ limits in `playerserver.js`.
 Private messages sent to `/sendmessage` are trimmed, must contain non-whitespace
 text, and are limited to 1024 characters. Sends are rate-limited in-memory per
 account (750 ms minimum, 5/10s burst, 25/60s, duplicate suppression for 15s)
-and per IP (15/10s, 60/60s) with a temporary cooldown after repeated violations;
-blocked sends return an `{error}` response explaining how long to wait.
+with a temporary cooldown after repeated violations; because the endpoint
+requires a logged-in account, no IP bucket is applied. Blocked sends return an
+`{error}` response explaining how long to wait.
 
 Important behavior documented in the schema audit:
 

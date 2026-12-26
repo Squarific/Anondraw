@@ -782,9 +782,15 @@ Protocol.prototype.informClient = function informClient (socket, message, extraP
 Protocol.prototype.getChatGuardKeys = function getChatGuardKeys (socket) {
 	var keys = [];
 	if (socket.id) keys.push({ type: "socket", id: socket.id });
-	if (socket.userid) keys.push({ type: "account", id: socket.userid });
-	else if (socket.uKey) keys.push({ type: "account", id: socket.uKey });
-	if (socket.ip) keys.push({ type: "ip", id: socket.ip });
+	if (socket.userid) {
+		// Verified logged-in sessions are limited by account across sockets/tabs,
+		// not by IP, so shared IPs/NAT do not penalise unrelated logged-in users.
+		keys.push({ type: "account", id: socket.userid });
+	} else if (socket.ip) {
+		// Guests (and sockets still awaiting verification) use the IP bucket to
+		// make reconnect/new-socket flooding less useful.
+		keys.push({ type: "ip", id: socket.ip });
+	}
 	return keys;
 };
 

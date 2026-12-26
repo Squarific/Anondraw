@@ -58,13 +58,6 @@ var messageSpamGuard = new SpamGuard({
 			longWindowMs: 60 * 1000, longMax: 25,
 			duplicateWindowMs: 15 * 1000,
 			violationWindowMs: 10 * 1000, violationMax: 5, penaltyMs: 30 * 1000
-		},
-		ip: {
-			minIntervalMs: 0,
-			shortWindowMs: 10 * 1000, shortMax: 15,
-			longWindowMs: 60 * 1000, longMax: 60,
-			duplicateWindowMs: 0,
-			violationWindowMs: 10 * 1000, violationMax: 10, penaltyMs: 30 * 1000
 		}
 	}
 });
@@ -1138,11 +1131,9 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		var remoteIp = req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : "unknown";
 		var messageSignature = message.toLowerCase().replace(/\s+/g, " ");
 		var spam = messageSpamGuard.check([
-			{ type: "account", id: user.id },
-			{ type: "ip", id: remoteIp }
+			{ type: "account", id: user.id }
 		], messageSignature, Date.now());
 
 		if (!spam.allowed) {
