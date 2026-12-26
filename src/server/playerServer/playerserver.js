@@ -46,6 +46,8 @@ var sessions = new Sessions();
 
 var forgot = {};
 var MAX_STORY_LENGTH = 4096;
+var MAX_COMMENT_LENGTH = 2000;
+var MAX_SMALL_BODY = 64 * 1024;
 
 var KB = 1024;
 var MB = 1024 * KB;
@@ -67,6 +69,41 @@ function randomString(length) {
 		string += chars[Math.floor(Math.random() * chars.length)];
 
 	return string;
+}
+
+function parsePositiveInt(value) {
+	if (typeof value !== "string" || !/^\d+$/.test(value)) return 0;
+	var parsed = parseInt(value, 10);
+	if (!parsed || parsed > 4294967295) return 0;
+	return parsed;
+}
+
+function readSmallBody(req, maxBytes, callback) {
+	var chunks = [];
+	var size = 0;
+	var finished = false;
+
+	function finish(err, body) {
+		if (finished) return;
+		finished = true;
+		callback(err, body);
+	}
+
+	req.on("data", function (chunk) {
+		size += chunk.length;
+		if (size > maxBytes) {
+			finish("Request is too large.");
+			return;
+		}
+		chunks.push(chunk);
+	});
+	req.on("end", function () {
+		if (!finished) finish(null, Buffer.concat(chunks).toString());
+	});
+	req.on("error", function (err) {
+		console.log("REQUEST BODY ERROR", err);
+		if (!finished) finish("Something went wrong.");
+	});
 }
 
 var server = https.createServer(options, function (req, res) {
@@ -277,8 +314,13 @@ var server = https.createServer(options, function (req, res) {
 	}
 
 	if (parsedUrl.pathname == "/getprofiledata") {
-		var id = parsedUrl.query.id;
-		playerDatabase.getProfileData(id, function (err, data) {
+		var id = parsePositiveInt(parsedUrl.query.id);
+		var profileViewer = parsedUrl.query.uKey ? sessions.getUser("uKey", parsedUrl.query.uKey) : null;
+		if (!id) {
+			res.end(JSON.stringify({ error: "Profile not found." }));
+			return;
+		}
+		playerDatabase.getProfileData(id, profileViewer ? profileViewer.id : null, function (err, data) {
 			res.end(JSON.stringify({
 				error: err,
 				profile: data
@@ -293,6 +335,267 @@ var server = https.createServer(options, function (req, res) {
 				error: err,
 				stories: stories
 			}));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/getfeed") {
+		var feedViewer = parsedUrl.query.uKey ? sessions.getUser("uKey", parsedUrl.query.uKey) : null;
+		playerDatabase.getFeed({
+			scope: parsedUrl.query.scope || "public",
+			userid: parsePositiveInt(parsedUrl.query.userid),
+			viewerId: feedViewer ? feedViewer.id : null,
+			limit: parsedUrl.query.limit,
+			offset: parsedUrl.query.offset
+		}, function (err, data) {
+			res.end(JSON.stringify({
+				error: err,
+				posts: data ? data.posts : [],
+				hasMore: data ? data.hasMore : false
+			}));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/createpost") {
+		var createPostUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		if (!createPostUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+
+		readSmallBody(req, MAX_SMALL_BODY, function (err, body) {
+			if (err) {
+				res.end(JSON.stringify({ error: err }));
+				return;
+			}
+
+			var story = (body || "").trim();
+			if (!story) {
+				res.end(JSON.stringify({ error: "Post cannot be empty." }));
+				return;
+			}
+			if (story.length > MAX_STORY_LENGTH) {
+				res.end(JSON.stringify({ error: "Your post is too long. Max " + MAX_STORY_LENGTH + " chars. Yours is: " + story.length }));
+				return;
+			}
+
+			playerDatabase.createPost(createPostUser.id, story, function (err, postId) {
+				res.end(JSON.stringify({ error: err, id: postId }));
+			});
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/editpost") {
+		var editPostUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		var editPostId = parsePositiveInt(parsedUrl.query.postid);
+		if (!editPostUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		if (!editPostId) {
+			res.end(JSON.stringify({ error: "Post not found." }));
+			return;
+		}
+
+		readSmallBody(req, MAX_SMALL_BODY, function (err, body) {
+			if (err) {
+				res.end(JSON.stringify({ error: err }));
+				return;
+			}
+
+			var story = (body || "").trim();
+			if (story.length > MAX_STORY_LENGTH) {
+				res.end(JSON.stringify({ error: "Your post is too long. Max " + MAX_STORY_LENGTH + " chars. Yours is: " + story.length }));
+				return;
+			}
+
+			playerDatabase.editPost(editPostId, editPostUser.id, story, function (err) {
+				res.end(JSON.stringify({ error: err }));
+			});
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/deletepost") {
+		var deletePostUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		var deletePostId = parsePositiveInt(parsedUrl.query.postid);
+		if (!deletePostUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		if (!deletePostId) {
+			res.end(JSON.stringify({ error: "Post not found." }));
+			return;
+		}
+
+		playerDatabase.deletePost(deletePostId, deletePostUser.id, function (err) {
+			res.end(JSON.stringify({ error: err }));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/togglepostlike") {
+		var likeUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		var likePostId = parsePositiveInt(parsedUrl.query.postid);
+		if (!likeUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		if (!likePostId) {
+			res.end(JSON.stringify({ error: "Post not found." }));
+			return;
+		}
+
+		playerDatabase.togglePostLike(likePostId, likeUser.id, function (err, data) {
+			res.end(JSON.stringify({
+				error: err,
+				liked: data ? data.liked : false,
+				likeCount: data ? data.likeCount : 0
+			}));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/getpostcomments") {
+		var commentsViewer = parsedUrl.query.uKey ? sessions.getUser("uKey", parsedUrl.query.uKey) : null;
+		var commentsPostId = parsePositiveInt(parsedUrl.query.postid);
+		if (!commentsPostId) {
+			res.end(JSON.stringify({ error: "Post not found." }));
+			return;
+		}
+
+		playerDatabase.getPostComments(commentsPostId, commentsViewer ? commentsViewer.id : null, parsedUrl.query.limit, parsedUrl.query.offset, function (err, data) {
+			res.end(JSON.stringify({
+				error: err,
+				comments: data ? data.comments : [],
+				hasMore: data ? data.hasMore : false
+			}));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/addcomment") {
+		var addCommentUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		var addCommentPostId = parsePositiveInt(parsedUrl.query.postid);
+		if (!addCommentUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		if (!addCommentPostId) {
+			res.end(JSON.stringify({ error: "Post not found." }));
+			return;
+		}
+
+		readSmallBody(req, MAX_SMALL_BODY, function (err, body) {
+			if (err) {
+				res.end(JSON.stringify({ error: err }));
+				return;
+			}
+
+			var story = (body || "").trim();
+			if (!story) {
+				res.end(JSON.stringify({ error: "Comment cannot be empty." }));
+				return;
+			}
+			if (story.length > MAX_COMMENT_LENGTH) {
+				res.end(JSON.stringify({ error: "Your comment is too long. Max " + MAX_COMMENT_LENGTH + " chars. Yours is: " + story.length }));
+				return;
+			}
+
+			playerDatabase.addComment(addCommentPostId, addCommentUser.id, story, function (err, comment) {
+				res.end(JSON.stringify({ error: err, comment: comment }));
+			});
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/editcomment") {
+		var editCommentUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		var editCommentId = parsePositiveInt(parsedUrl.query.commentid);
+		if (!editCommentUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		if (!editCommentId) {
+			res.end(JSON.stringify({ error: "Comment not found." }));
+			return;
+		}
+
+		readSmallBody(req, MAX_SMALL_BODY, function (err, body) {
+			if (err) {
+				res.end(JSON.stringify({ error: err }));
+				return;
+			}
+
+			var story = (body || "").trim();
+			if (!story) {
+				res.end(JSON.stringify({ error: "Comment cannot be empty." }));
+				return;
+			}
+			if (story.length > MAX_COMMENT_LENGTH) {
+				res.end(JSON.stringify({ error: "Your comment is too long. Max " + MAX_COMMENT_LENGTH + " chars. Yours is: " + story.length }));
+				return;
+			}
+
+			playerDatabase.editComment(editCommentId, editCommentUser.id, story, function (err) {
+				res.end(JSON.stringify({ error: err }));
+			});
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/deletecomment") {
+		var deleteCommentUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		var deleteCommentId = parsePositiveInt(parsedUrl.query.commentid);
+		if (!deleteCommentUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		if (!deleteCommentId) {
+			res.end(JSON.stringify({ error: "Comment not found." }));
+			return;
+		}
+
+		playerDatabase.deleteComment(deleteCommentId, deleteCommentUser.id, function (err) {
+			res.end(JSON.stringify({ error: err }));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/addfriend") {
+		var addFriendUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		var friendId = parsePositiveInt(parsedUrl.query.friendid);
+		if (!addFriendUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		if (!friendId) {
+			res.end(JSON.stringify({ error: "User not found." }));
+			return;
+		}
+
+		playerDatabase.addFriend(addFriendUser.id, friendId, function (err) {
+			res.end(JSON.stringify({ error: err }));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/removefriend") {
+		var removeFriendUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		var removeFriendId = parsePositiveInt(parsedUrl.query.friendid);
+		if (!removeFriendUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		if (!removeFriendId) {
+			res.end(JSON.stringify({ error: "User not found." }));
+			return;
+		}
+
+		playerDatabase.removeFriend(removeFriendUser.id, removeFriendId, function (err) {
+			res.end(JSON.stringify({ error: err }));
 		});
 		return;
 	}

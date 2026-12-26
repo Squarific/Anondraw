@@ -66,7 +66,7 @@ Account.prototype.login = function login(email, unhashedPass, callback) {
 	}
 */
 Account.prototype.getProfileData = function getProfileData(id, callback) {
-	this.request("/getprofiledata", { id: id }, this.parseData.bind(this, callback));
+	this.request("/getprofiledata", { id: id, uKey: this.uKey }, this.parseData.bind(this, callback));
 };
 
 Account.prototype.getContestEntries = function getContestEntries(callback) {
@@ -134,6 +134,88 @@ Account.prototype.sharePicture = function sharePicture(image, story, type, callb
 		story: story,
 		type: type
 	}, image, this.parseData.bind(this, callback));
+};
+
+Account.prototype.getFeed = function getFeed(options, callback) {
+	options = options || {};
+	this.request("/getfeed", {
+		uKey: this.uKey,
+		scope: options.scope || "public",
+		userid: options.userid || "",
+		offset: options.offset || 0,
+		limit: options.limit || 10
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.createPost = function createPost(story, callback) {
+	this.request("/createpost", {
+		uKey: this.uKey
+	}, story, this.parseData.bind(this, callback));
+};
+
+Account.prototype.editPost = function editPost(postid, story, callback) {
+	this.request("/editpost", {
+		uKey: this.uKey,
+		postid: postid
+	}, story, this.parseData.bind(this, callback));
+};
+
+Account.prototype.deletePost = function deletePost(postid, callback) {
+	this.request("/deletepost", {
+		uKey: this.uKey,
+		postid: postid
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.togglePostLike = function togglePostLike(postid, callback) {
+	this.request("/togglepostlike", {
+		uKey: this.uKey,
+		postid: postid
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.getPostComments = function getPostComments(postid, offset, limit, callback) {
+	this.request("/getpostcomments", {
+		uKey: this.uKey,
+		postid: postid,
+		offset: offset || 0,
+		limit: limit || 10
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.addComment = function addComment(postid, story, callback) {
+	this.request("/addcomment", {
+		uKey: this.uKey,
+		postid: postid
+	}, story, this.parseData.bind(this, callback));
+};
+
+Account.prototype.editComment = function editComment(commentid, story, callback) {
+	this.request("/editcomment", {
+		uKey: this.uKey,
+		commentid: commentid
+	}, story, this.parseData.bind(this, callback));
+};
+
+Account.prototype.deleteComment = function deleteComment(commentid, callback) {
+	this.request("/deletecomment", {
+		uKey: this.uKey,
+		commentid: commentid
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.addFriend = function addFriend(friendid, callback) {
+	this.request("/addfriend", {
+		uKey: this.uKey,
+		friendid: friendid
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.removeFriend = function removeFriend(friendid, callback) {
+	this.request("/removefriend", {
+		uKey: this.uKey,
+		friendid: friendid
+	}, this.parseData.bind(this, callback));
 };
 
 Account.prototype.setCoordFavorite = function (newX, newY, x, y, name, room, callback) {

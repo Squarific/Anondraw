@@ -1,14 +1,14 @@
 Anondraw.prototype.createProfilePage = function createProfilePage (userid) {
 	var container = document.createElement("div");
 	container.className = "profilecontainer";
-	
+
 	container.appendChild(this.createTopBar());
-	
+
 	var content = container.appendChild(document.createElement("div"));
 	content.className = "profile";
-	
+
 	this.createProfile(userid, content);
-	
+
 	return container;
 };
 
@@ -22,7 +22,7 @@ Anondraw.prototype.createProfile = function createProfile (userid, content) {
 			content.classList.add("error");
 			return;
 		}
-		
+
 		data.profile.id = userid;
 		this.createProfileWithData(data.profile, content);
 	}.bind(this));
@@ -34,23 +34,23 @@ Anondraw.prototype.createProfile = function createProfile (userid, content) {
 Anondraw.prototype.createProfileWithData = function createProfileWithData (data, container) {
 	this.createProfileHeaderImage(data, container);
 	this.createProfilePicture(data, container);
-	
+
 	var contentContainer = container.appendChild(document.createElement("div"));
 	contentContainer.className = "contentcontainer";
-	
+
 	this.createProfileColumn(data, contentContainer);
 	this.createProfileFeed(data, contentContainer);
 };
 
 Anondraw.prototype.createProfileHeaderImage = function createProfileHeaderImage (data, container) {
 	var img = container.appendChild(document.createElement("img"));
-	
+
 	if (!data.headerImage) {
 		img.src = "images/profile/header.png";
 	} else {
 		img.src = this.getUserImageUrl(data.headerImage);
 	}
-	
+
 	img.alt = data.last_username + " header";
 	img.className = "header";
 };
@@ -58,22 +58,22 @@ Anondraw.prototype.createProfileHeaderImage = function createProfileHeaderImage 
 Anondraw.prototype.createProfilePicture = function createProfilePicture (data, container) {
 	var profilePicContainer = container.appendChild(document.createElement("div"));
 	profilePicContainer.className = "profilepiccontainer";
-	
+
 	if (this.account.id == data.id) {
 		this.createProfileEditButton(data, profilePicContainer);
 	}
-	
+
 	var img = profilePicContainer.appendChild(document.createElement("img"));
-	
+
 	if (!data.profileImage) {
 		img.src = "images/profile/profile.png";
 	} else {
 		img.src = this.getUserImageUrl(data.profileImage);
 	}
-	
+
 	img.alt = data.last_username + " profile picture";
 	img.className = "profilepic";
-	
+
 	var username = profilePicContainer.appendChild(document.createElement("h1"));
 	username.appendChild(document.createTextNode(data.last_username));
 };
@@ -88,7 +88,7 @@ Anondraw.prototype.openProfileEditWindow = function openProfileEditWindow (data)
 	var editWindow = this.gui.createWindow({ title: "Edit profile"});
 	var content = editWindow.appendChild(document.createElement("div"));
 	content.className = "content editwindow";
-	
+
 	this.createProfilePictureInput(content);
 	this.createProfileHeaderInput(content);
 	this.createProfileBioInput(data, content);
@@ -170,15 +170,15 @@ Anondraw.prototype.prepareProfileImageFile = function prepareProfileImageFile (f
 Anondraw.prototype.createProfileBioInput = function createProfileBioInput (data, content) {
 	var title = content.appendChild(document.createElement("h3"));
 	title.appendChild(document.createTextNode("Change profile bio"));
-	
+
 	var status = content.appendChild(document.createElement("span"));
 	status.className = "status";
-	
+
 	var textarea = content.appendChild(document.createElement("textarea"));
 	textarea.maxLength = 4096;
 	textarea.placeholder = "Tell people about yourself...";
 	textarea.value = data.bio || "";
-	
+
 	var a = content.appendChild(document.createElement("div"));
 	a.className = "button";
 	a.appendChild(document.createTextNode("Update"));
@@ -189,7 +189,7 @@ Anondraw.prototype.createProfileBioInput = function createProfileBioInput (data,
 
 		this.account.setBio(textarea.value, function (err, data) {
 			status.classList.remove("disabled");
-			
+
 			if (err || !data || data.err || data.error) {
 				status.appendChild(document.createTextNode(err || (data && (data.err || data.error)) || "Could not update bio."));
 				status.classList.add("error");
@@ -206,10 +206,10 @@ Anondraw.prototype.createProfileBioInput = function createProfileBioInput (data,
 Anondraw.prototype.createProfilePictureInput = function createProfilePictureInput (content) {
 	var title = content.appendChild(document.createElement("h3"));
 	title.appendChild(document.createTextNode("Change profile picture (cropped to 1:1, 512x512)"));
-	
+
 	var status = content.appendChild(document.createElement("span"));
 	status.className = "status";
-	
+
 	var input = content.appendChild(document.createElement("input"));
 	input.type = "file";
 	input.accept = "image/*";
@@ -226,17 +226,17 @@ Anondraw.prototype.createProfilePictureInput = function createProfilePictureInpu
 		preview.src = URL.createObjectURL(input.files[0]);
 		preview.style.display = "block";
 	});
-	
+
 	var a = content.appendChild(document.createElement("div"));
 	a.className = "button";
 	a.appendChild(document.createTextNode("Upload"));
-	
+
 	
 	a.addEventListener("click", function () {
 		status.classList.add("disabled");
 		while (status.firstChild) status.removeChild(status.firstChild);
 		status.classList.remove("error");
-		
+
 		if (!input.files[0]) {
 			status.classList.remove("disabled");
 			status.appendChild(document.createTextNode("Please select an image first."));
@@ -259,9 +259,9 @@ Anondraw.prototype.createProfilePictureInput = function createProfilePictureInpu
 					status.classList.add("error");
 					return;
 				}
-				
+
 				status.appendChild(document.createTextNode("Profile picture updated!"));
-				
+
 				// Force the page to refresh
 				this.router.navigate("/404");
 				this.router.navigate("/profile");
@@ -273,10 +273,10 @@ Anondraw.prototype.createProfilePictureInput = function createProfilePictureInpu
 Anondraw.prototype.createProfileHeaderInput = function createProfileHeaderInput (content) {
 	var title = content.appendChild(document.createElement("h3"));
 	title.appendChild(document.createTextNode("Change profile header (cropped to 4:1, 1200x300)"));
-	
+
 	var status = content.appendChild(document.createElement("span"));
 	status.className = "status";
-	
+
 	var input = content.appendChild(document.createElement("input"));
 	input.type = "file";
 	input.accept = "image/*";
@@ -293,7 +293,7 @@ Anondraw.prototype.createProfileHeaderInput = function createProfileHeaderInput 
 		preview.src = URL.createObjectURL(input.files[0]);
 		preview.style.display = "block";
 	});
-	
+
 	var a = content.appendChild(document.createElement("div"));
 	a.className = "button";
 	a.appendChild(document.createTextNode("Upload"));
@@ -301,7 +301,7 @@ Anondraw.prototype.createProfileHeaderInput = function createProfileHeaderInput 
 		status.classList.add("disabled");
 		while (status.firstChild) status.removeChild(status.firstChild);
 		status.classList.remove("error");
-		
+
 		if (!input.files[0]) {
 			status.classList.remove("disabled");
 			status.appendChild(document.createTextNode("Please select an image first."));
@@ -324,9 +324,9 @@ Anondraw.prototype.createProfileHeaderInput = function createProfileHeaderInput 
 					status.classList.add("error");
 					return;
 				}
-				
+
 				status.appendChild(document.createTextNode("Header image updated!"));
-				
+
 				// Force the page to refresh
 				this.router.navigate("/404");
 				this.router.navigate("/profile");
@@ -338,10 +338,54 @@ Anondraw.prototype.createProfileHeaderInput = function createProfileHeaderInput 
 Anondraw.prototype.createProfileColumn = function createProfileColumn (data, container) {
 	var column = container.appendChild(document.createElement("div"));
 	column.className = "column";
-	
+
 	this.createProfileBio(data, column);
+	this.createProfileFriendAction(data, column);
 	this.createSendMessage(data, column);
 	this.createGeneralInfo(data, column);
+};
+
+Anondraw.prototype.createProfileFriendAction = function createProfileFriendAction (data, container) {
+	if (!this.account.uKey || this.account.id == data.id) return;
+
+	var button = container.appendChild(document.createElement("div"));
+	button.className = "button sendmessage friendbutton";
+
+	var status = container.appendChild(document.createElement("span"));
+	status.className = "friendstatus";
+
+	function updateButton () {
+		button.textContent = data.isFriend ? "Remove friend" : "Add friend";
+	}
+
+	updateButton();
+
+	button.addEventListener("click", function () {
+		if (button.classList.contains("friendbutton-busy")) return;
+
+		button.classList.add("friendbutton-busy");
+		status.className = "friendstatus";
+		status.textContent = "";
+
+		var action = data.isFriend ? "removeFriend" : "addFriend";
+		this.account[action](data.id, function (err, response) {
+			button.classList.remove("friendbutton-busy");
+
+			if (err || !response || response.error) {
+				status.className = "friendstatus error";
+				status.textContent = err || (response && response.error) || "Could not update friend.";
+				return;
+			}
+
+			data.isFriend = !data.isFriend;
+			data.friendCount = Math.max(0, (data.friendCount || 0) + (data.isFriend ? 1 : -1));
+			updateButton();
+
+			var countNode = document.querySelector(".profile .friend-count-value");
+			if (countNode) countNode.textContent = data.friendCount;
+			status.textContent = data.isFriend ? "Friend added." : "Friend removed.";
+		}.bind(this));
+	}.bind(this));
 };
 
 Anondraw.prototype.createSendMessage = function createSendMessage (data, container) {
@@ -350,7 +394,7 @@ Anondraw.prototype.createSendMessage = function createSendMessage (data, contain
 	a.appendChild(document.createTextNode("Send Message"));
 	a.href = "messages/" + data.id + "/" + data.last_username;
 	a.setAttribute("data-navigo", "");
-	
+
 	this.router.updatePageLinks();
 };
 
@@ -360,22 +404,29 @@ Anondraw.prototype.createGeneralInfo = function createGeneralInfo (data, contain
 
 	var h2 = bio.appendChild(document.createElement("h2"));
 	h2.appendChild(document.createTextNode("General Info"));
-	
+
+	var h3 = bio.appendChild(document.createElement("h3"));
+	h3.appendChild(document.createTextNode("Friends"));
+
+	var friendCount = bio.appendChild(document.createElement("span"));
+	friendCount.className = "friend-count-value";
+	friendCount.appendChild(document.createTextNode(data.friendCount || 0));
+
 	var h3 = bio.appendChild(document.createElement("h3"));
 	h3.appendChild(document.createTextNode("Reputation"));
-	
+
 	var reputation = bio.appendChild(document.createElement("span"));
 	reputation.appendChild(document.createTextNode(data.reputation));
-	
+
 	var h3 = bio.appendChild(document.createElement("h3"));
 	h3.appendChild(document.createTextNode("Last Online"));
-	
+
 	var lastonline = bio.appendChild(document.createElement("span"));
 	lastonline.appendChild(document.createTextNode((new Date(data.last_online)).toLocaleString()));
-	
+
 	var h3 = bio.appendChild(document.createElement("h3"));
 	h3.appendChild(document.createTextNode("Registered"));
-	
+
 	var registered = bio.appendChild(document.createElement("span"));
 	if (!data.registered) registered.appendChild(document.createTextNode("Since the beginning of time"));
 	else registered.appendChild(document.createTextNode((new Date(data.registered)).toLocaleString()));
@@ -384,12 +435,12 @@ Anondraw.prototype.createGeneralInfo = function createGeneralInfo (data, contain
 Anondraw.prototype.createProfileBio = function createProfileBio (data, container) {
 	var bio = container.appendChild(document.createElement("div"));
 	bio.className = "bio";
-	
+
 	var h2 = bio.appendChild(document.createElement("h2"));
 	h2.appendChild(document.createTextNode("Bio"));
-	
+
 	if (!data.bio) return;
-	
+
 	var splitBio = data.bio.split("\n");
 	for (var k = 0; k < splitBio.length; k++) {
 		bio.appendChild(document.createTextNode(splitBio[k]));
@@ -399,11 +450,12 @@ Anondraw.prototype.createProfileBio = function createProfileBio (data, container
 
 Anondraw.prototype.createProfileFeed = function createProfileFeed (data, container) {
 	var feed = container.appendChild(document.createElement("div"));
-	feed.className = "feed showstories";
-	
-	for (var k = 0; k < data.stories.length; k++) {
-		data.stories[k].last_username = data.last_username;
-		feed.appendChild(this.createPictureStoryDom(data.stories[k]));
-	}
+	feed.className = "feed";
+
+	this.createFeedList(feed, {
+		scope: "profile",
+		userid: data.id,
+		limit: 10
+	});
 };
 

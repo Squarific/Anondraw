@@ -203,8 +203,8 @@ PlayerDatabase.prototype.vote = function vote(userid, imageid, callback) {
 	});
 };
 
-PlayerDatabase.prototype.getProfileData = function getProfileData(userid, callback) {
-	this.database.query("SELECT last_username, bio, last_online, register_datetime as registered, headerImage, profileImage, (SELECT COALESCE(SUM(weight),0) FROM reputations WHERE to_id = ?) as reputation FROM users WHERE id = ?", [userid, userid], function (err, rows) {
+PlayerDatabase.prototype.getProfileData = function getProfileData(userid, viewerId, callback) {
+	this.database.query("SELECT last_username, bio, last_online, register_datetime as registered, headerImage, profileImage, (SELECT COALESCE(SUM(weight),0) FROM reputations WHERE to_id = ?) as reputation, (SELECT COUNT(*) FROM friendlist WHERE from_id = users.id) as friendCount FROM users WHERE id = ?", [userid, userid], function (err, rows) {
 		if (err) {
 			console.log("GETPROFILEDATA DB ERROR", err, userid);
 			callback("Database error, couldn't get profile.");
@@ -216,16 +216,23 @@ PlayerDatabase.prototype.getProfileData = function getProfileData(userid, callba
 			return;
 		}
 
-		this.database.query("SELECT * FROM imageposts WHERE userid = ? ORDER BY created DESC", [userid], function (err, storyRows) {
+		var profile = rows[0];
+		profile.isFriend = false;
+
+		if (!viewerId || viewerId == userid) {
+			callback(null, profile);
+			return;
+		}
+
+		this.database.query("SELECT 1 FROM friendlist WHERE from_id = ? AND to_id = ? LIMIT 1", [viewerId, userid], function (err, friendRows) {
 			if (err) {
-				console.log("GETPROFILEDATA DB ERROR", err, userid);
-				callback("Database error, couldn't get profile stories.");
+				console.log("GETPROFILEDATA FRIEND DB ERROR", err, userid, viewerId);
+				callback("Database error, couldn't get profile.");
 				return;
 			}
 
-			storyRows = storyRows || [];
-			rows[0].stories = storyRows;
-			callback(null, rows[0]);
+			profile.isFriend = !!(friendRows && friendRows.length);
+			callback(null, profile);
 		});
 	}.bind(this));
 };
@@ -261,20 +268,21 @@ PlayerDatabase.prototype.enterContest = function enterContest(userid, imageid, t
 };
 
 PlayerDatabase.prototype.sharePicture = function sharePicture(userid, postid, story, type, callback) {
-	var query = "INSERT INTO imageposts (userid, image, story, created) VALUES (?, ?, ?, ?);";
-	var queryargs = [userid, postid, story, new Date()];
+	if (type == "header" || type == "profile") {
+		var column = type == "header" ? "headerImage" : "profileImage";
+		this.database.query("UPDATE users SET " + column + " = ? WHERE id = ?", [postid, userid], function (err) {
+			if (err) {
+				console.log("SHAREPICTURE DB ERROR", err, userid, postid, type);
+				callback("Couldn't update profile image, a database error occured.");
+				return;
+			}
 
-	if (type == "header") {
-		query += "UPDATE users SET headerImage = ? WHERE id = ?;";
-		queryargs.push(postid);
-		queryargs.push(userid);
-	} else if (type == "profile") {
-		query += "UPDATE users SET profileImage = ? WHERE id = ?;";
-		queryargs.push(postid);
-		queryargs.push(userid);
+			callback(null);
+		});
+		return;
 	}
 
-	this.database.query(query, queryargs, function (err) {
+	this.database.query("INSERT INTO imageposts (userid, image, story, posttype, created) VALUES (?, ?, ?, 'story', ?);", [userid, postid, story, new Date()], function (err) {
 		if (err) {
 			callback("Couldn't share picture, a database error occured.");
 			console.log("SHAREPICTURE DB ERROR", err, userid, postid, story);
@@ -286,7 +294,7 @@ PlayerDatabase.prototype.sharePicture = function sharePicture(userid, postid, st
 };
 
 PlayerDatabase.prototype.getPictureStories = function getPictureStories(callback) {
-	this.database.query("SELECT userid, last_username, image, story, created FROM imageposts JOIN users ON imageposts.userid = users.id ORDER BY created DESC LIMIT 50", function (err, rows) {
+	this.database.query("SELECT p.id, p.userid, u.last_username, p.image, p.story, p.created FROM imageposts p JOIN users u ON p.userid = u.id WHERE p.posttype = 'story' AND p.deleted_at IS NULL ORDER BY p.created DESC, p.id DESC LIMIT 50", function (err, rows) {
 		if (err) {
 			callback("Database error #GP1");
 			console.log("GETPICTURESSTORIES DB ERR", err);
@@ -294,6 +302,353 @@ PlayerDatabase.prototype.getPictureStories = function getPictureStories(callback
 		}
 
 		callback(null, rows);
+	});
+};
+
+PlayerDatabase.prototype.createPost = function createPost(userid, story, callback) {
+	this.database.query("INSERT INTO imageposts (userid, image, story, posttype, created) VALUES (?, NULL, ?, 'story', ?)", [userid, story, new Date()], function (err, result) {
+		if (err) {
+			console.log("CREATEPOST DB ERROR", err, userid);
+			callback("Could not create post, a database error occured.");
+			return;
+		}
+
+		callback(null, result.insertId);
+	});
+};
+
+PlayerDatabase.prototype.getFeed = function getFeed(options, callback) {
+	var scope = options.scope || "public";
+	var viewerId = options.viewerId || null;
+	var userid = options.userid || null;
+	var limit = parseInt(options.limit, 10);
+	if (isNaN(limit) || limit < 1) limit = 20;
+	if (limit > 50) limit = 50;
+	var offset = parseInt(options.offset, 10);
+	if (isNaN(offset) || offset < 0) offset = 0;
+
+	var where = ["p.posttype = 'story'", "p.deleted_at IS NULL"];
+	var args = [];
+
+	if (scope == "profile") {
+		if (!userid) {
+			callback("Profile not found!");
+			return;
+		}
+		where.push("p.userid = ?");
+		args.push(userid);
+	} else if (scope == "friends") {
+		if (!viewerId) {
+			callback("You need to be logged in to view the friends feed.");
+			return;
+		}
+		where.push("(p.userid = ? OR p.userid IN (SELECT to_id FROM friendlist WHERE from_id = ?))");
+		args.push(viewerId, viewerId);
+	} else if (scope != "public") {
+		callback("Unknown feed.");
+		return;
+	}
+
+	var query = "SELECT p.id, p.userid, u.last_username, p.image, p.story, p.posttype, p.created, p.edited_at, " +
+		"(SELECT COUNT(*) FROM imagepost_likes l WHERE l.postid = p.id) AS likeCount, " +
+		"(SELECT COUNT(*) FROM imagepost_comments c WHERE c.postid = p.id AND c.deleted_at IS NULL) AS commentCount, " +
+		"EXISTS(SELECT 1 FROM imagepost_likes l WHERE l.postid = p.id AND l.userid = ?) AS liked " +
+		"FROM imageposts p JOIN users u ON p.userid = u.id WHERE " + where.join(" AND ") + " " +
+		"ORDER BY p.created DESC, p.id DESC LIMIT " + (limit + 1) + " OFFSET " + offset;
+
+	this.database.query(query, [viewerId || 0].concat(args), function (err, rows) {
+		if (err) {
+			console.log("GETFEED DB ERROR", err, scope, userid, viewerId);
+			callback("Could not load the feed.");
+			return;
+		}
+
+		rows = rows || [];
+		var hasMore = rows.length > limit;
+		if (hasMore) rows = rows.slice(0, limit);
+
+		for (var k = 0; k < rows.length; k++) {
+			rows[k].liked = !!rows[k].liked;
+			rows[k].edited = !!rows[k].edited_at;
+			rows[k].isOwner = !!viewerId && rows[k].userid == viewerId;
+			delete rows[k].edited_at;
+		}
+
+		callback(null, { posts: rows, hasMore: hasMore });
+	});
+};
+
+PlayerDatabase.prototype.editPost = function editPost(postid, userid, story, callback) {
+	this.database.query("SELECT story, image FROM imageposts WHERE id = ? AND userid = ? AND posttype = 'story' AND deleted_at IS NULL", [postid, userid], function (err, rows) {
+		if (err) {
+			console.log("EDITPOST LOOKUP DB ERROR", err, postid, userid);
+			callback("Could not edit post, a database error occured.");
+			return;
+		}
+
+		if (!rows || !rows[0]) {
+			callback("Post not found.");
+			return;
+		}
+
+		if (!story && !rows[0].image) {
+			callback("Post text cannot be empty.");
+			return;
+		}
+
+		if (rows[0].story == story) {
+			callback(null);
+			return;
+		}
+
+		this.database.query("INSERT INTO imagepost_revisions (postid, story, edited_by, archived_at) VALUES (?, ?, ?, ?); UPDATE imageposts SET story = ?, edited_at = ? WHERE id = ? AND userid = ? AND deleted_at IS NULL;", [postid, rows[0].story, userid, new Date(), story, new Date(), postid, userid], function (err) {
+			if (err) {
+				console.log("EDITPOST DB ERROR", err, postid, userid);
+				callback("Could not edit post, a database error occured.");
+				return;
+			}
+
+			callback(null);
+		});
+	}.bind(this));
+};
+
+PlayerDatabase.prototype.deletePost = function deletePost(postid, userid, callback) {
+	this.database.query("UPDATE imageposts SET deleted_at = ? WHERE id = ? AND userid = ? AND posttype = 'story' AND deleted_at IS NULL", [new Date(), postid, userid], function (err, result) {
+		if (err) {
+			console.log("DELETEPOST DB ERROR", err, postid, userid);
+			callback("Could not delete post, a database error occured.");
+			return;
+		}
+
+		if (!result || !result.affectedRows) {
+			callback("Post not found.");
+			return;
+		}
+
+		callback(null);
+	});
+};
+
+PlayerDatabase.prototype.getPostComments = function getPostComments(postid, viewerId, limit, offset, callback) {
+	limit = parseInt(limit, 10);
+	if (isNaN(limit) || limit < 1) limit = 20;
+	if (limit > 50) limit = 50;
+	offset = parseInt(offset, 10);
+	if (isNaN(offset) || offset < 0) offset = 0;
+
+	this.database.query("SELECT id FROM imageposts WHERE id = ? AND posttype = 'story' AND deleted_at IS NULL", [postid], function (err, rows) {
+		if (err) {
+			console.log("GETPOSTCOMMENTS POST DB ERROR", err, postid);
+			callback("Could not load comments, a database error occured.");
+			return;
+		}
+
+		if (!rows || !rows[0]) {
+			callback("Post not found.");
+			return;
+		}
+
+		var query = "SELECT c.id, c.postid, c.userid, c.story, c.created, c.edited_at, u.last_username " +
+			"FROM imagepost_comments c JOIN users u ON c.userid = u.id " +
+			"WHERE c.postid = ? AND c.deleted_at IS NULL " +
+			"ORDER BY c.created DESC, c.id DESC LIMIT " + (limit + 1) + " OFFSET " + offset;
+
+		this.database.query(query, [postid], function (err, rows) {
+			if (err) {
+				console.log("GETPOSTCOMMENTS DB ERROR", err, postid);
+				callback("Could not load comments, a database error occured.");
+				return;
+			}
+
+			rows = rows || [];
+			var hasMore = rows.length > limit;
+			if (hasMore) rows = rows.slice(0, limit);
+
+			for (var k = 0; k < rows.length; k++) {
+				rows[k].edited = !!rows[k].edited_at;
+				rows[k].isOwner = !!viewerId && rows[k].userid == viewerId;
+				delete rows[k].edited_at;
+			}
+
+			callback(null, { comments: rows, hasMore: hasMore });
+		});
+	}.bind(this));
+};
+
+PlayerDatabase.prototype.addComment = function addComment(postid, userid, story, callback) {
+	this.database.query("SELECT id FROM imageposts WHERE id = ? AND posttype = 'story' AND deleted_at IS NULL", [postid], function (err, rows) {
+		if (err) {
+			console.log("ADDCOMMENT POST DB ERROR", err, postid, userid);
+			callback("Could not add comment, a database error occured.");
+			return;
+		}
+
+		if (!rows || !rows[0]) {
+			callback("Post not found.");
+			return;
+		}
+
+		this.database.query("INSERT INTO imagepost_comments (postid, userid, story, created) VALUES (?, ?, ?, ?)", [postid, userid, story, new Date()], function (err, result) {
+			if (err) {
+				console.log("ADDCOMMENT DB ERROR", err, postid, userid);
+				callback("Could not add comment, a database error occured.");
+				return;
+			}
+
+			this.getName(userid, function (err, username) {
+				if (err) {
+					callback("Could not add comment, a database error occured.");
+					return;
+				}
+
+				callback(null, {
+					id: result.insertId,
+					postid: postid,
+					userid: userid,
+					last_username: username,
+					story: story,
+					created: new Date(),
+					edited: false,
+					isOwner: true
+				});
+			});
+		}.bind(this));
+	}.bind(this));
+};
+
+PlayerDatabase.prototype.editComment = function editComment(commentid, userid, story, callback) {
+	this.database.query("SELECT c.story FROM imagepost_comments c JOIN imageposts p ON c.postid = p.id WHERE c.id = ? AND c.userid = ? AND c.deleted_at IS NULL AND p.deleted_at IS NULL", [commentid, userid], function (err, rows) {
+		if (err) {
+			console.log("EDITCOMMENT LOOKUP DB ERROR", err, commentid, userid);
+			callback("Could not edit comment, a database error occured.");
+			return;
+		}
+
+		if (!rows || !rows[0]) {
+			callback("Comment not found.");
+			return;
+		}
+
+		if (rows[0].story == story) {
+			callback(null);
+			return;
+		}
+
+		this.database.query("INSERT INTO imagepost_comment_revisions (commentid, story, edited_by, archived_at) VALUES (?, ?, ?, ?); UPDATE imagepost_comments SET story = ?, edited_at = ? WHERE id = ? AND userid = ? AND deleted_at IS NULL;", [commentid, rows[0].story, userid, new Date(), story, new Date(), commentid, userid], function (err) {
+			if (err) {
+				console.log("EDITCOMMENT DB ERROR", err, commentid, userid);
+				callback("Could not edit comment, a database error occured.");
+				return;
+			}
+
+			callback(null);
+		});
+	}.bind(this));
+};
+
+PlayerDatabase.prototype.deleteComment = function deleteComment(commentid, userid, callback) {
+	this.database.query("UPDATE imagepost_comments c JOIN imageposts p ON c.postid = p.id SET c.deleted_at = ? WHERE c.id = ? AND c.userid = ? AND c.deleted_at IS NULL AND p.deleted_at IS NULL", [new Date(), commentid, userid], function (err, result) {
+		if (err) {
+			console.log("DELETECOMMENT DB ERROR", err, commentid, userid);
+			callback("Could not delete comment, a database error occured.");
+			return;
+		}
+
+		if (!result || !result.affectedRows) {
+			callback("Comment not found.");
+			return;
+		}
+
+		callback(null);
+	});
+};
+
+PlayerDatabase.prototype.togglePostLike = function togglePostLike(postid, userid, callback) {
+	this.database.query("SELECT id FROM imageposts WHERE id = ? AND posttype = 'story' AND deleted_at IS NULL", [postid], function (err, rows) {
+		if (err) {
+			console.log("TOGGLEPOSTLIKE POST DB ERROR", err, postid, userid);
+			callback("Could not update like, a database error occured.");
+			return;
+		}
+
+		if (!rows || !rows[0]) {
+			callback("Post not found.");
+			return;
+		}
+
+		this.database.query("SELECT 1 FROM imagepost_likes WHERE postid = ? AND userid = ?", [postid, userid], function (err, rows) {
+			if (err) {
+				console.log("TOGGLEPOSTLIKE LOOKUP DB ERROR", err, postid, userid);
+				callback("Could not update like, a database error occured.");
+				return;
+			}
+
+			var liked = !(rows && rows.length);
+			var query = liked ? "INSERT INTO imagepost_likes (postid, userid, created) VALUES (?, ?, ?)" : "DELETE FROM imagepost_likes WHERE postid = ? AND userid = ?";
+			var args = liked ? [postid, userid, new Date()] : [postid, userid];
+
+			this.database.query(query, args, function (err) {
+				if (err) {
+					console.log("TOGGLEPOSTLIKE DB ERROR", err, postid, userid);
+					callback("Could not update like, a database error occured.");
+					return;
+				}
+
+				this.database.query("SELECT COUNT(*) AS likeCount FROM imagepost_likes WHERE postid = ?", [postid], function (err, rows) {
+					if (err) {
+						console.log("TOGGLEPOSTLIKE COUNT DB ERROR", err, postid);
+						callback("Could not update like, a database error occured.");
+						return;
+					}
+
+					callback(null, { liked: liked, likeCount: rows[0].likeCount });
+				});
+			}.bind(this));
+		}.bind(this));
+	}.bind(this));
+};
+
+PlayerDatabase.prototype.addFriend = function addFriend(userid, friendid, callback) {
+	if (userid == friendid) {
+		callback("You cannot add yourself as a friend.");
+		return;
+	}
+
+	this.database.query("SELECT id FROM users WHERE id = ?", [friendid], function (err, rows) {
+		if (err) {
+			console.log("ADDFRIEND USER DB ERROR", err, userid, friendid);
+			callback("Could not add friend, a database error occured.");
+			return;
+		}
+
+		if (!rows || !rows[0]) {
+			callback("User not found.");
+			return;
+		}
+
+		var now = new Date();
+		this.database.query("INSERT INTO friendlist (from_id, to_id, friendtime) SELECT ?, ?, ? FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM friendlist WHERE from_id = ? AND to_id = ?); INSERT INTO friendlist (from_id, to_id, friendtime) SELECT ?, ?, ? FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM friendlist WHERE from_id = ? AND to_id = ?);", [userid, friendid, now, userid, friendid, friendid, userid, now, friendid, userid], function (err) {
+			if (err) {
+				console.log("ADDFRIEND DB ERROR", err, userid, friendid);
+				callback("Could not add friend, a database error occured.");
+				return;
+			}
+
+			callback(null);
+		});
+	}.bind(this));
+};
+
+PlayerDatabase.prototype.removeFriend = function removeFriend(userid, friendid, callback) {
+	this.database.query("DELETE FROM friendlist WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?)", [userid, friendid, friendid, userid], function (err) {
+		if (err) {
+			console.log("REMOVEFRIEND DB ERROR", err, userid, friendid);
+			callback("Could not remove friend, a database error occured.");
+			return;
+		}
+
+		callback(null);
 	});
 };
 
