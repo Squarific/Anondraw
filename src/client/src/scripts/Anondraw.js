@@ -59,6 +59,12 @@ Anondraw.prototype.createSideMenu = function createSideMenu () {
 			navigo: true
 		},
 		{
+			icon: "feed",
+			text: "Feed",
+			href: "/feed",
+			navigo: true
+		},
+		{
 			icon: "th",
 			text: "Gallery",
 			href: "/gallery",
@@ -129,7 +135,7 @@ Anondraw.prototype.createRouter = function createRouter () {
 		ga('send', 'pageview');
 	}.bind(this))
 	.on('/feed*', function () {
-		this.setContent(document.createTextNode("Feed"));
+		this.setContent(this.createFeed());
 		ga('set', 'page', '/feed');
 		ga('send', 'pageview');
 	}.bind(this))

@@ -1,0 +1,434 @@
+.feedpagecontainer {
+	display: flex;
+	flex-direction: column;
+	min-height: 100%;
+}
+
+.feedpage {
+	width: 70em;
+	max-width: 90%;
+	margin: 3em auto 5em;
+	color: #364350;
+}
+
+.feedpage-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 1em;
+	margin-bottom: 1em;
+}
+
+.feedpage-header h1 {
+	margin: 0;
+	color: #364350;
+}
+
+.feed-tabs {
+	display: flex;
+	gap: 0.5em;
+}
+
+.feed-tab {
+	border: none;
+	cursor: pointer;
+	font: inherit;
+	padding: 0.65em 1.2em;
+	border-radius: 0.2em;
+	background: #364350;
+	color: #eef2f5;
+}
+
+.feed-tab:hover {
+	background: #485869;
+}
+
+.feed-tab.active {
+	background: #6c987d;
+}
+
+.feed-tab:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+.feed-composer {
+	display: flex;
+	flex-direction: column;
+	gap: 0.6em;
+	padding: 1em;
+	margin-bottom: 1em;
+	border-radius: 0.2em;
+	background: #556779;
+	color: #eef2f5;
+	box-shadow: 1px 1px 10px 0 #a5afb9;
+}
+
+.feed-composer textarea,
+.feed-post-edit textarea,
+.feed-comment-edit textarea,
+.feed-comment-composer textarea {
+	width: 100%;
+	box-sizing: border-box;
+	padding: 0.6em;
+	border: 1px solid #364350;
+	border-radius: 0.2em;
+	font: inherit;
+	resize: vertical;
+}
+
+.feed-composer textarea {
+	min-height: 5em;
+}
+
+.feed-composer-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.6em;
+}
+
+.feed-composer-button,
+.feed-load-more {
+	border: none;
+	cursor: pointer;
+	font: inherit;
+	padding: 0.6em 1.2em;
+	border-radius: 0.2em;
+	background: #6c987d;
+	color: white;
+}
+
+.feed-composer-button:hover,
+.feed-load-more:hover {
+	background: #89b59a;
+}
+
+.feed-composer-button:disabled,
+.feed-load-more:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.feed-list {
+	display: flex;
+	flex-direction: column;
+	gap: 1em;
+}
+
+.feed-post {
+	padding: 1em;
+	border-radius: 0.2em;
+	background: #556779;
+	color: #eef2f5;
+	box-shadow: 1px 1px 10px 0 #a5afb9;
+}
+
+.feed-post-header {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 0.6em;
+	margin-bottom: 0.7em;
+}
+
+.feed-post-author,
+.feed-comment-author {
+	color: #fff;
+	font-weight: bold;
+	text-decoration: none;
+}
+
+.feed-post-author {
+	font-size: 1.1em;
+}
+
+.feed-post-author:hover,
+.feed-comment-author:hover {
+	text-decoration: underline;
+}
+
+.feed-post-time,
+.feed-post-edited,
+.feed-comment-time,
+.feed-comment-edited {
+	font-size: 0.85em;
+	color: #becad6;
+}
+
+.feed-post-content {
+	display: flex;
+	align-items: flex-start;
+	flex-wrap: wrap;
+	gap: 1em;
+}
+
+.feed-post-text {
+	flex: 1 1 16em;
+	line-height: 1.45;
+	word-break: break-word;
+}
+
+.feed-post-image {
+	flex: 0 1 22em;
+	max-width: 100%;
+}
+
+.feed-post-image a {
+	display: block;
+}
+
+.feed-post-image img {
+	display: block;
+	max-width: 100%;
+	max-height: 22em;
+	margin: auto;
+	border-radius: 0.2em;
+	background-image: url(images/transparent.png);
+}
+
+.feed-post-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.5em;
+	margin-top: 1em;
+	padding-top: 0.7em;
+	border-top: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.feed-action {
+	border: none;
+	cursor: pointer;
+	font: inherit;
+	font-size: 0.9em;
+	padding: 0.45em 0.8em;
+	border-radius: 0.2em;
+	background: #364350;
+	color: #eef2f5;
+	text-decoration: none;
+}
+
+.feed-action:hover {
+	background: #485869;
+}
+
+.feed-action.liked {
+	background: #6c987d;
+}
+
+.feed-action:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.feed-action-danger:hover {
+	background: #6b3232;
+}
+
+.feed-post-status,
+.feed-comments-footer,
+.feed-comment-edit,
+.feed-comment-composer {
+	margin-top: 0.7em;
+}
+
+.feed-post-status {
+	font-size: 0.9em;
+	color: #dbe6ef;
+}
+
+.feed-post-status:empty {
+	display: none;
+}
+
+.feed-post-status.error,
+.feed-status.error,
+.friendstatus.error {
+	background: transparent !important;
+}
+
+.feed-post-status.error {
+	color: #ffd0d0;
+}
+
+.feed-post-edit,
+.feed-post-comments {
+	margin-top: 1em;
+	padding-top: 1em;
+	border-top: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.feed-post-edit textarea,
+.feed-comment-edit textarea {
+	min-height: 4em;
+}
+
+.feed-post-edit-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5em;
+	margin-top: 0.5em;
+}
+
+.feed-comments-list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.6em;
+}
+
+.feed-comments-footer {
+	text-align: center;
+}
+
+.feed-comment {
+	padding: 0.7em;
+	border-radius: 0.2em;
+	background: #364350;
+}
+
+.feed-comment-header {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 0.5em;
+}
+
+.feed-comment-actions {
+	display: flex;
+	gap: 0.4em;
+	margin-left: auto;
+}
+
+.feed-comment-action {
+	border: none;
+	cursor: pointer;
+	font: inherit;
+	font-size: 0.8em;
+	padding: 0;
+	background: transparent;
+	color: #becad6;
+	text-decoration: underline;
+}
+
+.feed-comment-action:hover {
+	color: #fff;
+}
+
+.feed-comment-text {
+	margin-top: 0.4em;
+	line-height: 1.4;
+	word-break: break-word;
+}
+
+.feed-comment-composer {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0.5em;
+}
+
+.feed-login-note {
+	margin-top: 0.7em;
+	font-size: 0.9em;
+	color: #becad6;
+}
+
+.feed-list-footer {
+	margin-top: 1em;
+	text-align: center;
+}
+
+.feedpage .feed-list-footer .feed-status {
+	display: block;
+	margin-bottom: 0.5em;
+	font-size: 0.95em;
+	color: #364350;
+}
+
+.feedpage .feed-list-footer .feed-status:empty {
+	display: none;
+}
+
+.feedpage .feed-list-footer .feed-status.error {
+	color: #8b1e1e;
+}
+
+.feed-composer .feed-status {
+	font-size: 0.9em;
+	color: #eef2f5;
+}
+
+.feed-composer .feed-status.error {
+	color: #ffd0d0;
+}
+
+.feed-status.error,
+.friendstatus.error {
+	background: transparent !important;
+}
+
+.profile .feed .feed-status {
+	display: block;
+	margin-bottom: 0.5em;
+	color: #eef2f5;
+}
+
+.profile .feed .feed-status:empty {
+	display: none;
+}
+
+.profile .feed .feed-status.error {
+	color: #ffd0d0;
+}
+
+.profile .feed .feed-composer-button,
+.profile .feed .feed-load-more {
+	display: inline-block;
+	padding: 0.6em 1.2em;
+	margin: 0.25em;
+}
+
+@media (max-width: 750px) {
+	.feedpage {
+		width: 100%;
+		max-width: 100%;
+		margin: 1em 0;
+		padding: 0 0.6em;
+		box-sizing: border-box;
+	}
+
+	.feedpage-header {
+		align-items: flex-start;
+	}
+
+	.feed-tabs {
+		width: 100%;
+	}
+
+	.feed-tab {
+		flex: 1;
+	}
+
+	.feed-post {
+		padding: 0.8em;
+	}
+
+	.feed-post-content {
+		flex-direction: column;
+	}
+
+	.feed-post-image {
+		width: 100%;
+		max-width: 100%;
+	}
+
+	.feed-post-image img {
+		max-height: 60vh;
+	}
+
+	.feed-comment-actions {
+		margin-left: 0;
+	}
+}

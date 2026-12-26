@@ -154,6 +154,26 @@
 	background:#89b59a;
 }
 
+.profile .button.friendbutton.friendbutton-busy {
+	opacity:0.6;
+	cursor:default;
+	pointer-events:none;
+}
+
+.profile .friendstatus {
+	display:block;
+	margin:0 1em 1em;
+	color:#eef2f5;
+}
+
+.profile .friendstatus:empty {
+	display:none;
+}
+
+.profile .friendstatus.error {
+	color:#ffd0d0;
+}
+
 
 @media (max-width:750px) {
 	.contentcontainer {

@@ -1,100 +1,699 @@
+Anondraw.prototype.appendFeedText = function appendFeedText (container, text) {
+	var lines = String(text || "").split("\n");
+	for (var k = 0; k < lines.length; k++) {
+		container.appendChild(document.createTextNode(lines[k]));
+		if (k < lines.length - 1) container.appendChild(document.createElement("br"));
+	}
+};
+
 Anondraw.prototype.createPublicFeed = function createPublicFeed () {
+	return this.createFeedPage({
+		title: "Public gallery",
+		initialScope: "public"
+	});
+};
+
+Anondraw.prototype.createFeed = function createFeed () {
+	return this.createFeedPage({
+		title: "Feed",
+		initialScope: this.account.uKey ? "friends" : "public"
+	});
+};
+
+Anondraw.prototype.createFeedPage = function createFeedPage (options) {
+	options = options || {};
+	var self = this;
 	var container = document.createElement("div");
-	
+	container.className = "feedpagecontainer";
+
 	container.appendChild(this.createTopBar());
-	
+
 	var content = container.appendChild(document.createElement("div"));
-	content.className = "card gallery";
-	
-	this.createPublicFeedContent(content);
-	
+	content.className = "feedpage";
+
+	var header = content.appendChild(document.createElement("div"));
+	header.className = "feedpage-header";
+
+	var title = header.appendChild(document.createElement("h1"));
+	title.appendChild(document.createTextNode(options.title || "Feed"));
+
+	var loggedIn = !!this.account.uKey;
+	var state = {
+		scope: options.initialScope || (loggedIn ? "friends" : "public")
+	};
+	if (state.scope == "friends" && !loggedIn) state.scope = "public";
+
+	var tabs = header.appendChild(document.createElement("div"));
+	tabs.className = "feed-tabs";
+	var tabButtons = {};
+
+	var scopes = [
+		{ id: "public", label: "Public" },
+		{ id: "friends", label: "Friends" }
+	];
+	for (var k = 0; k < scopes.length; k++) {
+		var scopeButton = tabs.appendChild(document.createElement("button"));
+		scopeButton.type = "button";
+		scopeButton.className = "feed-tab";
+		scopeButton.appendChild(document.createTextNode(scopes[k].label));
+		if (scopes[k].id == "friends" && !loggedIn) {
+			scopeButton.disabled = true;
+			scopeButton.title = "Log in to see your friends feed.";
+		}
+		tabButtons[scopes[k].id] = scopeButton;
+	}
+
+	function updateTabs () {
+		for (var key in tabButtons) {
+			tabButtons[key].classList.toggle("active", key == state.scope);
+		}
+	}
+	updateTabs();
+
+	var composer = null;
+	if (loggedIn) {
+		composer = content.appendChild(document.createElement("div"));
+		composer.className = "feed-composer";
+
+		var composerTextarea = composer.appendChild(document.createElement("textarea"));
+		composerTextarea.maxLength = 4096;
+		composerTextarea.placeholder = "Share something...";
+
+		var composerActions = composer.appendChild(document.createElement("div"));
+		composerActions.className = "feed-composer-actions";
+
+		var composerButton = composerActions.appendChild(document.createElement("button"));
+		composerButton.type = "button";
+		composerButton.className = "button feed-composer-button";
+		composerButton.appendChild(document.createTextNode("Post"));
+
+		var composerStatus = composerActions.appendChild(document.createElement("span"));
+		composerStatus.className = "feed-status";
+
+		function setComposerStatus (message, isError) {
+			composerStatus.textContent = message || "";
+			composerStatus.className = "feed-status" + (isError ? " error" : "");
+		}
+
+		composerButton.addEventListener("click", function () {
+			var text = composerTextarea.value.trim();
+			if (!text) {
+				setComposerStatus("Write something first.", true);
+				return;
+			}
+
+			composerButton.disabled = true;
+			composerTextarea.disabled = true;
+			setComposerStatus("Posting...", false);
+
+			self.account.createPost(text, function (err, data) {
+				composerButton.disabled = false;
+				composerTextarea.disabled = false;
+
+				if (err || !data || data.error) {
+					setComposerStatus(err || (data && data.error) || "Could not create post.", true);
+					return;
+				}
+
+				composerTextarea.value = "";
+				setComposerStatus("Posted!", false);
+				feedList.reload();
+			});
+		});
+	}
+
+	var listHost = content.appendChild(document.createElement("div"));
+	var feedList = this.createFeedList(listHost, {
+		scope: state.scope,
+		limit: 10
+	});
+
+	for (var scopeKey in tabButtons) {
+		(function (scope) {
+			tabButtons[scope].addEventListener("click", function () {
+				if (state.scope == scope) return;
+				state.scope = scope;
+				updateTabs();
+				feedList.setScope(scope);
+			});
+		})(scopeKey);
+	}
+
 	return container;
 };
 
-Anondraw.prototype.createPublicFeedContent = function createPublicFeedContent (container) {
-	var title = container.appendChild(document.createElement("h1"));
-	title.appendChild(document.createTextNode("Public gallery"));
-	
-	var storiesContainer = document.createElement("div");
-	this.createPublicFeedFilters(container, storiesContainer);
+Anondraw.prototype.createFeedList = function createFeedList (container, options) {
+	options = options || {};
+	var self = this;
+	var currentScope = options.scope || "public";
+	var userid = options.userid;
+	var limit = options.limit || 10;
+	var offset = 0;
+	var loading = false;
+	var hasMore = true;
 
-	storiesContainer.className = "storiescontainer showstories";	
-	storiesContainer.appendChild(document.createTextNode("Loading..."));
-	container.appendChild(storiesContainer);
-	this.createPublicFeedStories(storiesContainer);	
+	var list = container.appendChild(document.createElement("div"));
+	list.className = "feed-list";
+
+	var footer = container.appendChild(document.createElement("div"));
+	footer.className = "feed-list-footer";
+
+	var status = footer.appendChild(document.createElement("div"));
+	status.className = "feed-status";
+
+	var loadMore = footer.appendChild(document.createElement("button"));
+	loadMore.type = "button";
+	loadMore.className = "feed-load-more";
+	loadMore.appendChild(document.createTextNode("Load more"));
+	loadMore.style.display = "none";
+
+	function setStatus (message, isError) {
+		status.textContent = message || "";
+		status.className = "feed-status" + (isError ? " error" : "");
+	}
+
+	function load (reset) {
+		if (loading) return;
+		if (reset) {
+			offset = 0;
+			hasMore = true;
+			while (list.firstChild) list.removeChild(list.firstChild);
+			loadMore.style.display = "none";
+		}
+
+		loading = true;
+		loadMore.disabled = true;
+		setStatus("Loading...", false);
+
+		self.account.getFeed({
+			scope: currentScope,
+			userid: userid,
+			offset: offset,
+			limit: limit
+		}, function (err, data) {
+			loading = false;
+			loadMore.disabled = false;
+
+			if (err || !data || data.error) {
+				setStatus(err || (data && data.error) || "Could not load the feed.", true);
+				return;
+			}
+
+			var posts = data.posts || [];
+			for (var k = 0; k < posts.length; k++) {
+				list.appendChild(self.createFeedPostDom(posts[k], postDeleted));
+			}
+
+			offset += posts.length;
+			hasMore = !!data.hasMore;
+			setStatus(offset === 0 ? "No posts yet." : "", false);
+			loadMore.style.display = hasMore ? "inline-block" : "none";
+		});
+	}
+
+	loadMore.addEventListener("click", function () {
+		load(false);
+	});
+
+	function postDeleted () {
+		offset = Math.max(0, offset - 1);
+		if (!list.firstChild) setStatus("No posts yet.", false);
+	}
+
+	var feed = {};
+	feed.reload = function () {
+		load(true);
+	};
+	feed.setScope = function (scope) {
+		currentScope = scope;
+		load(true);
+	};
+
+	load(true);
+	return feed;
 };
 
-Anondraw.prototype.createPublicFeedStories = function createPublicFeedStories (container) {
-	this.account.getPictureStories(function (err, data) {
-		while (container.firstChild) container.removeChild(container.firstChild);
-		
-		console.log(data);
-		if (err || data.err || data.error) {
-			container.appendChild(document.createTextNode(err || data.err || data.error));
+Anondraw.prototype.createFeedPostDom = function createFeedPostDom (post, onDelete) {
+	var self = this;
+	var article = document.createElement("article");
+	article.className = "feed-post";
+	article.setAttribute("data-post-id", post.id);
+
+	var header = article.appendChild(document.createElement("div"));
+	header.className = "feed-post-header";
+
+	var author = header.appendChild(document.createElement("a"));
+	author.className = "feed-post-author";
+	author.href = "profile/" + post.userid;
+	author.setAttribute("data-navigo", "");
+	author.appendChild(document.createTextNode(post.last_username));
+
+	var time = header.appendChild(document.createElement("span"));
+	time.className = "feed-post-time";
+	time.appendChild(document.createTextNode(new Date(post.created).toLocaleString()));
+
+	var edited = header.appendChild(document.createElement("span"));
+	edited.className = "feed-post-edited";
+	edited.appendChild(document.createTextNode("(edited)"));
+	if (!post.edited) edited.style.display = "none";
+
+	var body = article.appendChild(document.createElement("div"));
+	body.className = "feed-post-content";
+
+	var textNode = body.appendChild(document.createElement("div"));
+	textNode.className = "feed-post-text";
+	if (post.story) this.appendFeedText(textNode, post.story);
+	else textNode.style.display = "none";
+
+	var imageWrap = null;
+	if (post.image) {
+		imageWrap = body.appendChild(document.createElement("div"));
+		imageWrap.className = "feed-post-image";
+
+		var imageLink = imageWrap.appendChild(document.createElement("a"));
+		imageLink.href = this.getUserImageUrl(post.image);
+		imageLink.target = "_blank";
+
+		var image = imageLink.appendChild(document.createElement("img"));
+		image.src = this.getUserImageUrl(post.image);
+		image.alt = "Drawing by " + post.last_username;
+	}
+
+	var actions = article.appendChild(document.createElement("div"));
+	actions.className = "feed-post-actions";
+
+	var likeButton = actions.appendChild(document.createElement("button"));
+	likeButton.type = "button";
+	likeButton.className = "feed-action feed-like-button";
+
+	var commentsButton = actions.appendChild(document.createElement("button"));
+	commentsButton.type = "button";
+	commentsButton.className = "feed-action feed-comments-button";
+
+	var editButton = null;
+	var deleteButton = null;
+	if (post.isOwner) {
+		editButton = actions.appendChild(document.createElement("button"));
+		editButton.type = "button";
+		editButton.className = "feed-action";
+		editButton.appendChild(document.createTextNode("Edit"));
+
+		deleteButton = actions.appendChild(document.createElement("button"));
+		deleteButton.type = "button";
+		deleteButton.className = "feed-action feed-action-danger";
+		deleteButton.appendChild(document.createTextNode("Delete"));
+	}
+
+	var postStatus = article.appendChild(document.createElement("div"));
+	postStatus.className = "feed-post-status";
+
+	function setPostStatus (message, isError) {
+		postStatus.textContent = message || "";
+		postStatus.className = "feed-post-status" + (isError ? " error" : "");
+	}
+
+	function updateLikeButton () {
+		likeButton.textContent = (post.liked ? "Liked" : "Like") + " (" + (post.likeCount || 0) + ")";
+		likeButton.classList.toggle("liked", !!post.liked);
+	}
+	function updateCommentsButton () {
+		commentsButton.textContent = "Comments (" + (post.commentCount || 0) + ")";
+	}
+	updateLikeButton();
+	updateCommentsButton();
+
+	likeButton.addEventListener("click", function () {
+		if (!self.account.uKey) {
+			setPostStatus("Log in to like posts.", true);
 			return;
 		}
-		
-		for (var k = 0; k < data.stories.length; k++) {
-			container.appendChild(this.createPictureStoryDom(data.stories[k]));
-		}
-	}.bind(this));
-};
+		likeButton.disabled = true;
+		self.account.togglePostLike(post.id, function (err, data) {
+			likeButton.disabled = false;
+			if (err || !data || data.error) {
+				setPostStatus(err || (data && data.error) || "Could not update like.", true);
+				return;
+			}
+			post.liked = !!data.liked;
+			post.likeCount = data.likeCount;
+			updateLikeButton();
+			setPostStatus("", false);
+		});
+	});
 
-Anondraw.prototype.createPictureStoryDom = function createPictureStoryDom (storyData) {
-	var story = document.createElement("div");
-	story.className = "story";
-	
-	var imageContainer = story.appendChild(document.createElement("div"));
-	imageContainer.className = "imagecontainer";
-	
-	var a = imageContainer.appendChild(document.createElement("a"));
-	a.href = this.getUserImageUrl(storyData.image);
-	a.target = "_blank";
-	
-	var image = a.appendChild(document.createElement("img"));
-	image.src = this.getUserImageUrl(storyData.image);
-	image.alt = storyData.story;
-	image.title = storyData.story;
-	
-	var storytext = story.appendChild(document.createElement("div"));
-	storytext.className = "storytext";
-	
-	if (storyData.story) {
-		var actualtext = storytext.appendChild(document.createElement("div"));
-		actualtext.className = "actualtext";
-		
-		var splitStory = storyData.story.split("\n");
-		for (var i = 0; i < splitStory.length; i++) {
-			actualtext.appendChild(document.createTextNode(splitStory[i] || ""));
-			actualtext.appendChild(document.createElement("br"));
+	function updatePostText (value) {
+		while (textNode.firstChild) textNode.removeChild(textNode.firstChild);
+		if (value) {
+			self.appendFeedText(textNode, value);
+			textNode.style.display = "";
+		} else {
+			textNode.style.display = "none";
 		}
 	}
-	
-	var credit = storytext.appendChild(document.createElement("a"));
-	credit.href = "profile/" + storyData.userid;
-	credit.className = "credit";
-	credit.appendChild(document.createTextNode("-" + storyData.last_username + " " + (new Date(storyData.created)).toLocaleString()));
-	credit.setAttribute("data-navigo", "");
+
+	var editForm = null;
+	var editTextarea = null;
+	if (post.isOwner) {
+		editForm = article.appendChild(document.createElement("div"));
+		editForm.className = "feed-post-edit";
+		editForm.style.display = "none";
+
+		editTextarea = editForm.appendChild(document.createElement("textarea"));
+		editTextarea.maxLength = 4096;
+		editTextarea.value = post.story || "";
+
+		var editActions = editForm.appendChild(document.createElement("div"));
+		editActions.className = "feed-post-edit-actions";
+
+		var saveEditButton = editActions.appendChild(document.createElement("button"));
+		saveEditButton.type = "button";
+		saveEditButton.className = "feed-action";
+		saveEditButton.appendChild(document.createTextNode("Save"));
+
+		var cancelEditButton = editActions.appendChild(document.createElement("button"));
+		cancelEditButton.type = "button";
+		cancelEditButton.className = "feed-action";
+		cancelEditButton.appendChild(document.createTextNode("Cancel"));
+
+		editButton.addEventListener("click", function () {
+			setPostStatus("", false);
+			editTextarea.value = post.story || "";
+			editForm.style.display = "block";
+			editTextarea.focus();
+		});
+
+		cancelEditButton.addEventListener("click", function () {
+			editForm.style.display = "none";
+			setPostStatus("", false);
+		});
+
+		saveEditButton.addEventListener("click", function () {
+			var newStory = editTextarea.value.trim();
+			if (!newStory && !post.image) {
+				setPostStatus("Post text cannot be empty.", true);
+				return;
+			}
+			if (newStory === (post.story || "")) {
+				editForm.style.display = "none";
+				return;
+			}
+
+			saveEditButton.disabled = true;
+			self.account.editPost(post.id, newStory, function (err, data) {
+				saveEditButton.disabled = false;
+				if (err || !data || data.error) {
+					setPostStatus(err || (data && data.error) || "Could not update post.", true);
+					return;
+				}
+
+				post.story = newStory;
+				post.edited = true;
+				edited.style.display = "";
+				updatePostText(newStory);
+				editForm.style.display = "none";
+				setPostStatus("Post updated.", false);
+			});
+		});
+
+		deleteButton.addEventListener("click", function () {
+			if (!window.confirm("Delete this post? It will be hidden for everyone and retained for moderation.")) return;
+
+			deleteButton.disabled = true;
+			setPostStatus("Deleting...", false);
+			self.account.deletePost(post.id, function (err, data) {
+				if (err || !data || data.error) {
+					deleteButton.disabled = false;
+					setPostStatus(err || (data && data.error) || "Could not delete post.", true);
+					return;
+				}
+
+				if (article.parentNode) article.parentNode.removeChild(article);
+				if (onDelete) onDelete(post);
+			});
+		});
+	}
+
+	var commentsPanel = article.appendChild(document.createElement("div"));
+	commentsPanel.className = "feed-post-comments";
+	commentsPanel.style.display = "none";
+
+	var commentsList = commentsPanel.appendChild(document.createElement("div"));
+	commentsList.className = "feed-comments-list";
+
+	var commentsFooter = commentsPanel.appendChild(document.createElement("div"));
+	commentsFooter.className = "feed-comments-footer";
+
+	var loadMoreComments = commentsFooter.appendChild(document.createElement("button"));
+	loadMoreComments.type = "button";
+	loadMoreComments.className = "feed-action";
+	loadMoreComments.appendChild(document.createTextNode("Load more comments"));
+	loadMoreComments.style.display = "none";
+
+	var commentsStatus = commentsPanel.appendChild(document.createElement("div"));
+	commentsStatus.className = "feed-post-status";
+
+	var commentsOffset = 0;
+	var commentsHasMore = false;
+	var commentsLoaded = false;
+	var commentsLoading = false;
+
+	function setCommentsStatus (message, isError) {
+		commentsStatus.textContent = message || "";
+		commentsStatus.className = "feed-post-status" + (isError ? " error" : "");
+	}
+
+	function commentDeleted () {
+		post.commentCount = Math.max(0, (post.commentCount || 0) - 1);
+		updateCommentsButton();
+		commentsOffset = Math.max(0, commentsOffset - 1);
+		if (!commentsList.firstChild && !commentsHasMore) setCommentsStatus("No comments yet.", false);
+	}
+
+	function loadComments (reset) {
+		if (commentsLoading) return;
+		if (reset) {
+			commentsOffset = 0;
+			commentsHasMore = false;
+			commentsLoaded = false;
+			while (commentsList.firstChild) commentsList.removeChild(commentsList.firstChild);
+			loadMoreComments.style.display = "none";
+		}
+
+		commentsLoading = true;
+		loadMoreComments.disabled = true;
+		setCommentsStatus("Loading comments...", false);
+
+		self.account.getPostComments(post.id, commentsOffset, 10, function (err, data) {
+			commentsLoading = false;
+			loadMoreComments.disabled = false;
+
+			if (err || !data || data.error) {
+				setCommentsStatus(err || (data && data.error) || "Could not load comments.", true);
+				return;
+			}
+
+			var comments = data.comments || [];
+			for (var k = 0; k < comments.length; k++) {
+				commentsList.appendChild(self.createFeedCommentDom(comments[k], commentDeleted));
+			}
+
+			commentsOffset += comments.length;
+			commentsHasMore = !!data.hasMore;
+			commentsLoaded = true;
+			loadMoreComments.style.display = commentsHasMore ? "inline-block" : "none";
+			setCommentsStatus(commentsOffset === 0 ? "No comments yet." : "", false);
+		});
+	}
+
+	loadMoreComments.addEventListener("click", function () {
+		loadComments(false);
+	});
+
+	commentsButton.addEventListener("click", function () {
+		var isHidden = commentsPanel.style.display == "none";
+		commentsPanel.style.display = isHidden ? "block" : "none";
+		if (isHidden && !commentsLoaded) loadComments(true);
+	});
+
+	if (self.account.uKey) {
+		var composer = commentsPanel.appendChild(document.createElement("div"));
+		composer.className = "feed-comment-composer";
+
+		var commentTextarea = composer.appendChild(document.createElement("textarea"));
+		commentTextarea.maxLength = 2000;
+		commentTextarea.placeholder = "Write a comment...";
+
+		var addCommentButton = composer.appendChild(document.createElement("button"));
+		addCommentButton.type = "button";
+		addCommentButton.className = "feed-action";
+		addCommentButton.appendChild(document.createTextNode("Comment"));
+
+		addCommentButton.addEventListener("click", function () {
+			var text = commentTextarea.value.trim();
+			if (!text) {
+				setCommentsStatus("Write a comment first.", true);
+				return;
+			}
+
+			addCommentButton.disabled = true;
+			self.account.addComment(post.id, text, function (err, data) {
+				addCommentButton.disabled = false;
+				if (err || !data || data.error) {
+					setCommentsStatus(err || (data && data.error) || "Could not add comment.", true);
+					return;
+				}
+
+				commentTextarea.value = "";
+				post.commentCount = (post.commentCount || 0) + 1;
+				updateCommentsButton();
+				if (data.comment) {
+					var commentNode = self.createFeedCommentDom(data.comment, commentDeleted);
+					commentsList.insertBefore(commentNode, commentsList.firstChild);
+					commentsOffset++;
+				}
+				commentsLoaded = true;
+				setCommentsStatus("", false);
+			});
+		});
+	} else {
+		var loginNote = commentsPanel.appendChild(document.createElement("div"));
+		loginNote.className = "feed-login-note";
+		loginNote.appendChild(document.createTextNode("Log in to comment."));
+	}
+
 	this.router.updatePageLinks();
-	
-	return story;
+	return article;
 };
 
-Anondraw.prototype.createPublicFeedFilters = function createPublicFeedFilters (container, storiesContainer) {
-	var filters = container.appendChild(document.createElement("div"));
-	filters.classList.add("filters");
+Anondraw.prototype.createFeedCommentDom = function createFeedCommentDom (comment, onDelete) {
+	var self = this;
+	var commentNode = document.createElement("div");
+	commentNode.className = "feed-comment";
+	commentNode.setAttribute("data-comment-id", comment.id);
 
-	/* Stories enabled filter */
-	var showStories = filters.appendChild(document.createElement("input"));
-	showStories.type = "checkbox";
-	showStories.checked = true;
-	showStories.id = "showstories";
-	
-	var label = filters.appendChild(document.createElement("label"));
-	label.htmlFor = "showstories";
-	label.appendChild(document.createTextNode("Show stories"));
-	
-	showStories.addEventListener('change', function () {
-		storiesContainer.classList.toggle('showstories', showStories.checked);
-	});
+	var header = commentNode.appendChild(document.createElement("div"));
+	header.className = "feed-comment-header";
+
+	var author = header.appendChild(document.createElement("a"));
+	author.className = "feed-comment-author";
+	author.href = "profile/" + comment.userid;
+	author.setAttribute("data-navigo", "");
+	author.appendChild(document.createTextNode(comment.last_username));
+
+	var time = header.appendChild(document.createElement("span"));
+	time.className = "feed-comment-time";
+	time.appendChild(document.createTextNode(new Date(comment.created).toLocaleString()));
+
+	var edited = header.appendChild(document.createElement("span"));
+	edited.className = "feed-comment-edited";
+	edited.appendChild(document.createTextNode("(edited)"));
+	if (!comment.edited) edited.style.display = "none";
+
+	var textNode = commentNode.appendChild(document.createElement("div"));
+	textNode.className = "feed-comment-text";
+	this.appendFeedText(textNode, comment.story);
+
+	var commentStatus = commentNode.appendChild(document.createElement("div"));
+	commentStatus.className = "feed-post-status";
+
+	function setCommentStatus (message, isError) {
+		commentStatus.textContent = message || "";
+		commentStatus.className = "feed-post-status" + (isError ? " error" : "");
+	}
+
+	if (comment.isOwner) {
+		var actions = header.appendChild(document.createElement("span"));
+		actions.className = "feed-comment-actions";
+
+		var editButton = actions.appendChild(document.createElement("button"));
+		editButton.type = "button";
+		editButton.className = "feed-comment-action";
+		editButton.appendChild(document.createTextNode("Edit"));
+
+		var deleteButton = actions.appendChild(document.createElement("button"));
+		deleteButton.type = "button";
+		deleteButton.className = "feed-comment-action";
+		deleteButton.appendChild(document.createTextNode("Delete"));
+
+		var editForm = commentNode.appendChild(document.createElement("div"));
+		editForm.className = "feed-comment-edit";
+		editForm.style.display = "none";
+
+		var editTextarea = editForm.appendChild(document.createElement("textarea"));
+		editTextarea.maxLength = 2000;
+		editTextarea.value = comment.story;
+
+		var editActions = editForm.appendChild(document.createElement("div"));
+		editActions.className = "feed-post-edit-actions";
+
+		var saveEditButton = editActions.appendChild(document.createElement("button"));
+		saveEditButton.type = "button";
+		saveEditButton.className = "feed-action";
+		saveEditButton.appendChild(document.createTextNode("Save"));
+
+		var cancelEditButton = editActions.appendChild(document.createElement("button"));
+		cancelEditButton.type = "button";
+		cancelEditButton.className = "feed-action";
+		cancelEditButton.appendChild(document.createTextNode("Cancel"));
+
+		editButton.addEventListener("click", function () {
+			setCommentStatus("", false);
+			editTextarea.value = comment.story;
+			editForm.style.display = "block";
+			editTextarea.focus();
+		});
+
+		cancelEditButton.addEventListener("click", function () {
+			editForm.style.display = "none";
+			setCommentStatus("", false);
+		});
+
+		saveEditButton.addEventListener("click", function () {
+			var newStory = editTextarea.value.trim();
+			if (!newStory) {
+				setCommentStatus("Comment cannot be empty.", true);
+				return;
+			}
+			if (newStory === comment.story) {
+				editForm.style.display = "none";
+				return;
+			}
+
+			saveEditButton.disabled = true;
+			self.account.editComment(comment.id, newStory, function (err, data) {
+				saveEditButton.disabled = false;
+				if (err || !data || data.error) {
+					setCommentStatus(err || (data && data.error) || "Could not update comment.", true);
+					return;
+				}
+
+				comment.story = newStory;
+				comment.edited = true;
+				edited.style.display = "";
+				while (textNode.firstChild) textNode.removeChild(textNode.firstChild);
+				self.appendFeedText(textNode, newStory);
+				editForm.style.display = "none";
+				setCommentStatus("Comment updated.", false);
+			});
+		});
+
+		deleteButton.addEventListener("click", function () {
+			if (!window.confirm("Delete this comment? It will be hidden for everyone and retained for moderation.")) return;
+
+			deleteButton.disabled = true;
+			self.account.deleteComment(comment.id, function (err, data) {
+				if (err || !data || data.error) {
+					deleteButton.disabled = false;
+					setCommentStatus(err || (data && data.error) || "Could not delete comment.", true);
+					return;
+				}
+
+				if (commentNode.parentNode) commentNode.parentNode.removeChild(commentNode);
+				if (onDelete) onDelete(comment);
+			});
+		});
+	}
+
+	this.router.updatePageLinks();
+	return commentNode;
 };

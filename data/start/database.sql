@@ -85,7 +85,9 @@ CREATE TABLE IF NOT EXISTS forgotkeys (
 CREATE TABLE IF NOT EXISTS friendlist (
     from_id INT,
     to_id INT,
-    friendtime DATETIME
+    friendtime DATETIME,
+    INDEX(from_id, to_id),
+    INDEX(to_id, from_id)
 );
 
 CREATE TABLE IF NOT EXISTS premium (
@@ -128,13 +130,59 @@ CREATE TABLE IF NOT EXISTS clickableareas (
 );
 
 CREATE TABLE IF NOT EXISTS imageposts (
-	userid INT UNSIGNED,
-	image VARCHAR(128),
-	story TEXT,
-	created DATETIME,
-	INDEX (image),
-	INDEX (userid, created),
-	INDEX (created)
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    userid INT UNSIGNED,
+    image VARCHAR(128),
+    story TEXT,
+    posttype VARCHAR(16) NOT NULL DEFAULT 'story',
+    created DATETIME,
+    edited_at DATETIME NULL DEFAULT NULL,
+    deleted_at DATETIME NULL DEFAULT NULL,
+    PRIMARY KEY (id),
+    INDEX (image),
+    INDEX (userid, created),
+    INDEX (created)
+);
+
+CREATE TABLE IF NOT EXISTS imagepost_revisions (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    postid INT UNSIGNED NOT NULL,
+    story TEXT,
+    edited_by INT UNSIGNED,
+    archived_at DATETIME NOT NULL,
+    PRIMARY KEY (id),
+    INDEX (postid, id)
+);
+
+CREATE TABLE IF NOT EXISTS imagepost_likes (
+    postid INT UNSIGNED NOT NULL,
+    userid INT UNSIGNED NOT NULL,
+    created DATETIME NOT NULL,
+    PRIMARY KEY (postid, userid),
+    INDEX (userid)
+);
+
+CREATE TABLE IF NOT EXISTS imagepost_comments (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    postid INT UNSIGNED NOT NULL,
+    userid INT UNSIGNED NOT NULL,
+    story TEXT NOT NULL,
+    created DATETIME NOT NULL,
+    edited_at DATETIME NULL DEFAULT NULL,
+    deleted_at DATETIME NULL DEFAULT NULL,
+    PRIMARY KEY (id),
+    INDEX (postid, created),
+    INDEX (userid)
+);
+
+CREATE TABLE IF NOT EXISTS imagepost_comment_revisions (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    commentid INT UNSIGNED NOT NULL,
+    story TEXT,
+    edited_by INT UNSIGNED,
+    archived_at DATETIME NOT NULL,
+    PRIMARY KEY (id),
+    INDEX (commentid, id)
 );
 
 CREATE TABLE IF NOT EXISTS ipbans (
