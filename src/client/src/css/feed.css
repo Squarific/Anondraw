@@ -409,6 +409,7 @@
 
 	.feed-tab {
 		flex: 1;
+		min-height: 2.75em;
 	}
 
 	.feed-post {
@@ -419,16 +420,35 @@
 		flex-direction: column;
 	}
 
+	.feed-post-text {
+		flex: 0 0 auto;
+	}
+
 	.feed-post-image {
 		width: 100%;
+		flex-basis: auto;
 		max-width: 100%;
 	}
 
 	.feed-post-image img {
 		max-height: 60vh;
+		width: auto;
+		max-width: 100%;
 	}
 
 	.feed-comment-actions {
 		margin-left: 0;
+	}
+
+	.feed-action,
+	.feed-comment-action,
+	.feed-composer-button,
+	.feed-load-more {
+		min-height: 2.5em;
+		box-sizing: border-box;
+	}
+
+	.feed-post-actions {
+		gap: 0.4em;
 	}
 }

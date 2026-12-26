@@ -37,44 +37,53 @@ Anondraw.prototype.createSideMenu = function createSideMenu () {
 		{
 			icon: "home",
 			text: "Home",
+			shortText: "Home",
 			href: "/",
 			navigo: true
 		},
 		{
 			icon: "paint-brush",
 			text: "Collaboration",
+			shortText: "Collab",
 			href: "/collab",
 			navigo: true
 		},
 		{
 			icon: "user",
 			text: "My profile",
+			shortText: "Profile",
 			href: "/profile",
 			navigo: true
 		},
 		{
 			icon: "commenting",
 			text: "Private Messages",
+			shortText: "Messages",
 			href: "/messages",
-			navigo: true
+			navigo: true,
+			mobileOverflow: true
 		},
 		{
 			icon: "feed",
 			text: "Feed",
+			shortText: "Feed",
 			href: "/feed",
 			navigo: true
 		},
 		{
 			icon: "th",
 			text: "Gallery",
+			shortText: "Gallery",
 			href: "/gallery",
 			navigo: true
 		},
 		{
 			icon: "question-circle",
 			text: "FAQ",
+			shortText: "FAQ",
 			href: "/faq",
-			navigo: true
+			navigo: true,
+			mobileOverflow: true
 		},
 		/*{
 			icon: "bullhorn",
@@ -85,18 +94,23 @@ Anondraw.prototype.createSideMenu = function createSideMenu () {
 			icon: "github",
 			text: "Github",
 			href: "javascript:window.open('https://github.com/Squarific/anondraw');ga('send', 'event', 'githubmain', 'open');;",
+			mobileOverflow: true
 		},
 		{
 			icon: "trophy",
 			text: "Contest",
+			shortText: "Contest",
 			href: "/contest",
-			navigo: true
+			navigo: true,
+			mobileOverflow: true
 		},
 		{
 			icon: "power-off",
 			text: "Logout",
+			shortText: "Logout",
 			href: "/logout",
-			navigo: true
+			navigo: true,
+			mobileOverflow: true
 		}
 	], this.container);
 };
@@ -315,5 +329,6 @@ Anondraw.prototype.setContent = function setContent (domNode) {
 		this.sideMenu.content.removeChild(this.sideMenu.content.firstChild);
 	
 	this.sideMenu.content.appendChild(domNode);
+	this.sideMenu.updateActive();
 	this.router.updatePageLinks();
 };

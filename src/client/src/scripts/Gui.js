@@ -99,6 +99,7 @@ Gui.prototype.createFreePick = function createFreePick (question, callback) {
 
 Gui.prototype.makeDraggable = function makeDraggable (targetElement, handleElement) {
 	if (!handleElement) handleElement = targetElement;
+	if (window.matchMedia && window.matchMedia("(max-width: 1024px)").matches) return;
 
 	var startPos = [];
 	var elementStartPos = [];
@@ -164,6 +165,9 @@ Gui.prototype.createWindow = function createWindow (settings) {
 		var close = titleContainer.appendChild(document.createElement("span"));
 		close.appendChild(document.createTextNode("X"))
 		close.className = "close";
+		close.setAttribute("role", "button");
+		close.setAttribute("aria-label", "Close");
+		close.title = "Close";
 		close.addEventListener("click", function () {
 			if (windowContainer.parentNode && !settings.isModal)
 				windowContainer.parentNode.removeChild(windowContainer);

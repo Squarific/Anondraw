@@ -2381,6 +2381,7 @@ DrawTogether.prototype.createMobileTabs = function createMobileTabs() {
 		tab.dataset.view = view;
 		tab.setAttribute("role", "button");
 		tab.setAttribute("tabindex", "0");
+		tab.setAttribute("aria-pressed", view === "draw" ? "true" : "false");
 		tab.title = view === "chat" ? "Switch to chat" : "Switch to drawing";
 
 		var iconElement = tab.appendChild(document.createElement("i"));
@@ -2410,8 +2411,14 @@ DrawTogether.prototype.createMobileTabs = function createMobileTabs() {
 DrawTogether.prototype.setMobileView = function setMobileView(view) {
 	this.mobileView = view === "chat" ? "chat" : "draw";
 	this.container.classList.toggle("drawtogether-mobile-chat", this.mobileView === "chat");
-	if (this.mobileTabDraw) this.mobileTabDraw.classList.toggle("active", this.mobileView === "draw");
-	if (this.mobileTabChat) this.mobileTabChat.classList.toggle("active", this.mobileView === "chat");
+	if (this.mobileTabDraw) {
+		this.mobileTabDraw.classList.toggle("active", this.mobileView === "draw");
+		this.mobileTabDraw.setAttribute("aria-pressed", this.mobileView === "draw" ? "true" : "false");
+	}
+	if (this.mobileTabChat) {
+		this.mobileTabChat.classList.toggle("active", this.mobileView === "chat");
+		this.mobileTabChat.setAttribute("aria-pressed", this.mobileView === "chat" ? "true" : "false");
+	}
 	if (this.mobileView === "chat") {
 		if (this.chat) this.chat.scrollChat();
 	} else if (this.paint) {
