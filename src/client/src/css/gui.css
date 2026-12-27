@@ -449,6 +449,7 @@
 
 .premium-paypal-note {
 	color:#5f7385;
+	margin-bottom:0 !important;
 }
 
 .premium-notice {
@@ -465,14 +466,6 @@
 	border-color:#bfdfc4;
 	background:#e8f4ea;
 	color:#2c5d36;
-}
-
-.premium-fair-use {
-	margin:.8em 0 0;
-	color:#5f7385;
-	font-size:.85em;
-	font-style:italic;
-	text-align:center;
 }
 
 .gui-window ol {

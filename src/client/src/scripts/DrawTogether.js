@@ -7789,10 +7789,6 @@ DrawTogether.prototype.openPremiumBuyWindow = function openPremiumBuyWindow() {
 		paypalNote.className = "premium-paypal-note";
 		paypalNote.textContent = "You'll complete payment securely through PayPal.";
 	}
-
-	var fairUse = container.appendChild(document.createElement("p"));
-	fairUse.className = "premium-fair-use";
-	fairUse.textContent = "Fair use applies, you can't break things, limit the abuse ;)";
 };
 
 DrawTogether.prototype.openWelcomeWindow = function openWelcomeWindow() {
