@@ -11,9 +11,11 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 
 	this.videoExportSettings = QuickSettings.create(50, 50, "Video export settings");
 	this.videoExportSettings.hide();
+	this.addQuickSettingsCloseButton(this.videoExportSettings, "video export settings");
 
 	this.soundSettings = QuickSettings.create(50, 10, "Sound settings");
 	this.soundSettings.hide();
+	this.addQuickSettingsCloseButton(this.soundSettings, "sound settings");
 
 	// Set default values untill we receive them from the server
 	this.playerList = [];
@@ -252,6 +254,33 @@ DrawTogether.prototype.defaultSettings = {
 	loadbalancer: "https://direct.anondraw.com:3552",
 	accountServer: "https://direct.anondraw.com:4552",
 	imageServer: "https://direct.anondraw.com:5552"
+};
+
+DrawTogether.prototype.createDialogCloseButton = function createDialogCloseButton (parent, label, onClick) {
+	var button = parent.appendChild(document.createElement("button"));
+	button.type = "button";
+	button.className = "dialog-close-button";
+	button.textContent = "\u00d7";
+	var closeLabel = "Close " + (label || "dialog");
+	button.title = closeLabel;
+	button.setAttribute("aria-label", closeLabel);
+	button.addEventListener("mousedown", function (event) {
+		event.stopPropagation();
+	});
+	button.addEventListener("touchstart", function (event) {
+		event.stopPropagation();
+	}, { passive: true });
+	button.addEventListener("click", onClick);
+	return button;
+};
+
+DrawTogether.prototype.addQuickSettingsCloseButton = function addQuickSettingsCloseButton (qs, label, closeAction) {
+	if (!qs || !qs._titleBar) return null;
+	var existing = qs._titleBar.querySelector(".dialog-close-button");
+	if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+	return this.createDialogCloseButton(qs._titleBar, label, closeAction || function () {
+		qs.hide();
+	});
 };
 
 DrawTogether.prototype.defaultUserSettings = [{
@@ -1880,6 +1909,7 @@ DrawTogether.prototype.renderKeybindingsWindow = function renderKeybindingsWindo
 
 	var container = this.keybindingsContent;
 	while (container.firstChild) container.removeChild(container.firstChild);
+	this.createDialogCloseButton(container, "keybindings", this.closeKeybindingsWindow.bind(this));
 
 	var title = container.appendChild(document.createElement("h1"));
 	title.textContent = "Custom keybindings";
@@ -1936,11 +1966,6 @@ DrawTogether.prototype.renderKeybindingsWindow = function renderKeybindingsWindo
 		this.paint.resetKeybindings();
 		this.renderKeybindingsWindow("Keybindings reset to defaults.", false);
 	}.bind(this));
-
-	var closeButton = buttons.appendChild(document.createElement("div"));
-	closeButton.className = "drawtogether-button drawtogether-keybinding-close";
-	closeButton.textContent = "Close keybindings";
-	closeButton.addEventListener("click", this.closeKeybindingsWindow.bind(this));
 
 	var fixedInfo = container.appendChild(document.createElement("div"));
 	fixedInfo.className = "drawtogether-keybindings-fixed";
@@ -6190,9 +6215,7 @@ DrawTogether.prototype.createRegionPermissionsWindow = function createRegionPerm
 
 	}.bind(this));
 
-	regionPermissionsWindow.addButton("Close", function () {
-		regionPermissionsWindow.hide();
-	}.bind(this));
+	this.addQuickSettingsCloseButton(regionPermissionsWindow, "region permissions");
 
 	regionPermissionsWindow.reload = function () {
 		for (var i = regionListBox1.length - 1; i >= 0; i--)
@@ -6267,10 +6290,6 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 		this.videoExportSettings.addControl(this.defaultVideoExportSettings[k]);
 	}
 
-	this.videoExportSettings.addButton("Close", function () {
-		this.videoExportSettings.hide();
-	}.bind(this));
-
 	this.soundSettings.addControl({
 		title: "Mute chat",
 		type: "boolean",
@@ -6305,12 +6324,9 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 		}
 	});
 
-	this.soundSettings.addButton("Close", function () {
-		this.soundSettings.hide();
-	}.bind(this));
-
 	var advancedOptions = QuickSettings.create(30, 10, "Advanced options");
 	advancedOptions.hide();
+	this.addQuickSettingsCloseButton(advancedOptions, "advanced options");
 	this.advancedOptions = advancedOptions;
 	this.paint.addEventListener("toggleadvancedoptions", function () {
 		advancedOptions.toggleVisibility();
@@ -6384,10 +6400,6 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 		this.toggleFollow()
 	}.bind(this));
 
-	advancedOptions.addButton("Close", function () {
-		advancedOptions.hide();
-	});
-
 	this.paint.addEventListener("canvaschange", function (event) {
 		var rotation = event.rotation;
 		if (event.rotation > 180) rotation = -360 + event.rotation;
@@ -6397,6 +6409,7 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 	});
 
 	settingsContainer.appendChild(this.userSettings._panel);
+	this.createDialogCloseButton(this.userSettings._titleBar, "settings", this.closeSettingsWindow.bind(this));
 
 	var soundSettingsButton = settingsContainer.appendChild(document.createElement("div"));
 	soundSettingsButton.appendChild(document.createTextNode("Open sound settings"));
@@ -6598,10 +6611,10 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 		}
 	}.bind(this);
 
-	chatFilterOptions.addButton("Close", function () {
+	this.addQuickSettingsCloseButton(chatFilterOptions, "chat filter options", function () {
 		chatFilterOptions.hide();
-		chatFilterOptions.reload();
-	}.bind(this));
+		if (typeof chatFilterOptions.reload === "function") chatFilterOptions.reload();
+	});
 
 	//Button itself----------------------------------------
 	var openChatFilterButton = settingsContainer.appendChild(document.createElement("div"));
@@ -6613,11 +6626,6 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 		chatFilterOptions.reload();
 		chatFilterOptions.show();
 	}.bind(this));
-
-	var close = settingsContainer.appendChild(document.createElement("div"));
-	close.appendChild(document.createTextNode("Close settings window"))
-	close.className = "drawtogether-button drawtogether-close-button";
-	close.addEventListener("click", this.closeSettingsWindow.bind(this));
 };
 
 DrawTogether.prototype.getFilterByPlayerArr = function getFilterByPlayerArr(playerlist) {
@@ -6914,6 +6922,7 @@ DrawTogether.prototype.createAccountWindow = function createAccountWindow() {
 	this.account.checkLogin(function (err, loggedIn) {
 		var formContainer = accWindow.appendChild(document.createElement("div"));
 		formContainer.className = "drawtogether-account-formcontainer";
+		this.createDialogCloseButton(formContainer, "account window", this.closeAccountWindow.bind(this));
 
 		this.loginMessage = formContainer.appendChild(document.createElement("div"));
 
@@ -6989,11 +6998,6 @@ DrawTogether.prototype.createAccountWindow = function createAccountWindow() {
 			this.getFavorites();
 			this.getMyProtectedRegions();
 		}
-
-		var close = formContainer.appendChild(document.createElement("div"));
-		close.appendChild(document.createTextNode("Close account window"));
-		close.className = "drawtogether-button drawtogether-close-button";
-		close.addEventListener("click", this.closeAccountWindow.bind(this));
 	}.bind(this));
 };
 
@@ -7003,6 +7007,7 @@ DrawTogether.prototype.createRoomWindow = function createRoomWindow() {
 
 	var roomWindowConentContainer = this.roomWindow.appendChild(document.createElement("div"));
 	roomWindowConentContainer.className = "drawtogether-roomwindow-content";
+	this.createDialogCloseButton(roomWindowConentContainer, "room window", this.closeRoomWindow.bind(this));
 
 	var roomText = roomWindowConentContainer.appendChild(document.createElement("div"));
 	roomText.appendChild(document.createTextNode("Public group rooms:"));
@@ -7038,11 +7043,6 @@ DrawTogether.prototype.createRoomWindow = function createRoomWindow() {
 		this.changeRoom("private_" + Math.random().toString(36).substr(2, 5), undefined, 0, 0, true);
 		this.closeRoomWindow();
 	}.bind(this));
-
-	var close = roomWindowConentContainer.appendChild(document.createElement("div"));
-	close.appendChild(document.createTextNode("Close room window"));
-	close.className = "drawtogether-button drawtogether-close-button";
-	close.addEventListener("click", this.closeRoomWindow.bind(this));
 };
 
 DrawTogether.prototype.createControls = function createControls() {
@@ -7511,8 +7511,10 @@ DrawTogether.prototype.openGenerateGridWindow = function openGenerateGridWindow(
 		}
 	}.bind(this));
 
-	generationSettings.addButton("close", function () {
-		generationSettings._panel.parentNode.removeChild(generationSettings._panel);
+	this.addQuickSettingsCloseButton(generationSettings, "grid settings", function () {
+		if (generationSettings._panel && generationSettings._panel.parentNode) {
+			generationSettings._panel.parentNode.removeChild(generationSettings._panel);
+		}
 	});
 };
 
