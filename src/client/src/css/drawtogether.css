@@ -1,6 +1,39 @@
+html {
+  height: 100%;
+}
+
 html, body {
   margin: 0;
-  padding: 0;}
+  padding: 0;
+}
+
+body {
+  position: relative;
+  min-height: 100%;
+}
+
+#fullscreen {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: white;
+}
+
+.noscript-message {
+  position: relative;
+  z-index: 1;
+  margin: 1em;
+  padding: 1em;
+  border: 1px solid #ccc;
+  background: #fff8e1;
+  color: #333;
+}
+
+.furjbqy {
+  display: none !important;
+}
 
 body, input, textarea, button {
   font-family: 'Noto Sans', sans-serif;
@@ -1101,10 +1134,6 @@ input.paint-texttool {
     .drawtogether-sharewindow .drawtogether-share-url a {
       color: #fff; }
 
-    .addthis_sharing_toolbox {
-    	display:inline-block;
-    }
-
     .drawtogether-flashy {
       /*transition-duration:0;
       -webkit-animation: flashy 120s infinite;
@@ -1455,9 +1484,6 @@ input.paint-texttool {
 
   .drawtogether-chat-toggle {
     display:none !important;
-  }
-  .addthis_sharing_toolbox {
-    display:none;
   }
   .popout-button {
     display:block;
@@ -2024,11 +2050,6 @@ input.paint-texttool {
   .drawtogether-mobile-chat .drawtogether-chat-container {
     bottom:3.3rem;
   }
-}
-
-.addthis_sharing_toolbox {
-  float:right;
-  margin:.3rem .5em 0;
 }
 
 .favorites-button {

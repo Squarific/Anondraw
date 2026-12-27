@@ -40,7 +40,13 @@ changes are in `data/migrations/`.
 - Build the client with `docker compose run --rm clientbuilder`. It is a
   one-shot Node 20 build, not a watcher; rerun it after client source or config
   changes. Generated client HTML/JS/CSS are ignored and `src/client/dist` is
-  mounted into the nginx container.
+  mounted into the nginx container. The build injects a per-build version
+  (timestamp plus commit when available) into asset `?v=` URLs; nginx serves
+  `index.html` with `Cache-Control: no-cache` and versioned JS/CSS as
+  long-lived immutable assets.
+- The client HTML no longer loads the retired Universal Analytics/AddThis
+  tags; `ga(...)` calls use a local no-op shim until analytics replacement
+  (#347). Nginx config changes require rebuilding `client-nginx-only`.
 - Server images copy source and `src/common/configs/config.json` at build time
   and only mount certificates. Rebuild affected services after server code or
   config changes. Docker does not automatically load `<env>.config.json`.

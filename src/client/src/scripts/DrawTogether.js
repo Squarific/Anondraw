@@ -6745,9 +6745,6 @@ DrawTogether.prototype.createControls = function createControls() {
 	controlContainer.className = "drawtogether-control-container";
 	this.controls = new Controls(controlContainer, this.createControlArray());
 	this.controls.byName.name.input.maxLength = 32;
-
-	var sharediv = controlContainer.appendChild(document.createElement("div"));
-	sharediv.className = "addthis_sharing_toolbox";
 };
 
 DrawTogether.prototype.formLogin = function formLogin() {
