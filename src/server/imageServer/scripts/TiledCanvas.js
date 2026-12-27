@@ -5,6 +5,17 @@ var MAX_FILL_PIXELS = 500000;
 var MAX_FILL_RECTS = 20000;
 var MAX_MOVE_PIXELS = 500000;
 
+function applyClip (context, clip) {
+    if (!clip || typeof clip !== "object") return;
+    if (typeof clip.x !== "number" || typeof clip.y !== "number" ||
+        typeof clip.width !== "number" || typeof clip.height !== "number") return;
+    if (!isFinite(clip.x) || !isFinite(clip.y) || !isFinite(clip.width) || !isFinite(clip.height)) return;
+    if (clip.width <= 0 || clip.height <= 0) return;
+    context.beginPath();
+    context.rect(clip.x, clip.y, clip.width, clip.height);
+    context.clip();
+}
+
 function decodeDrawing (drawing) {
     if (typeof drawing.color !== "undefined") drawing.color = tinycolor(drawing.color);
     return drawing;
@@ -83,10 +94,13 @@ TiledCanvas.prototype.drawFunctions = {
             return;
         }
 
+        context.save();
+        applyClip(context, drawing.clip);
         context.beginPath();
         context.arc(drawing.x, drawing.y, drawing.size, 0, 2 * Math.PI, true);
         context.fillStyle = drawing.color;
         context.fill();
+        context.restore();
 
         if (tiledCanvas) {
             tiledCanvas.drawingRegion(drawing.x, drawing.y, drawing.x, drawing.y, drawing.size);
@@ -101,8 +115,11 @@ TiledCanvas.prototype.drawFunctions = {
             return;
         }
 
+        context.save();
+        applyClip(context, drawing.clip);
         context.fillStyle = drawing.color.toRgbString();
         context.fillRect(drawing.x, drawing.y, drawing.size, drawing.size);
+        context.restore();
 
         if (tiledCanvas) {
             tiledCanvas.drawingRegion(drawing.x, drawing.y, drawing.x, drawing.y, drawing.size);
@@ -119,6 +136,8 @@ TiledCanvas.prototype.drawFunctions = {
             return;
         }
 
+        context.save();
+        applyClip(context, drawing.clip);
         context.beginPath();
 
         context.moveTo(drawing.x, drawing.y + FIX_CANVAS_PIXEL_SIZE);
@@ -136,6 +155,7 @@ TiledCanvas.prototype.drawFunctions = {
         }
 
         context.stroke();
+        context.restore();
         
         if (tiledCanvas) {
             tiledCanvas.drawingRegion(drawing.x, drawing.y, drawing.x1, drawing.y1, drawing.size);
@@ -188,6 +208,7 @@ TiledCanvas.prototype.drawFunctions = {
             }
 
             ctx.save();
+            applyClip(ctx, path.clip);
             if (path.erase) {
                 ctx.globalCompositeOperation = "destination-out";
                 ctx.fillStyle = "#000000";
@@ -257,6 +278,7 @@ TiledCanvas.prototype.drawFunctions = {
             var pointX = path.points[0][0],
                 pointY = path.points[0][1] + FIX_CANVAS_PIXEL_SIZE;
             ctx.save();
+            applyClip(ctx, path.clip);
             if (path.erase) {
                 ctx.globalCompositeOperation = "destination-out";
                 ctx.fillStyle = "#000000";
@@ -277,6 +299,7 @@ TiledCanvas.prototype.drawFunctions = {
         }
 
         ctx.save();
+        applyClip(ctx, path.clip);
         ctx.beginPath();
         ctx.moveTo(path.points[0][0], path.points[0][1] + FIX_CANVAS_PIXEL_SIZE);
 
@@ -324,10 +347,13 @@ TiledCanvas.prototype.drawFunctions = {
             callback();
             return;
         }
+        ctx.save();
+        applyClip(ctx, drawing.clip);
         ctx.font = drawing.size + "px Verdana, Geneva, sans-serif";
         ctx.fillStyle = drawing.color.toRgbString();
 
         ctx.fillText(drawing.text, drawing.x, drawing.y);
+        ctx.restore();
 
         var canvas = Canvas.createCanvas();
         var hiddenContext = canvas.getContext('2d');
@@ -387,6 +413,7 @@ TiledCanvas.prototype.drawFunctions = {
         }
 
         ctx.save();
+        applyClip(ctx, drawing.clip);
         if (drawing.behind) ctx.globalCompositeOperation = "destination-over";
         ctx.fillStyle = drawing.color.toRgbString();
         for (var j = 0; j < rects.length; j++) {
@@ -405,14 +432,18 @@ TiledCanvas.prototype.drawFunctions = {
             callback();
             return;
         }
-        if (drawing.width <= 0 || drawing.height <= 0 || drawing.width * drawing.height > MAX_MOVE_PIXELS || !drawing._image) {
+        if (drawing.width <= 0 || drawing.height <= 0 ||
+            drawing.width > MAX_MOVE_PIXELS || drawing.height > MAX_MOVE_PIXELS ||
+            drawing.width * drawing.height > MAX_MOVE_PIXELS || !drawing._image) {
             callback();
             return;
         }
         if (drawing.mode === "move") {
             if (typeof drawing.cutX !== "number" || typeof drawing.cutY !== "number" ||
                 typeof drawing.cutWidth !== "number" || typeof drawing.cutHeight !== "number" ||
-                drawing.cutWidth !== drawing.width || drawing.cutHeight !== drawing.height) {
+                drawing.cutWidth <= 0 || drawing.cutHeight <= 0 ||
+                drawing.cutWidth > MAX_MOVE_PIXELS || drawing.cutHeight > MAX_MOVE_PIXELS ||
+                drawing.cutWidth * drawing.cutHeight > MAX_MOVE_PIXELS) {
                 callback();
                 return;
             }
@@ -420,6 +451,7 @@ TiledCanvas.prototype.drawFunctions = {
 
         var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
         ctx.save();
+        applyClip(ctx, drawing.clip);
         if (drawing.mode === "move") {
             ctx.globalCompositeOperation = "destination-out";
             ctx.fillStyle = "#000000";
@@ -454,6 +486,7 @@ TiledCanvas.prototype.drawFunctions = {
         }
 
         ctx.save();
+        applyClip(ctx, drawing.clip);
         ctx.drawImage(drawing._image, drawing.x, drawing.y, drawing.width, drawing.height);
         ctx.restore();
 

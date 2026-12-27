@@ -107,6 +107,11 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.editHistoryTimeout = null;
 	this.editRedoStack = [];
 
+	this.selectionActionBar = null;
+	this.selectionActionButtons = {};
+	this.selectionActionStatus = null;
+	this.selectionClipOverlay = null;
+
 	this.network = new Network(this.settings.loadbalancer);
 	this.account = account || new Account(this.settings.accountServer);
 	this.bindSocketHandlers();
@@ -336,6 +341,7 @@ DrawTogether.prototype.drawLoop = function drawLoop() {
 
 DrawTogether.prototype.paintMoved = function paintMoved(event) {
 	this.updateClickableAreas(event);
+	if (this.updateSelectionActionBar) this.updateSelectionActionBar();
 };
 
 DrawTogether.prototype.setupClickableAreas = function () {
@@ -1431,6 +1437,7 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 	// Don't change the room if we are still waiting for the server
 	if (this.changingRoom) return;
 	this.changingRoom = true;
+	if (this.paint && this.paint.clearSelection) this.paint.clearSelection();
 	this.clearProtectedRegions();
 	var changingRoomTimeout = setTimeout(function () {
 		this.changingRoom = false;
@@ -1915,6 +1922,8 @@ DrawTogether.prototype.renderKeybindingsWindow = function renderKeybindingsWindo
 	fixedLine1.textContent = "Transparency: 0-9. Brush size: [ and ]. Hold Space: grab. Hold Alt: picker. Hold Ctrl+Space: zoom. Undo: Ctrl+Z. Redo: Ctrl+Y or Ctrl+Shift+Z.";
 	var fixedLine2 = fixedInfo.appendChild(document.createElement("p"));
 	fixedLine2.textContent = "Escape resets rotation and mirrors and closes open windows.";
+	var fixedLine3 = fixedInfo.appendChild(document.createElement("p"));
+	fixedLine3.textContent = "Select tool: drag or two-click to select, drag inside to move, Alt-drag to copy, drag handles to resize, arrow keys nudge (Shift = 10px), Delete removes, Esc cancels. Drawing tools are clipped to the active selection; use Fill in the selection bar or Actions > Deselect selection.";
 };
 
 DrawTogether.prototype.startListeningForKeybinding = function startListeningForKeybinding(actionId, keyButton) {
@@ -2620,7 +2629,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 
 	this.paint.addEventListener("startuserpath", function (event) {
 		// start path
-		this.network.socket.emit("sp", event.props.color.toHex8(), event.props.size, event.props.captype, !!event.props.erase);
+		this.network.socket.emit("sp", event.props.color.toHex8(), event.props.size, event.props.captype, !!event.props.erase, event.props.clip || null);
 		this.lastPathSize = event.props.size;
 		this.lastPathPoint = undefined;
 		this.noteOwnPathStarted();
@@ -2675,7 +2684,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 
 	this.paint.addEventListener("importimage", this.openImportImageWindow.bind(this));
 
-	this.paint.addEventListener("select", this.handlePaintSelection.bind(this));
+	this.paint.addEventListener("selectionchange", this.updateSelectionActionBar.bind(this));
 
 	function setHash() {
 		var screenSize = [this.paint.public.canvas.width / this.paint.public.zoom,
@@ -2706,6 +2715,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	this.regionViewOverlay.className = "region-view-overlay";
 	this.paintContainer.insertBefore(this.regionViewOverlay, this.clickableAreasContainer.nextSibling);
 
+	this.setupSelectionUI();
 	this.paint.changeTool("grab");
 
 	// Share current location to chat
@@ -3769,7 +3779,209 @@ DrawTogether.prototype.handlePaintUserPathPoint = function handlePaintUserPathPo
 	this.lastPathPoint = event.point;
 };
 
+DrawTogether.prototype.setupSelectionUI = function setupSelectionUI() {
+	var self = this;
+	var bar = document.createElement("div");
+	bar.className = "selection-action-bar";
+	bar.setAttribute("role", "toolbar");
+	bar.setAttribute("aria-label", "Selection actions");
+	bar.style.display = "none";
+	this.selectionActionBar = bar;
+
+	function addButton(key, label, title, handler) {
+		var button = document.createElement("button");
+		button.type = "button";
+		button.className = "selection-action-button selection-action-" + key;
+		button.textContent = label;
+		button.title = title;
+		button.setAttribute("aria-label", title);
+		button.addEventListener("click", function (event) {
+			event.preventDefault();
+			event.stopPropagation();
+			if (button.blur) button.blur();
+			handler();
+		});
+		self.selectionActionButtons[key] = button;
+		bar.appendChild(button);
+	}
+
+	addButton("move", "Move", "Move selection (drag inside selection, or click to place)", function () {
+		self.startSelectionMove("move");
+	});
+	addButton("copy", "Copy", "Copy selection (Alt-drag inside selection, or click to place)", function () {
+		self.startSelectionMove("copy");
+	});
+	addButton("fill", "Fill", "Fill selection with the current color", function () {
+		self.paint.fillSelection();
+	});
+	addButton("delete", "Delete", "Delete selected pixels (Delete or Backspace)", function () {
+		self.paint.deleteSelection();
+	});
+	addButton("actions", "Actions\u2026", "More selection actions", function () {
+		self.handlePaintSelection();
+	});
+
+	var status = document.createElement("span");
+	status.className = "selection-action-status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
+	this.selectionActionStatus = status;
+	bar.appendChild(status);
+
+	bar.addEventListener("keydown", function (event) {
+		var key = event.keyCode || event.which;
+		if (key === 27) {
+			event.preventDefault();
+			event.stopPropagation();
+			if (bar.contains(document.activeElement) && document.activeElement.blur) document.activeElement.blur();
+			self.paint.handleSelectionCancel();
+			return;
+		}
+		if ((key === 46 || key === 8) && !event.ctrlKey && !event.altKey && !event.metaKey) {
+			event.preventDefault();
+			event.stopPropagation();
+			if (bar.contains(document.activeElement) && document.activeElement.blur) document.activeElement.blur();
+			self.paint.deleteSelection();
+			return;
+		}
+		if (key >= 37 && key <= 40 && !event.ctrlKey && !event.altKey && !event.metaKey) {
+			event.preventDefault();
+			var step = event.shiftKey ? 10 : 1;
+			var dx = key === 37 ? -step : (key === 39 ? step : 0);
+			var dy = key === 38 ? -step : (key === 40 ? step : 0);
+			self.paint.nudgeSelection(dx, dy);
+		}
+	});
+
+	var clipOverlay = document.createElement("div");
+	clipOverlay.className = "selection-clip-overlay";
+	clipOverlay.style.display = "none";
+	this.selectionClipOverlay = clipOverlay;
+	this.paintContainer.appendChild(clipOverlay);
+
+	this.paintContainer.appendChild(bar);
+	this.updateSelectionActionBar();
+};
+
+DrawTogether.prototype.updateSelectionActionBar = function updateSelectionActionBar() {
+	var bar = this.selectionActionBar;
+	if (!bar || !this.paint || !this.paint.getSelectionState) return;
+	var state = this.paint.getSelectionState();
+	var clipOverlay = this.selectionClipOverlay;
+	var showClip = !!(state && state.active && state.ready && state.layerId === this.paint.activeLayerId &&
+		this.paint.current_tool !== "select" && !state.placing && !state.interacting && !state.creating);
+	if (clipOverlay) {
+		if (showClip) {
+			var clipView = this.paint.public;
+			var clipZoom = clipView.zoom;
+			clipOverlay.style.display = "block";
+			clipOverlay.style.left = Math.round((state.x - clipView.leftTopX) * clipZoom) + "px";
+			clipOverlay.style.top = Math.round((state.y - clipView.leftTopY) * clipZoom) + "px";
+			clipOverlay.style.width = Math.max(1, Math.round(state.width * clipZoom)) + "px";
+			clipOverlay.style.height = Math.max(1, Math.round(state.height * clipZoom)) + "px";
+			clipOverlay.classList.toggle("selection-clip-hidden", !!state.hidden);
+		} else if (clipOverlay.style.display !== "none") {
+			clipOverlay.style.display = "none";
+		}
+	}
+	var show = !!(state && state.ready && !state.placing && !state.interacting &&
+		!state.creating && state.layerId === this.paint.activeLayerId);
+	if (!show) {
+		if (bar.style.display !== "none") {
+			if (bar.contains(document.activeElement) && document.activeElement.blur) document.activeElement.blur();
+			bar.style.display = "none";
+		}
+		return;
+	}
+
+	bar.style.display = "flex";
+	var hidden = !!state.hidden;
+	bar.classList.toggle("selection-action-bar-hidden-layer", hidden);
+
+	var moveButton = this.selectionActionButtons.move;
+	if (moveButton) {
+		moveButton.disabled = hidden;
+		moveButton.title = hidden
+			? "Show the active layer before moving the selection"
+			: "Move selection (drag inside selection, or click to place)";
+		moveButton.setAttribute("aria-label", moveButton.title);
+	}
+	var copyButton = this.selectionActionButtons.copy;
+	if (copyButton) {
+		copyButton.disabled = hidden;
+		copyButton.title = hidden
+			? "Show the active layer before copying the selection"
+			: "Copy selection (Alt-drag inside selection, or click to place)";
+		copyButton.setAttribute("aria-label", copyButton.title);
+	}
+	var fillButton = this.selectionActionButtons.fill;
+	if (fillButton) {
+		var fillTooLarge = state.width * state.height > this.paint.FILL_MAX_PIXELS;
+		fillButton.disabled = hidden || fillTooLarge;
+		fillButton.title = hidden
+			? "Show the active layer before filling the selection"
+			: (fillTooLarge
+				? "Selection is too large to fill (maximum 500,000 pixels)"
+				: "Fill selection with the current color");
+		fillButton.setAttribute("aria-label", fillButton.title);
+	}
+	var deleteButton = this.selectionActionButtons.delete;
+	if (deleteButton) {
+		deleteButton.disabled = hidden;
+		deleteButton.title = hidden
+			? "Show the active layer before deleting the selection"
+			: "Delete selected pixels (Delete or Backspace)";
+		deleteButton.setAttribute("aria-label", deleteButton.title);
+	}
+	var actionsButton = this.selectionActionButtons.actions;
+	if (actionsButton) {
+		actionsButton.title = "More selection actions";
+		actionsButton.setAttribute("aria-label", "More selection actions");
+	}
+
+	var statusText = "Selection " + state.width + " by " + state.height +
+		" at " + state.x + ", " + state.y + "." + (hidden ? " Active layer is hidden." : "");
+	if (this.selectionActionStatus && this.selectionActionStatus.textContent !== statusText) {
+		this.selectionActionStatus.textContent = statusText;
+	}
+
+	var view = this.paint.public;
+	var zoom = view.zoom;
+	var left = (state.x - view.leftTopX) * zoom;
+	var top = (state.y - view.leftTopY) * zoom;
+	var width = state.width * zoom;
+	var height = state.height * zoom;
+	var containerWidth = this.paintContainer.clientWidth;
+	var containerHeight = this.paintContainer.clientHeight;
+	var barWidth = bar.offsetWidth;
+	var barHeight = bar.offsetHeight;
+	var margin = 6;
+	var desiredLeft = left + width / 2 - barWidth / 2;
+	var maxLeft = containerWidth - barWidth - margin;
+	if (maxLeft < margin) maxLeft = margin;
+	if (desiredLeft < margin) desiredLeft = margin;
+	if (desiredLeft > maxLeft) desiredLeft = maxLeft;
+	var desiredTop = top - barHeight - 32;
+	if (desiredTop < margin) desiredTop = top + height + 10;
+	if (desiredTop + barHeight > containerHeight - margin) {
+		desiredTop = Math.max(margin, containerHeight - barHeight - margin);
+	}
+	bar.style.left = Math.round(desiredLeft) + "px";
+	bar.style.top = Math.round(desiredTop) + "px";
+};
+
 DrawTogether.prototype.handlePaintSelection = function handlePaintSelection(event) {
+	var from, to;
+	if (event && event.from && event.to) {
+		from = event.from;
+		to = event.to;
+	} else {
+		var selectionState = this.paint.getSelectionState ? this.paint.getSelectionState() : null;
+		if (!selectionState || !selectionState.active) return;
+		from = selectionState.from;
+		to = selectionState.to;
+	}
+
 	this.gui.prompt("What do you want to do with your selection?", [
 		{
 			text: "Share to feed",
@@ -3812,11 +4024,19 @@ DrawTogether.prototype.handlePaintSelection = function handlePaintSelection(even
 			icon: "images/icons/selectwindow/contest.png"
 		},
 		{
+			text: "Deselect selection",
+			icon: "images/icons/selectwindow/cancel.png"
+		},
+		{
 			text: "Cancel",
 			icon: "images/icons/selectwindow/cancel.png"
 		},
 	], function (answer) {
 		if (answer === "Cancel") return;
+		if (answer === "Deselect selection") {
+			this.paint.clearSelection();
+			return;
+		}
 
 		var handlers = {
 			"Share to feed": this.exportImage.bind(this),
@@ -3831,11 +4051,17 @@ DrawTogether.prototype.handlePaintSelection = function handlePaintSelection(even
 			"Copy selection": this.startSelectionMove.bind(this, "copy")
 		};
 
-		handlers[answer](event.from, event.to);
+		handlers[answer](from, to);
 	}.bind(this));
 };
 
 DrawTogether.prototype.startSelectionMove = function startSelectionMove(mode, from, to) {
+	if (!from || !to) {
+		var state = this.paint.getSelectionState ? this.paint.getSelectionState() : null;
+		if (!state || !state.active) return;
+		from = state.from;
+		to = state.to;
+	}
 	if (this.paint.startMovePlacement(from, to, mode)) {
 		this.displayMessage("Click to place the selection. Right-click or Esc to cancel.");
 	}
