@@ -83,10 +83,12 @@ Runtime/tooling: Node.js (MIT) and Yarn Berry (BSD-2-Clause).
 runtime. They are not vendored into this repository and are governed by their
 providers' terms and privacy policies:
 
-- Google Analytics (`www.google-analytics.com`)
 - Google Ads conversion tracking (`www.googleadservices.com`)
-- AddThis sharing widget (`s7.addthis.com`)
 - Idea Informer / Reformal feedback widget (`idea.informer.com`)
+
+The retired Universal Analytics tag (`UA-30802449-5`) and AddThis widget were
+removed from the page. Replacement analytics is tracked in issue #347 and
+remaining third-party embeds are audited in issue #349.
 
 ## License texts and full notices
 
