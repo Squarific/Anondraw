@@ -79,6 +79,15 @@ input.paint-texttool {
 
 .mouse-coords .control-button img {
   vertical-align: middle;
+  pointer-events: none;
+}
+
+.mouse-coords .control-button i,
+.coords-button i,
+.region-history-button i {
+  font-size: 1.15em;
+  line-height: 1;
+  pointer-events: none;
 }
 
 .contactinfo {
@@ -1295,7 +1304,7 @@ input.paint-texttool {
 
 .reg-history-button {
 	display:inline-block;
-	min-width:0;
+	min-width:2em;
 	font-size:0.8em;
 }
 
@@ -2068,6 +2077,13 @@ input.paint-texttool {
 
 .edit-history-button {
   font: inherit;
+  min-width: 2.6em;
+}
+
+.edit-history-button i {
+  font-size: 1.1em;
+  line-height: 1;
+  pointer-events: none;
 }
 
 .control-button.edit-history-control {
@@ -2394,7 +2410,7 @@ input.paint-texttool {
 
 .fav-move-button {
 	display: inline-block;
-	min-width: 6em;
+	min-width: 2.4em;
 }
 
 .fav-delete-button {
@@ -2503,6 +2519,7 @@ input.paint-texttool {
 .coords-button img {
 	height:1em;
 	vertical-align:middle;
+	pointer-events:none;
 }
 
 .position-button {

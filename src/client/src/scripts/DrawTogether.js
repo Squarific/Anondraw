@@ -2843,8 +2843,11 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	//History button
 	this.historyButton = this.paint.coordDiv.appendChild(document.createElement("div"));
 	this.historyButton.className = "control-button history-button";
-	this.historyButton.textContent = "History";
 	this.historyButton.title = "Show teleport history";
+	this.historyButton.setAttribute("aria-label", "Show teleport history");
+	var historyButtonIcon = this.historyButton.appendChild(document.createElement("i"));
+	historyButtonIcon.className = "fa fa-clock-o";
+	historyButtonIcon.setAttribute("aria-hidden", "true");
 	this.historyButton.addEventListener("click", function () {
 		if ($(".history-window").is(":visible")) {
 			$(".history-window").hide();
@@ -2898,8 +2901,11 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 
 	this.regionViewButton = this.paint.coordDiv.appendChild(document.createElement("div"));
 	this.regionViewButton.className = "control-button region-view-button";
-	this.regionViewButton.textContent = "Region view";
 	this.regionViewButton.title = "Toggle region view";
+	this.regionViewButton.setAttribute("aria-label", "Toggle region view");
+	var regionViewButtonIcon = this.regionViewButton.appendChild(document.createElement("i"));
+	regionViewButtonIcon.className = "fa fa-eye";
+	regionViewButtonIcon.setAttribute("aria-hidden", "true");
 	this.regionViewButton.addEventListener("click", this.toggleRegionView.bind(this));
 
 	var regionsWindow = this.paint.container.appendChild(document.createElement("div"));
@@ -2915,8 +2921,11 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	//Public list button
 	var publicListButton = this.paint.coordDiv.appendChild(document.createElement("div"));
 	publicListButton.className = "control-button public-list-button";
-	publicListButton.textContent = "Public list";
 	publicListButton.title = "Open the public list for this room";
+	publicListButton.setAttribute("aria-label", "Open the public list for this room");
+	var publicListButtonIcon = publicListButton.appendChild(document.createElement("i"));
+	publicListButtonIcon.className = "fa fa-list";
+	publicListButtonIcon.setAttribute("aria-hidden", "true");
 	publicListButton.addEventListener("click", function () {
 		if ($(".public-list-window").is(":visible")) {
 			$(".public-list-window").hide();
@@ -2974,7 +2983,10 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	var layersButton = this.paint.coordDiv.appendChild(document.createElement("div"));
 	layersButton.className = "control-button layers-button";
 	layersButton.title = "Layers";
-	layersButton.appendChild(document.createTextNode("Layers"));
+	layersButton.setAttribute("aria-label", "Layers");
+	var layersButtonIcon = layersButton.appendChild(document.createElement("i"));
+	layersButtonIcon.className = "fa fa-clone";
+	layersButtonIcon.setAttribute("aria-hidden", "true");
 	layersButton.addEventListener("click", function () {
 		if (this.layersWindow.classList.contains("show")) {
 			this.layersWindow.classList.remove("show");
@@ -4369,7 +4381,11 @@ DrawTogether.prototype.createFavoritePublicButton = function createFavoritePubli
 DrawTogether.prototype.createFavoriteDeleteButton = function createFavoriteDeleteButton() {
 	var favoriteMinusButton = document.createElement("div");
 	favoriteMinusButton.className = "coords-button fav-delete-button";
-	favoriteMinusButton.textContent = "X";
+	favoriteMinusButton.title = "Remove favorite";
+	favoriteMinusButton.setAttribute("aria-label", "Remove favorite");
+	var favoriteDeleteIcon = favoriteMinusButton.appendChild(document.createElement("i"));
+	favoriteDeleteIcon.className = "fa fa-times";
+	favoriteDeleteIcon.setAttribute("aria-hidden", "true");
 	favoriteMinusButton.addEventListener("click", function (e) {
 		var element = e.srcElement || e.target;
 		if (element.classList.contains("fav-button-confirmation")) {
@@ -4403,7 +4419,11 @@ DrawTogether.prototype.createFavoriteDeleteButton = function createFavoriteDelet
 DrawTogether.prototype.createSetPositionButton = function createSetPositionButton() {
 	var favoritePlusButton = document.createElement("div");
 	favoritePlusButton.className = "coords-button fav-move-button";
-	favoritePlusButton.textContent = "Set pos";
+	favoritePlusButton.title = "Move favorite to the current view center";
+	favoritePlusButton.setAttribute("aria-label", favoritePlusButton.title);
+	var favoriteMoveIcon = favoritePlusButton.appendChild(document.createElement("i"));
+	favoriteMoveIcon.className = "fa fa-crosshairs";
+	favoriteMoveIcon.setAttribute("aria-hidden", "true");
 
 	favoritePlusButton.addEventListener("click", function (e) {
 		var screenSize = [this.paint.public.canvas.width / this.paint.public.zoom,
@@ -4472,7 +4492,11 @@ DrawTogether.prototype.insertOneFavorite = function insertOneFavorite(x, y, name
 
 	var favoritePencilButton = favoriteContainer.appendChild(document.createElement("div"));
 	favoritePencilButton.className = "coords-button fav-pencil-button";
-	favoritePencilButton.textContent = "✎";
+	favoritePencilButton.title = "Rename favorite";
+	favoritePencilButton.setAttribute("aria-label", "Rename favorite");
+	var favoritePencilIcon = favoritePencilButton.appendChild(document.createElement("i"));
+	favoritePencilIcon.className = "fa fa-pencil";
+	favoritePencilIcon.setAttribute("aria-hidden", "true");
 
 	var favoriteRenameContainer = favoriteContainer.appendChild(document.createElement("div"));
 	favoriteRenameContainer.className = "rename-container";
@@ -4584,7 +4608,11 @@ DrawTogether.prototype.insertOneRegionToDom = function insertOneRegionToDom(owne
 
 	var regionPencilButton = regionContainer.appendChild(document.createElement("div"));
 	regionPencilButton.className = "coords-button reg-pencil-button";
-	regionPencilButton.textContent = "✎";
+	regionPencilButton.title = "Rename region";
+	regionPencilButton.setAttribute("aria-label", "Rename region");
+	var regionPencilIcon = regionPencilButton.appendChild(document.createElement("i"));
+	regionPencilIcon.className = "fa fa-pencil";
+	regionPencilIcon.setAttribute("aria-hidden", "true");
 
 	if (name.length > 0) {
 		regionPositionButton.textContent = name;
@@ -4668,8 +4696,11 @@ DrawTogether.prototype.insertOneRegionToDom = function insertOneRegionToDom(owne
 
 	var regionHistoryButton = regionContainer.appendChild(document.createElement("div"));
 	regionHistoryButton.className = "coords-button reg-history-button";
-	regionHistoryButton.textContent = "History";
 	regionHistoryButton.title = "View region modification history";
+	regionHistoryButton.setAttribute("aria-label", "View region modification history");
+	var regionHistoryIcon = regionHistoryButton.appendChild(document.createElement("i"));
+	regionHistoryIcon.className = "fa fa-history";
+	regionHistoryIcon.setAttribute("aria-hidden", "true");
 	regionHistoryButton.addEventListener("click", function (e) {
 		var regionListIndex = regionContainer.dataset.index;
 		var region = this.myRegions[regionListIndex];
@@ -4678,7 +4709,11 @@ DrawTogether.prototype.insertOneRegionToDom = function insertOneRegionToDom(owne
 
 	var regionDeleteButton = regionContainer.appendChild(document.createElement("div"));
 	regionDeleteButton.className = "coords-button reg-delete-button";
-	regionDeleteButton.textContent = "X";
+	regionDeleteButton.title = "Delete region";
+	regionDeleteButton.setAttribute("aria-label", "Delete region");
+	var regionDeleteIcon = regionDeleteButton.appendChild(document.createElement("i"));
+	regionDeleteIcon.className = "fa fa-times";
+	regionDeleteIcon.setAttribute("aria-hidden", "true");
 	regionDeleteButton.addEventListener("click", function (e) {
 		var element = e.srcElement || e.target;
 		var regionListIndex = element.parentNode.dataset.index;
@@ -4757,6 +4792,7 @@ DrawTogether.prototype.toggleRegionView = function toggleRegionView() {
 	this.regionViewOverlay.classList.toggle("active", this.regionViewActive);
 	this.regionViewButton.classList.toggle("activated", this.regionViewActive);
 	this.regionViewButton.title = this.regionViewActive ? "Switch back to drawing view" : "Toggle region view";
+	this.regionViewButton.setAttribute("aria-label", this.regionViewButton.title);
 
 	if (this.regionViewActive) {
 		this.regionViewPreviousTool = this.paint.current_tool;
@@ -4828,8 +4864,11 @@ DrawTogether.prototype.createRegionHistoryButton = function createRegionHistoryB
 	var button = document.createElement("button");
 	button.type = "button";
 	button.className = "region-history-button" + (extraClass ? " " + extraClass : "");
-	button.textContent = "History";
 	button.title = "View region modification history";
+	button.setAttribute("aria-label", "View region modification history");
+	var buttonIcon = button.appendChild(document.createElement("i"));
+	buttonIcon.className = "fa fa-history";
+	buttonIcon.setAttribute("aria-hidden", "true");
 	button.addEventListener("click", function (event) {
 		if (event) {
 			event.preventDefault();
