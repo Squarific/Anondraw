@@ -111,6 +111,40 @@
 	background-color: #6d2b2b;
 }
 
+/* Top-right close control for menus and dialogs */
+.dialog-close-button {
+	position: absolute;
+	top: 0.55em;
+	right: 0.55em;
+	z-index: 6;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2em;
+	height: 2em;
+	padding: 0;
+	border: 0;
+	border-radius: 0.45em;
+	background: rgba(35, 52, 68, 0.08);
+	color: #334455;
+	font: inherit;
+	font-size: 1.05em;
+	font-weight: 700;
+	line-height: 1;
+	cursor: pointer;
+	transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.dialog-close-button:hover {
+	background: #8a3b3b;
+	color: #ffffff;
+}
+
+.dialog-close-button:focus-visible {
+	outline: 3px solid #89b59a;
+	outline-offset: 2px;
+}
+
 /* Full-screen menu overlays */
 .drawtogether-window {
 	z-index: 450;
@@ -128,6 +162,13 @@
 	background: #f7f9fb;
 	border-radius: 0.85em;
 	box-shadow: 0 1.2em 3em rgba(8, 14, 20, 0.38);
+}
+
+.drawtogether-roomwindow-content,
+.drawtogether-account-formcontainer,
+.drawtogether-keybindings-container,
+.drawtogether-status-container {
+	position: relative;
 }
 
 /* Settings window */
@@ -148,7 +189,7 @@
 }
 
 .drawtogether-settingswindow-container .msettings_title_bar {
-	padding: 0.55em 0.9em;
+	padding: 0.55em 3em 0.55em 0.9em;
 	text-align: left;
 	font-size: 1em;
 	font-weight: 700;
@@ -229,7 +270,7 @@
 
 .drawtogether-account-formcontainer {
 	width: min(25rem, 100%);
-	padding: 1.15em;
+	padding: 2.7em 1.15em 1.15em;
 	box-sizing: border-box;
 	text-align: left;
 }
@@ -253,7 +294,12 @@
 }
 
 .drawtogether-keybindings-container h1 {
+	padding: 0 2.4em;
 	color: #1f2a35;
+}
+
+.drawtogether-status-header {
+	padding-right: 2.8em;
 }
 
 .drawtogether-keybindings-buttons .drawtogether-button {
@@ -310,9 +356,25 @@ body > .msettings_main {
 }
 
 .msettings_title_bar {
-	padding: 0.8em 1em;
+	position: relative;
+	padding: 0.8em 3em 0.8em 1em;
 	text-align: left;
 	font-weight: 700;
+}
+
+.msettings_title_bar .dialog-close-button {
+	top: 50%;
+	right: 0.5em;
+	width: 1.9em;
+	height: 1.9em;
+	transform: translateY(-50%);
+	background: rgba(255, 255, 255, 0.14);
+	color: #ffffff;
+	font-size: 1em;
+}
+
+.msettings_title_bar .dialog-close-button:hover {
+	background: #8a3b3b;
 }
 
 .msettings_content,
@@ -352,14 +414,22 @@ body > .msettings_main {
 }
 
 .gui-window .titlecontainer .close {
-	border-radius: 0.35em;
-	margin: 0.3em;
-	padding: 0 1em;
-	background: #8a3b3b;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2em;
+	height: 2em;
+	margin: 0.35em 0.5em 0.35em 0;
+	padding: 0;
+	border-radius: 0.45em;
+	background: rgba(255, 255, 255, 0.14);
+	color: #ffffff;
+	font-size: 1.05em;
+	line-height: 1;
 }
 
 .gui-window .titlecontainer .close:hover {
-	background: #6d2b2b;
+	background: #8a3b3b;
 }
 
 .gui-window .content {

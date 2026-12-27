@@ -26,6 +26,8 @@ DrawTogether.prototype.createStatusWindow = function createStatusWindow() {
 
 	var container = statusWindow.appendChild(document.createElement("div"));
 	container.className = "drawtogether-status-container";
+	var closeButton = this.createDialogCloseButton(container, "status & about", this.closeStatusWindow.bind(this));
+	this.statusCloseButton = closeButton;
 
 	var header = container.appendChild(document.createElement("div"));
 	header.className = "drawtogether-status-header";
@@ -55,13 +57,6 @@ DrawTogether.prototype.createStatusWindow = function createStatusWindow() {
 	copyButton.addEventListener("click", function () {
 		this.copyStatusSummary();
 	}.bind(this));
-
-	var closeButton = toolbar.appendChild(document.createElement("button"));
-	closeButton.type = "button";
-	closeButton.className = "drawtogether-button drawtogether-status-action drawtogether-status-close";
-	closeButton.textContent = "Close";
-	closeButton.addEventListener("click", this.closeStatusWindow.bind(this));
-	this.statusCloseButton = closeButton;
 
 	var updated = container.appendChild(document.createElement("div"));
 	updated.className = "drawtogether-status-updated";

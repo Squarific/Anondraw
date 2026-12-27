@@ -217,7 +217,7 @@ Gui.prototype.createWindow = function createWindow (settings) {
 	if (typeof settings.close == "undefined" || settings.close) {
 		var close = titleContainer.appendChild(document.createElement("button"));
 		close.type = "button";
-		close.appendChild(document.createTextNode("X"));
+		close.appendChild(document.createTextNode("\u00d7"));
 		close.className = "close";
 		close.setAttribute("aria-label", "Close " + (settings.title || "window"));
 		close.title = "Close";
