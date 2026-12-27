@@ -1740,7 +1740,7 @@ Protocol.prototype.bindIO = function bindIO () {
 			if (socket.room.indexOf("member_") == 0 && (!socket.reputation || socket.reputation < MEMBER_MIN_REP)) {
 				callback(false);
 				if (!socket.lastMemberOnlyWarning || Date.now() - socket.lastMemberOnlyWarning > 5000) {
-					protocol.informClient(socket, "This is a member only room, you need at least 5 rep!")
+					protocol.informClient(socket, "This is a member only room, you need at least " + MEMBER_MIN_REP + " rep!")
 					socket.lastMemberOnlyWarning = Date.now();
 				}
 				return;
@@ -1823,7 +1823,7 @@ Protocol.prototype.bindIO = function bindIO () {
 
 			// If we aren't in a private room, check our ink
 			if (socket.room.indexOf("private_") !== 0 && socket.room.indexOf("game_") !== 0 
-				&& !(socket.reputation > IGNORE_INK_REP) && !socket.memberlevel) {
+				&& (socket.reputation || 0) < IGNORE_INK_REP && !socket.memberlevel) {
 				var usage = protocol.drawTogether.inkUsageFromPath(cleanPoint, socket.lastPathPoint, socket.lastPathSize);
 
 				if (socket.ink < usage) {

@@ -39,11 +39,7 @@ Anondraw.prototype.createFaqPage = function createFaqPage () {
 		        ' <a href="http://anonbots.bitballoon.com/" alt="Anondraw bot">http://anonbots.bitballoon.com</a>'
 	}, {
 		question: "What benefits does reputation give you?",
-		answer: "At " + this.ZOOMED_OUT_MIN_REP + " reputation, you are allowed to draw while zoomed out. \n" +
-		        "At " + this.BIG_BRUSH_MIN_REP + " reputation, you are allowed to use brush sizes bigger than 10. \n" +
-		        "At 7 reputation, you can give upvotes to other people who have less reputation than you. \n" +
-		        "At 15 reputation, you can join the member only rooms and share an ip with other users without affecting your ink. \n" +
-		        "At " + this.KICKBAN_MIN_REP + "+ reputation, you can kickban people for a certain amount of time when they misbehave. \n "
+		answer: DrawTogether.getReputationBenefitsText()
 	}, {
 		question: "How do I get reputation?",
 		answer: "Other people have to give you an upvote, every upvote is one reputation."
