@@ -108,16 +108,16 @@ certificate paths.
 
 ### Option 2: Manual setup
 
-You need Node.js 18 (the version used by the Dockerfiles; the real-time and
-image servers use `node-canvas` 3.2.5, which also supports newer Node versions),
-Yarn, and the system dependencies for
+You need Node.js 22 (the version used by the Anondraw Dockerfiles; the
+real-time and image servers use `node-canvas` 3.2.5), Yarn, and the system
+dependencies for
 [node-canvas](https://github.com/Automattic/node-canvas) (see also
 `src/server/imageServer/INSTALL`). You also need a local MySQL database. Java
 is not required.
 
-Each Node project uses the committed Yarn Berry setup (`.yarnrc.yml`, Yarn
+Each Node project uses the committed Yarn 4 Berry setup (`.yarnrc.yml`, Yarn
 release and PnP files). Use Yarn rather than npm. For example, run
-`node .yarn/releases/yarn-berry.cjs <script>` or use a global `yarn` that
+`node .yarn/releases/yarn-4.19.0.cjs <script>` or use a global `yarn` that
 respects the project's `.yarnrc.yml`.
 
 1. Install dependencies in `src/client` and in each server project you run:

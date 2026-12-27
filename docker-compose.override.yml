@@ -22,8 +22,8 @@ services:
   # Yarn Berry zero-install setup. Run once with:
   #   docker compose run --rm clientbuilder
   clientbuilder:
-    image: node:20
+    image: node:22
     working_dir: /usr/src/app/client
     volumes:
       - ./src:/usr/src/app
-    command: sh -c "node .yarn/releases/yarn-berry.cjs run build"
+    command: sh -c "node .yarn/releases/yarn-4.19.0.cjs run build"

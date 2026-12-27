@@ -2,7 +2,8 @@
 # Manual changes might be lost - proceed with caution!
 
 __metadata:
-  version: 4
+  version: 10
+  cacheKey: 10c0
 
 "switch@workspace:.":
   version: 0.0.0-use.local
