@@ -185,12 +185,27 @@ function isColorString (value) {
 	return typeof value === "string" && /^[#(),.%a-zA-Z0-9\s-]{1,64}$/.test(value);
 }
 
+var TEXT_FONT_FAMILIES = ["sans-serif", "serif", "monospace"];
+var TEXT_FONT_STACKS = {
+	"sans-serif": "Verdana, Geneva, sans-serif",
+	"serif": "serif",
+	"monospace": "monospace"
+};
+
 function normalizeTextRotation (value) {
 	if (typeof value !== "number" || !isFinite(value)) return 0;
 	value = value % 360;
 	if (value > 180) value -= 360;
 	if (value <= -180) value += 360;
 	return value;
+}
+
+function buildTextFont (size, fontFamily, bold, italic) {
+	var stack = TEXT_FONT_STACKS[fontFamily] || TEXT_FONT_STACKS["sans-serif"];
+	var font = "";
+	if (italic) font += "italic ";
+	if (bold) font += "bold ";
+	return font + size + "px " + stack;
 }
 
 function getDabDrawingInfo (drawing, mode) {
@@ -1584,6 +1599,19 @@ Protocol.prototype.bindIO = function bindIO () {
 				}
 				if (drawing.text.length > 256) drawing.text = drawing.text.slice(0, 256);
 				drawing.rotation = normalizeTextRotation(drawing.rotation);
+				if (typeof drawing.fontFamily !== "undefined" &&
+				    (typeof drawing.fontFamily !== "string" || TEXT_FONT_FAMILIES.indexOf(drawing.fontFamily) === -1)) {
+					callback();
+					return;
+				}
+				if (typeof drawing.bold !== "undefined" && typeof drawing.bold !== "boolean") {
+					callback();
+					return;
+				}
+				if (typeof drawing.italic !== "undefined" && typeof drawing.italic !== "boolean") {
+					callback();
+					return;
+				}
 				if (typeof drawing.size !== "number" || !isFinite(drawing.size) || drawing.size <= 0 || drawing.size > MAX_SIZE) {
 					callback();
 					return;
@@ -1596,7 +1624,7 @@ Protocol.prototype.bindIO = function bindIO () {
 				}
 				var canvas = Canvas.createCanvas();
 				var hiddenContext = canvas.getContext('2d');
-				hiddenContext.font = drawing.size + "px Verdana, Geneva, sans-serif";
+				hiddenContext.font = buildTextFont(drawing.size, drawing.fontFamily, drawing.bold, drawing.italic);
 				var textWidth = hiddenContext.measureText(drawing.text).width;
 				drawing.x1 = drawing.x + textWidth;
 				if (drawing.rotation) {

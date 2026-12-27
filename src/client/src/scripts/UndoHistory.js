@@ -111,6 +111,9 @@ DrawTogether.prototype.getEditDetails = function getEditDetails(drawing) {
 			parts.push("\"" + text + "\"");
 		}
 		if (size !== null) parts.push("size " + size);
+		if (drawing.fontFamily && drawing.fontFamily !== "sans-serif") parts.push(drawing.fontFamily);
+		if (drawing.bold) parts.push("bold");
+		if (drawing.italic) parts.push("italic");
 	} else if (drawing.type === "path" || drawing.type === "brush") {
 		if (size !== null) parts.push("size " + size);
 		if (Array.isArray(drawing.points)) parts.push(drawing.points.length + " pts");

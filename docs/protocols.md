@@ -272,10 +272,10 @@ state and keyboard nudging are local to the client. Selection state is cleared
 by explicit Deselect, room or layer changes, layer removal, room clear and
 finalize; it intentionally persists across tool switches on the same layer.
 
-### Blend, spray, stamp and rotated text drawings
+### Blend, spray, stamp and formatted text drawings
 
-Vendored Paint.js adds three drawing types and an optional text `rotation`
-field to the existing `drawing` event:
+Vendored Paint.js adds three drawing types plus optional text rotation and
+formatting fields to the existing `drawing` event:
 
 - `type: "blend"` carries `size` and a `dabs` array of at most 500 midpoint
   smudge dabs in world space: `[x, y, radius, color, alpha]`. `color` uses the
@@ -287,17 +287,27 @@ field to the existing `drawing` event:
   `stamp` glyph id restricted to `ok`, `up`, `down` or `smile`. The client and
   image server render the matching emoji glyph; the image server Docker image
   installs `fonts-noto-color-emoji`.
-- `type: "text"` may include `rotation` in degrees (normalized to
-  `(-180, 180]`, default `0`). The client, real-time server and image server
-  measure/rotate text around `x`/`y` with the same `Verdana, Geneva, sans-serif`
-  font; rotated text bounding boxes are used for protected-region, spawn and
-  ink checks.
+- `type: "text"` may include:
+  - `rotation` in degrees (normalized to `(-180, 180]`, default `0`);
+  - `fontFamily` enum `"sans-serif"`, `"serif"` or `"monospace"` (omitted
+    drawings use the legacy `Verdana, Geneva, sans-serif` default, same as
+    `"sans-serif"`);
+  - `bold` boolean and `italic` boolean (optional; omitted/false render
+    regular/upright).
+  The client, real-time server and image server build the same canvas font
+  string (`italic bold <size>px <stack>` when requested) for preview,
+  rendering and text measurement; rotated text bounding boxes are used for
+  protected-region, spawn and ink checks. Invalid enum/boolean values are
+  rejected by the real-time server. Older drawings without the new fields keep
+  their existing rendering.
 
 All of these drawings accept the normal optional `clip`, `layer` and undo/redo
 fields. The real-time server derives bounds from the dabs/glyph rather than
-trusting client-supplied boxes. Deploy the image server before real-time/client
-changes that emit these drawing types or text rotation, because older image
-servers ignore unknown types and the rotation field when persisting tiles.
+trusting client-supplied boxes. Deploy the image server and real-time server before
+client changes that emit these drawing types, text rotation or text formatting
+fields: older image servers ignore unknown types and text fields when
+persisting tiles, and older real-time servers measure text without the new
+style fields.
 The client cursor state for the new tools uses `blend`, `spray` and
 `stamp_ok`/`stamp_up`/`stamp_down`/`stamp_smile` in addition to the existing
 cursor tool names.
