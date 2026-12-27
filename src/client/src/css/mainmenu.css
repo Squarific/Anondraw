@@ -1,275 +1,323 @@
+:root {
+	--side-menu-width: 7.25em;
+}
+
 .menu {
 	font-family: 'Noto Sans', sans-serif;
-	position:relative;
-	background:#364350;
-	height:100%;
-	width:5em; /* Keep in sync with content-container */
-	overflow:hidden;
-	overflow-y:auto;
-    text-shadow: -2px 2px 4px #111921;
-	z-index:400;
-	-webkit-overflow-scrolling:touch;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	background: linear-gradient(180deg, #364350 0%, #2f3c49 100%);
+	height: 100%;
+	width: var(--side-menu-width);
+	box-sizing: border-box;
+	padding: 0.45em 0;
+	overflow: hidden;
+	overflow-y: auto;
+	scrollbar-width: thin;
+	scrollbar-color: rgba(137, 181, 154, 0.38) transparent;
+	text-shadow: none;
+	box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.07);
+	z-index: 400;
+	-webkit-overflow-scrolling: touch;
+}
+
+.menu::-webkit-scrollbar {
+	width: 6px;
+}
+
+.menu::-webkit-scrollbar-thumb {
+	background: rgba(137, 181, 154, 0.34);
+	border-radius: 999px;
+}
+
+.menu::-webkit-scrollbar-track {
+	background: transparent;
 }
 
 .menuPrimary,
 .menuOverflow {
-	display:block;
+	display: flex;
+	flex-direction: column;
+	flex: 0 0 auto;
+}
+
+.menuOverflow {
+	margin-top: auto;
+	padding-top: 0.45em;
+	border-top: 1px solid rgba(255, 255, 255, 0.09);
 }
 
 .menu a.menuItem {
-	display:inline-block;
-	background:#323e4a;
-	color: #becad6;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 0.32em;
+	width: 100%;
+	box-sizing: border-box;
+	padding: 0.62em 0.3em;
+	background: transparent;
+	color: #bdcad7;
 	text-decoration: none;
-	width:5em;
-	padding-top:1em;
-	padding-bottom:1em;
-	text-align:center;
+	text-align: center;
+	line-height: 1.15;
+	transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .menu a.menuItem:hover {
-	background:#485869;
-	color:white;
+	background: #425365;
+	color: #ffffff;
 }
 
 .menu a.menuItem.active {
-	background:#485869;
-	color:white;
-	box-shadow: inset 0.2em 0 0 #89b59a;
+	background: #456789;
+	color: #ffffff;
+	box-shadow: inset 0.22em 0 0 #89b59a;
+}
+
+.menu a.menuItem.active i.menuIcon {
+	color: #b9e3cb;
+}
+
+.menu a.menuItem:focus-visible {
+	outline-offset: -3px;
 }
 
 .menu i.menuIcon {
-	box-sizing:content-box;
+	box-sizing: content-box;
 	vertical-align: middle;
-	font-size:2em;
+	font-size: 1.45em;
+	line-height: 1;
 }
 
 .menu span.menuText {
-	display:block;
-	vertical-align:middle;
-	font-size: 0.7em;
-    padding-left: 0.2em;
-    padding-right: 0.2em;
-    margin-top: 0.2em;
+	display: block;
+	width: 100%;
+	font-size: 0.68em;
+	font-weight: 600;
+	padding: 0 0.15em;
+	margin-top: 0;
+	line-height: 1.2;
+	overflow-wrap: break-word;
+}
+
+.menu a.menuItemOverflow {
+	color: #acbccb;
 }
 
 .menu span.menuTextMobile,
 .menu .menuMoreButton {
-	display:none;
+	display: none;
 }
 
 .content-container {
-	position:absolute;
-	left:5em;
-	top:0;
-	bottom:0;
-	right:0;
-	background:#eef2f5;
-	overflow:auto;
-	-webkit-overflow-scrolling:touch;
+	position: absolute;
+	left: var(--side-menu-width);
+	top: 0;
+	bottom: 0;
+	right: 0;
+	background: #eef2f5;
+	overflow: auto;
+	-webkit-overflow-scrolling: touch;
 }
 
 .collab-container {
-	position:absolute;
-	left:0;
-	right:0;
-	bottom:0;
-	top:0;
-	background:white;
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	top: 0;
+	background: white;
 }
 
 @media (min-width: 751px) and (max-width: 1024px) {
-	.menu {
-		width:4.75em;
-	}
-
-	.menu a.menuItem {
-		width:4.75em;
-		padding-top:0.75em;
-		padding-bottom:0.75em;
+	:root {
+		--side-menu-width: 6.5em;
 	}
 
 	.menu span.menuText {
-		font-size:0.58em;
-		line-height:1.15;
-		overflow-wrap:anywhere;
-	}
-
-	.content-container {
-		left:4.75em;
+		font-size: 0.62em;
+		line-height: 1.15;
+		overflow-wrap: anywhere;
 	}
 }
 
 @media (max-width: 750px) {
 	.menu {
-		position:fixed;
-		left:0;
-		right:0;
-		bottom:0;
-		top:auto;
-		width:100% !important;
-		height:calc(3.5rem + env(safe-area-inset-bottom));
-		padding:0 0 env(safe-area-inset-bottom) 0;
-		box-sizing:border-box;
-		display:flex;
-		align-items:stretch;
-		background:#233445;
-		overflow:visible;
-		overflow-y:visible;
-		text-shadow:none;
-		box-shadow:0 -2px 10px rgba(0,0,0,0.35);
-		z-index:1000;
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		top: auto;
+		width: 100% !important;
+		height: calc(3.5rem + env(safe-area-inset-bottom));
+		padding: 0 0 env(safe-area-inset-bottom) 0;
+		box-sizing: border-box;
+		display: flex;
+		flex-direction: row;
+		align-items: stretch;
+		background: #233445;
+		overflow: visible;
+		overflow-y: visible;
+		box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.35);
+		z-index: 1000;
 	}
 
 	.menuPrimary {
-		display:flex;
-		flex:1 1 auto;
-		min-width:0;
-		min-height:3.5rem;
+		display: flex;
+		flex-direction: row;
+		flex: 1 1 auto;
+		min-width: 0;
+		min-height: 3.5rem;
 	}
 
 	.menuPrimary a.menuItem {
-		flex:1 1 0;
-		min-width:0;
-		width:auto !important;
-		display:flex;
-		flex-direction:column;
-		align-items:center;
-		justify-content:center;
-		gap:0.1em;
-		padding:0.45em 0.1em 0.35em;
-		min-height:3.5rem;
-		background:#2a3644;
-		color:#bdcddd;
-		border-top:0.18em solid transparent;
-		font-size:1em;
+		flex: 1 1 0;
+		min-width: 0;
+		width: auto !important;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 0.1em;
+		padding: 0.45em 0.1em 0.35em;
+		min-height: 3.5rem;
+		background: #2a3644;
+		color: #bdcddd;
+		border-top: 0.18em solid transparent;
+		font-size: 1em;
 	}
 
 	.menuPrimary a.menuItem:hover,
 	.menuPrimary a.menuItem.active {
-		background:#364350;
-		color:#fff;
-		box-shadow:none;
-		border-top-color:#89b59a;
+		background: #364350;
+		color: #fff;
+		box-shadow: none;
+		border-top-color: #89b59a;
 	}
 
 	.menu i.menuIcon {
-		font-size:1.25em !important;
-		box-sizing:border-box;
+		font-size: 1.25em !important;
+		box-sizing: border-box;
 	}
 
 	.menu span.menuText {
-		display:block;
-		font-size:0.62em;
-		margin-top:0;
-		padding:0 0.15em;
-		max-width:100%;
-		overflow:hidden;
-		text-overflow:ellipsis;
-		white-space:nowrap;
+		display: block;
+		font-size: 0.62em;
+		margin-top: 0;
+		padding: 0 0.15em;
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.menu span.menuTextDesktop {
-		display:none;
+		display: none;
 	}
 
 	.menu span.menuTextMobile {
-		display:block;
+		display: block;
 	}
 
 	.menu .menuOverflow {
-		display:none;
-		position:fixed;
-		left:0.5em;
-		right:0.5em;
-		bottom:calc(3.5rem + env(safe-area-inset-bottom) + 0.35em);
-		background:#364350;
-		border-radius:0.6em;
-		box-shadow:0 4px 18px rgba(0,0,0,0.45);
-		padding:0.35em;
-		grid-template-columns:repeat(2, minmax(0, 1fr));
-		gap:0.25em;
-		z-index:1001;
-		max-height:60vh;
-		overflow-y:auto;
-		text-shadow:-2px 2px 4px #111921;
+		display: none;
+		position: fixed;
+		left: 0.5em;
+		right: 0.5em;
+		bottom: calc(3.5rem + env(safe-area-inset-bottom) + 0.35em);
+		margin-top: 0;
+		border-top: 0;
+		background: #364350;
+		border-radius: 0.6em;
+		box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+		padding: 0.35em;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.25em;
+		z-index: 1001;
+		max-height: 60vh;
+		overflow-y: auto;
+		text-shadow: -2px 2px 4px #111921;
 	}
 
 	.menu.more-open .menuOverflow {
-		display:grid;
+		display: grid;
 	}
 
 	.menu .menuOverflow a.menuItem {
-		display:flex;
-		align-items:center;
-		gap:0.5em;
-		width:auto !important;
-		padding:0.75em 0.8em;
-		background:#2a3644;
-		border-radius:0.35em;
-		color:#dbe5ee;
-		text-align:left;
-		font-size:0.95em;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		gap: 0.5em;
+		width: auto !important;
+		padding: 0.75em 0.8em;
+		background: #2a3644;
+		border-radius: 0.35em;
+		color: #dbe5ee;
+		text-align: left;
+		font-size: 0.95em;
 	}
 
 	.menu .menuOverflow a.menuItem:hover,
 	.menu .menuOverflow a.menuItem.active {
-		background:#485869;
-		color:#fff;
-		box-shadow:none;
+		background: #485869;
+		color: #fff;
+		box-shadow: none;
 	}
 
 	.menu .menuOverflow a.menuItem i.menuIcon {
-		font-size:1.1em !important;
-		width:1.2em;
+		font-size: 1.1em !important;
+		width: 1.2em;
 	}
 
 	.menu .menuOverflow a.menuItem span.menuText {
-		font-size:0.8em;
-		margin:0;
-		padding:0;
+		font-size: 0.8em;
+		margin: 0;
+		padding: 0;
 	}
 
 	.menu .menuMoreButton {
-		display:flex;
-		flex-direction:column;
-		align-items:center;
-		justify-content:center;
-		flex:0 0 4.2em;
-		width:4.2em;
-		min-height:3.5rem;
-		padding:0.45em 0.1em 0.35em;
-		margin:0;
-		background:#2a3644;
-		color:#bdcddd;
-		border:0;
-		border-top:0.18em solid transparent;
-		border-radius:0;
-		font:inherit;
-		cursor:pointer;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		flex: 0 0 4.2em;
+		width: 4.2em;
+		min-height: 3.5rem;
+		padding: 0.45em 0.1em 0.35em;
+		margin: 0;
+		background: #2a3644;
+		color: #bdcddd;
+		border: 0;
+		border-top: 0.18em solid transparent;
+		border-radius: 0;
+		font: inherit;
+		cursor: pointer;
 	}
 
 	.menu.more-open .menuMoreButton,
 	.menu .menuMoreButton.active {
-		color:#fff;
-		border-top-color:#89b59a;
-		background:#364350;
+		color: #fff;
+		border-top-color: #89b59a;
+		background: #364350;
 	}
 
 	.menu .menuMoreButton .menuTextMobile {
-		font-size:0.62em;
-		margin-top:0.1em;
+		font-size: 0.62em;
+		margin-top: 0.1em;
 	}
 
 	.content-container,
 	.content-container:focus {
-		position:absolute;
-		left:0 !important;
-		top:0;
-		right:0;
-		bottom:calc(3.5rem + env(safe-area-inset-bottom));
-		width:auto;
-		overflow-y:auto;
-		-webkit-overflow-scrolling:touch;
+		position: absolute;
+		left: 0 !important;
+		top: 0;
+		right: 0;
+		bottom: calc(3.5rem + env(safe-area-inset-bottom));
+		width: auto;
+		overflow-y: auto;
+		-webkit-overflow-scrolling: touch;
 	}
 }
