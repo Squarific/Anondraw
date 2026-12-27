@@ -59,12 +59,9 @@ apply.
 | `sat` | `src/server/realTime` | MIT |
 | `crypto-js` | `src/server/playerServer` | MIT |
 | `jsonwebtoken` | `src/server/playerServer`, `src/server/brightfoxServer/libs/Brightfox-server` | MIT |
-| `mailgun-send` | `src/server/playerServer` | MIT |
 | `mysql` | `src/server/playerServer`, `src/server/brightfoxServer/libs/Brightfox-server` | MIT |
 | `graceful-fs` | `src/server/imageServer` | BlueOak-1.0.0 |
-| `mkdirp` | `src/server/imageServer` | MIT |
 | `tinycolor2` | `src/server/imageServer` | MIT |
-| `external-ip` | `src/server/loadBalancer` | ISC |
 | `cors` | `src/server/brightfoxServer/libs/Brightfox-server` | MIT |
 | `express` | `src/server/brightfoxServer/libs/Brightfox-server` | MIT |
 | `express-validator` | `src/server/brightfoxServer/libs/Brightfox-server` | MIT |

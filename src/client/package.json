@@ -12,11 +12,14 @@
     "@node-minify/clean-css": "^6.2.0",
     "@node-minify/core": "^6.2.0",
     "@node-minify/uglify-es": "^6.2.0",
-    "chokidar": "^3.4.0",
+    "chokidar": "^3.6.0",
     "lodash": "^4.18.1",
-    "mustache": "^2.2.1"
+    "mustache": "^4.2.0"
   },
   "devDependencies": {
-    "nodemon": "^2.0.7"
+    "nodemon": "3.1.11"
+  },
+  "resolutions": {
+    "node-gyp": "9.4.1"
   }
 }

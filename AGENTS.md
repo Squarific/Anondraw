@@ -69,8 +69,8 @@ changes are in `data/migrations/`.
 ## Local development lessons learned
 
 - Use Docker Compose v2 (`docker compose`), not legacy `docker-compose`.
-- Server images use Node 18 because `node-canvas` builds for the real-time and
-  image servers are known to work there. The client builder uses Node 20.
+- Server images still use Node 18; `node-canvas` 3.2.5 works on Node 18 and
+  newer runtimes. The client builder uses Node 20.
 - Each project uses committed Yarn Berry files and PnP; do not reintroduce
   `npm install` or commit `node_modules`. The Brightfox server is a submodule
   with its own Yarn PnP project and wrapper (`main-as-module.js`), which is why

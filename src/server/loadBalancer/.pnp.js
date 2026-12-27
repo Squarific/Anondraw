@@ -37,108 +37,17 @@ function $$SETUP_STATE(hydrateRuntimeState, basePath) {
         [null, {
           "packageLocation": "./",
           "packageDependencies": [
-            ["external-ip", "npm:1.3.1"]
           ],
           "linkType": "SOFT",
-        }]
-      ]],
-      ["commander", [
-        ["npm:2.20.3", {
-          "packageLocation": "./.yarn/cache/commander-npm-2.20.3-d8dcbaa39b-b73428e97d.zip/node_modules/commander/",
-          "packageDependencies": [
-            ["commander", "npm:2.20.3"]
-          ],
-          "linkType": "HARD",
-        }]
-      ]],
-      ["decompress-response", [
-        ["npm:3.3.0", {
-          "packageLocation": "./.yarn/cache/decompress-response-npm-3.3.0-6e7b6375c3-93b0dcc8f0.zip/node_modules/decompress-response/",
-          "packageDependencies": [
-            ["decompress-response", "npm:3.3.0"],
-            ["mimic-response", "npm:1.0.1"]
-          ],
-          "linkType": "HARD",
-        }]
-      ]],
-      ["external-ip", [
-        ["npm:1.3.1", {
-          "packageLocation": "./.yarn/cache/external-ip-npm-1.3.1-81cc4ecaf3-420768ca75.zip/node_modules/external-ip/",
-          "packageDependencies": [
-            ["external-ip", "npm:1.3.1"],
-            ["commander", "npm:2.20.3"],
-            ["revalidator", "npm:0.3.1"],
-            ["simple-get", "npm:2.8.1"]
-          ],
-          "linkType": "HARD",
-        }]
-      ]],
-      ["mimic-response", [
-        ["npm:1.0.1", {
-          "packageLocation": "./.yarn/cache/mimic-response-npm-1.0.1-f6f85dde84-64b43c717e.zip/node_modules/mimic-response/",
-          "packageDependencies": [
-            ["mimic-response", "npm:1.0.1"]
-          ],
-          "linkType": "HARD",
-        }]
-      ]],
-      ["once", [
-        ["npm:1.4.0", {
-          "packageLocation": "./.yarn/cache/once-npm-1.4.0-ccf03ef07a-57afc24653.zip/node_modules/once/",
-          "packageDependencies": [
-            ["once", "npm:1.4.0"],
-            ["wrappy", "npm:1.0.2"]
-          ],
-          "linkType": "HARD",
-        }]
-      ]],
-      ["revalidator", [
-        ["npm:0.3.1", {
-          "packageLocation": "./.yarn/cache/revalidator-npm-0.3.1-f9d30ce8f1-17b8a3b17d.zip/node_modules/revalidator/",
-          "packageDependencies": [
-            ["revalidator", "npm:0.3.1"]
-          ],
-          "linkType": "HARD",
-        }]
-      ]],
-      ["simple-concat", [
-        ["npm:1.0.1", {
-          "packageLocation": "./.yarn/cache/simple-concat-npm-1.0.1-48df70de29-4623960448.zip/node_modules/simple-concat/",
-          "packageDependencies": [
-            ["simple-concat", "npm:1.0.1"]
-          ],
-          "linkType": "HARD",
-        }]
-      ]],
-      ["simple-get", [
-        ["npm:2.8.1", {
-          "packageLocation": "./.yarn/cache/simple-get-npm-2.8.1-bab70bb49d-d99776f8bf.zip/node_modules/simple-get/",
-          "packageDependencies": [
-            ["simple-get", "npm:2.8.1"],
-            ["decompress-response", "npm:3.3.0"],
-            ["once", "npm:1.4.0"],
-            ["simple-concat", "npm:1.0.1"]
-          ],
-          "linkType": "HARD",
         }]
       ]],
       ["switch", [
         ["workspace:.", {
           "packageLocation": "./",
           "packageDependencies": [
-            ["switch", "workspace:."],
-            ["external-ip", "npm:1.3.1"]
+            ["switch", "workspace:."]
           ],
           "linkType": "SOFT",
-        }]
-      ]],
-      ["wrappy", [
-        ["npm:1.0.2", {
-          "packageLocation": "./.yarn/cache/wrappy-npm-1.0.2-916de4d4b3-519fcda0fc.zip/node_modules/wrappy/",
-          "packageDependencies": [
-            ["wrappy", "npm:1.0.2"]
-          ],
-          "linkType": "HARD",
         }]
       ]]
     ]
