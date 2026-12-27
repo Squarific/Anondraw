@@ -68,6 +68,9 @@ DrawTogether.prototype.getEditActionLabel = function getEditActionLabel(drawing)
 	}
 	if (type === "line") return "Line";
 	if (type === "block") return "Block stroke";
+	if (type === "blend") return "Blend stroke";
+	if (type === "spray") return "Spray stroke";
+	if (type === "stamp") return "Stamp";
 	if (type === "text") return "Text";
 	if (type === "fill") return drawing.behind ? "Fill behind" : "Fill";
 	if (type === "move") return drawing.mode === "copy" ? "Copy selection" : "Move selection";

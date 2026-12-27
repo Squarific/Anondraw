@@ -991,8 +991,14 @@ input.paint-texttool {
   overflow: hidden; }
   .drawtogether-paint-container .control-container {
     position: relative;
-    display: inline-block;
-    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
     padding: .5em;
     background-color: #fff;
     border-bottom-right-radius: .5em;
@@ -1004,6 +1010,10 @@ input.paint-texttool {
     -moz-touch-callout: none;
     touch-callout: none;
     z-index: 100;}
+    .drawtogether-paint-container .control-container::-webkit-scrollbar {
+      display: none; }
+    .drawtogether-paint-container .control-container > * {
+      flex: 0 0 auto; }
     .drawtogether-paint-container .control-container [class^='control-'], .drawtogether-paint-container .control-container .sp-replacer {
       float: left;
       height: 2rem; }
@@ -2931,4 +2941,75 @@ input.paint-texttool {
 .selection-action-fill:hover:not(:disabled),
 .selection-action-fill:focus-visible {
   background: #1f5c50;
+}
+
+/* Paint.js upstream toolbar additions */
+.control-button.stamp-button {
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 1.2em;
+  line-height: 1;
+  min-width: 2em;
+  text-align: center;
+}
+
+.control-button.paint-toggle-active {
+  background: #607E9D !important;
+}
+
+.control-button.paint-toggle-active:hover {
+  background: #384D63 !important;
+}
+
+.control-integer.text-rotation {
+  display: inline-flex;
+  align-items: center;
+  float: left;
+  height: 2rem;
+  gap: 0.15em;
+}
+
+.control-integer.text-rotation::before {
+  content: "Angle";
+  order: 0;
+  margin: 0 0.25em 0 0.1em;
+  color: #233445;
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+
+.control-integer.text-rotation > .control-button:nth-child(2) {
+  order: 1;
+}
+
+.control-integer.text-rotation > .control-integer-input {
+  order: 2;
+  width: 6em;
+  margin: 0 0.1em;
+}
+
+.control-integer.text-rotation > .control-integer-output {
+  position: static;
+  order: 3;
+  width: 2.4em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #233445;
+}
+
+.control-integer.text-rotation > .control-button:nth-child(4) {
+  order: 4;
+}
+
+@media (max-width: 1024px) {
+  .drawtogether-paint-container .control-container .control-integer.text-rotation::before {
+    display: none;
+  }
+  .drawtogether-paint-container .control-container .control-integer.text-rotation > .control-integer-output {
+    width: 2.4em;
+    color: #1b2733;
+  }
+  .drawtogether-paint-container .control-container .control-button.stamp-button {
+    font-size: 1.2em;
+  }
 }

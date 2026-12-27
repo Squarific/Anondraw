@@ -4,6 +4,38 @@ var FIX_CANVAS_PIXEL_SIZE = 0;
 var MAX_FILL_PIXELS = 500000;
 var MAX_FILL_RECTS = 20000;
 var MAX_MOVE_PIXELS = 500000;
+var STAMP_GLYPHS = {
+    ok: "\u2705",
+    up: "\uD83D\uDC4D",
+    down: "\uD83D\uDC4E",
+    smile: "\uD83D\uDE42"
+};
+
+function normalizeTextRotation (value) {
+    if (typeof value !== "number" || !isFinite(value)) return 0;
+    value = value % 360;
+    if (value > 180) value -= 360;
+    if (value <= -180) value += 360;
+    return value;
+}
+
+function drawBlendDabOnContext (context, x, y, radius, color, alpha) {
+    var rgb = tinycolor(color).toRgb();
+    alpha = Number(alpha);
+    if (!isFinite(alpha)) alpha = 1;
+    alpha = Math.max(0, Math.min(1, alpha));
+    var layers = [
+        [1, 0.12],
+        [0.68, 0.22],
+        [0.4, 0.36]
+    ];
+    for (var k = 0; k < layers.length; k++) {
+        context.beginPath();
+        context.arc(x, y, radius * layers[k][0], 0, 2 * Math.PI, false);
+        context.fillStyle = "rgba(" + rgb.r + "," + rgb.g + "," + rgb.b + "," + (alpha * layers[k][1]) + ")";
+        context.fill();
+    }
+}
 
 function applyClip (context, clip) {
     if (!clip || typeof clip !== "object") return;
@@ -347,20 +379,48 @@ TiledCanvas.prototype.drawFunctions = {
             callback();
             return;
         }
+        var rotation = normalizeTextRotation(drawing.rotation);
         ctx.save();
         applyClip(ctx, drawing.clip);
         ctx.font = drawing.size + "px Verdana, Geneva, sans-serif";
         ctx.fillStyle = drawing.color.toRgbString();
-
-        ctx.fillText(drawing.text, drawing.x, drawing.y);
+        if (rotation) {
+            ctx.translate(drawing.x, drawing.y);
+            ctx.rotate(rotation * Math.PI / 180);
+            ctx.fillText(drawing.text, 0, 0);
+        } else {
+            ctx.fillText(drawing.text, drawing.x, drawing.y);
+        }
         ctx.restore();
 
         var canvas = Canvas.createCanvas();
         var hiddenContext = canvas.getContext('2d');
-        hiddenContext.font = drawing.size + "pt Verdana, Geneva, sans-serif";
+        hiddenContext.font = drawing.size + "px Verdana, Geneva, sans-serif";
         var textWidth = hiddenContext.measureText(drawing.text).width;
 
-        tiledCanvas.drawingRegion(drawing.x, drawing.y - drawing.size, drawing.x + textWidth, drawing.y, drawing.size);
+        if (rotation) {
+            var angle = rotation * Math.PI / 180;
+            var cos = Math.cos(angle);
+            var sin = Math.sin(angle);
+            var corners = [
+                [0, -drawing.size],
+                [textWidth, -drawing.size],
+                [textWidth, drawing.size * 0.4],
+                [0, drawing.size * 0.4]
+            ];
+            var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            for (var k = 0; k < corners.length; k++) {
+                var cornerX = drawing.x + corners[k][0] * cos - corners[k][1] * sin;
+                var cornerY = drawing.y + corners[k][0] * sin + corners[k][1] * cos;
+                minX = Math.min(minX, cornerX);
+                minY = Math.min(minY, cornerY);
+                maxX = Math.max(maxX, cornerX);
+                maxY = Math.max(maxY, cornerY);
+            }
+            tiledCanvas.drawingRegion(minX, minY, maxX, maxY, drawing.size);
+        } else {
+            tiledCanvas.drawingRegion(drawing.x, drawing.y - drawing.size, drawing.x + textWidth, drawing.y, drawing.size);
+        }
         tiledCanvas.executeNoRedraw(callback);
     },
     fill: function (ctx, drawing, tiledCanvas, callback) {
@@ -491,6 +551,90 @@ TiledCanvas.prototype.drawFunctions = {
         ctx.restore();
 
         tiledCanvas.drawingRegion(drawing.x, drawing.y, drawing.x + drawing.width - 1, drawing.y + drawing.height - 1, 0);
+        tiledCanvas.executeNoRedraw(callback);
+    },
+    blend: function (ctx, drawing, tiledCanvas, callback) {
+        if (!drawing || !Array.isArray(drawing.dabs) || !drawing.dabs.length) {
+            callback();
+            return;
+        }
+        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        var drew = false;
+        ctx.save();
+        applyClip(ctx, drawing.clip);
+        for (var k = 0; k < drawing.dabs.length; k++) {
+            var dab = drawing.dabs[k];
+            if (!Array.isArray(dab) || dab.length < 4) continue;
+            var x = Number(dab[0]), y = Number(dab[1]), radius = Number(dab[2]);
+            if (!isFinite(x) || !isFinite(y) || !isFinite(radius) || radius <= 0) continue;
+            var alpha = dab.length > 4 ? Number(dab[4]) : 1;
+            drawBlendDabOnContext(ctx, x, y, radius, dab[3], alpha);
+            minX = Math.min(minX, x - radius);
+            minY = Math.min(minY, y - radius);
+            maxX = Math.max(maxX, x + radius);
+            maxY = Math.max(maxY, y + radius);
+            drew = true;
+        }
+        ctx.restore();
+        if (drew) {
+            tiledCanvas.drawingRegion(minX, minY, maxX, maxY, 0);
+            tiledCanvas.executeNoRedraw(callback);
+        } else {
+            callback();
+        }
+    },
+    spray: function (ctx, drawing, tiledCanvas, callback) {
+        if (!drawing || !Array.isArray(drawing.dabs) || !drawing.dabs.length) {
+            callback();
+            return;
+        }
+        var color = drawing.color && typeof drawing.color.toRgbString === "function" ? drawing.color : tinycolor(drawing.color || "#000000");
+        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        var drew = false;
+        ctx.save();
+        applyClip(ctx, drawing.clip);
+        ctx.fillStyle = color.toRgbString();
+        for (var k = 0; k < drawing.dabs.length; k++) {
+            var dab = drawing.dabs[k];
+            if (!Array.isArray(dab) || dab.length < 3) continue;
+            var x = Number(dab[0]), y = Number(dab[1]), radius = Number(dab[2]);
+            if (!isFinite(x) || !isFinite(y) || !isFinite(radius) || radius <= 0) continue;
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, 2 * Math.PI, false);
+            ctx.fill();
+            minX = Math.min(minX, x - radius);
+            minY = Math.min(minY, y - radius);
+            maxX = Math.max(maxX, x + radius);
+            maxY = Math.max(maxY, y + radius);
+            drew = true;
+        }
+        ctx.restore();
+        if (drew) {
+            tiledCanvas.drawingRegion(minX, minY, maxX, maxY, 0);
+            tiledCanvas.executeNoRedraw(callback);
+        } else {
+            callback();
+        }
+    },
+    stamp: function (ctx, drawing, tiledCanvas, callback) {
+        var glyph = STAMP_GLYPHS[drawing && drawing.stamp];
+        if (!glyph || typeof drawing.x !== "number" || typeof drawing.y !== "number" ||
+            typeof drawing.size !== "number") {
+            callback();
+            return;
+        }
+        var fontSize = Math.max(8, Number(drawing.size) * 4 || 20);
+        var color = drawing.color && typeof drawing.color.toRgbString === "function" ? drawing.color.toRgbString() : (drawing.color || "#000000");
+        ctx.save();
+        applyClip(ctx, drawing.clip);
+        ctx.font = fontSize + 'px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = color;
+        ctx.fillText(glyph, drawing.x, drawing.y);
+        ctx.restore();
+        var radius = fontSize * 0.6;
+        tiledCanvas.drawingRegion(drawing.x - radius, drawing.y - radius, drawing.x + radius, drawing.y + radius, 0);
         tiledCanvas.executeNoRedraw(callback);
     }
 };

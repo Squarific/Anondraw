@@ -8,7 +8,8 @@ RUN apt-get update && apt-get install -y \
     libpango1.0-dev \
     libjpeg-dev \
     libgif-dev \
-    librsvg2-dev
+    librsvg2-dev \
+    fonts-noto-color-emoji
 
 WORKDIR /usr/src/app
     

@@ -4,3 +4,6 @@
 [submodule "src/server/simpleRealtimeBroadcast"]
 	path = src/server/simpleBroadcast/libraries/simpleRealtimeBroadcast
 	url = git@github.com:Squarific/simple-realtime-broadcast.git
+[submodule "src/client/vendor/paintjs"]
+	path = src/client/vendor/paintjs
+	url = git@github.com:Squarific/Paint.js.git

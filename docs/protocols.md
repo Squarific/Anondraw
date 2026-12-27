@@ -272,6 +272,36 @@ state and keyboard nudging are local to the client. Selection state is cleared
 by explicit Deselect, room or layer changes, layer removal, room clear and
 finalize; it intentionally persists across tool switches on the same layer.
 
+### Blend, spray, stamp and rotated text drawings
+
+Vendored Paint.js adds three drawing types and an optional text `rotation`
+field to the existing `drawing` event:
+
+- `type: "blend"` carries `size` and a `dabs` array of at most 500 midpoint
+  smudge dabs in world space: `[x, y, radius, color, alpha]`. `color` uses the
+  same CSS color string syntax as other drawings, `alpha` is `0..1`, and
+  `radius` is bounded to `0..1000`.
+- `type: "spray"` carries `size`, `color`, and a `dabs` array of at most 800
+  world-space dots: `[x, y, radius]`. `radius` is bounded to `0..1000`.
+- `type: "stamp"` carries an integer `x`/`y` position, `size`, `color`, and a
+  `stamp` glyph id restricted to `ok`, `up`, `down` or `smile`. The client and
+  image server render the matching emoji glyph; the image server Docker image
+  installs `fonts-noto-color-emoji`.
+- `type: "text"` may include `rotation` in degrees (normalized to
+  `(-180, 180]`, default `0`). The client, real-time server and image server
+  measure/rotate text around `x`/`y` with the same `Verdana, Geneva, sans-serif`
+  font; rotated text bounding boxes are used for protected-region, spawn and
+  ink checks.
+
+All of these drawings accept the normal optional `clip`, `layer` and undo/redo
+fields. The real-time server derives bounds from the dabs/glyph rather than
+trusting client-supplied boxes. Deploy the image server before real-time/client
+changes that emit these drawing types or text rotation, because older image
+servers ignore unknown types and the rotation field when persisting tiles.
+The client cursor state for the new tools uses `blend`, `spray` and
+`stamp_ok`/`stamp_up`/`stamp_down`/`stamp_smile` in addition to the existing
+cursor tool names.
+
 ### Read-only room status
 
 `roomstatus(callback)` returns a read-only snapshot of the calling socket's
