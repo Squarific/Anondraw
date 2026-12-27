@@ -109,8 +109,8 @@ certificate paths.
 ### Option 2: Manual setup
 
 You need Node.js 18 (the version used by the Dockerfiles; the real-time and
-image servers use `node-canvas`, whose builds may not work on newer Node
-versions), Yarn, and the system dependencies for
+image servers use `node-canvas` 3.2.5, which also supports newer Node versions),
+Yarn, and the system dependencies for
 [node-canvas](https://github.com/Automattic/node-canvas) (see also
 `src/server/imageServer/INSTALL`). You also need a local MySQL database. Java
 is not required.

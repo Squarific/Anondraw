@@ -4,11 +4,17 @@
   "description": "Anondraw server",
   "main": "anondraw.js",
   "dependencies": {
-    "canvas": "*",
-    "imgur": ">=0.1.7",
+    "canvas": "^3.2.5",
+    "imgur": "^1.0.2",
     "rbush": "^2.0.1",
     "sat": "^0.5.0",
     "socket.io": "^2.5.1"
+  },
+  "resolutions": {
+    "cookie": "0.7.0",
+    "debug": "4.4.3",
+    "node-gyp": "9.4.1",
+    "ws": "7.5.16"
   },
   "scripts": {
     "server": "node ./anondraw.js 2556"

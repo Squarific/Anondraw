@@ -5,7 +5,6 @@ var emailTemplate = require("./emailTemplate.js");
 
 var https = require("https");
 var mysql = require("mysql");
-var mailgun = require('mailgun-send');
 var fs = require('fs');
 var jwt = require('jsonwebtoken');
 var crypto = require('crypto');
@@ -33,11 +32,40 @@ var database = mysql.createPool({
 	multipleStatements: true
 });
 
-mailgun.config({
-	key: config.mail.key,
-	domain: config.mail.domain,
-	sender: config.mail.sender
-});
+function sendMail(data, callback) {
+	var payload = new URLSearchParams();
+	payload.append("from", config.mail.sender);
+	payload.append("to", data.recipient);
+	payload.append("subject", data.subject);
+	payload.append("html", data.body);
+	var body = payload.toString();
+
+	var req = https.request({
+		method: "POST",
+		hostname: "api.mailgun.net",
+		path: "/v3/" + encodeURIComponent(config.mail.domain) + "/messages",
+		headers: {
+			"Authorization": "Basic " + Buffer.from("api:" + config.mail.key).toString("base64"),
+			"Content-Type": "application/x-www-form-urlencoded",
+			"Content-Length": Buffer.byteLength(body)
+		}
+	}, function (res) {
+		var responseBody = "";
+		res.on("data", function (chunk) {
+			responseBody += chunk;
+		});
+		res.on("end", function () {
+			if (res.statusCode >= 200 && res.statusCode < 300) {
+				callback(null);
+			} else {
+				callback(new Error("Mailgun returned " + res.statusCode + ": " + responseBody));
+			}
+		});
+	});
+	req.on("error", callback);
+	req.write(body);
+	req.end();
+}
 
 var PlayerDatabase = require("./scripts/PlayerDatabase.js");
 var MessageDatabase = require("./scripts/MessageDatabase.js");
@@ -855,7 +883,7 @@ var server = https.createServer(options, function (req, res) {
 		console.log("Forgot pass", req.connection.remoteAddress, email);
 
 		var forgotLink = config.mail.forgotlink + '/reset?code=' + code;
-		mailgun.send({
+		sendMail({
 			subject: "Password reset for anondraw.com",
 			recipient: email,
 			body: emailTemplate.replace("$forgotlink", forgotLink)

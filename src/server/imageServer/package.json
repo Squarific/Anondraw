@@ -4,10 +4,12 @@
   "description": "Anondraw image server",
   "main": "imageserver.js",
   "dependencies": {
-    "canvas": "^2.7.0",
-    "graceful-fs": "*",
-    "mkdirp": "*",
-    "tinycolor2": "1.1.2"
+    "canvas": "^3.2.5",
+    "graceful-fs": "^4.2.12",
+    "tinycolor2": "^1.6.0"
+  },
+  "resolutions": {
+    "node-gyp": "9.4.1"
   },
   "scripts": {
     "server": "node ./imageserver.js"
