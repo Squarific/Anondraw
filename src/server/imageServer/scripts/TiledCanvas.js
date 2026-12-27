@@ -10,6 +10,19 @@ var STAMP_GLYPHS = {
     down: "\uD83D\uDC4E",
     smile: "\uD83D\uDE42"
 };
+var TEXT_FONT_STACKS = {
+    "sans-serif": "Verdana, Geneva, sans-serif",
+    "serif": "serif",
+    "monospace": "monospace"
+};
+
+function buildTextFont (size, fontFamily, bold, italic) {
+    var stack = TEXT_FONT_STACKS[fontFamily] || TEXT_FONT_STACKS["sans-serif"];
+    var font = "";
+    if (italic) font += "italic ";
+    if (bold) font += "bold ";
+    return font + size + "px " + stack;
+}
 
 function normalizeTextRotation (value) {
     if (typeof value !== "number" || !isFinite(value)) return 0;
@@ -380,9 +393,10 @@ TiledCanvas.prototype.drawFunctions = {
             return;
         }
         var rotation = normalizeTextRotation(drawing.rotation);
+        var font = buildTextFont(drawing.size, drawing.fontFamily, drawing.bold, drawing.italic);
         ctx.save();
         applyClip(ctx, drawing.clip);
-        ctx.font = drawing.size + "px Verdana, Geneva, sans-serif";
+        ctx.font = font;
         ctx.fillStyle = drawing.color.toRgbString();
         if (rotation) {
             ctx.translate(drawing.x, drawing.y);
@@ -395,7 +409,7 @@ TiledCanvas.prototype.drawFunctions = {
 
         var canvas = Canvas.createCanvas();
         var hiddenContext = canvas.getContext('2d');
-        hiddenContext.font = drawing.size + "px Verdana, Geneva, sans-serif";
+        hiddenContext.font = font;
         var textWidth = hiddenContext.measureText(drawing.text).width;
 
         if (rotation) {

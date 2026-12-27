@@ -3013,3 +3013,88 @@ input.paint-texttool {
     font-size: 1.2em;
   }
 }
+
+/* Paint.js text formatting controls */
+.control-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  height: 2rem;
+  color: #233445;
+  font-size: 0.82em;
+  box-sizing: border-box;
+}
+
+.control-select-label {
+  color: #334455;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.control-select-input {
+  height: 2rem;
+  padding: 0 0.4em;
+  border: 1px solid #c7d4df;
+  border-radius: 0.35em;
+  background: #fff;
+  color: #1f2a35;
+  font: inherit;
+  line-height: normal;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.control-select-input:focus {
+  border-color: #6c987d;
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(108, 152, 125, 0.24);
+}
+
+.control-button.text-format-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.2em;
+  padding: 0 0.55em;
+  border: 0;
+  border-bottom: 0.2em solid #233445;
+  border-radius: 0.25em;
+  box-sizing: border-box;
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.control-button.text-italic-button {
+  font-style: italic;
+}
+
+@media (max-width: 1024px) {
+  .control-select {
+    height: 2.6em;
+    padding: 0 0.1em;
+    font-size: 0.8em;
+  }
+
+  .control-select-label {
+    display: none;
+  }
+
+  .control-select-input {
+    height: 2.3em;
+    max-width: 7.5em;
+    padding: 0 0.35em;
+    font-size: 0.95em;
+  }
+
+  .drawtogether-paint-container .control-container .control-button.text-format-button {
+    width: 2.6em;
+    min-width: 2.6em;
+    height: 2.6em;
+    min-height: 2.6em;
+    padding: 0;
+    border: none;
+    box-shadow: 0 0.15em 0 #233445;
+    font-size: 0.86em;
+  }
+}
