@@ -405,14 +405,18 @@ TiledCanvas.prototype.drawFunctions = {
             callback();
             return;
         }
-        if (drawing.width <= 0 || drawing.height <= 0 || drawing.width * drawing.height > MAX_MOVE_PIXELS || !drawing._image) {
+        if (drawing.width <= 0 || drawing.height <= 0 ||
+            drawing.width > MAX_MOVE_PIXELS || drawing.height > MAX_MOVE_PIXELS ||
+            drawing.width * drawing.height > MAX_MOVE_PIXELS || !drawing._image) {
             callback();
             return;
         }
         if (drawing.mode === "move") {
             if (typeof drawing.cutX !== "number" || typeof drawing.cutY !== "number" ||
                 typeof drawing.cutWidth !== "number" || typeof drawing.cutHeight !== "number" ||
-                drawing.cutWidth !== drawing.width || drawing.cutHeight !== drawing.height) {
+                drawing.cutWidth <= 0 || drawing.cutHeight <= 0 ||
+                drawing.cutWidth > MAX_MOVE_PIXELS || drawing.cutHeight > MAX_MOVE_PIXELS ||
+                drawing.cutWidth * drawing.cutHeight > MAX_MOVE_PIXELS) {
                 callback();
                 return;
             }

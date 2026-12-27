@@ -171,7 +171,9 @@ function getMoveInfo (drawing) {
 		if (!isIntegerNumber(drawing.cutX) || !isIntegerNumber(drawing.cutY)) return { error: "invalid" };
 		if (Math.abs(drawing.cutX) > 1000000000 || Math.abs(drawing.cutY) > 1000000000) return { error: "invalid" };
 		if (!isIntegerNumber(drawing.cutWidth) || !isIntegerNumber(drawing.cutHeight)) return { error: "invalid" };
-		if (drawing.cutWidth !== drawing.width || drawing.cutHeight !== drawing.height) return { error: "invalid" };
+		if (drawing.cutWidth <= 0 || drawing.cutHeight <= 0) return { error: "invalid" };
+		if (drawing.cutWidth > MAX_MOVE_PIXELS || drawing.cutHeight > MAX_MOVE_PIXELS ||
+		    drawing.cutWidth * drawing.cutHeight > MAX_MOVE_PIXELS) return { error: "too_large" };
 	}
 
 	return { error: null };

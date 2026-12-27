@@ -2789,3 +2789,122 @@ input.paint-texttool {
   display: flex;
   justify-content: flex-end;
 }
+
+/* Selection tool action bar */
+.selection-action-bar {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  max-width: calc(100% - 0.5em);
+  padding: 0.35em;
+  background: rgba(238, 242, 245, 0.97);
+  border: 1px solid #b9c6d2;
+  border-radius: 0.45em;
+  box-shadow: 0 0.15em 0.6em rgba(0, 0, 0, 0.35);
+  z-index: 125;
+  pointer-events: auto;
+  white-space: nowrap;
+  box-sizing: border-box;
+  font-family: "Noto Sans", sans-serif;
+}
+
+.selection-action-bar[hidden] {
+  display: none !important;
+}
+
+.selection-action-button {
+  -webkit-appearance: none;
+  appearance: none;
+  border: none;
+  border-bottom: 0.2em solid #233445;
+  border-radius: 0.25em;
+  background: #456789;
+  color: #fff;
+  font: inherit;
+  font-size: 0.85em;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 0.45em 0.65em;
+  min-height: 2.2em;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.selection-action-button:hover:not(:disabled),
+.selection-action-button:focus-visible {
+  background: #233445;
+  outline: 2px solid #9fc3e8;
+  outline-offset: 1px;
+}
+
+.selection-action-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.selection-action-delete {
+  background: #8a3b3b;
+  border-bottom-color: #4d1f1f;
+}
+
+.selection-action-delete:hover:not(:disabled),
+.selection-action-delete:focus-visible {
+  background: #6d2b2b;
+}
+
+.selection-action-actions {
+  background: #557a52;
+  border-bottom-color: #30472e;
+}
+
+.selection-action-actions:hover:not(:disabled),
+.selection-action-actions:focus-visible {
+  background: #3d5b3b;
+}
+
+.selection-action-bar.selection-action-bar-hidden-layer {
+  border-color: #b42318;
+  background: rgba(250, 235, 232, 0.97);
+}
+
+.selection-action-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 1024px) {
+  .selection-action-button {
+    min-height: 2.6em;
+    padding: 0.55em 0.8em;
+    font-size: 0.9em;
+  }
+}
+
+@media (max-width: 750px) {
+  .selection-action-bar {
+    left: 0.5em !important;
+    right: 0.5em !important;
+    top: auto !important;
+    bottom: 4em !important;
+    width: auto !important;
+    max-width: none;
+    justify-content: stretch;
+    gap: 0.3em;
+    padding: 0.4em;
+    z-index: 150;
+  }
+  .selection-action-bar .selection-action-button {
+    flex: 1 1 auto;
+    min-height: 2.8em;
+    padding: 0.6em 0.45em;
+    font-size: 0.9em;
+  }
+}

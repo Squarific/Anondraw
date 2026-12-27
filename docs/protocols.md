@@ -214,6 +214,34 @@ chunks) with `destination-out` while points arrive, without altering the
 protocol; rejected points/strokes roll back to the layer's base snapshots and
 accepted strokes flow through normal finalization and undo/redo.
 
+### Selection move/copy drawings
+
+The select tool is client-side UI; it does not add Socket.IO events. Committed
+selection transforms are still sent as `drawing` events whose payload has
+`type: "move"`:
+
+- `mode` is `"move"` or `"copy"`, and `x`, `y`, `width`, `height` describe the
+  destination rectangle.
+- `image` is a `data:image/png;base64,...` patch captured from the active
+  layer. It is stretched to the destination rectangle when rendered.
+- `mode: "move"` also carries the source cut rectangle (`cutX`, `cutY`,
+  `cutWidth`, `cutHeight`), which is cleared from the source layer before the
+  patch is drawn. `mode: "copy"` omits the cut fields.
+- Source and destination dimensions may differ (for example when resizing a
+  selection with handles). Each rectangle must have positive integer dimensions,
+  each side at most `500000`, and an area at most `500000` pixels; coordinates
+  are bounded to `±1000000000` and the PNG data URL is limited to `4000000`
+  characters. The real-time server validates both rectangles and checks
+  protected/spawn regions for both the source and destination; the image server
+  renders the scaled patch with the same limits.
+- Deleting selected pixels uses the same `mode: "move"` payload with a
+  transparent patch over the cut rectangle, so no additional drawing type is
+  introduced.
+
+Persistent selection rectangles, handles, previews, action-bar state and
+keyboard nudging are local to the client and are cleared on finalize, room or
+tool changes and layer removal.
+
 ### Read-only room status
 
 `roomstatus(callback)` returns a read-only snapshot of the calling socket's
