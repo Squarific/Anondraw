@@ -1016,27 +1016,41 @@ PlayerDatabase.prototype.getPublicFavorites = function getPublicFavorites(room, 
 };
 
 PlayerDatabase.prototype.addFavorite = function addFavorite(userid, x, y, name, room, callback) {
-	this.database.query("SELECT * FROM favorites WHERE room = ? AND owner = ? AND x = ? AND y = ?",
-		[room, userid, x, y],
-		function (err, rows) {
+	this.database.query("SELECT COUNT(*) AS amountOfFavorites FROM favorites LEFT JOIN premium ON premium.userid = favorites.owner WHERE favorites.owner = ? AND favorites.room = ? AND premium.userid IS NULL",
+		[userid, room],
+		function (err, countRows) {
 			if (err) {
-				callback("Database error. Please contact an admin. (ADDFAVORITEEXIST)");
-				console.log("addFavorite database error", err);
+				callback("Database error. Please contact an admin. (ADDFAVORITECOUNT)");
+				console.log("addFavorite favorite count database error", err);
 				return;
 			}
-			if (rows.length > 0) {
-				if (rows[0]["name"] !== "")
-					callback("You've already created this favorite at " + x + "," + y + " named " + rows[0]["name"]);
-				else
-					callback("You've already created this favorite at " + x + "," + y);
+			if (countRows && countRows[0] && countRows[0].amountOfFavorites >= 5) {
+				callback("Having more than 5 favorite locations is premium only!");
 				return;
 			}
-			this.database.query("INSERT INTO favorites (owner, x, y, room, name) VALUES (?, ?, ?, ?, ?)",
-				[userid, x, y, room, name],
+			this.database.query("SELECT * FROM favorites WHERE room = ? AND owner = ? AND x = ? AND y = ?",
+				[room, userid, x, y],
 				function (err, rows) {
-					callback(err);
-					return;
-				});
+					if (err) {
+						callback("Database error. Please contact an admin. (ADDFAVORITEEXIST)");
+						console.log("addFavorite database error", err);
+						return;
+					}
+					if (rows.length > 0) {
+						if (rows[0]["name"] !== "")
+							callback("You've already created this favorite at " + x + "," + y + " named " + rows[0]["name"]);
+						else
+							callback("You've already created this favorite at " + x + "," + y);
+						return;
+					}
+					this.database.query("INSERT INTO favorites (owner, x, y, room, name) VALUES (?, ?, ?, ?, ?)",
+						[userid, x, y, room, name],
+						function (err, rows) {
+							callback(err);
+							return;
+						});
+				}.bind(this)
+			);
 		}.bind(this)
 	);
 };

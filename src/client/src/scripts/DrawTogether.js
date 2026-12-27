@@ -217,6 +217,17 @@ DrawTogether.prototype.CURSOR_TIMEOUT = 30000;
 DrawTogether.prototype.MODERATORWELCOMEWINDOWOPENAFTER = 2 * 7 * 24 * 60 * 60 * 1000;
 DrawTogether.prototype.PREMIUM_WINDOW_EVERY = 2 * 7 * 24 * 60 * 60 * 1000;
 
+DrawTogether.prototype.isPremium = function isPremium() {
+	return !!(this.memberlevel && this.memberlevel > 0);
+};
+
+DrawTogether.prototype.requirePremium = function requirePremium(featureName) {
+	if (this.isPremium()) return true;
+	this.displayMessage(featureName + " is a Premium feature.");
+	this.openPremiumBuyWindow();
+	return false;
+};
+
 // Currently only client side enforced
 DrawTogether.prototype.BIG_BRUSH_MIN_REP = 5;
 DrawTogether.prototype.GRID_MIN_REP = 5;
@@ -645,6 +656,7 @@ DrawTogether.prototype.getRandomLiveDrawingCenter = function getRandomLiveDrawin
 
 DrawTogether.prototype.gotoRandomDrawing = function gotoRandomDrawing() {
 	if (!this.current_room) return;
+	if (!this.requirePremium("Jump to a random drawing")) return;
 
 	var room = this.current_room;
 	var liveCenter = this.getRandomLiveDrawingCenter();
@@ -1368,6 +1380,9 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 			ga("send", "event", "conversion", "buypremium");
 			localStorage.setItem("buyreported", true);
 		}
+
+		if (self.updateEditHistoryUI) self.updateEditHistoryUI();
+		if (self.updateSelectionActionBar) self.updateSelectionActionBar();
 	});
 
 	this.network.on("setreputation", function (rep) {
@@ -2743,6 +2758,34 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 
 	this.paint.addEventListener("importimage", this.openImportImageWindow.bind(this));
 
+	this.paint.addEventListener("cursorstatechange", function () {
+		if (!this.isPremium() && this.paint.current_tool === "pressure") {
+			this.paint.changeTool("brush");
+			this.requirePremium("Pressure support");
+		}
+	}.bind(this));
+
+	this.paintContainer.addEventListener("mousedown", function (event) {
+		if (!this.isPremium() && event.altKey && this.paint.current_tool === "select" && this.paint.selection) {
+			event.preventDefault();
+			event.stopPropagation();
+			this.requirePremium("Copy selection");
+		}
+	}.bind(this), true);
+
+	window.addEventListener("keydown", function (event) {
+		if (this.isPremium()) return;
+		if (!this.container || !document.body.contains(this.container)) return;
+		if (event.target !== document.body) return;
+		if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
+		var actionId = this.paint.getShortcutActionId ? this.paint.getShortcutActionId(event.keyCode || event.which) : null;
+		if (actionId === "horizontalMirror" || actionId === "verticalMirror") {
+			event.preventDefault();
+			event.stopPropagation();
+			this.requirePremium("Rotate and mirror the canvas");
+		}
+	}.bind(this), true);
+
 	this.paint.addEventListener("selectionchange", this.updateSelectionActionBar.bind(this));
 
 	function setHash() {
@@ -3147,6 +3190,7 @@ DrawTogether.prototype.toggleFullscreen = function toggleFullscreen() {
 };
 
 DrawTogether.prototype.openTilesMap = function openTilesMap() {
+	if (!this.requirePremium("The minimap")) return;
 	this.closeEditHistoryWindow();
 	var tileWindow = this.gui.createWindow({ title: "TileMap for room " + this.current_room });
 
@@ -4127,6 +4171,7 @@ DrawTogether.prototype.handlePaintSelection = function handlePaintSelection(even
 };
 
 DrawTogether.prototype.startSelectionMove = function startSelectionMove(mode, from, to) {
+	if (mode === "copy" && !this.requirePremium("Copy selection")) return;
 	if (!from || !to) {
 		var state = this.paint.getSelectionState ? this.paint.getSelectionState() : null;
 		if (!state || !state.active) return;
@@ -4139,8 +4184,8 @@ DrawTogether.prototype.startSelectionMove = function startSelectionMove(mode, fr
 };
 
 DrawTogether.prototype.openImportImageWindow = function openImportImageWindow() {
-	if ((this.reputation || 0) < this.IMAGE_IMPORT_MIN_REP) {
-		this.displayMessage("Importing images requires at least " + this.IMAGE_IMPORT_MIN_REP + " reputation.");
+	if (!this.isPremium() && (this.reputation || 0) < this.IMAGE_IMPORT_MIN_REP) {
+		this.displayMessage("Importing images requires at least " + this.IMAGE_IMPORT_MIN_REP + " reputation, or Premium.");
 		return;
 	}
 
@@ -6379,14 +6424,28 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 	advancedOptions.addInfo("Tip 2:", "Shortcuts can be customized in Settings -> Customize keybindings.");
 
 	advancedOptions.addRange("Rotation", -180, 180, 0, 1, function (value) {
+		if (!this.requirePremium("Rotate and mirror the canvas")) {
+			var currentRotation = this.paint.rotation;
+			if (currentRotation > 180) currentRotation -= 360;
+			advancedOptions.setRangeValue("Rotation", currentRotation, false);
+			return;
+		}
 		this.paint.setRotation(value);
 	}.bind(this));
 
 	advancedOptions.addBoolean("Flip horizontal", false, function (value) {
+		if (!this.requirePremium("Rotate and mirror the canvas")) {
+			advancedOptions.setBoolean("Flip horizontal", this.paint.scale[0] === -1, false);
+			return;
+		}
 		this.paint.setHorizontalMirror(value);
 	}.bind(this));
 
 	advancedOptions.addBoolean("Flip vertical", false, function (value) {
+		if (!this.requirePremium("Rotate and mirror the canvas")) {
+			advancedOptions.setBoolean("Flip vertical", this.paint.scale[1] === -1, false);
+			return;
+		}
 		this.paint.setVerticalMirror(value);
 	}.bind(this));
 
@@ -7558,22 +7617,42 @@ DrawTogether.prototype.openGenerateGridWindow = function openGenerateGridWindow(
 };
 
 DrawTogether.prototype.openPremiumBuyWindow = function openPremiumBuyWindow() {
-	var premiumBuyWindow = this.gui.createWindow({ title: "Premium" });
+	var existingWindow = this.gui && this.gui.container ? this.gui.container.querySelector(".premiumwindow") : null;
+	if (existingWindow) {
+		if (existingWindow.parentNode) existingWindow.parentNode.appendChild(existingWindow);
+		return;
+	}
+
+	var premiumBuyWindow = this.gui.createWindow({ title: "Anondraw Premium" });
 	premiumBuyWindow.classList.add("premiumwindow");
 
-	var container = premiumBuyWindow.appendChild(document.createElement("div"))
-	container.className = "content";
+	var container = premiumBuyWindow.appendChild(document.createElement("div"));
+	container.className = "content premium-content";
 
-	var title = container.appendChild(document.createElement("h2"));
-	title.appendChild(document.createTextNode("Support us: getting premium"));
+	var hero = container.appendChild(document.createElement("div"));
+	hero.className = "premium-hero";
+	var heroText = hero.appendChild(document.createElement("div"));
+	heroText.className = "premium-hero-text";
+	var title = heroText.appendChild(document.createElement("h2"));
+	title.textContent = "Anondraw Premium";
+	var subtitle = heroText.appendChild(document.createElement("p"));
+	subtitle.textContent = "Support Anondraw and unlock extra tools with one payment. Premium stays on your account forever.";
+	var priceTag = hero.appendChild(document.createElement("div"));
+	priceTag.className = "premium-price-tag";
+	var price = priceTag.appendChild(document.createElement("strong"));
+	price.textContent = "20 euro";
+	var priceNote = priceTag.appendChild(document.createElement("span"));
+	priceNote.textContent = "one time \u00b7 lifetime";
 
-	var ol = container.appendChild(document.createElement("ol"));
+	var featuresTitle = container.appendChild(document.createElement("h3"));
+	featuresTitle.className = "premium-section-title";
+	featuresTitle.textContent = "Everything included";
 
 	var features = [
 		{ icon: "star", feature: "Icon and rainbow name" },
 		{ icon: "emote", feature: "Your own custom emote" },
 		{ icon: "reputation", feature: "Get 20 reputations" },
-		{ icon: "give", feature: "Give reputation to anyone *" },
+		{ icon: "give", feature: "Give reputation to anyone", soon: true },
 		{ icon: "discover", feature: "Jump to a random drawing" },
 		{ icon: "region", feature: "Unlimited regions" },
 		{ icon: "locations", feature: "Unlimited locations" },
@@ -7586,47 +7665,134 @@ DrawTogether.prototype.openPremiumBuyWindow = function openPremiumBuyWindow() {
 		{ icon: "import", feature: "Import tool" },
 		{ icon: "copy", feature: "Copy paste" },
 		{ icon: "layers", feature: "Layers" },
-		{ icon: "brush", feature: "Custom brush *" },
+		{ icon: "brush", feature: "Custom brush", soon: true },
 		{ icon: "noads", feature: "No more random ads" }
 	];
 
+	var featureList = container.appendChild(document.createElement("ul"));
+	featureList.className = "premium-feature-grid";
 	for (var k = 0; k < features.length; k++) {
-		var li = ol.appendChild(document.createElement("li"));
-		var img = li.appendChild(document.createElement("img"));
+		var item = featureList.appendChild(document.createElement("li"));
+		item.className = "premium-feature-card" + (features[k].soon ? " premium-feature-soon" : "");
+		var img = item.appendChild(document.createElement("img"));
 		img.src = "images/icons/premium/" + features[k].icon + ".png";
-		li.appendChild(document.createTextNode(features[k].feature));
+		img.alt = "";
+		img.setAttribute("aria-hidden", "true");
+		var featureName = item.appendChild(document.createElement("span"));
+		featureName.className = "premium-feature-name";
+		featureName.textContent = features[k].feature;
+		if (features[k].soon) {
+			var badge = item.appendChild(document.createElement("span"));
+			badge.className = "premium-feature-badge";
+			badge.textContent = "Soon";
+			item.title = "Coming in a future update";
+		}
 	}
 
-	container.appendChild(document.createTextNode("* Coming soon"));
-	container.appendChild(document.createElement("br"));
-	container.appendChild(document.createElement("br"));
+	var purchase = container.appendChild(document.createElement("div"));
+	purchase.className = "premium-purchase";
+	var summary = purchase.appendChild(document.createElement("div"));
+	summary.className = "premium-purchase-summary";
+	var summaryTitle = summary.appendChild(document.createElement("h3"));
+	summaryTitle.textContent = "Lifetime access";
+	var summaryText = summary.appendChild(document.createElement("p"));
+	summaryText.textContent = "One payment, no subscription.";
 
-	var span = container.appendChild(document.createElement('span'));
-	span.style.fontStyle = 'italic';
-	span.appendChild(document.createTextNode("Fair use applies, you can't break things, limit the abuse ;)"));
+	function addDetailRow(label, value) {
+		var row = summary.appendChild(document.createElement("div"));
+		row.className = "premium-detail-row";
+		var labelSpan = row.appendChild(document.createElement("span"));
+		labelSpan.textContent = label;
+		var valueStrong = row.appendChild(document.createElement("strong"));
+		valueStrong.textContent = value;
+	}
 
-	var p = container.appendChild(document.createElement("p"));
-	if (!this.account.uKey) {
-		html = "You should first login!";
+	addDetailRow("Account", this.account.uKey ? (this.account.mail || "Logged in") : "Not logged in");
+	addDetailRow("Price", "20 euro");
+	addDetailRow("Duration", "Forever");
+	addDetailRow("Activation", "Usually within 12 hours");
+
+	var contact = summary.appendChild(document.createElement("p"));
+	contact.className = "premium-contact";
+	contact.appendChild(document.createTextNode("Taking longer? Contact "));
+	var contactLink = contact.appendChild(document.createElement("a"));
+	contactLink.href = "mailto:premium@anondraw.com";
+	contactLink.textContent = "premium@anondraw.com";
+	contact.appendChild(document.createTextNode("."));
+
+	var checkout = purchase.appendChild(document.createElement("div"));
+	checkout.className = "premium-checkout";
+	var checkoutTitle = checkout.appendChild(document.createElement("h3"));
+	checkoutTitle.textContent = "Get Premium";
+
+	if (this.isPremium()) {
+		var activeNotice = checkout.appendChild(document.createElement("div"));
+		activeNotice.className = "premium-notice premium-notice-active";
+		activeNotice.textContent = "You already have Premium \u2014 thank you for supporting Anondraw!";
+	} else if (!this.account.uKey) {
+		var loginNotice = checkout.appendChild(document.createElement("div"));
+		loginNotice.className = "premium-notice";
+		loginNotice.textContent = "Log in first to purchase Premium and link it to your account.";
 	} else {
-		var html = '<span class="label">Account:</span> <strong>' + this.account.mail + '</strong><br/>';
+		var paypalForm = document.createElement("form");
+		paypalForm.action = "https://www.paypal.com/cgi-bin/webscr";
+		paypalForm.method = "post";
+		paypalForm.target = "_top";
+		paypalForm.className = "premium-paypal-form";
 
-		html += '<span class="label">Price:</span> <strong>20 euro</strong><br/>';
-		html += '<span class="label">Duration:</span> <strong>Forever</strong><br/><br/>';
-		html += 'Usually confirmed within 12 hours. Taking longer? Contact premium@anondraw.com <br/><br/>';
+		function addHiddenInput(name, value) {
+			var input = document.createElement("input");
+			input.type = "hidden";
+			input.name = name;
+			input.value = value;
+			paypalForm.appendChild(input);
+		}
 
-		html += '<form action="https://www.paypal.com/cgi-bin/webscr" method="post" target="_top" style="display:inline-block;">';
-		html += '<input type="hidden" name="cmd" value="_s-xclick">';
-		html += '<input type="hidden" name="hosted_button_id" value="RU7EGGG6RH4AG">';
-		html += '<table style="display:none;">';
-		html += '<tr><td><input type="hidden" name="on0" value="Account/Email">Account/Email</td></tr><tr><td><input type="text" value="' + this.account.mail + '" name="os0" maxlength="200"></td></tr>';
-		html += '</table>';
-		html += '<input type="image" style="margin-top:0.5em;" src="https://www.paypalobjects.com/en_US/BE/i/btn/btn_buynowCC_LG.gif" border="0" name="submit" alt="PayPal - The safer, easier way to pay online!">';
-		html += '<img alt="" border="0" src="https://www.paypalobjects.com/en_US/i/scr/pixel.gif" width="1" height="1">';
-		html += '</form>';
+		addHiddenInput("cmd", "_s-xclick");
+		addHiddenInput("hosted_button_id", "RU7EGGG6RH4AG");
+
+		var hiddenTable = document.createElement("table");
+		hiddenTable.style.display = "none";
+		var hiddenRow = hiddenTable.appendChild(document.createElement("tbody")).appendChild(document.createElement("tr"));
+		var hiddenLabelCell = hiddenRow.appendChild(document.createElement("td"));
+		var hiddenLabel = hiddenLabelCell.appendChild(document.createElement("input"));
+		hiddenLabel.type = "hidden";
+		hiddenLabel.name = "on0";
+		hiddenLabel.value = "Account/Email";
+		hiddenLabelCell.appendChild(document.createTextNode("Account/Email"));
+		var hiddenInputCell = hiddenRow.appendChild(document.createElement("td"));
+		var emailInput = hiddenInputCell.appendChild(document.createElement("input"));
+		emailInput.type = "text";
+		emailInput.name = "os0";
+		emailInput.maxLength = 200;
+		emailInput.value = this.account.mail || "";
+		paypalForm.appendChild(hiddenTable);
+
+		var paypalButton = document.createElement("input");
+		paypalButton.type = "image";
+		paypalButton.src = "https://www.paypalobjects.com/en_US/BE/i/btn/btn_buynowCC_LG.gif";
+		paypalButton.setAttribute("border", "0");
+		paypalButton.name = "submit";
+		paypalButton.alt = "PayPal - The safer, easier way to pay online!";
+		paypalButton.className = "premium-paypal-button";
+		paypalForm.appendChild(paypalButton);
+
+		var pixel = document.createElement("img");
+		pixel.alt = "";
+		pixel.src = "https://www.paypalobjects.com/en_US/i/scr/pixel.gif";
+		pixel.width = 1;
+		pixel.height = 1;
+		paypalForm.appendChild(pixel);
+
+		checkout.appendChild(paypalForm);
+		var paypalNote = checkout.appendChild(document.createElement("p"));
+		paypalNote.className = "premium-paypal-note";
+		paypalNote.textContent = "You'll complete payment securely through PayPal.";
 	}
 
-	p.innerHTML = html;
+	var fairUse = container.appendChild(document.createElement("p"));
+	fairUse.className = "premium-fair-use";
+	fairUse.textContent = "Fair use applies, you can't break things, limit the abuse ;)";
 };
 
 DrawTogether.prototype.openWelcomeWindow = function openWelcomeWindow() {
