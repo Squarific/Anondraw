@@ -2908,3 +2908,27 @@ input.paint-texttool {
     font-size: 0.9em;
   }
 }
+
+.selection-clip-overlay {
+  position: absolute;
+  z-index: 90;
+  pointer-events: none;
+  box-sizing: border-box;
+  border: 2px dashed #456789;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.75);
+  background: transparent;
+}
+
+.selection-clip-overlay.selection-clip-hidden {
+  border-color: #b42318;
+}
+
+.selection-action-fill {
+  background: #2f7d6d;
+  border-bottom-color: #1b473e;
+}
+
+.selection-action-fill:hover:not(:disabled),
+.selection-action-fill:focus-visible {
+  background: #1f5c50;
+}

@@ -237,10 +237,40 @@ selection transforms are still sent as `drawing` events whose payload has
 - Deleting selected pixels uses the same `mode: "move"` payload with a
   transparent patch over the cut rectangle, so no additional drawing type is
   introduced.
+- Filling the whole selection uses a normal `fill` drawing whose `rects` is the
+  selection rectangle. It still obeys the `500000`-pixel fill limit and existing
+  fill confirmation/validation. Bucket fills started while a selection is active
+  are limited to the selection.
 
-Persistent selection rectangles, handles, previews, action-bar state and
-keyboard nudging are local to the client and are cleared on finalize, room or
-tool changes and layer removal.
+### Selection clipping (`clip`)
+
+The select tool is client-side UI, but a selection can persist while switching
+to drawing tools on the same layer. Drawings and live paths created while a
+selection is active may carry an optional world-space clipping rectangle:
+
+```
+{ "clip": { "x": 0, "y": 0, "width": 200, "height": 120 } }
+```
+
+- `clip` values must be integers, coordinates bounded to `±1000000000` and
+  `width`/`height` positive and at most `1000000000`. Missing or `null` means
+  no clipping.
+- `drawing` events validate and normalize `clip` in the real-time server; the
+  image server applies it to all drawing types when persisting tiles. The
+  client applies it to live previews, public/local drawings and path
+  rendering.
+- `sp(color, size, captype, erase, clip)` accepts the same optional clip as its
+  fifth argument; the real-time server validates it, stores it on the path and
+  includes it in the broadcast and `paths` snapshots. Older clients that omit
+  it remain compatible.
+- Deploy the image server before deploying real-time/client changes that emit
+  `clip`, since older image-server revisions ignore the field and would render
+  unclipped pixels.
+
+Persistent selection rectangles, handles, previews, clip boundaries, action-bar
+state and keyboard nudging are local to the client. Selection state is cleared
+by explicit Deselect, room or layer changes, layer removal, room clear and
+finalize; it intentionally persists across tool switches on the same layer.
 
 ### Read-only room status
 

@@ -179,6 +179,17 @@ function getMoveInfo (drawing) {
 	return { error: null };
 }
 
+function getClipInfo (drawing) {
+	if (!drawing || drawing.clip === undefined || drawing.clip === null) return { error: null, clip: null };
+	var clip = drawing.clip;
+	if (typeof clip !== "object" || Array.isArray(clip)) return { error: "invalid" };
+	if (!isIntegerNumber(clip.x) || !isIntegerNumber(clip.y) ||
+	    !isIntegerNumber(clip.width) || !isIntegerNumber(clip.height)) return { error: "invalid" };
+	if (Math.abs(clip.x) > 1000000000 || Math.abs(clip.y) > 1000000000) return { error: "invalid" };
+	if (clip.width <= 0 || clip.height <= 0 || clip.width > 1000000000 || clip.height > 1000000000) return { error: "invalid" };
+	return { error: null, clip: { x: clip.x, y: clip.y, width: clip.width, height: clip.height } };
+}
+
 function getFillInfo (rects) {
 	if (!Array.isArray(rects) || rects.length === 0) return { error: "invalid" };
 	if (rects.length > MAX_FILL_RECTS) return { error: "too_complex" };
@@ -1424,6 +1435,14 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 
+			var clipInfo = getClipInfo(drawing);
+			if (clipInfo.error) {
+				callback();
+				return;
+			}
+			if (clipInfo.clip) drawing.clip = clipInfo.clip;
+			else delete drawing.clip;
+
 			if (drawing.type === 'fill') {
 				var fillInfo = getFillInfo(drawing.rects);
 				if (fillInfo.error) {
@@ -1553,18 +1572,26 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 	
 		// Startpath, endpath and pathpoint handlers
-        socket.on("sp", function (color, size, captype, erase) {
+        socket.on("sp", function (color, size, captype, erase, clip) {
             if (size > MAX_SIZE || size < 0) return;
             if (!socket.room) return;
+            var clipInfo = getClipInfo({ clip: clip });
+            if (clipInfo.error) return;
             erase = !!erase;
             socket.redoStack = [];
             var pathLayerId = protocol.drawTogether.resolveLayerId(socket.room, socket.activeLayer);
             if (pathLayerId === null) pathLayerId = protocol.drawTogether.resolveLayerId(socket.room, undefined);
-            protocol.drawTogether.addPath(socket.room, socket.id, {socketid: socket.id, type: "path", color: color, size: size, captype: captype, layer: pathLayerId, erase: erase});
+            var pathProps = {socketid: socket.id, type: "path", color: color, size: size, captype: captype, layer: pathLayerId, erase: erase};
+            var broadcastProps = {id: socket.id, color: color, size: size, captype: captype, layer: pathLayerId, erase: erase};
+            if (clipInfo.clip) {
+                pathProps.clip = clipInfo.clip;
+                broadcastProps.clip = clipInfo.clip;
+            }
+            protocol.drawTogether.addPath(socket.room, socket.id, pathProps);
             socket.lastPathSize = size;
             delete socket.lastPathPoint;
             delete socket.firstPathPoint;
-            socket.broadcast.to(socket.room).emit("sp", {id: socket.id, color: color, size: size, captype: captype, layer: pathLayerId, erase: erase});
+            socket.broadcast.to(socket.room).emit("sp", broadcastProps);
         });
 
 		socket.on("ep", function (callback) {

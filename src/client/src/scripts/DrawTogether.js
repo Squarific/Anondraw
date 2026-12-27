@@ -110,6 +110,7 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.selectionActionBar = null;
 	this.selectionActionButtons = {};
 	this.selectionActionStatus = null;
+	this.selectionClipOverlay = null;
 
 	this.network = new Network(this.settings.loadbalancer);
 	this.account = account || new Account(this.settings.accountServer);
@@ -1922,7 +1923,7 @@ DrawTogether.prototype.renderKeybindingsWindow = function renderKeybindingsWindo
 	var fixedLine2 = fixedInfo.appendChild(document.createElement("p"));
 	fixedLine2.textContent = "Escape resets rotation and mirrors and closes open windows.";
 	var fixedLine3 = fixedInfo.appendChild(document.createElement("p"));
-	fixedLine3.textContent = "Select tool: drag or two-click to select, drag inside to move, Alt-drag to copy, drag handles to resize, arrow keys nudge (Shift = 10px), Delete removes, Esc cancels.";
+	fixedLine3.textContent = "Select tool: drag or two-click to select, drag inside to move, Alt-drag to copy, drag handles to resize, arrow keys nudge (Shift = 10px), Delete removes, Esc cancels. Drawing tools are clipped to the active selection; use Fill in the selection bar or Actions > Deselect selection.";
 };
 
 DrawTogether.prototype.startListeningForKeybinding = function startListeningForKeybinding(actionId, keyButton) {
@@ -2628,7 +2629,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 
 	this.paint.addEventListener("startuserpath", function (event) {
 		// start path
-		this.network.socket.emit("sp", event.props.color.toHex8(), event.props.size, event.props.captype, !!event.props.erase);
+		this.network.socket.emit("sp", event.props.color.toHex8(), event.props.size, event.props.captype, !!event.props.erase, event.props.clip || null);
 		this.lastPathSize = event.props.size;
 		this.lastPathPoint = undefined;
 		this.noteOwnPathStarted();
@@ -3810,6 +3811,9 @@ DrawTogether.prototype.setupSelectionUI = function setupSelectionUI() {
 	addButton("copy", "Copy", "Copy selection (Alt-drag inside selection, or click to place)", function () {
 		self.startSelectionMove("copy");
 	});
+	addButton("fill", "Fill", "Fill selection with the current color", function () {
+		self.paint.fillSelection();
+	});
 	addButton("delete", "Delete", "Delete selected pixels (Delete or Backspace)", function () {
 		self.paint.deleteSelection();
 	});
@@ -3849,6 +3853,12 @@ DrawTogether.prototype.setupSelectionUI = function setupSelectionUI() {
 		}
 	});
 
+	var clipOverlay = document.createElement("div");
+	clipOverlay.className = "selection-clip-overlay";
+	clipOverlay.style.display = "none";
+	this.selectionClipOverlay = clipOverlay;
+	this.paintContainer.appendChild(clipOverlay);
+
 	this.paintContainer.appendChild(bar);
 	this.updateSelectionActionBar();
 };
@@ -3857,6 +3867,23 @@ DrawTogether.prototype.updateSelectionActionBar = function updateSelectionAction
 	var bar = this.selectionActionBar;
 	if (!bar || !this.paint || !this.paint.getSelectionState) return;
 	var state = this.paint.getSelectionState();
+	var clipOverlay = this.selectionClipOverlay;
+	var showClip = !!(state && state.active && state.ready && state.layerId === this.paint.activeLayerId &&
+		this.paint.current_tool !== "select" && !state.placing && !state.interacting && !state.creating);
+	if (clipOverlay) {
+		if (showClip) {
+			var clipView = this.paint.public;
+			var clipZoom = clipView.zoom;
+			clipOverlay.style.display = "block";
+			clipOverlay.style.left = Math.round((state.x - clipView.leftTopX) * clipZoom) + "px";
+			clipOverlay.style.top = Math.round((state.y - clipView.leftTopY) * clipZoom) + "px";
+			clipOverlay.style.width = Math.max(1, Math.round(state.width * clipZoom)) + "px";
+			clipOverlay.style.height = Math.max(1, Math.round(state.height * clipZoom)) + "px";
+			clipOverlay.classList.toggle("selection-clip-hidden", !!state.hidden);
+		} else if (clipOverlay.style.display !== "none") {
+			clipOverlay.style.display = "none";
+		}
+	}
 	var show = !!(state && state.ready && !state.placing && !state.interacting &&
 		!state.creating && state.layerId === this.paint.activeLayerId);
 	if (!show) {
@@ -3886,6 +3913,17 @@ DrawTogether.prototype.updateSelectionActionBar = function updateSelectionAction
 			? "Show the active layer before copying the selection"
 			: "Copy selection (Alt-drag inside selection, or click to place)";
 		copyButton.setAttribute("aria-label", copyButton.title);
+	}
+	var fillButton = this.selectionActionButtons.fill;
+	if (fillButton) {
+		var fillTooLarge = state.width * state.height > this.paint.FILL_MAX_PIXELS;
+		fillButton.disabled = hidden || fillTooLarge;
+		fillButton.title = hidden
+			? "Show the active layer before filling the selection"
+			: (fillTooLarge
+				? "Selection is too large to fill (maximum 500,000 pixels)"
+				: "Fill selection with the current color");
+		fillButton.setAttribute("aria-label", fillButton.title);
 	}
 	var deleteButton = this.selectionActionButtons.delete;
 	if (deleteButton) {
@@ -3986,11 +4024,19 @@ DrawTogether.prototype.handlePaintSelection = function handlePaintSelection(even
 			icon: "images/icons/selectwindow/contest.png"
 		},
 		{
+			text: "Deselect selection",
+			icon: "images/icons/selectwindow/cancel.png"
+		},
+		{
 			text: "Cancel",
 			icon: "images/icons/selectwindow/cancel.png"
 		},
 	], function (answer) {
 		if (answer === "Cancel") return;
+		if (answer === "Deselect selection") {
+			this.paint.clearSelection();
+			return;
+		}
 
 		var handlers = {
 			"Share to feed": this.exportImage.bind(this),
