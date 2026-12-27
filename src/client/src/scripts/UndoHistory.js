@@ -162,10 +162,13 @@ DrawTogether.prototype.setupEditHistory = function setupEditHistory() {
 	var button = document.createElement("button");
 	button.type = "button";
 	button.className = "control-button edit-history-button";
-	button.textContent = "Edits";
 	button.title = "Show undo and redo history";
+	button.setAttribute("aria-label", "Show undo and redo history");
 	button.setAttribute("aria-controls", "edit-history-panel");
 	button.setAttribute("aria-expanded", "false");
+	var buttonIcon = button.appendChild(document.createElement("i"));
+	buttonIcon.className = "fa fa-history";
+	buttonIcon.setAttribute("aria-hidden", "true");
 	button.addEventListener("click", this.toggleEditHistoryWindow.bind(this));
 	this.editHistoryButton = button;
 	this.paint.coordDiv.appendChild(button);
