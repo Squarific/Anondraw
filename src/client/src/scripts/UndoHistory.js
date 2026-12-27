@@ -1,0 +1,518 @@
+/*
+	Undo/redo history UI (issue #270).
+
+	Mirrors the existing server-side per-socket undo/redo behavior on the client:
+	- undoable edits are the user's own drawings in paint.publicdrawings;
+	- the redo stack is updated from existing undodrawings/redodrawings events;
+	- no server protocol or persistence behavior is changed.
+*/
+
+DrawTogether.prototype.getEditSocketId = function getEditSocketId() {
+	var socket = this.network && this.network.socket ? this.network.socket : null;
+	if (!socket) return "";
+	if (socket.id) return String(socket.id);
+	if (socket.io && socket.io.engine && socket.io.engine.id) return String(socket.io.engine.id);
+	return "";
+};
+
+DrawTogether.prototype.isOwnEditSocketId = function isOwnEditSocketId(id) {
+	if (id === undefined || id === null) return false;
+	var ownId = this.getEditSocketId();
+	return !!ownId && String(id) === ownId;
+};
+
+DrawTogether.prototype.isUndoableEdit = function isUndoableEdit(drawing) {
+	if (!drawing) return false;
+	var ownId = this.getEditSocketId();
+	if (!ownId) return false;
+	return (drawing.socketid !== undefined && String(drawing.socketid) === ownId) ||
+		(drawing.id !== undefined && String(drawing.id) === ownId);
+};
+
+DrawTogether.prototype.isEditHistoryConnected = function isEditHistoryConnected() {
+	var socket = this.network && this.network.socket ? this.network.socket : null;
+	return !!(socket && socket.connected && this.current_room);
+};
+
+DrawTogether.prototype.getUndoableEdits = function getUndoableEdits() {
+	var result = [];
+	if (!this.paint || !Array.isArray(this.paint.publicdrawings)) return result;
+	for (var k = this.paint.publicdrawings.length - 1; k >= 0; k--) {
+		if (this.isUndoableEdit(this.paint.publicdrawings[k])) result.push(this.paint.publicdrawings[k]);
+	}
+	return result;
+};
+
+DrawTogether.prototype.getRedoableEdits = function getRedoableEdits() {
+	var result = [];
+	if (!Array.isArray(this.editRedoStack)) return result;
+	for (var k = this.editRedoStack.length - 1; k >= 0; k--) {
+		var entry = this.editRedoStack[k];
+		if (entry && entry.drawing) result.push(entry.drawing);
+	}
+	return result;
+};
+
+DrawTogether.prototype.getEditRedoStack = function getEditRedoStack() {
+	if (!Array.isArray(this.editRedoStack)) this.editRedoStack = [];
+	return this.editRedoStack;
+};
+
+DrawTogether.prototype.getEditActionLabel = function getEditActionLabel(drawing) {
+	if (!drawing) return "Edit";
+	var type = drawing.type || "";
+	if (type === "path" || type === "brush") {
+		if (drawing.erase) return "Eraser stroke";
+		if (drawing.captype === "square" || type === "block") return "Block stroke";
+		return "Brush stroke";
+	}
+	if (type === "line") return "Line";
+	if (type === "block") return "Block stroke";
+	if (type === "text") return "Text";
+	if (type === "fill") return drawing.behind ? "Fill behind" : "Fill";
+	if (type === "move") return drawing.mode === "copy" ? "Copy selection" : "Move selection";
+	if (type === "image") return "Image import";
+	if (!type) return "Edit";
+	return type.charAt(0).toUpperCase() + type.slice(1);
+};
+
+DrawTogether.prototype.getEditLayerLabel = function getEditLayerLabel(drawing) {
+	var layerId = drawing ? drawing.layer : undefined;
+	if (this.paint && this.paint.layerStates && this.paint.layerStates[layerId]) {
+		return this.paint.layerStates[layerId].name || ("Layer " + (parseInt(layerId, 10) + 1));
+	}
+	if (layerId === undefined || layerId === null || layerId === "") return "Active layer";
+	var parsed = parseInt(layerId, 10);
+	return isNaN(parsed) ? "Unknown layer" : "Layer " + (parsed + 1);
+};
+
+DrawTogether.prototype.getEditColorHex = function getEditColorHex(drawing) {
+	if (!drawing || !drawing.color) return "";
+	var color = drawing.color;
+	if (typeof color === "string") return color;
+	if (typeof color.toHexString === "function") return color.toHexString();
+	if (Array.isArray(color) && color.length && color[0] && color[0].color && typeof color[0].color.toHexString === "function") {
+		return color[0].color.toHexString();
+	}
+	return "";
+};
+
+DrawTogether.prototype.getEditDetails = function getEditDetails(drawing) {
+	if (!drawing) return "";
+	var parts = [];
+	var size = typeof drawing.size === "number" && isFinite(drawing.size) ? Math.round(drawing.size * 100) / 100 : null;
+	if (drawing.type === "text") {
+		if (drawing.text) {
+			var text = String(drawing.text);
+			if (text.length > 24) text = text.slice(0, 23) + "…";
+			parts.push("\"" + text + "\"");
+		}
+		if (size !== null) parts.push("size " + size);
+	} else if (drawing.type === "path" || drawing.type === "brush") {
+		if (size !== null) parts.push("size " + size);
+		if (Array.isArray(drawing.points)) parts.push(drawing.points.length + " pts");
+	} else if (drawing.type === "line") {
+		if (size !== null) parts.push("size " + size);
+	} else if (drawing.type === "fill") {
+		if (typeof drawing.pixelCount === "number") parts.push(Math.round(drawing.pixelCount).toLocaleString() + " px");
+		else if (Array.isArray(drawing.rects)) parts.push(drawing.rects.length + " runs");
+	} else if (drawing.type === "move" || drawing.type === "image") {
+		if (typeof drawing.width === "number" && typeof drawing.height === "number") {
+			parts.push(Math.round(drawing.width) + "×" + Math.round(drawing.height));
+		}
+	} else if (size !== null) {
+		parts.push("size " + size);
+	}
+
+	if ((drawing.type === "text" || drawing.type === "fill" || drawing.type === "move" || drawing.type === "image") &&
+		typeof drawing.x === "number" && typeof drawing.y === "number") {
+		parts.push("at " + Math.round(drawing.x) + "," + Math.round(drawing.y));
+	}
+	return parts.join(" · ");
+};
+
+DrawTogether.prototype.setupEditHistoryControl = function setupEditHistoryControl(control, name) {
+	if (!control || !control.input) return;
+	var input = control.input;
+	input.classList.add("edit-history-control");
+	input.classList.add("edit-history-" + name + "-control");
+	var badge = input.appendChild(document.createElement("span"));
+	badge.className = "edit-history-count";
+	badge.setAttribute("aria-hidden", "true");
+	control.editHistoryBadge = badge;
+	var img = input.querySelector("img");
+	if (img && !img.alt) img.alt = name === "undo" ? "Undo" : "Redo";
+};
+
+DrawTogether.prototype.setupEditHistory = function setupEditHistory() {
+	if (!this.paint) return;
+
+	var byName = this.paint.controls && this.paint.controls.byName;
+	if (byName) {
+		this.setupEditHistoryControl(byName.undo, "undo");
+		this.setupEditHistoryControl(byName.redo, "redo");
+	}
+
+	var button = document.createElement("button");
+	button.type = "button";
+	button.className = "control-button edit-history-button";
+	button.textContent = "Edits";
+	button.title = "Show undo and redo history";
+	button.setAttribute("aria-controls", "edit-history-panel");
+	button.setAttribute("aria-expanded", "false");
+	button.addEventListener("click", this.toggleEditHistoryWindow.bind(this));
+	this.editHistoryButton = button;
+	this.paint.coordDiv.appendChild(button);
+
+	var panel = this.paint.container.appendChild(document.createElement("div"));
+	panel.id = "edit-history-panel";
+	panel.className = "coords-window edit-history-window";
+	panel.setAttribute("role", "region");
+	panel.setAttribute("aria-label", "Undo history");
+	this.editHistoryWindow = panel;
+
+	var container = panel.appendChild(document.createElement("div"));
+	container.className = "edit-history-container";
+	this.editHistoryContainer = container;
+
+	this.updateEditHistoryUI();
+};
+
+DrawTogether.prototype.toggleEditHistoryWindow = function toggleEditHistoryWindow(force) {
+	if (!this.editHistoryWindow) return;
+	var open = typeof force === "boolean" ? force : !this.editHistoryWindow.classList.contains("show");
+	if (open) this.openEditHistoryWindow();
+	else this.closeEditHistoryWindow();
+};
+
+DrawTogether.prototype.openEditHistoryWindow = function openEditHistoryWindow() {
+	if (!this.editHistoryWindow) return;
+	if (typeof $ === "function") {
+		$(".favorites-window, .regions-window, .history-window, .public-list-window").hide();
+	}
+	if (this.animationsWindow) this.animationsWindow.classList.remove("show");
+	if (this.layersWindow) this.layersWindow.classList.remove("show");
+	if (this.framesWindow) this.framesWindow.classList.remove("show");
+	this.editHistoryWindow.classList.add("show");
+	if (this.editHistoryButton) this.editHistoryButton.setAttribute("aria-expanded", "true");
+	this.updateEditHistoryUI();
+};
+
+DrawTogether.prototype.closeEditHistoryWindow = function closeEditHistoryWindow() {
+	if (this.editHistoryWindow) this.editHistoryWindow.classList.remove("show");
+	if (this.editHistoryButton) this.editHistoryButton.setAttribute("aria-expanded", "false");
+};
+
+DrawTogether.prototype.updateEditHistoryUI = function updateEditHistoryUI() {
+	if (!this.paint) return;
+	var undoable = this.getUndoableEdits();
+	var redoable = this.getRedoableEdits();
+	this.updateEditHistoryToolbar(undoable, redoable);
+	if (this.editHistoryWindow && this.editHistoryWindow.classList.contains("show")) {
+		this.renderEditHistoryWindow(undoable, redoable);
+	}
+};
+
+DrawTogether.prototype.updateEditHistoryToolbar = function updateEditHistoryToolbar(undoable, redoable) {
+	var connected = this.isEditHistoryConnected();
+	var busy = !!this.editHistoryBusy;
+	var byName = this.paint.controls && this.paint.controls.byName;
+	if (byName) {
+		this.updateEditHistoryControl(byName.undo, "undo", undoable, connected, busy);
+		this.updateEditHistoryControl(byName.redo, "redo", redoable, connected, busy);
+	}
+};
+
+DrawTogether.prototype.updateEditHistoryControl = function updateEditHistoryControl(control, kind, items, connected, busy) {
+	if (!control || !control.input) return;
+	var input = control.input;
+	var count = items.length;
+	var badge = control.editHistoryBadge;
+	if (badge) {
+		badge.textContent = count > 99 ? "99+" : String(count);
+		badge.style.display = count > 0 ? "" : "none";
+	}
+	var disabled = !connected || busy || count === 0;
+	input.classList.toggle("edit-history-disabled", disabled);
+	input.setAttribute("aria-disabled", disabled ? "true" : "false");
+
+	var title;
+	if (busy) {
+		title = kind === "undo" ? "Undo in progress..." : "Redo in progress...";
+	} else if (!connected) {
+		title = "Connect to a room to " + kind;
+	} else if (count === 0) {
+		title = kind === "undo" ? "Nothing to undo" : "Nothing to redo";
+	} else {
+		var action = this.getEditActionLabel(items[0]);
+		var layer = this.getEditLayerLabel(items[0]);
+		title = (kind === "undo" ? "Undo " : "Redo ") +
+			action.charAt(0).toLowerCase() + action.slice(1) +
+			" on " + layer + " (" + count + (kind === "undo" ? " undoable" : " redoable") + ")";
+	}
+	input.title = title;
+	input.setAttribute("aria-label", title);
+};
+
+DrawTogether.prototype.renderEditHistoryWindow = function renderEditHistoryWindow(undoable, redoable) {
+	var container = this.editHistoryContainer;
+	if (!container) return;
+	var windowWasFocused = this.editHistoryWindow.contains(document.activeElement);
+	while (container.firstChild) container.removeChild(container.firstChild);
+
+	var connected = this.isEditHistoryConnected();
+	var busy = !!this.editHistoryBusy;
+
+	var header = container.appendChild(document.createElement("div"));
+	header.className = "edit-history-header";
+	var title = header.appendChild(document.createElement("div"));
+	title.className = "edit-history-title";
+	title.textContent = "Undo history";
+	var closeButton = header.appendChild(document.createElement("button"));
+	closeButton.type = "button";
+	closeButton.className = "edit-history-close";
+	closeButton.textContent = "×";
+	closeButton.title = "Close undo history";
+	closeButton.setAttribute("aria-label", "Close undo history");
+	closeButton.addEventListener("click", this.closeEditHistoryWindow.bind(this));
+
+	var note = container.appendChild(document.createElement("p"));
+	note.className = "edit-history-note";
+	note.textContent = "Only your own unfinalized edits in this room can be undone. Other players' edits and finalized drawings are unaffected. History resets when you leave the room or reconnect.";
+
+	var actions = container.appendChild(document.createElement("div"));
+	actions.className = "edit-history-actions";
+	var undoButton = actions.appendChild(document.createElement("button"));
+	undoButton.type = "button";
+	undoButton.className = "edit-history-action edit-history-undo-action";
+	undoButton.textContent = "Undo (" + undoable.length + ")";
+	undoButton.disabled = !connected || busy || undoable.length === 0;
+	undoButton.title = undoButton.disabled
+		? (busy ? "Undo in progress..." : "Nothing to undo")
+		: "Undo latest edit";
+	undoButton.addEventListener("click", this.requestUndo.bind(this, 1));
+	var redoButton = actions.appendChild(document.createElement("button"));
+	redoButton.type = "button";
+	redoButton.className = "edit-history-action edit-history-redo-action";
+	redoButton.textContent = "Redo (" + redoable.length + ")";
+	redoButton.disabled = !connected || busy || redoable.length === 0;
+	redoButton.title = redoButton.disabled
+		? (busy ? "Redo in progress..." : "Nothing to redo")
+		: "Redo next edit";
+	redoButton.addEventListener("click", this.requestRedo.bind(this, 1));
+
+	var feedback = container.appendChild(document.createElement("div"));
+	feedback.className = "edit-history-feedback";
+	feedback.setAttribute("role", "status");
+	feedback.setAttribute("aria-live", "polite");
+	if (busy && this.editHistoryPending) {
+		var remaining = this.editHistoryPending.remaining;
+		var total = this.editHistoryPending.total;
+		var typeLabel = this.editHistoryPending.type === "undo" ? "Undo" : "Redo";
+		feedback.textContent = typeLabel + "ing " + remaining + " of " + total + " edit" + (total === 1 ? "" : "s") + "...";
+	}
+
+	this.appendEditHistorySection(container, "undo", undoable, connected, busy);
+	this.appendEditHistorySection(container, "redo", redoable, connected, busy);
+
+	if (windowWasFocused) {
+		var focusTarget = !undoButton.disabled ? undoButton : (!redoButton.disabled ? redoButton : closeButton);
+		if (focusTarget && focusTarget.focus) {
+			try { focusTarget.focus(); } catch (e) {}
+		}
+	}
+};
+
+DrawTogether.prototype.appendEditHistorySection = function appendEditHistorySection(parent, kind, items, connected, busy) {
+	var section = parent.appendChild(document.createElement("div"));
+	section.className = "edit-history-section edit-history-" + kind + "-section";
+	var heading = section.appendChild(document.createElement("div"));
+	heading.className = "edit-history-section-title";
+	heading.textContent = (kind === "undo" ? "Can undo (" + items.length + ")" : "Can redo (" + items.length + ")");
+
+	if (items.length === 0) {
+		var empty = section.appendChild(document.createElement("div"));
+		empty.className = "edit-history-empty";
+		empty.textContent = kind === "undo"
+			? "Nothing to undo right now. New edits appear here until they are finalized."
+			: "Nothing to redo.";
+		return;
+	}
+
+	var list = section.appendChild(document.createElement("div"));
+	list.className = "edit-history-list";
+	for (var k = 0; k < items.length; k++) {
+		list.appendChild(this.buildEditHistoryRow(kind, items[k], k, connected, busy));
+	}
+};
+
+DrawTogether.prototype.buildEditHistoryRow = function buildEditHistoryRow(kind, drawing, index, connected, busy) {
+	var row = document.createElement("button");
+	row.type = "button";
+	row.className = "edit-history-row edit-history-" + kind + "-row" + (index === 0 ? " next" : "");
+	row.disabled = !connected || busy;
+
+	var action = this.getEditActionLabel(drawing);
+	var layer = this.getEditLayerLabel(drawing);
+	var details = this.getEditDetails(drawing);
+	var color = this.getEditColorHex(drawing);
+
+	if (color) {
+		var swatch = row.appendChild(document.createElement("span"));
+		swatch.className = "edit-history-swatch";
+		swatch.style.backgroundColor = color;
+		swatch.setAttribute("aria-hidden", "true");
+	}
+
+	var main = row.appendChild(document.createElement("span"));
+	main.className = "edit-history-row-main";
+	var label = main.appendChild(document.createElement("span"));
+	label.className = "edit-history-row-label";
+	label.textContent = action;
+	var meta = main.appendChild(document.createElement("span"));
+	meta.className = "edit-history-row-meta";
+	meta.textContent = layer + (details ? " · " + details : "");
+
+	if (index === 0) {
+		var badge = row.appendChild(document.createElement("span"));
+		badge.className = "edit-history-next-badge";
+		badge.textContent = "Next";
+	}
+
+	var steps = index + 1;
+	var accessibleLabel;
+	if (kind === "undo") {
+		accessibleLabel = index === 0
+			? "Undo latest edit: " + action + " on " + layer
+			: "Undo " + action + " on " + layer + " and " + index + " newer edit" + (index === 1 ? "" : "s");
+	} else {
+		accessibleLabel = index === 0
+			? "Redo next edit: " + action + " on " + layer
+			: "Redo " + action + " on " + layer + " and " + index + " earlier undone edit" + (index === 1 ? "" : "s");
+	}
+	row.title = accessibleLabel;
+	row.setAttribute("aria-label", accessibleLabel);
+	if (kind === "undo") row.addEventListener("click", this.requestUndo.bind(this, steps));
+	else row.addEventListener("click", this.requestRedo.bind(this, steps));
+	return row;
+};
+
+DrawTogether.prototype.cancelEditHistoryOperation = function cancelEditHistoryOperation() {
+	this.editHistoryBusy = false;
+	this.editHistoryPending = null;
+	if (this.editHistoryTimeout) {
+		clearTimeout(this.editHistoryTimeout);
+		this.editHistoryTimeout = null;
+	}
+};
+
+DrawTogether.prototype.beginEditHistoryOperation = function beginEditHistoryOperation(type, steps) {
+	this.cancelEditHistoryOperation();
+	this.editHistoryBusy = true;
+	this.editHistoryPending = { type: type, remaining: steps, total: steps };
+	this.editHistoryTimeout = setTimeout(function () {
+		if (!this.editHistoryBusy) return;
+		this.cancelEditHistoryOperation();
+		this.updateEditHistoryUI();
+	}.bind(this), Math.max(4000, steps * 250 + 2000));
+};
+
+DrawTogether.prototype.finishEditHistoryStep = function finishEditHistoryStep(type) {
+	if (!this.editHistoryBusy || !this.editHistoryPending || this.editHistoryPending.type !== type) return;
+	this.editHistoryPending.remaining--;
+	if (this.editHistoryPending.remaining <= 0) {
+		this.cancelEditHistoryOperation();
+	}
+};
+
+DrawTogether.prototype.requestUndo = function requestUndo(steps) {
+	if (!this.isEditHistoryConnected() || this.editHistoryBusy) return;
+	var count = this.getUndoableEdits().length;
+	steps = Math.min(Number(steps) || 1, count);
+	if (steps < 1) return;
+	this.beginEditHistoryOperation("undo", steps);
+	var socket = this.network.socket;
+	for (var k = 0; k < steps; k++) socket.emit("undo");
+};
+
+DrawTogether.prototype.requestRedo = function requestRedo(steps) {
+	if (!this.isEditHistoryConnected() || this.editHistoryBusy) return;
+	var count = this.getRedoableEdits().length;
+	steps = Math.min(Number(steps) || 1, count);
+	if (steps < 1) return;
+	this.beginEditHistoryOperation("redo", steps);
+	var socket = this.network.socket;
+	for (var k = 0; k < steps; k++) socket.emit("redo");
+};
+
+DrawTogether.prototype.handleUndoDrawings = function handleUndoDrawings(id, all) {
+	var own = this.isOwnEditSocketId(id);
+	var removed = null;
+	var undoable = this.getUndoableEdits();
+	if (own && !all && undoable.length) removed = undoable[0];
+
+	this.paint.undodrawings(id, all);
+
+	if (own) {
+		var redoStack = this.getEditRedoStack();
+		if (all) {
+			this.editRedoStack = [];
+			this.cancelEditHistoryOperation();
+		} else {
+			if (removed) redoStack.push({ drawing: removed, room: this.current_room });
+			this.finishEditHistoryStep("undo");
+		}
+	}
+	this.updateEditHistoryUI();
+};
+
+DrawTogether.prototype.handleRedoDrawings = function handleRedoDrawings(id, drawing) {
+	if (!drawing) return;
+	var decoded = this.decodeDrawings([drawing])[0];
+	this.paint.redodrawings(id, decoded);
+	if (this.isOwnEditSocketId(id)) {
+		var redoStack = this.getEditRedoStack();
+		if (redoStack.length) redoStack.pop();
+		this.finishEditHistoryStep("redo");
+	}
+	this.updateEditHistoryUI();
+};
+
+DrawTogether.prototype.noteOwnEditAdded = function noteOwnEditAdded(socketId) {
+	if (this.isOwnEditSocketId(socketId)) {
+		this.editRedoStack = [];
+	}
+	this.updateEditHistoryUI();
+};
+
+DrawTogether.prototype.noteOwnPathStarted = function noteOwnPathStarted() {
+	this.editRedoStack = [];
+	this.updateEditHistoryUI();
+};
+
+DrawTogether.prototype.pruneEditRedoStack = function pruneEditRedoStack() {
+	var redoStack = this.getEditRedoStack();
+	if (!redoStack.length) return;
+	var filtered = [];
+	for (var k = 0; k < redoStack.length; k++) {
+		var entry = redoStack[k];
+		var drawing = entry && entry.drawing;
+		if (!drawing) continue;
+		var layerId = drawing.layer;
+		if (layerId === undefined || layerId === null || layerId === "") {
+			filtered.push(entry);
+			continue;
+		}
+		var parsed = parseInt(layerId, 10);
+		if (!isNaN(parsed) && this.paint.layerStates && this.paint.layerStates[parsed]) {
+			filtered.push(entry);
+		}
+	}
+	this.editRedoStack = filtered;
+};
+
+DrawTogether.prototype.resetEditHistory = function resetEditHistory() {
+	this.cancelEditHistoryOperation();
+	this.editRedoStack = [];
+	this.updateEditHistoryUI();
+};

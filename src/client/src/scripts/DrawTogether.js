@@ -99,6 +99,14 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.statusPreviousFocus = null;
 	this.lastFinalize = null;
 
+	this.editHistoryWindow = null;
+	this.editHistoryContainer = null;
+	this.editHistoryButton = null;
+	this.editHistoryBusy = false;
+	this.editHistoryPending = null;
+	this.editHistoryTimeout = null;
+	this.editRedoStack = [];
+
 	this.network = new Network(this.settings.loadbalancer);
 	this.account = account || new Account(this.settings.accountServer);
 	this.bindSocketHandlers();
@@ -1027,11 +1035,13 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 			self.network.socket.emit("uKey", self.account.uKey);
 
 		self.network.socket.emit("setafk", !!self.isAfk);
+		self.resetEditHistory();
 		if (self.isStatusWindowOpen()) self.refreshStatusWindow(true);
 	});
 
 	this.network.on("disconnect", function () {
 		self.isDrawing = false;
+		self.resetEditHistory();
 		if (typeof self.clearStatusRequest === "function") self.clearStatusRequest();
 		self.statusRoomStatus = null;
 		self.statusRoomStatusError = "Not connected to the realtime server.";
@@ -1057,17 +1067,21 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 			amountToKeep: typeof amountToKeep === "number" ? amountToKeep : 0
 		};
 		self.paint.finalizeAll(amountToKeep);
+		self.updateEditHistoryUI();
 		if (self.isStatusWindowOpen()) self.renderStatusWindow();
 	});
 
 	this.network.on("clear", function () {
 		self.paint.clear();
+		self.resetEditHistory();
 	});
 
 	this.network.on("layers", function (layers) {
 		if (!layers || !layers.length) return;
 		self.paint.setLayers(layers);
 		self.updateLayersWindow();
+		self.pruneEditRedoStack();
+		self.updateEditHistoryUI();
 		if (self.network.socket) {
 			self.network.socket.emit("layerid", self.paint.activeLayerId);
 		}
@@ -1077,6 +1091,7 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 		var drawing = self.decodeDrawings([data.drawing])[0];
 		self.paint.addPublicDrawing(drawing);
 		self.setPlayerPosition(data.socketid, [drawing.x, drawing.y], Date.now());
+		self.noteOwnEditAdded(data.socketid);
 	});
 
 	this.network.on("drawingstatus", function (data) {
@@ -1185,11 +1200,11 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 	});
 
 	this.network.on("undodrawings", function (id, all) {
-		self.paint.undodrawings(id, all);
+		self.handleUndoDrawings(id, all);
 	});
 
 	this.network.on("redodrawings", function (id, drawing) {
-		self.paint.redodrawings(id, self.decodeDrawings([drawing])[0]);
+		self.handleRedoDrawings(id, drawing);
 	});
 
 	this.network.on("reputation", function (player) {
@@ -1441,6 +1456,7 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 			this.handleGotoAndCenter(x || spawn[0], y || spawn[1], true);
 			this.paint.changeTool("grab");
 			this.paint.addPublicDrawings(this.decodeDrawings(drawings));
+			this.updateEditHistoryUI();
 			this.chat.addMessage("Invite people", "https://www.anondraw.com/#" + room + number);
 
 			if (this.account.uKey) {
@@ -1494,6 +1510,7 @@ DrawTogether.prototype.joinGame = function joinGame() {
 			this.paint.showAllLayers();
 			this.updateLayersWindow();
 			this.paint.drawDrawings("public", this.decodeDrawings(drawings));
+			this.updateEditHistoryUI();
 			this.chat.addMessage("Welcome to anondraw, enjoy your game!");
 			this.chat.addMessage("Invite friends:", "https://www.anondraw.com/#" + room);
 
@@ -1688,6 +1705,7 @@ DrawTogether.prototype.setName = function setName(name) {
 DrawTogether.prototype.setRoom = function setRoom(room) {
 	this.current_room = room;
 	this.isDrawing = false;
+	this.resetEditHistory();
 	if (typeof this.clearStatusRequest === "function") this.clearStatusRequest();
 	this.statusRoomStatus = null;
 	this.statusRoomStatusError = null;
@@ -1993,6 +2011,7 @@ DrawTogether.prototype.initDom = function initDom() {
 	this.createSettingsWindow();
 	this.createKeybindingsWindow();
 	this.createStatusWindow();
+	this.setupEditHistory();
 };
 
 DrawTogether.prototype.usernameFromSocketid = function usernameFromSocketid(socketid) {
@@ -2592,11 +2611,11 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	}.bind(this));
 
 	this.paint.addEventListener("undo", function (event) {
-		this.network.socket.emit("undo");
+		this.requestUndo(1);
 	}.bind(this));
 
 	this.paint.addEventListener("redo", function (event) {
-		this.network.socket.emit("redo");
+		this.requestRedo(1);
 	}.bind(this));
 
 	this.paint.addEventListener("startuserpath", function (event) {
@@ -2604,13 +2623,15 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 		this.network.socket.emit("sp", event.props.color.toHex8(), event.props.size, event.props.captype, !!event.props.erase);
 		this.lastPathSize = event.props.size;
 		this.lastPathPoint = undefined;
+		this.noteOwnPathStarted();
 	}.bind(this));
 
 	this.paint.addEventListener("enduserpath", function (event) {
 		this.network.socket.emit("ep", function (id, success) {
 			event.removePath(success, id);
 			this.lastPathPoint = undefined;
-		});
+			this.updateEditHistoryUI();
+		}.bind(this));
 	}.bind(this));
 
 	this.paint.addEventListener("startdrawing", function () {
@@ -2724,6 +2745,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 			$(".favorites-window").hide();
 		} else {
 			this.updateFavoriteDom();
+			this.closeEditHistoryWindow();
 			$(".regions-window").hide();
 			$(".history-window").hide();
 			$(".public-list-window").hide();
@@ -2759,6 +2781,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 			$(".history-window").hide();
 		} else {
 			this.updateTeleportHistoryDom();
+			this.closeEditHistoryWindow();
 			$(".favorites-window").hide();
 			$(".regions-window").hide();
 			$(".public-list-window").hide();
@@ -2784,6 +2807,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 			this.getMyProtectedRegions();
 		} else {
 			this.getMyProtectedRegions(function () {
+				this.closeEditHistoryWindow();
 				$(".favorites-window").hide();
 				$(".history-window").hide();
 				$(".public-list-window").hide();
@@ -2828,6 +2852,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 		if ($(".public-list-window").is(":visible")) {
 			$(".public-list-window").hide();
 		} else {
+			this.closeEditHistoryWindow();
 			$(".favorites-window").hide();
 			$(".regions-window").hide();
 			$(".history-window").hide();
@@ -2886,6 +2911,13 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 			this.layersWindow.classList.remove("show");
 		} else {
 			this.updateLayersWindow();
+			this.closeEditHistoryWindow();
+			$(".favorites-window").hide();
+			$(".regions-window").hide();
+			$(".history-window").hide();
+			$(".public-list-window").hide();
+			this.animationsWindow.classList.remove("show");
+			if (this.framesWindow) this.framesWindow.classList.remove("show");
 			this.layersWindow.classList.add("show");
 		}
 	}.bind(this));
@@ -3034,6 +3066,7 @@ DrawTogether.prototype.toggleFullscreen = function toggleFullscreen() {
 };
 
 DrawTogether.prototype.openTilesMap = function openTilesMap() {
+	this.closeEditHistoryWindow();
 	var tileWindow = this.gui.createWindow({ title: "TileMap for room " + this.current_room });
 
 	var content = tileWindow.appendChild(document.createElement("div"));
@@ -3163,6 +3196,7 @@ DrawTogether.prototype.toggleFramesManager = function toggleFramesManager() {
 	if (this.framesWindow.classList.contains("show")) {
 		this.framesWindow.classList.remove("show");
 	} else {
+		this.closeEditHistoryWindow();
 		this.framesWindow.classList.add("show");
 		$(".regions-window").hide();
 		$(".favorites-window").hide();
@@ -3646,6 +3680,7 @@ DrawTogether.prototype.toggleAnimationManager = function toggleAnimationManager(
 	if (this.animationsWindow.classList.contains("show")) {
 		this.animationsWindow.classList.remove("show");
 	} else {
+		this.closeEditHistoryWindow();
 		this.animationsWindow.classList.add("show");
 		$(".regions-window").hide();
 		$(".favorites-window").hide();
