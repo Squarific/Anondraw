@@ -34,8 +34,9 @@ SideMenu.prototype.setupDom = function setupDom() {
 	Replaces the previous menu
 */
 SideMenu.prototype.createMenu = function createMenu () {
-	var div = document.createElement("div");
+	var div = document.createElement("nav");
 	div.className = "menu";
+	div.setAttribute("aria-label", "Main navigation");
 
 	var primary = div.appendChild(document.createElement("div"));
 	primary.className = "menuPrimary";
@@ -64,14 +65,14 @@ SideMenu.prototype.createMenu = function createMenu () {
 		var menuText = menuItem.appendChild(document.createElement("span"));
 		if (item.shortText) {
 			menuText.className = "menuText menuTextDesktop";
-			menuText.innerHTML = item.text;
+			menuText.textContent = item.text;
 
 			var mobileText = menuItem.appendChild(document.createElement("span"));
 			mobileText.className = "menuText menuTextMobile";
 			mobileText.textContent = item.shortText;
 		} else {
 			menuText.className = "menuText";
-			menuText.innerHTML = item.text;
+			menuText.textContent = item.text;
 		}
 
 		this.menuLinks.push({ href: item.href, element: menuItem, mobileOverflow: !!item.mobileOverflow });
