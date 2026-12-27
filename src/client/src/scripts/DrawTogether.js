@@ -7574,18 +7574,18 @@ DrawTogether.prototype.openPremiumBuyWindow = function openPremiumBuyWindow() {
 		{ icon: "emote", feature: "Your own custom emote" },
 		{ icon: "reputation", feature: "Get 20 reputations" },
 		{ icon: "give", feature: "Give reputation to anyone *" },
-		{ icon: "discover", feature: "Jump to a random drawing *" },
+		{ icon: "discover", feature: "Jump to a random drawing" },
 		{ icon: "region", feature: "Unlimited regions" },
 		{ icon: "locations", feature: "Unlimited locations" },
 		{ icon: "buttons", feature: "Unlimited buttons" },
 		{ icon: "map", feature: "Access to a minimap" },
 		{ icon: "ink", feature: "No ink usage" },
 		{ icon: "advanced", feature: "Rotate and mirror the canvas" },
-		{ icon: "pressure", feature: "Pressure support*" },
-		{ icon: "redo", feature: "Redo feature *" },
-		{ icon: "import", feature: "Import tool *" },
-		{ icon: "copy", feature: "Copy paste *" },
-		{ icon: "layers", feature: "Layers *" },
+		{ icon: "pressure", feature: "Pressure support" },
+		{ icon: "redo", feature: "Redo feature" },
+		{ icon: "import", feature: "Import tool" },
+		{ icon: "copy", feature: "Copy paste" },
+		{ icon: "layers", feature: "Layers" },
 		{ icon: "brush", feature: "Custom brush *" },
 		{ icon: "noads", feature: "No more random ads" }
 	];
@@ -7603,8 +7603,6 @@ DrawTogether.prototype.openPremiumBuyWindow = function openPremiumBuyWindow() {
 
 	var span = container.appendChild(document.createElement('span'));
 	span.style.fontStyle = 'italic';
-	span.appendChild(document.createTextNode("For the low price of 100 euro you get to give unlimited reputation."));
-	span.appendChild(document.createElement("br"));
 	span.appendChild(document.createTextNode("Fair use applies, you can't break things, limit the abuse ;)"));
 
 	var p = container.appendChild(document.createElement("p"));
