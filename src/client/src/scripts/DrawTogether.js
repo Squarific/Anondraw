@@ -802,6 +802,8 @@ DrawTogether.prototype.getCursorToolLabel = function getCursorToolLabel(tool) {
 		brush: "Brush",
 		pressure: "Pressure brush",
 		eraser: "Eraser",
+		blend: "Blend",
+		spray: "Spray",
 		fill: "Fill",
 		line: "Line",
 		curve: "Curve",
@@ -813,7 +815,11 @@ DrawTogether.prototype.getCursorToolLabel = function getCursorToolLabel(tool) {
 		select: "Select",
 		move: "Move",
 		copy: "Copy",
-		importimage: "Import image"
+		importimage: "Import image",
+		stamp_ok: "Stamp OK",
+		stamp_up: "Stamp thumbs up",
+		stamp_down: "Stamp thumbs down",
+		stamp_smile: "Stamp smile"
 	};
 	return labels[tool] || tool || "Tool";
 };
@@ -823,6 +829,8 @@ DrawTogether.prototype.getCursorIcon = function getCursorIcon(tool) {
 		brush: "images/icons/brush.png",
 		pressure: "images/icons/pressurebrush.png",
 		eraser: "images/icons/eraser.png",
+		blend: "images/icons/blend.svg",
+		spray: "images/icons/spray.svg",
 		fill: "images/icons/fill.png",
 		line: "images/icons/line.png",
 		curve: "images/icons/curve.png",
@@ -870,7 +878,7 @@ DrawTogether.prototype.drawPlayerCursor = function drawPlayerCursor(player, curs
 	var tool = cursor.tool || "brush";
 
 	ctx.save();
-	if (["brush", "eraser", "line", "curve", "block", "fill"].indexOf(tool) !== -1) {
+	if (["brush", "eraser", "blend", "spray", "line", "curve", "block", "fill"].indexOf(tool) !== -1) {
 		var radius = Math.max(1, size * zoom / 2);
 		ctx.beginPath();
 		ctx.arc(x, y, radius, 0, 2 * Math.PI, false);
@@ -2505,7 +2513,13 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	drawContainer.className = "drawtogether-paint-container";
 	this.paintContainer = drawContainer;
 
-	this.paint = new Paint(drawContainer);
+	this.paint = new Paint(drawContainer, {
+		storageKeys: {
+			shortcuts: "anondraw-keybindings",
+			palette: "anondraw.palette",
+			colorModel: "anondraw-color-model"
+		}
+	});
 	this.paint.addEventListener("randomdrawing", this.gotoRandomDrawing.bind(this));
 	this.paint.addEventListener("randomlocation", function (event) {
 		var screenSize = [this.paint.public.canvas.width / this.paint.public.zoom,
@@ -5975,6 +5989,16 @@ DrawTogether.prototype.inkUsageFromDrawing = function inkUsageFromDrawing(drawin
 		if (typeof width === "number" && typeof height === "number" && width > 0 && height > 0)
 			return Math.ceil(width * height);
 		return 0;
+	}
+
+	if (drawing && (drawing.type === "blend" || drawing.type === "spray")) {
+		var dabCount = Array.isArray(drawing.dabs) ? drawing.dabs.length : 0;
+		return Math.ceil(drawing.size * drawing.size * dabCount / 25);
+	}
+
+	if (drawing && drawing.type === "stamp") {
+		var stampSize = Math.max(8, drawing.size * 4);
+		return Math.ceil(stampSize * stampSize / 25);
 	}
 
 	// If its a brush the ink usage is (size * size)

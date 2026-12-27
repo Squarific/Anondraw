@@ -67,6 +67,37 @@ let baseConfig = _.merge(
 	}
 );
 
+// Rebuild the Paint.js bundle from the upstream submodule in vendor/paintjs.
+// Editing the generated Paint.min.js by hand is never required.
+function buildVendoredPaint () {
+	var vendorDir = path.join(__dirname, "vendor", "paintjs");
+	var paintSource = path.join(vendorDir, "Paint.js");
+	if (!fs.existsSync(paintSource)) {
+		throw new Error("Missing Paint.js submodule at " + vendorDir + ". Run git submodule update --init --recursive first.");
+	}
+	var dependsOrder = [
+		"Controls.js",
+		"GradientCreator.js",
+		"intro.js",
+		"quicksettings.js",
+		"spectrum.js",
+		"TiledCanvas.js"
+	];
+	var output = "";
+	for (var k = 0; k < dependsOrder.length; k++) {
+		var dependsPath = path.join(vendorDir, "depends", dependsOrder[k]);
+		if (!fs.existsSync(dependsPath)) {
+			throw new Error("Missing vendored Paint.js dependency: " + dependsPath);
+		}
+		output += fs.readFileSync(dependsPath, { encoding: "utf8" });
+	}
+	output += fs.readFileSync(paintSource, { encoding: "utf8" });
+	output = output.replace(/\s+$/, "") + "\n";
+	var bundlePath = path.join(__dirname, "src", "scripts", "libraries", "Paint.min.js");
+	fs.writeFileSync(bundlePath, output, { encoding: "utf8" });
+	console.log("Generated Paint.min.js from Paint.js submodule source.");
+}
+
 var lastBuild = Date.now();
 var building = 0;
 if (process.argv[2] == "repeat") {
@@ -83,6 +114,7 @@ build();
 function build() {
 	lastBuild = Date.now();
 	if (building !== 0) return console.log("ALREADY BUILDING", building);
+	buildVendoredPaint();
 
 	console.log("=== Starting a build ===");
 	building = 3;

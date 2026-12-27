@@ -44,6 +44,12 @@ changes are in `data/migrations/`.
   (timestamp plus commit when available) into asset `?v=` URLs; nginx serves
   `index.html` with `Cache-Control: no-cache` and versioned JS/CSS as
   long-lived immutable assets.
+- Paint.js is the git submodule at `src/client/vendor/paintjs/`;
+  `clientbuilder` regenerates `src/client/src/scripts/libraries/Paint.min.js`
+  from it before minifying. Make generic engine changes upstream first, pass
+  Anondraw-specific configuration through Paint settings instead of local
+  patches (see `src/client/vendor/PAINTJS.md`), and update the corresponding
+  server/image-server drawing validation and rendering when syncing new tools.
 - The client HTML no longer loads the retired Universal Analytics/AddThis
   tags; `ga(...)` calls use a local no-op shim until analytics replacement
   (#347). Nginx config changes require rebuilding `client-nginx-only`.

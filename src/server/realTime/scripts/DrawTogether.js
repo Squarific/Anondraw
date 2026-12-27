@@ -402,6 +402,16 @@ DrawTogether.prototype.inkUsageFromDrawing = function inkUsageFromDrawing (drawi
 		return 0;
 	}
 
+	if (drawing && (drawing.type === "blend" || drawing.type === "spray")) {
+		var dabCount = Array.isArray(drawing.dabs) ? drawing.dabs.length : 0;
+		return Math.ceil(drawing.size * drawing.size * dabCount / 25);
+	}
+
+	if (drawing && drawing.type === "stamp") {
+		var stampSize = Math.max(8, drawing.size * 4);
+		return Math.ceil(stampSize * stampSize / 25);
+	}
+
 	// If its a brush the ink usage is (size * size)
 	// If it is a line the ink usage is (size * length)
 	var length = drawing.size;

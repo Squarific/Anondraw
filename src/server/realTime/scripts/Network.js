@@ -28,7 +28,7 @@ var SPAWN_MIN_REP = 25;
 var REGION_MIN_REP = 30;
 var MODERATE_REGION_MIN_REP = 100;
 
-var DRAWING_TYPES = ["brush", "line", "block", "path", "text", "fill", "move", "image"];
+var DRAWING_TYPES = ["brush", "line", "block", "path", "text", "fill", "move", "image", "blend", "spray", "stamp"];
 
 // Ink settings
 var MAX_INK = 200000;
@@ -39,8 +39,10 @@ var MAX_FILL_PIXELS = 500000;
 var MAX_FILL_RECTS = 20000;
 var MAX_MOVE_PIXELS = 500000;
 var MAX_MOVE_IMAGE_CHARS = 4000000;
+var MAX_BLEND_DABS = 500;
+var MAX_SPRAY_DABS = 800;
 var IMAGE_IMPORT_MIN_REP = 25;
-var CURSOR_TOOLS = ["brush", "pressure", "eraser", "fill", "line", "curve", "block", "text", "picker", "zoom", "grab", "select", "move", "copy", "importimage"];
+var CURSOR_TOOLS = ["brush", "pressure", "eraser", "blend", "spray", "fill", "line", "curve", "block", "text", "picker", "zoom", "grab", "select", "move", "copy", "importimage", "stamp_ok", "stamp_up", "stamp_down", "stamp_smile"];
 
 // Chat anti-spam settings
 var CHAT_MAX_LENGTH = 256;
@@ -177,6 +179,65 @@ function getMoveInfo (drawing) {
 	}
 
 	return { error: null };
+}
+
+function isColorString (value) {
+	return typeof value === "string" && /^[#(),.%a-zA-Z0-9\s-]{1,64}$/.test(value);
+}
+
+function normalizeTextRotation (value) {
+	if (typeof value !== "number" || !isFinite(value)) return 0;
+	value = value % 360;
+	if (value > 180) value -= 360;
+	if (value <= -180) value += 360;
+	return value;
+}
+
+function getDabDrawingInfo (drawing, mode) {
+	if (!drawing || !Array.isArray(drawing.dabs)) return { error: "invalid" };
+	var maxDabs = mode === "blend" ? MAX_BLEND_DABS : MAX_SPRAY_DABS;
+	if (drawing.dabs.length < 1 || drawing.dabs.length > maxDabs) return { error: "too_complex" };
+	if (typeof drawing.size !== "number" || !isFinite(drawing.size) || drawing.size <= 0 || drawing.size > MAX_SIZE) return { error: "invalid" };
+	if (mode === "spray" && !isColorString(drawing.color)) return { error: "invalid" };
+
+	var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+	for (var k = 0; k < drawing.dabs.length; k++) {
+		var dab = drawing.dabs[k];
+		if (!Array.isArray(dab)) return { error: "invalid" };
+		if (mode === "blend" ? dab.length < 5 : dab.length < 3) return { error: "invalid" };
+		var x = dab[0], y = dab[1], radius = dab[2];
+		if (typeof x !== "number" || typeof y !== "number" || typeof radius !== "number" ||
+		    !isFinite(x) || !isFinite(y) || !isFinite(radius)) return { error: "invalid" };
+		if (Math.abs(x) > 1000000000 || Math.abs(y) > 1000000000) return { error: "invalid" };
+		if (radius <= 0 || radius > 1000) return { error: "invalid" };
+		if (mode === "blend") {
+			if (!isColorString(dab[3])) return { error: "invalid" };
+			var alpha = dab[4];
+			if (typeof alpha !== "number" || !isFinite(alpha) || alpha < 0 || alpha > 1) return { error: "invalid" };
+		}
+		minX = Math.min(minX, x - radius);
+		minY = Math.min(minY, y - radius);
+		maxX = Math.max(maxX, x + radius);
+		maxY = Math.max(maxY, y + radius);
+	}
+	if (!isFinite(minX)) return { error: "invalid" };
+	return { error: null, minX: minX, minY: minY, maxX: maxX, maxY: maxY };
+}
+
+function getStampInfo (drawing) {
+	if (!drawing || ["ok", "up", "down", "smile"].indexOf(drawing.stamp) === -1) return { error: "invalid" };
+	if (!isIntegerNumber(drawing.x) || !isIntegerNumber(drawing.y)) return { error: "invalid" };
+	if (Math.abs(drawing.x) > 1000000000 || Math.abs(drawing.y) > 1000000000) return { error: "invalid" };
+	if (typeof drawing.size !== "number" || !isFinite(drawing.size) || drawing.size <= 0 || drawing.size > MAX_SIZE) return { error: "invalid" };
+	if (!isColorString(drawing.color)) return { error: "invalid" };
+	var radius = Math.max(8, drawing.size * 4) * 0.6;
+	return {
+		error: null,
+		minX: drawing.x - radius,
+		minY: drawing.y - radius,
+		maxX: drawing.x + radius,
+		maxY: drawing.y + radius
+	};
 }
 
 function getClipInfo (drawing) {
@@ -1496,12 +1557,69 @@ Protocol.prototype.bindIO = function bindIO () {
 				drawing.size = 0;
 			}
 
+			var drawingBounds = null;
+			if (drawing.type === 'blend' || drawing.type === 'spray') {
+				var dabInfo = getDabDrawingInfo(drawing, drawing.type);
+				if (dabInfo.error) {
+					if (dabInfo.error === "too_complex") protocol.informClient(socket, "This drawing is too complex.");
+					callback();
+					return;
+				}
+				drawingBounds = dabInfo;
+			}
+
+			if (drawing.type === 'stamp') {
+				var stampInfo = getStampInfo(drawing);
+				if (stampInfo.error) {
+					callback();
+					return;
+				}
+				drawingBounds = stampInfo;
+			}
+
 			if (drawing.type === 'text') { // TextTool
-				var canvas = new Canvas();
+				if (typeof drawing.text !== "string") {
+					callback();
+					return;
+				}
+				if (drawing.text.length > 256) drawing.text = drawing.text.slice(0, 256);
+				drawing.rotation = normalizeTextRotation(drawing.rotation);
+				if (typeof drawing.size !== "number" || !isFinite(drawing.size) || drawing.size <= 0 || drawing.size > MAX_SIZE) {
+					callback();
+					return;
+				}
+				if (typeof drawing.x !== "number" || typeof drawing.y !== "number" ||
+				    !isFinite(drawing.x) || !isFinite(drawing.y) ||
+				    Math.abs(drawing.x) > 1000000000 || Math.abs(drawing.y) > 1000000000) {
+					callback();
+					return;
+				}
+				var canvas = Canvas.createCanvas();
 				var hiddenContext = canvas.getContext('2d');
-				hiddenContext.font = drawing.size + "pt Verdana, Geneva, sans-serif";
+				hiddenContext.font = drawing.size + "px Verdana, Geneva, sans-serif";
 				var textWidth = hiddenContext.measureText(drawing.text).width;
 				drawing.x1 = drawing.x + textWidth;
+				if (drawing.rotation) {
+					var angle = drawing.rotation * Math.PI / 180;
+					var cos = Math.cos(angle);
+					var sin = Math.sin(angle);
+					var corners = [
+						[0, -drawing.size],
+						[textWidth, -drawing.size],
+						[textWidth, drawing.size * 0.4],
+						[0, drawing.size * 0.4]
+					];
+					var textMinX = Infinity, textMinY = Infinity, textMaxX = -Infinity, textMaxY = -Infinity;
+					for (var tc = 0; tc < corners.length; tc++) {
+						var cornerX = drawing.x + corners[tc][0] * cos - corners[tc][1] * sin;
+						var cornerY = drawing.y + corners[tc][0] * sin + corners[tc][1] * cos;
+						textMinX = Math.min(textMinX, cornerX);
+						textMinY = Math.min(textMinY, cornerY);
+						textMaxX = Math.max(textMaxX, cornerX);
+						textMaxY = Math.max(textMaxY, cornerY);
+					}
+					drawingBounds = { minX: textMinX, minY: textMinY, maxX: textMaxX, maxY: textMaxY };
+				}
 			}
 			var objects;
 			if (drawing.type === 'fill') {
@@ -1513,6 +1631,10 @@ Protocol.prototype.bindIO = function bindIO () {
 				}
 			} else if (drawing.type === 'image') {
 				objects = [protocol.satObjectFromRect(drawing.x, drawing.y, drawing.width, drawing.height)];
+			} else if (drawingBounds) {
+				objects = [protocol.satObjectFromRect(drawingBounds.minX, drawingBounds.minY,
+					Math.max(1, drawingBounds.maxX - drawingBounds.minX + 1),
+					Math.max(1, drawingBounds.maxY - drawingBounds.minY + 1))];
 			} else {
 				objects = protocol.satObjectsFromBrush(
 					[drawing.x, drawing.y],

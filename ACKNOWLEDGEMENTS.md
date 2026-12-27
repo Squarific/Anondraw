@@ -13,7 +13,7 @@ These libraries are embedded or bundled into the browser client under
 
 | Component | Used for | License | Upstream / license link |
 | --- | --- | --- | --- |
-| Paint canvas, controls, gradient creator and related client engine code | Drawing canvas, layers, tools and UI controls | MIT | Part of this repository; file headers credit Filip Smets (MIT) |
+| Paint canvas, controls, gradient creator and related client engine code | Drawing canvas, layers, tools and UI controls | MIT | Git submodule at `src/client/vendor/paintjs`: <https://github.com/Squarific/Paint.js>; file headers credit Filip Smets (MIT) |
 | EventDispatcher | Event dispatcher used by Paint | MIT | <https://github.com/mrdoob/eventdispatcher.js> |
 | Intro.js v2.0 | Guided feature introduction | MIT (as stated in the bundled v2.0 header) | <https://github.com/usablica/intro.js> |
 | QuickSettings | Settings and options panels | MIT | <https://www.npmjs.com/package/quicksettings> |

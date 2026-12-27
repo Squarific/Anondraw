@@ -148,3 +148,6 @@ input.paint-texttool {
 .control-integer-input:focus::-ms-fill-upper {
   background: #cccccc;
 }
+.paint-container {
+	background-image: url("images/transparent.png");
+}
