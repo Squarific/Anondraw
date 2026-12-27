@@ -200,10 +200,14 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 
 // Hardcoded values who should probably be refactored to the server
 DrawTogether.prototype.KICKBAN_MIN_REP = 50;
+DrawTogether.prototype.KICKBAN_REP_DIFFERENCE = 20;
 DrawTogether.prototype.REGION_MIN_REP = 30;
 DrawTogether.prototype.MODERATE_REGION_MIN_REP = 100;
 DrawTogether.prototype.IGNORE_INK_REP = 50;
 DrawTogether.prototype.IMAGE_IMPORT_MIN_REP = 25;
+DrawTogether.prototype.UPVOTE_MIN_REP = 7;
+DrawTogether.prototype.MEMBER_MIN_REP = 15;
+DrawTogether.prototype.SPAWN_MIN_REP = 25;
 DrawTogether.prototype.CURSOR_SEND_INTERVAL = 50;
 DrawTogether.prototype.CURSOR_TIMEOUT = 30000;
 
@@ -213,8 +217,24 @@ DrawTogether.prototype.PREMIUM_WINDOW_EVERY = 2 * 7 * 24 * 60 * 60 * 1000;
 
 // Currently only client side enforced
 DrawTogether.prototype.BIG_BRUSH_MIN_REP = 5;
+DrawTogether.prototype.GRID_MIN_REP = 5;
 DrawTogether.prototype.ZOOMED_OUT_MIN_REP = 2;
 DrawTogether.prototype.CLIENT_VERSION = 14;
+
+DrawTogether.getReputationBenefitsText = function getReputationBenefitsText () {
+	var p = DrawTogether.prototype;
+	return [
+		"Everyone can draw, chat, and use brush and text sizes up to 20.",
+		"At " + p.ZOOMED_OUT_MIN_REP + " reputation, you can draw while zoomed out.",
+		"At " + p.BIG_BRUSH_MIN_REP + " reputation, you can use brush and text sizes above 20 and generate larger grids (more than 5 squares, wider than 1000 pixels, or squares larger than 200 pixels).",
+		"At " + p.UPVOTE_MIN_REP + " reputation, you can give reputation to other players who have less reputation than you.",
+		"At " + p.MEMBER_MIN_REP + " reputation, you can join member-only rooms and share an IP with other players without reduced ink regeneration.",
+		"At " + p.SPAWN_MIN_REP + " reputation, you can draw in the active spawn area and import images.",
+		"At " + p.REGION_MIN_REP + " reputation, you can create one protected region; larger regions unlock as your reputation grows (premium removes the region limits).",
+		"At " + p.IGNORE_INK_REP + " reputation, drawing in public rooms no longer uses ink, and you can kickban players when you have at least " + p.KICKBAN_REP_DIFFERENCE + " more reputation than them.",
+		"At " + p.MODERATE_REGION_MIN_REP + " reputation, you get protected-region moderator abilities (view region history and remove regions) and can add layers in any room."
+	].join("\n");
+};
 
 // How many miliseconds does the server have to confirm our drawing
 DrawTogether.prototype.SOCKET_TIMEOUT = 10 * 1000;
@@ -7412,7 +7432,7 @@ DrawTogether.prototype.createGridInSelection = function createGridInSelection(fr
 
 		var leftTop = [Math.min(from[0], to[0]) + leftMargin, Math.min(from[1], to[1])];
 
-		if (this.reputation >= 5 || (totalWidth > 1000 || sqwidth > 200)) {
+		if (this.reputation >= this.GRID_MIN_REP || (totalWidth <= 1000 && sqwidth <= 200 && sqheight <= 200)) {
 			console.log("Generating grid", squares, sqwidth, sqheight);
 			this.paint.generateGrid(
 				leftTop,
@@ -7422,7 +7442,7 @@ DrawTogether.prototype.createGridInSelection = function createGridInSelection(fr
 				gutter
 			);
 		} else {
-			this.chat.addMessage("Grids wider than 1000 pixels or higher than 200 are limited to users with 5+ reputation.");
+			this.chat.addMessage("Grids wider than 1000 pixels, taller than 200 pixels or with squares wider than 200 pixels require " + this.GRID_MIN_REP + "+ reputation.");
 		}
 	}.bind(this));
 
@@ -7466,7 +7486,7 @@ DrawTogether.prototype.openGenerateGridWindow = function openGenerateGridWindow(
 		var sqwidth = generationSettings.getRangeValue("Width");
 		var sqheight = generationSettings.getRangeValue("Height");
 
-		if (this.reputation >= 5 || (squares <= 5 && sqwidth <= 200 && sqheight <= 200)) {
+		if (this.reputation >= this.GRID_MIN_REP || (squares <= 5 && sqwidth <= 200 && sqheight <= 200)) {
 			console.log("Generating grid", squares, sqwidth, sqheight);
 			this.paint.generateGrid(
 				[parseInt(generationSettings.getText("Left top x")), parseInt(generationSettings.getText("Left top y"))],
@@ -7476,7 +7496,7 @@ DrawTogether.prototype.openGenerateGridWindow = function openGenerateGridWindow(
 				generationSettings.getRangeValue("Gutter")
 			);
 		} else {
-			this.chat.addMessage("Grids with more than 6 squares or squares bigger than 200 pixels are limited to users with 5+ reputation.");
+			this.chat.addMessage("Grids with more than 5 squares or squares larger than 200 pixels require " + this.GRID_MIN_REP + "+ reputation.");
 		}
 	}.bind(this));
 
@@ -7843,11 +7863,7 @@ DrawTogether.prototype.createFAQDom = function createFAQDom() {
 			' <a href="http://anonbots.bitballoon.com/" alt="Anondraw bot">http://anonbots.bitballoon.com</a>'
 	}, {
 		question: "What benefits does reputation give you?",
-		answer: "At " + this.ZOOMED_OUT_MIN_REP + " reputation, you are allowed to draw while zoomed out. \n" +
-			"At " + this.BIG_BRUSH_MIN_REP + " reputation, you are allowed to use brush sizes bigger than 10. \n" +
-			"At 7 reputation, you can give upvotes to other people who have less reputation than you. \n" +
-			"At 15 reputation, you can join the member only rooms and share an ip with other users without affecting your ink. \n" +
-			"At " + this.KICKBAN_MIN_REP + "+ reputation, you can kickban people for a certain amount of time when they misbehave. \n "
+		answer: DrawTogether.getReputationBenefitsText()
 	}, {
 		question: "How do I get reputation?",
 		answer: "Other people have to give you an upvote, every upvote is one reputation."
