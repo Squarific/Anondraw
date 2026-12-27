@@ -38,7 +38,7 @@ changes are in `data/migrations/`.
   PnP submodule project, keeps the real-time service restarting, and defines
   the one-shot `clientbuilder`.
 - Build the client with `docker compose run --rm clientbuilder`. It is a
-  one-shot Node 20 build, not a watcher; rerun it after client source or config
+  one-shot Node 22 build, not a watcher; rerun it after client source or config
   changes. Generated client HTML/JS/CSS are ignored and `src/client/dist` is
   mounted into the nginx container. The build injects a per-build version
   (timestamp plus commit when available) into asset `?v=` URLs; nginx serves
@@ -69,10 +69,13 @@ changes are in `data/migrations/`.
 ## Local development lessons learned
 
 - Use Docker Compose v2 (`docker compose`), not legacy `docker-compose`.
-- Server images still use Node 18; `node-canvas` 3.2.5 works on Node 18 and
-  newer runtimes. The client builder uses Node 20.
-- Each project uses committed Yarn Berry files and PnP; do not reintroduce
-  `npm install` or commit `node_modules`. The Brightfox server is a submodule
+- The Anondraw client and server images use Node 22; `node-canvas` 3.2.5
+  supports Node 22. The Brightfox and `simpleRealtimeBroadcast` submodule
+  images still pin their own Node 18 bases.
+- Each project uses committed Yarn 4 Berry files and PnP (`.pnp.cjs` and
+  `.pnp.loader.mjs`); do not reintroduce `npm install`, commit `node_modules`,
+  or downgrade to Yarn 2.4. `node-gyp` 13 and `tar` 8 rely on `node:` builtin
+  imports that Yarn 2.4 PnP cannot resolve. The Brightfox server is a submodule
   with its own Yarn PnP project and wrapper (`main-as-module.js`), which is why
   Compose overrides its working directory/command.
 - Tracked development certificates live in `src/common/certs` and are mounted

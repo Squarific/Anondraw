@@ -810,8 +810,7 @@ Protocol.prototype.clearLeftTick = function clearLeftTick () {
 Protocol.prototype.inkTick = function inkTick () {
 	var ips = [];
 
-	for (var id in this.io.nsps['/'].connected) {
-		var socket = this.io.nsps['/'].connected[id];
+	this.io.sockets.sockets.forEach(function (socket) {
 		var divide = 1;
 
 		if (ips.indexOf(socket.ip) !== -1 && socket.reputation < SHARE_IP_MIN_REP) {
@@ -835,7 +834,7 @@ Protocol.prototype.inkTick = function inkTick () {
 
 		if (socket.reputation < SHARE_IP_MIN_REP)
 			ips.push(socket.ip);
-	}
+	}.bind(this));
 };
 
 Protocol.prototype.sendAnimationMessage = function sendAnimationMessage (room, data) {
@@ -873,8 +872,8 @@ Protocol.prototype.canManageLayers = function canManageLayers (socket) {
 };
 
 Protocol.prototype.getUserCount = function getUserCount (room) {
-	if (!this.io.nsps['/'].adapter.rooms[room]) return 0;
-	return Object.keys(this.io.nsps['/'].adapter.rooms[room].sockets || {}).length;
+	var roomSockets = this.io.sockets.adapter.rooms.get(room);
+	return roomSockets ? roomSockets.size : 0;
 };
 
 // Read-only snapshot of the current room's in-memory save buffer. Does not
@@ -982,17 +981,17 @@ Protocol.prototype.getUserList = function getUserList (room) {
 	//     reputation: accountrep //optional
 	//     gamescore: score //Only in gamerooms
 	// }, ...]
-	if (!this.io.nsps['/'].adapter.rooms[room]) {
+	var sroom = this.io.sockets.adapter.rooms.get(room);
+	if (!sroom) {
 		console.log("Room", room, "does not exist");
 		return [];
 	}
-	var sroom = this.io.nsps['/'].adapter.rooms[room].sockets;
 	var users = [];
 
-	for (var id in sroom) {
+	sroom.forEach(function (id) {
 		var socket = this.socketFromId(id);
 
-		if (!socket) continue;
+		if (!socket) return;
 		users.push({
 			id: socket.id,
 			userid: socket.userid,
@@ -1004,26 +1003,23 @@ Protocol.prototype.getUserList = function getUserList (room) {
 			gamescore: socket.gamescore,
 			cursor: socket.cursor || null
 		});
-	}
+	}.bind(this));
 
 	return users;
 };
 
 Protocol.prototype.socketFromId = function socketFromId (id) {
-	if (this.io.nsps['/'].connected[id])
-		return this.io.nsps['/'].connected[id];
-
-	return this.leftSocketIpAndId[id];
+	return this.io.sockets.sockets.get(id) || this.leftSocketIpAndId[id];
 };
 
 Protocol.prototype.clearRedoStacks = function clearRedoStacks (room) {
-	var roomData = this.io.nsps['/'].adapter.rooms[room];
+	var roomData = this.io.sockets.adapter.rooms.get(room);
 	if (!roomData) return;
 
-	for (var id in roomData.sockets) {
+	roomData.forEach(function (id) {
 		var roomSocket = this.socketFromId(id);
 		if (roomSocket) roomSocket.redoStack = [];
-	}
+	}.bind(this));
 };
 
 Protocol.prototype.setPermission = function setPermission (fromsocket, socketid, level) {
@@ -1060,7 +1056,7 @@ Protocol.prototype.bindIO = function bindIO () {
 
 		socket.permissions = {}; //{someid: true/false}
 		socket.messages = {};
-		socket.ip = socket.client.conn.remoteAddress;
+		socket.ip = socket.handshake.address;
 
 		if (!socket.ip) {
 			socket.emit("chatmessage", {
@@ -2203,16 +2199,15 @@ Protocol.prototype.bindIO = function bindIO () {
 
 			var usersWithSameIp = [targetSocket];
 
-			if (targetSocket.room && protocol.io.nsps['/'].adapter.rooms[targetSocket.room]) {
-				var sroom = protocol.io.nsps['/'].adapter.rooms[targetSocket.room].sockets;
-
-				for (var id in sroom) {
+			var sroom = targetSocket.room ? protocol.io.sockets.adapter.rooms.get(targetSocket.room) : null;
+			if (sroom) {
+				sroom.forEach(function (id) {
 					var tempSocket = protocol.socketFromId(id);
 
-					if (!tempSocket || tempSocket.id === targetSocket.id || tempSocket.id === socket.id) continue;
+					if (!tempSocket || tempSocket.id === targetSocket.id || tempSocket.id === socket.id) return;
 					if (tempSocket.ip === targetSocket.ip && socket.reputation >= (tempSocket.reputation || 0) + REQUIRED_REP_DIFFERENCE)
 						usersWithSameIp.push(tempSocket);
-				}
+				});
 			}
 
 			function completeBan() {

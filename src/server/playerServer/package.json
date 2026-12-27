@@ -7,12 +7,7 @@
     "crypto-js": "^4.2.0",
     "jsonwebtoken": "^9.0.3",
     "mysql": "^2.18.1",
-    "socket.io": "^2.5.1"
-  },
-  "resolutions": {
-    "cookie": "0.7.0",
-    "debug": "4.4.3",
-    "ws": "7.5.16"
+    "socket.io": "^4.8.4"
   },
   "scripts": {
     "server": "node ./playerserver.js"

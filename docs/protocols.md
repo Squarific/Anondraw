@@ -147,7 +147,7 @@ before joining a room so persisted layer metadata is available to clients.
 
 ## 5. Browser -> real-time server (Socket.IO)
 
-Clients connect to the URL returned by `/getserver` with Socket.IO 2.x using
+Clients connect to the URL returned by `/getserver` with Socket.IO 4.x using
 the `websocket` transport only. Socket.IO's default namespace `/` is used.
 The server-side handler is `src/server/realTime/scripts/Network.js`.
 

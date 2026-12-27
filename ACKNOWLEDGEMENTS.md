@@ -19,7 +19,7 @@ These libraries are embedded or bundled into the browser client under
 | QuickSettings | Settings and options panels | MIT | <https://www.npmjs.com/package/quicksettings> |
 | Spectrum Colorpicker v1.6.0 | Color picker UI | MIT | <https://github.com/bgrins/spectrum> |
 | TinyColor v1.1.1 | Color parsing/manipulation | MIT | <https://github.com/bgrins/TinyColor> |
-| Socket.IO client 2.x (including engine.io-client, socket.io-parser, component-emitter, component-bind, debug, base64-arraybuffer, json3 and bundled helpers) | Realtime collaboration connection | MIT | <https://github.com/socketio/socket.io-client> |
+| Socket.IO client 4.x (including engine.io-client, socket.io-parser, component-emitter, debug, base64-arraybuffer and bundled helpers) | Realtime collaboration connection | MIT | <https://github.com/socketio/socket.io-client> |
 | Navigo | Client-side routing | MIT | <https://github.com/krasimir/navigo> |
 | CryptoJS v3.1.2 | Password hashing for account requests | MIT | <https://github.com/brix/crypto-js> |
 | CCapture.js (including bundled Whammy, gif.js, Tar and related save helpers) | Animation/video capture and export | MIT (main library; bundled helpers are MIT upstream) | <https://github.com/spite/ccapture.js>, <https://github.com/antimatter15/whammy>, <https://github.com/jnordberg/gif.js> |

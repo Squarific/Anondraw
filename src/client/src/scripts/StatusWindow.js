@@ -264,9 +264,9 @@ DrawTogether.prototype.getStatusSnapshot = function getStatusSnapshot() {
 	if (connected) {
 		connectionState = "Connected";
 	} else if (socket) {
-		if (socket.io && socket.io.reconnecting) {
+		if (socket.io && socket.io._reconnecting) {
 			connectionState = "Reconnecting";
-		} else if (socket.io && socket.io.readyState === "opening") {
+		} else if (socket.io && socket.io._readyState === "opening") {
 			connectionState = "Connecting";
 		} else {
 			connectionState = "Disconnected";

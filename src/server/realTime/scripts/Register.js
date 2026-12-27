@@ -42,12 +42,13 @@ function Register(server, key, io, port, listenServer) {
 			console.log("[CLOSEROOM] Sent close room for room:", room);
 
 			// Disconnect all clients in the room
-			var sRoom = this.io.nsps['/'].adapter.rooms[room];
+			var sRoom = this.io.sockets.adapter.rooms.get(room);
 			if (sRoom) {
-				for (var id in sRoom.sockets) {
-					if (this.io.nsps['/'].connected[id])
-						this.io.nsps['/'].connected[id].disconnect();
-				}
+				sRoom.forEach(function (id) {
+					var roomSocket = this.io.sockets.sockets.get(id);
+					if (roomSocket)
+						roomSocket.disconnect();
+				}.bind(this));
 			}
 
 			// Clear the room
@@ -132,25 +133,17 @@ Register.prototype.getUserListCount = function getUserListCount(room) {
 	//     reputation: accountrep //optional
 	//     gamescore: score //Only in gamerooms
 	// }, ...]
-	var sroom = this.io.nsps['/'].adapter.rooms[room];
-	var users = 0;
-
-	for (var id in sroom.sockets) {
-		if (!this.io.nsps['/'].connected[id]) continue;
-		users++;
-	}
-
-	return users;
+	var sroom = this.io.sockets.adapter.rooms.get(room);
+	return sroom ? sroom.size : 0;
 };
 
 Register.prototype.updatePlayerCount = function updatePlayerCount() {
 	var rooms = {};
 
-	for (var id in this.io.sockets.sockets) {
-		var socket = this.io.sockets.sockets[id];
-		if (!socket.room || rooms[socket.room]) continue;
+	this.io.sockets.sockets.forEach(function (socket) {
+		if (!socket.room || rooms[socket.room]) return;
 		rooms[socket.room] = this.getUserListCount(socket.room);
-	}
+	}.bind(this));
 
 	var req = https.request({
 		hostname: this.server,
