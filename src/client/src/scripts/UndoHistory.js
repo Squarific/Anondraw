@@ -257,7 +257,8 @@ DrawTogether.prototype.updateEditHistoryControl = function updateEditHistoryCont
 		var layer = this.getEditLayerLabel(items[0]);
 		title = (kind === "undo" ? "Undo " : "Redo ") +
 			action.charAt(0).toLowerCase() + action.slice(1) +
-			" on " + layer + " (" + count + (kind === "undo" ? " undoable" : " redoable") + ")";
+			" on " + layer + " (" + count + (kind === "undo" ? " undoable" : " redoable") + ")" +
+			(kind === "redo" && !this.isPremium() ? " - Premium" : "");
 	}
 	input.title = title;
 	input.setAttribute("aria-label", title);
@@ -307,7 +308,7 @@ DrawTogether.prototype.renderEditHistoryWindow = function renderEditHistoryWindo
 	redoButton.disabled = !connected || busy || redoable.length === 0;
 	redoButton.title = redoButton.disabled
 		? (busy ? "Redo in progress..." : "Nothing to redo")
-		: "Redo next edit";
+		: ("Redo next edit" + (this.isPremium() ? "" : " (Premium)"));
 	redoButton.addEventListener("click", this.requestRedo.bind(this, 1));
 
 	var feedback = container.appendChild(document.createElement("div"));
@@ -446,6 +447,10 @@ DrawTogether.prototype.requestUndo = function requestUndo(steps) {
 
 DrawTogether.prototype.requestRedo = function requestRedo(steps) {
 	if (!this.isEditHistoryConnected() || this.editHistoryBusy) return;
+	if (!this.isPremium()) {
+		this.requirePremium("Redo");
+		return;
+	}
 	var count = this.getRedoableEdits().length;
 	steps = Math.min(Number(steps) || 1, count);
 	if (steps < 1) return;

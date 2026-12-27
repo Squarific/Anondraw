@@ -1542,6 +1542,11 @@ Protocol.prototype.bindIO = function bindIO () {
 					callback();
 					return;
 				}
+				if (drawing.mode === "copy" && !socket.memberlevel) {
+					protocol.informClient(socket, "Copy selection is a Premium feature.");
+					callback();
+					return;
+				}
 				drawing.x1 = drawing.x + drawing.width - 1;
 				drawing.y1 = drawing.y + drawing.height - 1;
 				drawing.pixelCount = drawing.width * drawing.height;
@@ -1555,8 +1560,8 @@ Protocol.prototype.bindIO = function bindIO () {
 			}
 
 			if (drawing.type === 'image') {
-				if ((socket.reputation || 0) < IMAGE_IMPORT_MIN_REP) {
-					protocol.informClient(socket, "Importing images requires at least " + IMAGE_IMPORT_MIN_REP + " reputation.");
+				if (!socket.memberlevel && (socket.reputation || 0) < IMAGE_IMPORT_MIN_REP) {
+					protocol.informClient(socket, "Importing images requires at least " + IMAGE_IMPORT_MIN_REP + " reputation, or Premium.");
 					callback();
 					return;
 				}
@@ -2131,6 +2136,10 @@ Protocol.prototype.bindIO = function bindIO () {
 
 		socket.on("redo", function () {
 			if (!socket.room || !socket.redoStack || !socket.redoStack.length) return;
+			if (!socket.memberlevel) {
+				protocol.informClient(socket, "Redo is a Premium feature.");
+				return;
+			}
 
 			var entry = socket.redoStack.pop();
 			if (!entry || entry.room !== socket.room) return;

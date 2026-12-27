@@ -183,6 +183,29 @@ Event groups handled by `Network.js`:
 - Clickable areas: `createclickablearea`, `deleteclickablearea`
 - Game rooms: `word`, `endturn`, `gameword`, `gamestatus` (see `GameRoom.js`)
 
+### Premium feature gates
+
+The real-time server loads `premium.level` through the player server's
+`/getmemberlevel` endpoint after a socket sends `uKey`, stores it on
+`socket.memberlevel`, and emits `setmemberlevel` to the client.
+
+- Client-only convenience gates (the affected action shows a message and opens
+  the Premium window): jumping to a random drawing, opening the tile map,
+  selecting the pressure brush, canvas rotation/mirror shortcuts and advanced
+  controls, the redo toolbar/history actions, and selection copy actions.
+- Real-time server enforcement: the `redo` event requires a premium member
+  level; `drawing` events with `type: "move"` and `mode: "copy"` require a
+  premium member level; `type: "image"` imports require at least
+  `IMAGE_IMPORT_MIN_REP` reputation or a premium member level. Existing ink
+  bypass, region/clickable-area limits and premium name styling checks remain.
+- Player server: creating favorites is limited to 5 per room for non-premium
+  accounts (enforced in `PlayerDatabase.addFavorite`). Unlimited protected
+  regions and clickable areas keep their existing server-side checks.
+
+Redo/copy generation and image imports are therefore authoritative on the
+real-time server; the random-drawing and tile-listing image-server endpoints
+themselves remain unauthenticated and are gated only in the client UI.
+
 ### Chat commands
 
 Free-text chat messages beginning with `/` are handled by the real-time
