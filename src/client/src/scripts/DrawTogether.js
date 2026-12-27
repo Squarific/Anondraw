@@ -7209,23 +7209,47 @@ DrawTogether.prototype.createModeSelector = function createModeSelector() {
 	selectWindow.className = "drawtogether-selectwindow";
 	this.selectWindow = selectWindow;
 
+	var title = selectWindow.appendChild(document.createElement("h2"));
+	title.className = "drawtogether-selectwindow-title";
+	title.textContent = "Where do you want to draw?";
+
+	var subtitle = selectWindow.appendChild(document.createElement("p"));
+	subtitle.className = "drawtogether-selectwindow-subtitle";
+	subtitle.textContent = "Pick a shared canvas, a private room, or a drawing game.";
+
 	var buttonContainer = selectWindow.appendChild(document.createElement("div"));
 	buttonContainer.className = "drawtogether-buttoncontainer";
 
-	var publicButton = buttonContainer.appendChild(document.createElement("div"));
-	publicButton.className = "drawtogether-modeselect-button";
-	publicButton.innerHTML = '<img src="images/multi.png"/><br/>Draw with everyone';
-	publicButton.addEventListener("click", function () {
+	function createModeButton (imageSrc, titleText, descriptionText, action) {
+		var button = buttonContainer.appendChild(document.createElement("button"));
+		button.type = "button";
+		button.className = "drawtogether-modeselect-button";
+
+		var image = button.appendChild(document.createElement("img"));
+		image.src = imageSrc;
+		image.alt = "";
+		image.setAttribute("aria-hidden", "true");
+
+		var label = button.appendChild(document.createElement("span"));
+		label.className = "drawtogether-modeselect-title";
+		label.textContent = titleText;
+
+		var description = button.appendChild(document.createElement("span"));
+		description.className = "drawtogether-modeselect-description";
+		description.textContent = descriptionText;
+
+		button.addEventListener("click", action);
+		return button;
+	}
+
+	createModeButton("images/multi.png", "Draw with everyone", "Join the shared public canvas", function () {
 		this.changeRoom("main");
 		ga("send", "event", "modeselector", "strangers");
 		this.selectWindow.style.display = "";
 		goog_report_join();
 	}.bind(this));
 
-	var privateButton = buttonContainer.appendChild(document.createElement("div"));
-	privateButton.className = "drawtogether-modeselect-button";
-	privateButton.innerHTML = '<img src="images/invite.png"/><br/>Sketch alone or with friends';
-	privateButton.addEventListener("click", function () {
+	createModeButton("images/invite.png", "Sketch alone or with friends", "Create a private room", function () {
 		this.settings.room = "private_" + Math.random().toString(36).substr(2, 5); // Random 5 letter room
 		this.changeRoom(this.settings.room, undefined, 0, 0, true);
 		ga("send", "event", "modeselector", "private");
@@ -7233,20 +7257,7 @@ DrawTogether.prototype.createModeSelector = function createModeSelector() {
 		goog_report_join();
 	}.bind(this));
 
-	/*var privateButton = buttonContainer.appendChild(document.createElement("div"));
-	privateButton.className = "drawtogether-modeselect-button";
-	privateButton.innerHTML = '<img src="images/member.png"/><br/>Members only room';
-	privateButton.addEventListener("click", function () {
-		this.changeRoom("member_main");
-		ga("send", "event", "modeselector", "member");
-		this.selectWindow.style.display = "";
-		goog_report_join();
-	}.bind(this));*/
-
-	var gameButton = buttonContainer.appendChild(document.createElement("div"));
-	gameButton.className = "drawtogether-modeselect-button";
-	gameButton.innerHTML = '<img src="images/game.png"/><br/>Play guess word';
-	gameButton.addEventListener("click", function () {
+	createModeButton("images/game.png", "Play guess word", "Take turns drawing and guessing", function () {
 		this.gui.prompt("With whom would you like to play?", ["Join strangers", "Create private room", "Cancel"], function (whom) {
 			if (whom == "Cancel") this.openModeSelector();
 			else if (whom == "Join strangers") this.joinGame();
@@ -7930,11 +7941,13 @@ DrawTogether.prototype.createControlArray = function createControlArray() {
 		name: "room-button",
 		type: "button",
 		text: "Rooms",
+		title: "Browse public rooms or create a room",
 		action: this.openRoomWindow.bind(this)
 	}, {
 		name: "settings",
 		type: "button",
 		text: "Settings",
+		title: "Open settings",
 		action: this.openSettingsWindow.bind(this)
 	}];
 
@@ -7943,6 +7956,7 @@ DrawTogether.prototype.createControlArray = function createControlArray() {
 			name: "account",
 			type: "button",
 			text: "Account",
+			title: "Open account options",
 			action: this.openAccountWindow.bind(this)
 		});
 	}
@@ -7951,6 +7965,7 @@ DrawTogether.prototype.createControlArray = function createControlArray() {
 		name: "premium",
 		type: "button",
 		text: "Premium",
+		title: "See premium features",
 		action: this.openPremiumBuyWindow.bind(this)
 	});
 
@@ -7958,6 +7973,7 @@ DrawTogether.prototype.createControlArray = function createControlArray() {
 		name: "discord",
 		type: "button",
 		text: "Discord chat",
+		title: "Open the Discord voice chat",
 		action: this.openDiscordWindow.bind(this)
 	});
 
@@ -7965,6 +7981,7 @@ DrawTogether.prototype.createControlArray = function createControlArray() {
 		name: "github",
 		type: "button",
 		text: "Github",
+		title: "Open the GitHub repository",
 		action: this.openGithub.bind(this)
 	});
 
@@ -7972,6 +7989,7 @@ DrawTogether.prototype.createControlArray = function createControlArray() {
 		name: "mods",
 		type: "button",
 		text: "Mods",
+		title: "Open the mod store",
 		action: this.mods.openStore.bind(this.mods)
 	});
 
