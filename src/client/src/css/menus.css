@@ -1,0 +1,585 @@
+/* Unified menu/dialog styling for the collaboration app */
+
+/* App menu bar */
+.drawtogether-control-container {
+	display: flex;
+	align-items: center;
+	gap: 0.3em;
+	padding: 0.35em 0.55em;
+	box-sizing: border-box;
+	background: #f5f8fa;
+	border-bottom: 1px solid #d5dfe8;
+	box-shadow: 0 2px 8px rgba(20, 35, 50, 0.14);
+	white-space: nowrap;
+	scrollbar-width: none;
+	z-index: 140;
+}
+
+.drawtogether-control-container::-webkit-scrollbar {
+	display: none;
+}
+
+.drawtogether-control-container > * {
+	flex: 0 0 auto;
+}
+
+.drawtogether-control-container .control-text-input {
+	width: 7em;
+	min-width: 7em;
+	height: 2.3rem;
+	line-height: 2.3rem;
+	margin: 0;
+	padding: 0 0.65em;
+	border: 1px solid #c7d4df;
+	border-radius: 0.55em;
+	background: #ffffff;
+	color: #1f2a35;
+	font-size: 0.82rem;
+	font-weight: 700;
+	box-shadow: inset 0 1px 2px rgba(17, 25, 33, 0.06);
+	box-sizing: border-box;
+}
+
+.drawtogether-control-container .control-text-input:focus {
+	border-color: #6c987d;
+	outline: none;
+	box-shadow: 0 0 0 2px rgba(108, 152, 125, 0.24);
+}
+
+.drawtogether-control-container .control-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: 2.3rem;
+	min-height: 2.3rem;
+	line-height: 1;
+	margin: 0;
+	padding: 0 0.68em;
+	border: 1px solid #c7d4df;
+	border-radius: 0.55em;
+	background: #e8eef4;
+	color: #263748;
+	font-size: 0.79rem;
+	font-weight: 700;
+	white-space: nowrap;
+	box-shadow: none;
+	transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.drawtogether-control-container .control-button:hover {
+	background: #456789;
+	border-color: #456789;
+	color: #ffffff;
+}
+
+/* Shared dialog buttons */
+.drawtogether-button {
+	padding: 0.65em 0.85em;
+	border: 0;
+	border-radius: 0.45em;
+	box-shadow: 0 0.18em 0 #233445;
+	font: inherit;
+	font-weight: 600;
+	line-height: 1.2;
+	transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.drawtogether-button:hover {
+	background-color: #233445;
+	transform: translateY(-1px);
+}
+
+.drawtogether-button:active {
+	transform: translateY(0);
+}
+
+.drawtogether-button.drawtogether-close-button {
+	background-color: #5b6f82;
+	box-shadow: 0 0.18em 0 #2f3c49;
+}
+
+.drawtogether-button.drawtogether-close-button:hover {
+	background-color: #364350;
+}
+
+.drawtogether-button.drawtogether-logout-button {
+	background-color: #8a3b3b;
+	box-shadow: 0 0.18em 0 #4d1f1f;
+}
+
+.drawtogether-button.drawtogether-logout-button:hover {
+	background-color: #6d2b2b;
+}
+
+/* Full-screen menu overlays */
+.drawtogether-window {
+	z-index: 450;
+	padding: 1.25em 0.75em;
+	background: rgba(13, 22, 32, 0.78);
+	-webkit-backdrop-filter: blur(4px);
+	backdrop-filter: blur(4px);
+}
+
+.drawtogether-settingswindow-container,
+.drawtogether-roomwindow-content,
+.drawtogether-account-formcontainer,
+.drawtogether-keybindings-container,
+.drawtogether-status-container {
+	background: #f7f9fb;
+	border-radius: 0.85em;
+	box-shadow: 0 1.2em 3em rgba(8, 14, 20, 0.38);
+}
+
+/* Settings window */
+.drawtogether-settingswindow-container {
+	width: min(32rem, 100%);
+	padding: 0.8em;
+	box-sizing: border-box;
+	text-align: left;
+}
+
+.drawtogether-settingswindow-container .msettings_main {
+	width: 100%;
+	max-width: none;
+	box-shadow: none;
+	border-radius: 0.65em;
+	overflow: hidden;
+	text-align: left;
+}
+
+.drawtogether-settingswindow-container .msettings_title_bar {
+	padding: 0.55em 0.9em;
+	text-align: left;
+	font-size: 1em;
+	font-weight: 700;
+	text-transform: capitalize;
+}
+
+.drawtogether-settingswindow-container .msettings_content,
+.drawtogether-settingswindow-container .msettings_container {
+	background: #ffffff;
+	padding: 0.65em 0.9em;
+}
+
+.drawtogether-settingswindow-container .msettings_label {
+	margin-bottom: 0.1em;
+}
+
+.drawtogether-settingswindow-container .msettings_checkbox_label,
+.drawtogether-settingswindow-container .msettings_label {
+	color: #263748;
+	font-weight: 600;
+}
+
+.drawtogether-settingswindow-container > .drawtogether-button,
+.drawtogether-settingswindow-container > .drawtogether-status-open-button {
+	display: block;
+	width: 100%;
+	margin: 0.22em 0;
+	padding: 0.48em 0.7em;
+	box-sizing: border-box;
+}
+
+/* Room/account forms */
+.drawtogether-roomwindow-content {
+	width: min(42rem, 100%);
+	max-height: calc(100vh - 2.5em);
+	overflow-y: auto;
+	padding: 1.1em;
+	box-sizing: border-box;
+	text-align: left;
+}
+
+.drawtogether-room-text {
+	padding: 0.35em 0 0.25em;
+	color: #1f2a35;
+	font-size: 1.15em;
+}
+
+.drawtogether-roomwindow input,
+.drawtogether-accountwindow input {
+	border: 1px solid #c7d4df;
+	border-radius: 0.45em;
+	background: #ffffff;
+	color: #1f2a35;
+	box-sizing: border-box;
+}
+
+.drawtogether-roomwindow input:focus,
+.drawtogether-accountwindow input:focus {
+	border-color: #6c987d;
+	outline: none;
+	box-shadow: 0 0 0 2px rgba(108, 152, 125, 0.22);
+}
+
+.drawtogether-roomwindow .drawtogether-button {
+	min-width: min(20em, 100%);
+	margin: 0.35em 0;
+	box-sizing: border-box;
+}
+
+.drawtogether-roomwindow .create-private-room {
+	background-color: #6c987d;
+	box-shadow: 0 0.18em 0 #3f6350;
+}
+
+.drawtogether-roomwindow .create-private-room:hover {
+	background-color: #557e65;
+}
+
+.drawtogether-account-formcontainer {
+	width: min(25rem, 100%);
+	padding: 1.15em;
+	box-sizing: border-box;
+	text-align: left;
+}
+
+.drawtogether-accountwindow input {
+	width: 100%;
+	margin: 0.4em 0;
+}
+
+.drawtogether-account-formcontainer .drawtogether-button {
+	display: block;
+	width: 100%;
+	margin: 0.35em 0;
+	box-sizing: border-box;
+}
+
+/* Keybindings / status windows */
+.drawtogether-keybindings-container,
+.drawtogether-status-container {
+	padding: 1.1em 1.2em;
+}
+
+.drawtogether-keybindings-container h1 {
+	color: #1f2a35;
+}
+
+.drawtogether-keybindings-buttons .drawtogether-button {
+	min-width: 12em;
+}
+
+/* Floating tool panels (layers, favorites, regions, public list, history) */
+.coords-window {
+	padding: 0.85em;
+	background: #f7f9fb;
+	border: 1px solid #cfdae4;
+	border-radius: 0.75em;
+	box-shadow: 0 0.8em 2em rgba(15, 25, 35, 0.28);
+	color: #1f2a35;
+	scrollbar-width: thin;
+	scrollbar-color: #aab9c7 transparent;
+}
+
+.coords-window::-webkit-scrollbar {
+	width: 6px;
+}
+
+.coords-window::-webkit-scrollbar-thumb {
+	background: #aab9c7;
+	border-radius: 999px;
+}
+
+.coords-window .coords-button {
+	border: 0;
+	border-radius: 0.35em;
+	box-shadow: 0 0.12em 0 #233445;
+}
+
+.coords-window .coords-button:hover {
+	background-color: #233445;
+}
+
+.layers-window .layers-header,
+.public-list-window .public-list-title {
+	color: #1f2a35;
+}
+
+.region-tutorial {
+	border-radius: 0.55em;
+	background: rgba(69, 103, 137, 0.08);
+}
+
+/* QuickSettings floating panels */
+body > .msettings_main {
+	background: #ffffff;
+	border-radius: 0.75em;
+	overflow: hidden;
+	box-shadow: 0 1em 2.5em rgba(8, 14, 20, 0.32);
+}
+
+.msettings_title_bar {
+	padding: 0.8em 1em;
+	text-align: left;
+	font-weight: 700;
+}
+
+.msettings_content,
+.msettings_container {
+	background: #ffffff;
+}
+
+.msettings_label,
+.msettings_checkbox_label {
+	color: #263748;
+	font-weight: 600;
+}
+
+.msettings_button {
+	border: 0;
+	border-radius: 0.42em;
+	box-shadow: 0 0.16em 0 #233445;
+	margin-top: 0.3em;
+}
+
+.msettings_button:hover {
+	background-color: #233445;
+}
+
+/* Gui windows and prompts */
+.gui-window {
+	border-radius: 0.8em;
+	overflow: hidden;
+	box-shadow: 0 1.2em 3em rgba(8, 14, 20, 0.38);
+}
+
+.gui-window .titlecontainer {
+	background: #364350;
+	text-align: left;
+	padding-left: 1em;
+	font-weight: 700;
+}
+
+.gui-window .titlecontainer .close {
+	border-radius: 0.35em;
+	margin: 0.3em;
+	padding: 0 1em;
+	background: #8a3b3b;
+}
+
+.gui-window .titlecontainer .close:hover {
+	background: #6d2b2b;
+}
+
+.gui-window .content {
+	background: #f7f9fb;
+}
+
+.gui-prompt-container {
+	background: rgba(13, 22, 32, 0.78);
+	-webkit-backdrop-filter: blur(4px);
+	backdrop-filter: blur(4px);
+}
+
+.gui-prompt-content {
+	border-radius: 0.85em;
+	background: #f7f9fb;
+	box-shadow: 0 1.2em 3em rgba(8, 14, 20, 0.38);
+}
+
+.gui-prompt-button {
+	border: 0;
+	border-radius: 0.55em;
+	box-shadow: 0 0.18em 0 #233445;
+	height: auto;
+	min-height: 3.5em;
+	box-sizing: border-box;
+}
+
+.gui-prompt-button:hover {
+	background-color: #233445;
+}
+
+/* Mode selector */
+.drawtogether-selectwindow {
+	flex-direction: column;
+	align-items: center;
+	justify-content: center !important;
+	padding: 1.5rem;
+	background:
+		radial-gradient(circle at 85% 12%, rgba(137, 181, 154, 0.25), transparent 32%),
+		linear-gradient(135deg, #1b2733 0%, #273747 52%, #456789 100%);
+	box-sizing: border-box;
+}
+
+.drawtogether-selectwindow-title {
+	margin: 0 0 0.35rem;
+	color: #ffffff;
+	font-size: clamp(1.6rem, 3.4vw, 2.4rem);
+	letter-spacing: -0.02em;
+}
+
+.drawtogether-selectwindow-subtitle {
+	margin: 0 0 1.6rem;
+	color: #d5e0eb;
+	font-size: 1rem;
+}
+
+.drawtogether-selectwindow .drawtogether-buttoncontainer {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	align-items: stretch;
+	gap: 1.1rem;
+	width: 100%;
+	max-width: 58rem;
+	margin: 0 auto;
+}
+
+.drawtogether-selectwindow .drawtogether-modeselect-button {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 0.55rem;
+	flex: 1 1 15rem;
+	width: auto;
+	max-width: 20rem;
+	min-width: 0;
+	margin: 0;
+	padding: 1.5rem 1.25rem;
+	border: 1px solid rgba(255, 255, 255, 0.55);
+	border-bottom: 0;
+	border-radius: 0.9rem;
+	background: #ffffff;
+	color: #1f2a35;
+	font: inherit;
+	line-height: 1.25;
+	text-align: center;
+	cursor: pointer;
+	box-shadow: 0 0.8rem 2rem rgba(8, 14, 20, 0.28);
+	transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.drawtogether-selectwindow .drawtogether-modeselect-button:hover {
+	background: #f2f6f9;
+	transform: translateY(-3px);
+	box-shadow: 0 1.1rem 2.4rem rgba(8, 14, 20, 0.35);
+}
+
+.drawtogether-selectwindow .drawtogether-modeselect-button:focus-visible {
+	outline: 3px solid #9ed3b5;
+	outline-offset: 3px;
+}
+
+.drawtogether-selectwindow .drawtogether-modeselect-button img {
+	width: 4.8rem;
+	height: 4.8rem;
+	object-fit: contain;
+	pointer-events: none;
+}
+
+.drawtogether-modeselect-title {
+	font-size: 1.08rem;
+	font-weight: 700;
+}
+
+.drawtogether-modeselect-description {
+	color: #526475;
+	font-size: 0.88rem;
+	line-height: 1.4;
+}
+
+@media (max-width: 1024px) {
+	.drawtogether-control-container {
+		gap: 0.22em;
+		padding: calc(0.25em + env(safe-area-inset-top)) 0.4em 0.25em;
+	}
+
+	.drawtogether-control-container .control-text-input {
+		width: 7em;
+		min-width: 7em;
+		height: 2.15rem;
+		line-height: 2.15rem;
+		padding: 0.25em 0.5em;
+		border-radius: 0.45em;
+		font-size: 16px;
+	}
+
+	.drawtogether-control-container .control-button {
+		height: 2.15rem;
+		min-height: 2.15rem;
+		padding: 0 0.55em;
+		border-radius: 0.45em;
+		font-size: 0.76em;
+	}
+
+	.drawtogether-settingswindow-container,
+	.drawtogether-roomwindow-content,
+	.drawtogether-account-formcontainer,
+	.drawtogether-keybindings-container,
+	.drawtogether-status-container {
+		max-width: 100%;
+		max-height: calc(100vh - 1.6em);
+		overflow-y: auto;
+		box-sizing: border-box;
+	}
+
+	.drawtogether-roomwindow input,
+	.drawtogether-accountwindow input {
+		width: 100%;
+		min-width: 0;
+	}
+
+	.drawtogether-roomwindow .drawtogether-button,
+	.drawtogether-account-formcontainer .drawtogether-button {
+		display: block;
+		width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
+	}
+
+	.drawtogether-selectwindow .drawtogether-buttoncontainer {
+		gap: 0.8rem;
+	}
+
+	.drawtogether-selectwindow .drawtogether-modeselect-button {
+		flex-basis: 13rem;
+		padding: 1.25rem 1rem;
+	}
+}
+
+@media (max-width: 750px) {
+	.drawtogether-window {
+		z-index: 1100;
+		padding: 0.8em 0.5em;
+		padding-top: calc(0.8em + env(safe-area-inset-top));
+	}
+
+	.drawtogether-settingswindow-container {
+		padding: 0.65em;
+	}
+
+	.drawtogether-roomwindow-content,
+	.drawtogether-account-formcontainer,
+	.drawtogether-keybindings-container,
+	.drawtogether-status-container {
+		padding: 0.85em;
+	}
+
+	.drawtogether-selectwindow {
+		padding: 1rem 0.75rem;
+	}
+
+	.drawtogether-selectwindow-title {
+		font-size: 1.5rem;
+	}
+
+	.drawtogether-selectwindow-subtitle {
+		margin-bottom: 1rem;
+		font-size: 0.92rem;
+	}
+
+	.drawtogether-selectwindow .drawtogether-buttoncontainer {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 0.7rem;
+	}
+
+	.drawtogether-selectwindow .drawtogether-modeselect-button {
+		flex: 0 0 auto;
+		max-width: none;
+		padding: 1rem;
+	}
+}
