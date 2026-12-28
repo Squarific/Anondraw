@@ -29,6 +29,7 @@ function Chat (container, onmessage, userSettings, emotesHash) {
 	button.addEventListener("click", this.sendChat.bind(this));
 
 	this.onMessage = onmessage || function () {};
+	this.onMessageAdded = null;
 	this.messageSound = new Audio("sounds/message.wav");
 	this.banSound = new Audio("sounds/whip.wav");
 
@@ -186,6 +187,8 @@ Chat.prototype.addMessage = function addMessage (user, message, userid, socketid
 			}
 		}
 	}
+
+	if (typeof this.onMessageAdded === "function") this.onMessageAdded();
 };
 
 Chat.prototype.scrollChat = function scrollChat() {

@@ -57,6 +57,8 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.spawnGuidanceDismissed = false;
 	this.spawnGuidanceEligible = false;
 	this.spawnGuidanceNotice = null;
+	this.chatUnreadCount = 0;
+	this.mobileChatBadge = null;
 
 	this.lastScreenMove = Date.now();    // Last time we moved the screen
 	this.lastScreenMoveStartPosition;    // Last start position
@@ -1466,6 +1468,31 @@ DrawTogether.prototype.isChatVisible = function isChatVisible() {
 		window.getComputedStyle(this.chatContainer).visibility !== "hidden";
 };
 
+DrawTogether.prototype.handleChatMessageAdded = function handleChatMessageAdded() {
+	if (this.isChatVisible()) return;
+	this.chatUnreadCount++;
+	this.updateChatUnreadIndicators();
+};
+
+DrawTogether.prototype.clearChatUnread = function clearChatUnread() {
+	if (this.chatUnreadCount === 0) return;
+	this.chatUnreadCount = 0;
+	this.updateChatUnreadIndicators();
+};
+
+DrawTogether.prototype.updateChatUnreadIndicators = function updateChatUnreadIndicators() {
+	var count = this.chatUnreadCount;
+	var label = count > 99 ? "99+" : String(count);
+	if (this.mobileChatBadge) {
+		this.mobileChatBadge.textContent = label;
+		this.mobileChatBadge.style.display = count > 0 ? "inline-flex" : "none";
+	}
+	if (this.mobileTabChat) {
+		this.mobileTabChat.setAttribute("aria-label", count > 0 ? "Chat, " + count + " unread messages" : "Chat");
+	}
+	this.updateChatToggleButton();
+};
+
 DrawTogether.prototype.warnUser = function warnUser(message, chatUser) {
 	if (!message) return;
 	message = String(message);
@@ -1615,6 +1642,7 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 			}
 			this.handleRoomEntryNotices();
 			this.maybeShowSpawnGuidanceNotice();
+			this.clearChatUnread();
 		}
 	}.bind(this));
 
@@ -2634,14 +2662,18 @@ DrawTogether.prototype.createChat = function createChat() {
 	this.updateChatToggleButton();
 
 	this.chat.addMessage("Welcome to anondraw, the free interactive group drawing app.");
+	this.chat.onMessageAdded = this.handleChatMessageAdded.bind(this);
 };
 
 DrawTogether.prototype.updateChatToggleButton = function updateChatToggleButton() {
 	if (!this.chatToggleButton) return;
 
-	this.chatToggleButton.textContent = this.chatHidden ? "Show chat" : "Hide chat";
+	var label = this.chatHidden ? "Show chat" : "Hide chat";
+	if (this.chatHidden && this.chatUnreadCount > 0)
+		label += " (" + (this.chatUnreadCount > 99 ? "99+" : this.chatUnreadCount) + ")";
+	this.chatToggleButton.textContent = label;
 	this.chatToggleButton.title = this.chatHidden
-		? "Show the chat and player list"
+		? "Show the chat and player list" + (this.chatUnreadCount > 0 ? " (" + this.chatUnreadCount + " new messages)" : "")
 		: "Hide the chat and player list for a bigger drawing area";
 };
 
@@ -2649,6 +2681,7 @@ DrawTogether.prototype.setChatHidden = function setChatHidden(hidden) {
 	this.chatHidden = !!hidden;
 	this.container.classList.toggle("drawtogether-chat-hidden", this.chatHidden);
 	localStorage.setItem("drawtogether-hide-chat", this.chatHidden ? "true" : "false");
+	if (!this.chatHidden) this.clearChatUnread();
 	this.updateChatToggleButton();
 	if (this.paint) this.paint.resize();
 };
@@ -2690,6 +2723,11 @@ DrawTogether.prototype.createMobileTabs = function createMobileTabs() {
 
 	this.mobileTabDraw = createTab.call(this, "draw", "Draw", "paint-brush");
 	this.mobileTabChat = createTab.call(this, "chat", "Chat", "comments");
+	var chatBadge = this.mobileTabChat.appendChild(document.createElement("span"));
+	chatBadge.className = "drawtogether-mobile-tab-badge";
+	chatBadge.style.display = "none";
+	this.mobileChatBadge = chatBadge;
+	this.updateChatUnreadIndicators();
 	this.mobileTabs = tabs;
 	this.container.appendChild(tabs);
 };
@@ -2707,6 +2745,7 @@ DrawTogether.prototype.setMobileView = function setMobileView(view) {
 	}
 	if (this.mobileView === "chat") {
 		if (this.chat) this.chat.scrollChat();
+		this.clearChatUnread();
 	} else if (this.paint) {
 		this.paint.resize();
 	}
