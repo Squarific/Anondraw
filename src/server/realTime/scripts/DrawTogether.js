@@ -281,6 +281,15 @@ DrawTogether.prototype.clear = function clear (room) {
 	}
 };
 
+DrawTogether.prototype.unloadRoom = function unloadRoom (room) {
+	if (!room) return;
+	this.clear(room);
+	delete this.layers[room];
+	delete this.layersLoaded[room];
+	delete this.layersLoading[room];
+	delete this.nextLayerId[room];
+};
+
 DrawTogether.prototype.undoDrawings = function undoDrawings (room, socketid, all) {
 	this.removePath(room, socketid);
 

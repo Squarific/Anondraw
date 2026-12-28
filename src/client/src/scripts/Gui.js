@@ -75,7 +75,7 @@ Gui.prototype.prompt = function prompt (question, options, callback) {
 		answers.appendChild(this.createFreePick(question, closePrompt));
 	}
 
-	if (typeof options == "object" && typeof options.length == "number") {
+	if (options && typeof options == "object" && typeof options.length == "number") {
 		for (var k = 0; k < options.length; k++) {
 			var text = options[k].text || options[k];
 
@@ -148,13 +148,24 @@ Gui.prototype.makeDraggable = function makeDraggable (targetElement, handleEleme
 	var elementStartPos = [];
 	var dragging = false;
 
-	function handleStart (event) {
-		dragging = true;
-		startPos = [event.clientX || 0, event.clientY || 0];
+	function eventX (event) {
+		if (typeof event.clientX === "number") return event.clientX;
+		if (event.changedTouches && event.changedTouches[0]) return event.changedTouches[0].clientX || 0;
+		if (event.touches && event.touches[0]) return event.touches[0].clientX || 0;
+		return 0;
+	}
 
-		if (event.changedTouches && event.changedTouches[0])
-			startPos = [event.changedTouches[0].clientX || 0,
-			            event.changedTouches[0].clientY || 0]
+	function eventY (event) {
+		if (typeof event.clientY === "number") return event.clientY;
+		if (event.changedTouches && event.changedTouches[0]) return event.changedTouches[0].clientY || 0;
+		if (event.touches && event.touches[0]) return event.touches[0].clientY || 0;
+		return 0;
+	}
+
+	function handleStart (event) {
+		if (event.target && event.target.closest && event.target.closest("button, input, select, textarea, a")) return;
+		dragging = true;
+		startPos = [eventX(event), eventY(event)];
 
 		var boundingRect = targetElement.getBoundingClientRect();
 		elementStartPos = [boundingRect.left, boundingRect.top];
@@ -163,11 +174,14 @@ Gui.prototype.makeDraggable = function makeDraggable (targetElement, handleEleme
 	}
 
 	function handleMove (event) {
-		if (dragging) {
-			targetElement.style.left = elementStartPos[0] - startPos[0] + (event.clientX || event.changedTouches[0].clientX) + "px";
-			targetElement.style.top = elementStartPos[1] - startPos[1] + (event.clientY || event.changedTouches[0].clientY) + "px";
-			event.preventDefault();
-		}
+		if (!dragging) return;
+		targetElement.style.left = elementStartPos[0] - startPos[0] + eventX(event) + "px";
+		targetElement.style.top = elementStartPos[1] - startPos[1] + eventY(event) + "px";
+		event.preventDefault();
+	}
+
+	function handleEnd () {
+		dragging = false;
 	}
 
 	handleElement.addEventListener("mousedown", handleStart);
@@ -175,14 +189,10 @@ Gui.prototype.makeDraggable = function makeDraggable (targetElement, handleEleme
 
 	document.addEventListener("mousemove", handleMove);
 	document.addEventListener("touchmove", handleMove);
-
-	handleElement.addEventListener("mouseup", function (event) {
-		dragging = false;
-	});
-
-	handleElement.addEventListener("touchend", function (event) {
-		dragging = false;
-	});
+	document.addEventListener("mouseup", handleEnd);
+	document.addEventListener("touchend", handleEnd);
+	document.addEventListener("touchcancel", handleEnd);
+	window.addEventListener("blur", handleEnd);
 };
 
 /*

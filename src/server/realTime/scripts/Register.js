@@ -56,6 +56,9 @@ function Register(server, key, io, port, listenServer) {
 				delete this.protocol.protectedRegions[room];
 				delete this.protocol.clickableAreas[room];
 				delete this.protocol.gameRooms[room];
+				if (this.protocol.drawTogether && typeof this.protocol.drawTogether.unloadRoom === "function") {
+					this.protocol.drawTogether.unloadRoom(room);
+				}
 			}
 
 			res.end(JSON.stringify({ success: "Disconnected all clients in room " + room }));

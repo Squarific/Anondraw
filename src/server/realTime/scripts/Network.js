@@ -264,6 +264,32 @@ function getClipInfo (drawing) {
 	return { error: null, clip: { x: clip.x, y: clip.y, width: clip.width, height: clip.height } };
 }
 
+function isFiniteCoordinate (value) {
+	return typeof value === "number" && isFinite(value) && Math.abs(value) <= 1000000000;
+}
+
+function getBasicDrawingInfo (drawing) {
+	if (drawing.type === "brush" || drawing.type === "block") {
+		if (!isFiniteCoordinate(drawing.x) || !isFiniteCoordinate(drawing.y)) return { error: "invalid" };
+		if (typeof drawing.size !== "number" || !isFinite(drawing.size) || drawing.size <= 0 || drawing.size > MAX_SIZE) return { error: "invalid" };
+		if (!isColorString(drawing.color)) return { error: "invalid" };
+	} else if (drawing.type === "line") {
+		if (!isFiniteCoordinate(drawing.x) || !isFiniteCoordinate(drawing.y) ||
+		    !isFiniteCoordinate(drawing.x1) || !isFiniteCoordinate(drawing.y1)) return { error: "invalid" };
+		if (typeof drawing.size !== "number" || !isFinite(drawing.size) || drawing.size <= 0 || drawing.size > MAX_SIZE) return { error: "invalid" };
+		if (!isColorString(drawing.color)) return { error: "invalid" };
+	} else if (drawing.type === "fill" || drawing.type === "text") {
+		if (!isColorString(drawing.color)) return { error: "invalid" };
+	} else if (drawing.type === "path") {
+		if (!isColorString(drawing.color)) return { error: "invalid" };
+		if (typeof drawing.size !== "number" || !isFinite(drawing.size) || drawing.size <= 0 || drawing.size > MAX_SIZE) return { error: "invalid" };
+		if (!Array.isArray(drawing.points) || drawing.points.length < 1 || drawing.points.length > 100000) return { error: "invalid" };
+		var first = drawing.points[0];
+		if (!Array.isArray(first) || first.length < 2 || !isFiniteCoordinate(first[0]) || !isFiniteCoordinate(first[1])) return { error: "invalid" };
+	}
+	return { error: null };
+}
+
 function getFillInfo (rects) {
 	if (!Array.isArray(rects) || rects.length === 0) return { error: "invalid" };
 	if (rects.length > MAX_FILL_RECTS) return { error: "too_complex" };
@@ -1611,6 +1637,12 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 
+			var basicInfo = getBasicDrawingInfo(drawing);
+			if (basicInfo.error) {
+				callback();
+				return;
+			}
+
 			var drawingLayerId = protocol.drawTogether.resolveLayerId(socket.room, drawing.layer);
 			if (drawingLayerId === null) {
 				protocol.informClient(socket, "That layer does not exist.");
@@ -1845,6 +1877,7 @@ Protocol.prototype.bindIO = function bindIO () {
 		// Startpath, endpath and pathpoint handlers
         socket.on("sp", function (color, size, captype, erase, clip) {
             if (typeof size !== "number" || !isFinite(size) || size <= 0 || size > MAX_SIZE) return;
+            if (!isColorString(color)) return;
             if (!socket.room) return;
 
             if (socket.room.indexOf("member_") == 0 && (!socket.reputation || socket.reputation < MEMBER_MIN_REP)) {

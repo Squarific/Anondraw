@@ -157,6 +157,7 @@ Anondraw.prototype.createFeedList = function createFeedList (container, options)
 	var limit = options.limit || 10;
 	var offset = 0;
 	var loading = false;
+	var loadToken = 0;
 	var hasMore = true;
 
 	var list = container.appendChild(document.createElement("div"));
@@ -182,7 +183,7 @@ Anondraw.prototype.createFeedList = function createFeedList (container, options)
 	}
 
 	function load (reset) {
-		if (loading) return;
+		if (loading && !reset) return;
 		if (reset) {
 			offset = 0;
 			hasMore = true;
@@ -193,13 +194,17 @@ Anondraw.prototype.createFeedList = function createFeedList (container, options)
 		loading = true;
 		loadMore.disabled = true;
 		setStatus("Loading...", false);
+		var token = ++loadToken;
+		var requestScope = currentScope;
+		var requestOffset = offset;
 
 		self.account.getFeed({
-			scope: currentScope,
+			scope: requestScope,
 			userid: userid,
-			offset: offset,
+			offset: requestOffset,
 			limit: limit
 		}, function (err, data) {
+			if (token !== loadToken) return;
 			loading = false;
 			loadMore.disabled = false;
 
@@ -213,7 +218,7 @@ Anondraw.prototype.createFeedList = function createFeedList (container, options)
 				list.appendChild(self.createFeedPostDom(posts[k], postDeleted));
 			}
 
-			offset += posts.length;
+			offset = requestOffset + posts.length;
 			hasMore = !!data.hasMore;
 			setStatus(offset === 0 ? "No posts yet." : "", false);
 			loadMore.style.display = hasMore ? "inline-block" : "none";

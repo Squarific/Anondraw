@@ -396,57 +396,76 @@ Chat.prototype.addMessage = function addMessage (user, message, userid, socketid
 	if (mentioned) messageDom.classList.add("chat-message-mentioned");
 	if (user === "SERVER" || user === "CLIENT" || user === "GAME")
 		messageDom.classList.add("chat-message-system");
+	var chatFilterByWordsArr = [];
 	var chatFilterByWordsArrStringified = localStorage.getItem("chatFilterByWordsArr");
-	if(chatFilterByWordsArrStringified)
-		var chatFilterByWordsArr = JSON.parse(chatFilterByWordsArrStringified);
+	if (chatFilterByWordsArrStringified) {
+		try {
+			var parsedWordFilters = JSON.parse(chatFilterByWordsArrStringified);
+			if (Array.isArray(parsedWordFilters)) chatFilterByWordsArr = parsedWordFilters;
+		} catch (e) {
+			chatFilterByWordsArr = [];
+		}
+	}
 
 	var overrideMuteAll = false;
 	var mute = false;
 	var globalNotification = false;
-	if(chatFilterByWordsArr)
-	for (var k = 0; k < chatFilterByWordsArr.length; k++){
-		var messageContainsWord = -1;
-		var matchContainsWordRegex = '';
+	for (var k = 0; k < chatFilterByWordsArr.length; k++) {
+		var wordFilter = chatFilterByWordsArr[k];
+		if (!wordFilter || typeof wordFilter !== "object" || typeof wordFilter.inputText !== "string" || wordFilter.inputText.length <= 1) continue;
 
-		if(chatFilterByWordsArr[k].looseMatch){
-			matchContainsWordRegex = chatFilterByWordsArr[k].inputText;
-		} else
-		{
-			matchContainsWordRegex = this.strictMatch1 + chatFilterByWordsArr[k].inputText + this.strictMatch2;
+		var matchContainsWordRegex;
+		if (wordFilter.looseMatch) {
+			matchContainsWordRegex = wordFilter.inputText;
+		} else {
+			matchContainsWordRegex = this.strictMatch1 + wordFilter.inputText + this.strictMatch2;
 		}
-		
-		var messageContainsWord = new RegExp(matchContainsWordRegex, this.matchSearchMode).test(message);
-		
-		if (chatFilterByWordsArr[k].inputText.length > 1 && messageContainsWord) {
-			
-			var opacityfordom = chatFilterByWordsArr[k].visibility * 0.01;
-			
-			messageDom.style.opacity =  opacityfordom;// 100 to 1.0
-			if (chatFilterByWordsArr[k].overrideMute)
+
+		var messageContainsWord = false;
+		try {
+			messageContainsWord = new RegExp(matchContainsWordRegex, this.matchSearchMode).test(message);
+		} catch (e) {
+			messageContainsWord = false;
+		}
+
+		if (messageContainsWord) {
+			var visibility = Number(wordFilter.visibility);
+			if (isFinite(visibility)) messageDom.style.opacity = visibility * 0.01; // 100 to 1.0
+			if (visibility === 0) messageDom.style.display = "none";
+			if (wordFilter.overrideMute)
 				overrideMuteAll = true;
-			if (chatFilterByWordsArr[k].mute)
+			if (wordFilter.mute)
 				mute = true;
-			if (chatFilterByWordsArr[k].globalNotification)
+			if (wordFilter.globalNotification)
 				globalNotification = true;
 		}
 	}
 
+	var chatFilterByPlayerArr = [];
 	var chatFilterByPlayerArrStringified = localStorage.getItem("chatFilterByPlayerArr");
-	if(chatFilterByPlayerArrStringified)
-		var chatFilterByPlayerArr = JSON.parse(chatFilterByPlayerArrStringified);
-	if(chatFilterByPlayerArr)
-	for (var k = 0; k < chatFilterByPlayerArr.length; k++){
-		var socketidMatches = chatFilterByPlayerArr[k].socketid && chatFilterByPlayerArr[k].socketid == socketid;
-		var useridMatches = chatFilterByPlayerArr[k].userid && chatFilterByPlayerArr[k].userid == userid;
+	if (chatFilterByPlayerArrStringified) {
+		try {
+			var parsedPlayerFilters = JSON.parse(chatFilterByPlayerArrStringified);
+			if (Array.isArray(parsedPlayerFilters)) chatFilterByPlayerArr = parsedPlayerFilters;
+		} catch (e) {
+			chatFilterByPlayerArr = [];
+		}
+	}
+	for (var k = 0; k < chatFilterByPlayerArr.length; k++) {
+		var playerFilter = chatFilterByPlayerArr[k];
+		if (!playerFilter || typeof playerFilter !== "object") continue;
+		var socketidMatches = playerFilter.socketid && playerFilter.socketid == socketid;
+		var useridMatches = playerFilter.userid != null && playerFilter.userid == userid;
 		if (useridMatches || socketidMatches) {
-			messageDom.style.opacity = chatFilterByPlayerArr[k].visibility * 0.01; // 100 to 1.0
-			if(chatFilterByPlayerArr[k].visibility == 0)
+			var playerVisibility = Number(playerFilter.visibility);
+			if (isFinite(playerVisibility)) messageDom.style.opacity = playerVisibility * 0.01; // 100 to 1.0
+			if (playerVisibility === 0)
 				messageDom.style.display = "none";
-			if (chatFilterByPlayerArr[k].overrideMute)
+			if (playerFilter.overrideMute)
 				overrideMuteAll = true;
-			if (chatFilterByPlayerArr[k].mute)
+			if (playerFilter.mute)
 				mute = true;
-			if (chatFilterByPlayerArr[k].globalNotification)
+			if (playerFilter.globalNotification)
 				globalNotification = true;
 		}
 	}
@@ -546,10 +565,11 @@ Chat.prototype.addMessageList = function addMessageList (messageDom, messages) {
 			continue;
 		}
 
-		var emoteUrl = this.emotesHash[messages[k]];
+		var emoteKey = typeof messages[k] === "string" ? messages[k] : null;
+		var emoteUrl = emoteKey !== null && Object.prototype.hasOwnProperty.call(this.emotesHash, emoteKey) ? this.emotesHash[emoteKey] : null;
 
 		if (emoteUrl) {
-			messageDom.appendChild(this.createEmote(messages[k], emoteUrl));
+			messageDom.appendChild(this.createEmote(emoteKey, emoteUrl));
 			messageDom.appendChild(document.createTextNode('\u00A0')); //&nbsp
 			continue;
 		}
@@ -621,16 +641,27 @@ Chat.prototype.addAnimationMessage = function addAnimationMessage (animation, us
 	var elem = document.createElement("div");
 	
 	var validAnimation = function validAnimation(anim){
-		return typeof anim.fps == "number" 
-			&& anim.leftTop 
-			&& typeof anim.leftTop[0] == "number"
-			&& typeof anim.leftTop[1] == "number"
-			&& typeof anim.squares == "number"
-			&& typeof anim.sqwidth == "number"	
-			&& typeof anim.sqheight == "number"
-			&& typeof anim.gutter == "number"
-			&& anim.bufferFrames;
+		return !!anim && typeof anim === "object"
+			&& typeof anim.fps == "number" && isFinite(anim.fps)
+			&& Array.isArray(anim.leftTop)
+			&& typeof anim.leftTop[0] == "number" && isFinite(anim.leftTop[0])
+			&& typeof anim.leftTop[1] == "number" && isFinite(anim.leftTop[1])
+			&& typeof anim.squares == "number" && isFinite(anim.squares) && anim.squares >= 1
+			&& typeof anim.sqwidth == "number" && isFinite(anim.sqwidth)
+			&& typeof anim.sqheight == "number" && isFinite(anim.sqheight)
+			&& typeof anim.gutter == "number" && isFinite(anim.gutter)
+			&& anim.bufferFrames && typeof anim.bufferFrames === "object" && !Array.isArray(anim.bufferFrames);
 	};
+
+	function parseAnimation () {
+		if (typeof animation !== "string") return null;
+		try {
+			var parsed = JSON.parse(animation);
+			return validAnimation(parsed) ? parsed : null;
+		} catch (e) {
+			return null;
+		}
+	}
 	
 	var userSpan = elem.appendChild(document.createElement("span"));
 		userSpan.appendChild(document.createTextNode(user + "'s animation: "));
@@ -640,8 +671,8 @@ Chat.prototype.addAnimationMessage = function addAnimationMessage (animation, us
 	aAdd.href = "javascript:void(0);"
 	aAdd.addEventListener("click", function (e) { // dispatch event code from: http://stackoverflow.com/a/33420324
 		e.preventDefault();
-		anim = JSON.parse(animation);
-		if(validAnimation(anim)){
+		var anim = parseAnimation();
+		if(anim){
 			myAnimationsContext.myAnimations.push(anim);
 			
 			myAnimationsContext.updateAnimationManager();
@@ -659,8 +690,8 @@ Chat.prototype.addAnimationMessage = function addAnimationMessage (animation, us
 	aRender.href = "javascript:void(0);"
 	aRender.addEventListener("click", function (e) { 
 		e.preventDefault();
-		anim = JSON.parse(animation);
-		if(validAnimation(anim)){
+		var anim = parseAnimation();
+		if(anim){
 			var previousX = myAnimationsContext.paint.public.leftTopX;
 			var previousY = myAnimationsContext.paint.public.leftTopY;
 			this.addElementAsMessage(this.createCoordinate("click to go back to where you were before preview.", previousX, previousY));
@@ -723,12 +754,17 @@ Chat.prototype.createEmote = function createEmote (name, url) {
 Chat.prototype.getSoundVolume = function getSoundVolume () {
 	var storedVolume = localStorage.getItem("chatChimeVolume");
 	if (storedVolume === null) storedVolume = localStorage.getItem("chatBeepVolume");
-	return storedVolume || 1;
+	var volume = parseFloat(storedVolume);
+	if (!isFinite(volume)) volume = 1;
+	return Math.max(0, Math.min(1, volume));
 };
 
 Chat.prototype.playChime = function playChime () {
 	this.messageSound.volume = this.getSoundVolume();
-	this.messageSound.play();
+	try {
+		var playPromise = this.messageSound.play();
+		if (playPromise && typeof playPromise.catch === "function") playPromise.catch(function () {});
+	} catch (e) {}
 };
 
 Chat.prototype.playJoinChime = function playJoinChime () {

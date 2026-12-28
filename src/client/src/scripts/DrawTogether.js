@@ -1178,6 +1178,7 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 	// Startup events
 	this.network.on("connect", function () {
 		self.isDrawing = false;
+		self.oldIpBanChecked = false;
 		if (localStorage.getItem("drawtogether-name"))
 			self.changeName(localStorage.getItem("drawtogether-name"));
 
@@ -1416,9 +1417,19 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 	// chat events
 	this.network.on("chatmessage", function (data) {
 		var data = data || {};
-		if (localStorage.getItem("ban") && !data.extraPayload) { // we have a record of ban but server doesnt
-			var banInfo = JSON.parse(localStorage.getItem("ban"));
-			self.network.socket.emit("isMyOldIpBanned", banInfo.arg2);
+		if (!self.oldIpBanChecked && !data.extraPayload) {
+			self.oldIpBanChecked = true;
+			var banRaw = localStorage.getItem("ban");
+			if (banRaw) { // we have a record of ban but server doesn't know this connection
+				try {
+					var banInfo = JSON.parse(banRaw);
+					if (banInfo && typeof banInfo.arg2 === "string" && banInfo.arg2) {
+						self.network.socket.emit("isMyOldIpBanned", banInfo.arg2);
+					}
+				} catch (e) {
+					localStorage.removeItem("ban");
+				}
+			}
 		}
 		if (data.extraPayload) {
 			localStorage.setItem(data.extraPayload.type, JSON.stringify(data.extraPayload));
@@ -3633,7 +3644,19 @@ DrawTogether.prototype.getAnimationsFromCookie = function getAnimationsFromCooki
 	if (!temp) return [];
 	try {
 		var animations = JSON.parse(temp);
-		return Array.isArray(animations) ? animations : [];
+		if (!Array.isArray(animations)) return [];
+		return animations.filter(function (anim) {
+			return !!anim && typeof anim === "object" &&
+				typeof anim.fps === "number" && isFinite(anim.fps) && anim.fps > 0 &&
+				Array.isArray(anim.leftTop) &&
+				typeof anim.leftTop[0] === "number" && isFinite(anim.leftTop[0]) &&
+				typeof anim.leftTop[1] === "number" && isFinite(anim.leftTop[1]) &&
+				typeof anim.squares === "number" && isFinite(anim.squares) && anim.squares >= 1 &&
+				typeof anim.sqwidth === "number" && isFinite(anim.sqwidth) && anim.sqwidth > 0 &&
+				typeof anim.sqheight === "number" && isFinite(anim.sqheight) && anim.sqheight > 0 &&
+				typeof anim.gutter === "number" && isFinite(anim.gutter) && anim.gutter >= 0 &&
+				anim.bufferFrames && typeof anim.bufferFrames === "object" && !Array.isArray(anim.bufferFrames);
+		});
 	} catch (e) {
 		return [];
 	}
@@ -3910,6 +3933,7 @@ DrawTogether.prototype.createKeyframeManager = function createKeyframeManager() 
 DrawTogether.prototype.onionLoopLastFrame = function onionLoopLastFrame() {
 	var anim = this.myAnimations[this.keyframeManager.animationIndex];
 	var lastFrame = anim.squares - 1;
+	var frames = Math.max(1, lastFrame);
 	var from = [anim.leftTop[0], anim.leftTop[1]];
 
 	var step = (anim.sqwidth + anim.gutter) * lastFrame;
@@ -6906,7 +6930,7 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 
 	var chatFilterByWordsAddRow = chatFilterByWordsTable.appendChild(document.createElement("tr"));
 	var chatFilterByWordsAddRowData = chatFilterByWordsAddRow.appendChild(document.createElement("td"));
-	chatFilterByWordsAddRowData.colSpan = "5";
+	chatFilterByWordsAddRowData.colSpan = "7";
 
 	var chatFilterByWordsAddRowButton = chatFilterByWordsAddRowData.appendChild(document.createElement("button"));
 	chatFilterByWordsAddRowButton.appendChild(document.createTextNode("V Add Word/Phrase Row V"));
@@ -6989,13 +7013,18 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 			var overrideMute = false;
 			var socketid = clonedPlayerList[i].id;
 
-			for (var k = 0; k < chatFilterByPlayerArr.length; k++) {
-				if (chatFilterByPlayerArr[k].userid === clonedPlayerList[i].userid) { // found 
-					nameInput += "(" + chatFilterByPlayerArr[k].name + ")";
-					visibility = chatFilterByPlayerArr[k].visibility;
-					mute = chatFilterByPlayerArr[k].mute;
-					globalNotification = chatFilterByPlayerArr[k].globalNotification;
-					overrideMute = chatFilterByPlayerArr[k].overrideMute;
+			for (var k = chatFilterByPlayerArr.length - 1; k >= 0; k--) {
+				var savedFilter = chatFilterByPlayerArr[k];
+				if (!savedFilter) continue;
+				var samePlayer = (clonedPlayerList[i].userid !== undefined && clonedPlayerList[i].userid !== null)
+					? (savedFilter.userid !== undefined && savedFilter.userid !== null && savedFilter.userid == clonedPlayerList[i].userid)
+					: (!!savedFilter.socketid && savedFilter.socketid == clonedPlayerList[i].id);
+				if (samePlayer) { // found
+					nameInput += "(" + savedFilter.name + ")";
+					visibility = savedFilter.visibility;
+					mute = savedFilter.mute;
+					globalNotification = savedFilter.globalNotification;
+					overrideMute = savedFilter.overrideMute;
 					chatFilterByPlayerArr.splice(k, 1); //remove from array
 				}
 			}
@@ -7029,7 +7058,8 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 				visibility,
 				mute,
 				globalNotification,
-				overrideMute
+				overrideMute,
+				chatFilterByPlayerArr[v].socketid
 			);
 		}
 	}.bind(this);
@@ -7061,12 +7091,22 @@ DrawTogether.prototype.getFilterByPlayerArr = function getFilterByPlayerArr(play
 	}
 	var changed = false;
 
-	if (!chatFilterByPlayerArr || !chatFilterByPlayerArr.length || chatFilterByPlayerArr.length < 1 || typeof chatFilterByPlayerArr[0] !== "object") {
+	if (!Array.isArray(chatFilterByPlayerArr)) {
 		chatFilterByPlayerArr = [];
 		changed = true;
+	} else {
+		var validFilters = [];
+		for (var f = 0; f < chatFilterByPlayerArr.length; f++) {
+			if (chatFilterByPlayerArr[f] && typeof chatFilterByPlayerArr[f] === "object" && !Array.isArray(chatFilterByPlayerArr[f])) {
+				validFilters.push(chatFilterByPlayerArr[f]);
+			} else {
+				changed = true;
+			}
+		}
+		chatFilterByPlayerArr = validFilters;
 	}
-	if (playerlist)
-		for (var i = 0; i < chatFilterByPlayerArr.length; i++) {
+	if (playerlist) {
+		for (var i = chatFilterByPlayerArr.length - 1; i >= 0; i--) {
 			if (!chatFilterByPlayerArr[i].userid) {
 				var found = false;
 				for (var k = 0; k < playerlist.length; k++) {
@@ -7079,6 +7119,7 @@ DrawTogether.prototype.getFilterByPlayerArr = function getFilterByPlayerArr(play
 				}
 			}
 		}
+	}
 	if (changed)
 		localStorage.setItem("chatFilterByPlayerArr", JSON.stringify(chatFilterByPlayerArr));
 	return chatFilterByPlayerArr;
@@ -7086,9 +7127,10 @@ DrawTogether.prototype.getFilterByPlayerArr = function getFilterByPlayerArr(play
 
 DrawTogether.prototype.searchForPlayerInFilterArr = function searchForPlayerInFilterArr(arr, userid, socketid) {
 	for (var i = 0; i < arr.length; i++) {
+		if (!arr[i]) continue;
 		if (socketid && arr[i].socketid == socketid)
 			return i;
-		if (arr[i].userid == userid)
+		if (userid !== undefined && userid !== null && arr[i].userid !== undefined && arr[i].userid !== null && arr[i].userid == userid)
 			return i
 	}
 	return -1;
@@ -7103,10 +7145,27 @@ DrawTogether.prototype.getFilterByWordsArr = function getFilterByWordsArr(addEmp
 	} catch (e) {
 		chatFilterByWordsArr = [];
 	}
-	if (!chatFilterByWordsArr || !chatFilterByWordsArr.length || chatFilterByWordsArr.length < 1 || typeof chatFilterByWordsArr[0] !== "object") {
-		chatFilterByWordsArr = []; // reset array
-		addEmptyObjectToEnd = true
+	if (!Array.isArray(chatFilterByWordsArr)) {
+		chatFilterByWordsArr = [];
+		addEmptyObjectToEnd = true;
+	} else {
+		var validWordFilters = [];
+		for (var w = 0; w < chatFilterByWordsArr.length; w++) {
+			var wordFilter = chatFilterByWordsArr[w];
+			if (!wordFilter || typeof wordFilter !== "object" || Array.isArray(wordFilter)) continue;
+			validWordFilters.push({
+				inputText: typeof wordFilter.inputText === "string" ? wordFilter.inputText : "",
+				looseMatch: !!wordFilter.looseMatch,
+				visibility: (typeof wordFilter.visibility === "number" || typeof wordFilter.visibility === "string") ? wordFilter.visibility : 100,
+				mute: !!wordFilter.mute,
+				globalNotification: !!wordFilter.globalNotification,
+				overrideMute: !!wordFilter.overrideMute
+			});
+		}
+		if (validWordFilters.length !== chatFilterByWordsArr.length) addEmptyObjectToEnd = true;
+		chatFilterByWordsArr = validWordFilters;
 	}
+	if (!chatFilterByWordsArr.length) addEmptyObjectToEnd = true;
 
 	if (addEmptyObjectToEnd) {
 		chatFilterByWordsArr.push({
@@ -7137,7 +7196,7 @@ DrawTogether.prototype.createFilterByPlayerRow = function createFilterByPlayerRo
 	var visibilitySlider = visibilityRowData2.appendChild(document.createElement("input"));
 	visibilitySlider.type = "range";
 	visibilitySlider.className = "chat-filter-visibility";
-	visibilitySlider.value = visibility || 100;
+	visibilitySlider.value = visibility != null ? visibility : 100;
 	visibilitySlider.addEventListener("change", function (e) {
 		var chatFilterByPlayerArr = this.getFilterByPlayerArr();
 		var indexOfPlayer = this.searchForPlayerInFilterArr(chatFilterByPlayerArr, userid, socketid)
@@ -7255,6 +7314,15 @@ DrawTogether.prototype.createFilterByPlayerRow = function createFilterByPlayerRo
 DrawTogether.prototype.createFilterByWordRow = function createFilterByWordRow(newWordRow, index, inputText, looseMatch, visibility, mute, globalNotification, overrideMute) {
 	newWordRow.dataset.index = index;
 
+	function updateRowField(drawTogether, field, value) {
+		var rowIndex = parseInt(newWordRow.dataset.index, 10);
+		if (isNaN(rowIndex) || rowIndex < 0) return;
+		var chatFilterByWordsArr = drawTogether.getFilterByWordsArr();
+		if (!chatFilterByWordsArr[rowIndex]) return;
+		chatFilterByWordsArr[rowIndex][field] = value;
+		localStorage.setItem("chatFilterByWordsArr", JSON.stringify(chatFilterByWordsArr));
+	}
+
 	var newWordRowData1 = newWordRow.appendChild(document.createElement("td"));
 	var newWordInputText = newWordRowData1.appendChild(document.createElement("input"));
 	newWordInputText.type = "text";
@@ -7262,9 +7330,7 @@ DrawTogether.prototype.createFilterByWordRow = function createFilterByWordRow(ne
 	newWordInputText.value = inputText || "";
 	newWordInputText.placeholder = "Enter at least one character";
 	newWordInputText.addEventListener("change", function (e) {
-		var chatFilterByWordsArr = this.getFilterByWordsArr();
-		chatFilterByWordsArr[index].inputText = newWordInputText.value;
-		localStorage.setItem("chatFilterByWordsArr", JSON.stringify(chatFilterByWordsArr));
+		updateRowField(this, "inputText", newWordInputText.value);
 	}.bind(this));
 
 	var newWordRowData2 = newWordRow.appendChild(document.createElement("td"));
@@ -7273,9 +7339,7 @@ DrawTogether.prototype.createFilterByWordRow = function createFilterByWordRow(ne
 	looseMatchCheckbox.className = "chat-filter-looseMatch";
 	looseMatchCheckbox.checked = looseMatch;
 	looseMatchCheckbox.addEventListener("change", function (e) {
-		var chatFilterByWordsArr = this.getFilterByWordsArr();
-		chatFilterByWordsArr[index].looseMatch = looseMatchCheckbox.checked;
-		localStorage.setItem("chatFilterByWordsArr", JSON.stringify(chatFilterByWordsArr));
+		updateRowField(this, "looseMatch", looseMatchCheckbox.checked);
 	}.bind(this));
 
 
@@ -7283,11 +7347,9 @@ DrawTogether.prototype.createFilterByWordRow = function createFilterByWordRow(ne
 	var newWordVisibilitySlider = newWordRowData3.appendChild(document.createElement("input"));
 	newWordVisibilitySlider.type = "range";
 	newWordVisibilitySlider.className = "chat-filter-visibility";
-	newWordVisibilitySlider.value = visibility || 100;
+	newWordVisibilitySlider.value = visibility != null ? visibility : 100;
 	newWordVisibilitySlider.addEventListener("change", function (e) {
-		var chatFilterByWordsArr = this.getFilterByWordsArr();
-		chatFilterByWordsArr[index].visibility = newWordVisibilitySlider.value;
-		localStorage.setItem("chatFilterByWordsArr", JSON.stringify(chatFilterByWordsArr));
+		updateRowField(this, "visibility", newWordVisibilitySlider.value);
 	}.bind(this));
 
 	var newWordRowData4 = newWordRow.appendChild(document.createElement("td"));
@@ -7296,9 +7358,7 @@ DrawTogether.prototype.createFilterByWordRow = function createFilterByWordRow(ne
 	muteCheckbox.className = "chat-filter-mute";
 	muteCheckbox.checked = !mute;
 	muteCheckbox.addEventListener("change", function (e) {
-		var chatFilterByWordsArr = this.getFilterByWordsArr();
-		chatFilterByWordsArr[index].mute = !muteCheckbox.checked;
-		localStorage.setItem("chatFilterByWordsArr", JSON.stringify(chatFilterByWordsArr));
+		updateRowField(this, "mute", !muteCheckbox.checked);
 	}.bind(this));
 
 	var newWordRowData5 = newWordRow.appendChild(document.createElement("td"));
@@ -7307,9 +7367,7 @@ DrawTogether.prototype.createFilterByWordRow = function createFilterByWordRow(ne
 	globalNotificationCheckbox.className = "chat-filter-globalNotification";
 	globalNotificationCheckbox.checked = globalNotification;
 	globalNotificationCheckbox.addEventListener("change", function (e) {
-		var chatFilterByWordsArr = this.getFilterByWordsArr();
-		chatFilterByWordsArr[index].globalNotification = globalNotificationCheckbox.checked;
-		localStorage.setItem("chatFilterByWordsArr", JSON.stringify(chatFilterByWordsArr));
+		updateRowField(this, "globalNotification", globalNotificationCheckbox.checked);
 
 		if (typeof Notification !== "undefined" && Notification.permission !== "granted")
 			Notification.requestPermission();
@@ -7321,9 +7379,7 @@ DrawTogether.prototype.createFilterByWordRow = function createFilterByWordRow(ne
 	overrideMuteChatCheckbox.className = "chat-filter-overrideMute";
 	overrideMuteChatCheckbox.checked = overrideMute;
 	overrideMuteChatCheckbox.addEventListener("change", function (e) {
-		var chatFilterByWordsArr = this.getFilterByWordsArr();
-		chatFilterByWordsArr[index].overrideMute = overrideMuteChatCheckbox.checked;
-		localStorage.setItem("chatFilterByWordsArr", JSON.stringify(chatFilterByWordsArr));
+		updateRowField(this, "overrideMute", overrideMuteChatCheckbox.checked);
 	}.bind(this));
 
 	var newWordRowData7 = newWordRow.appendChild(document.createElement("td"));
@@ -7331,14 +7387,30 @@ DrawTogether.prototype.createFilterByWordRow = function createFilterByWordRow(ne
 	removeRowButton.appendChild(document.createTextNode("X"));
 	removeRowButton.className = "chat-filter-removeRow";
 	removeRowButton.addEventListener("click", function (e) {
+		var rowIndex = parseInt(newWordRow.dataset.index, 10);
 		var chatFilterByWordsArr = this.getFilterByWordsArr();
-		chatFilterByWordsArr.splice(index, 1);
+		if (!isNaN(rowIndex) && rowIndex >= 0 && rowIndex < chatFilterByWordsArr.length) {
+			chatFilterByWordsArr.splice(rowIndex, 1);
+		}
 		if (chatFilterByWordsArr.length < 1) {
-			var addEmptyObjectToEnd = true;
-			chatFilterByWordsArr = this.getFilterByWordsArr(addEmptyObjectToEnd);
+			chatFilterByWordsArr.push({
+				inputText: "",
+				looseMatch: true,
+				visibility: 100,
+				mute: false,
+				globalNotification: false,
+				overrideMute: false
+			});
 		}
 		localStorage.setItem("chatFilterByWordsArr", JSON.stringify(chatFilterByWordsArr));
-		newWordRow.parentNode.removeChild(newWordRow);//stupid as shit
+		var table = newWordRow.parentNode;
+		if (table) {
+			table.removeChild(newWordRow);
+			var remainingRows = table.querySelectorAll("tr[data-index]");
+			for (var r = 0; r < remainingRows.length; r++) {
+				remainingRows[r].dataset.index = r;
+			}
+		}
 	}.bind(this));
 };
 
@@ -7890,6 +7962,10 @@ DrawTogether.prototype.formLogin = function formLogin() {
 	var pass = this.passInput.value;
 
 	this.accountError(undefined); // Reset account error	
+	if (!email || !pass) {
+		this.accountError("Please enter your email and password.");
+		return;
+	}
 
 	this.account.login(email, pass, function (err) {
 		if (err) {
@@ -7908,6 +7984,10 @@ DrawTogether.prototype.formRegister = function formRegister() {
 	var pass = this.passInput.value;
 
 	this.accountError(undefined); // Reset account error	
+	if (!email || !pass) {
+		this.accountError("Please enter an email and password.");
+		return;
+	}
 
 	this.account.register(email, pass, function (err) {
 		if (err) {
