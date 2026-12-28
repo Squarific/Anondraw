@@ -236,6 +236,31 @@ DrawTogether.prototype.ZOOMED_OUT_MIN_REP = 2;
 DrawTogether.prototype.CLIENT_VERSION = 14;
 DrawTogether.prototype.ONBOARDING_STORAGE_KEY = "anondraw-onboarding-version";
 DrawTogether.prototype.ONBOARDING_VERSION = 1;
+DrawTogether.prototype.simpleModeHiddenPaintControls = [
+	"curve",
+	"pressure",
+	"blend",
+	"spray",
+	"stamp_ok",
+	"stamp_up",
+	"stamp_down",
+	"stamp_smile",
+	"importimage",
+	"select",
+	"text-rotation",
+	"text-font",
+	"text-bold",
+	"text-italic",
+	"toggle-grid"
+];
+DrawTogether.prototype.simpleModeHiddenShortcutActions = [
+	"curve",
+	"blend",
+	"spray",
+	"horizontalMirror",
+	"verticalMirror",
+	"toggleAdvancedOptions"
+];
 
 DrawTogether.getReputationBenefitsText = function getReputationBenefitsText () {
 	var p = DrawTogether.prototype;
@@ -301,6 +326,10 @@ DrawTogether.prototype.defaultUserSettings = [{
 	title: "Show tips",
 	type: "boolean",
 	value: true
+}, {
+	title: "Show advanced tools",
+	type: "boolean",
+	value: false
 }, {
 	title: "Direct teleporting",
 	type: "boolean",
@@ -2078,6 +2107,7 @@ DrawTogether.prototype.initDom = function initDom() {
 	this.createKeybindingsWindow();
 	this.createStatusWindow();
 	this.setupEditHistory();
+	this.setAdvancedToolsEnabled(this.userSettings.getBoolean("Show advanced tools"));
 };
 
 DrawTogether.prototype.usernameFromSocketid = function usernameFromSocketid(socketid) {
@@ -2744,6 +2774,16 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	this.paint.addEventListener("imageerror", function (event) {
 		this.displayMessage(event.message);
 	}.bind(this));
+
+	if (this.paint.getShortcutActionId) {
+		var originalGetShortcutActionId = this.paint.getShortcutActionId.bind(this.paint);
+		this.paint.getShortcutActionId = function (key) {
+			var actionId = originalGetShortcutActionId(key);
+			if (!this.advancedToolsEnabled && actionId && this.simpleModeHiddenShortcutActions.indexOf(actionId) !== -1)
+				return null;
+			return actionId;
+		}.bind(this);
+	}
 
 	this.paint.addEventListener("importimage", this.openImportImageWindow.bind(this));
 
@@ -6329,6 +6369,12 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 
 	for (var k = 0; k < this.defaultUserSettings.length; k++) {
 		var userSetting = this.defaultUserSettings[k];
+		if (userSetting.title === "Show advanced tools") {
+			userSetting = this.utils.copy(userSetting);
+			userSetting.callback = function (show) {
+				this.setAdvancedToolsEnabled(show);
+			}.bind(this);
+		}
 		if (userSetting.title === "Show join/leave messages") {
 			userSetting = this.utils.copy(userSetting);
 			userSetting.callback = function (show) {
@@ -7791,6 +7837,25 @@ DrawTogether.prototype.openPremiumBuyWindow = function openPremiumBuyWindow() {
 		var paypalNote = checkout.appendChild(document.createElement("p"));
 		paypalNote.className = "premium-paypal-note";
 		paypalNote.textContent = "You'll complete payment securely through PayPal.";
+	}
+};
+
+DrawTogether.prototype.setAdvancedToolsEnabled = function setAdvancedToolsEnabled(enabled) {
+	enabled = !!enabled;
+	this.advancedToolsEnabled = enabled;
+	if (this.container)
+		this.container.classList.toggle("drawtogether-simple-tools", !enabled);
+	if (this.paint && this.paint.setControlVisible) {
+		for (var k = 0; k < this.simpleModeHiddenPaintControls.length; k++)
+			this.paint.setControlVisible(this.simpleModeHiddenPaintControls[k], enabled);
+	}
+	if (!enabled && this.paint && this.paint.current_tool &&
+		(this.paint.current_tool === "curve" ||
+		this.paint.current_tool === "pressure" ||
+		this.paint.current_tool === "blend" ||
+		this.paint.current_tool === "spray" ||
+		this.paint.current_tool === "select")) {
+		this.paint.changeTool("brush");
 	}
 };
 

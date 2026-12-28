@@ -123,6 +123,12 @@ input.paint-texttool {
   padding:0.3em;
 }
 
+.drawtogether-simple-tools .drawtogether-control-container [data-control-name="discord"],
+.drawtogether-simple-tools .drawtogether-control-container [data-control-name="github"],
+.drawtogether-simple-tools .drawtogether-control-container [data-control-name="mods"] {
+  display:none !important;
+}
+
 .welcome-window {
   width:min(34em, calc(100vw - 2em));
 }
