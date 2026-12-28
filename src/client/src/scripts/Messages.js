@@ -10,7 +10,7 @@ Messages.prototype.getName = function getName(userId, callback) {
 		userId: userId
 	}, this.parseData.bind(this, function (err, data) {
 		if (err || !data || data.error || data.err) {
-			callback(err || data.error || data.err, data);
+			callback(err || (data && (data.error || data.err)), data);
 			return;
 		}
 
@@ -29,7 +29,7 @@ Messages.prototype.sendMessage = function sendMessage (to, message, callback) {
 		message: message
 	}, this.parseData.bind(this, function (err, data) {
 		if (err || !data || data.error || data.err) {
-			callback(err || data.error || data.err, data);
+			callback(err || (data && (data.error || data.err)), data);
 			return;
 		}
 
@@ -46,7 +46,7 @@ Messages.prototype.getMessageList = function getMessageList (callback) {
 		uKey: this.account.uKey
 	}, this.parseData.bind(this, function (err, data) {
 		if (err || !data || data.error || data.err) {
-			callback(err || data.error || data.err, data);
+			callback(err || (data && (data.error || data.err)), data);
 			return;
 		}
 
@@ -65,7 +65,7 @@ Messages.prototype.getMessages = function getMessages (partner, before, callback
 		before: before
 	}, this.parseData.bind(this, function (err, data) {
 		if (err || !data || data.error || data.err) {
-			callback(err || data.error || data.err, data);
+			callback(err || (data && (data.error || data.err)), data);
 			return;
 		}
 

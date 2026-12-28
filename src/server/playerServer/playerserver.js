@@ -1435,14 +1435,14 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		if (!roomid || roomid !== user.id) {
+		if (!roomid) {
 			res.end(JSON.stringify({
-				err: "You can only change the permissions of your own room."
+				err: "Invalid room owner."
 			}));
 			return;
 		}
 
-		if (!targetUserId || targetUserId === user.id) {
+		if (!targetUserId || targetUserId === user.id || targetUserId === roomid) {
 			res.end(JSON.stringify({
 				err: "Invalid target user."
 			}));
@@ -1456,13 +1456,37 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		playerDatabase.setPermission(roomid, targetUserId, level, function (err) {
-			if (err) {
-				res.end(JSON.stringify({ err: err }));
+		function applyPermission () {
+			playerDatabase.setPermission(roomid, targetUserId, level, function (err) {
+				if (err) {
+					res.end(JSON.stringify({ err: err }));
+					return;
+				}
+
+				res.end(JSON.stringify({ success: "Permission set!" }));
+			});
+		}
+
+		if (roomid === user.id) {
+			applyPermission();
+			return;
+		}
+
+		playerDatabase.getPermission(roomid, user.id, function (permErr, permittedLevel) {
+			if (permErr) {
+				res.end(JSON.stringify({ err: permErr }));
 				return;
 			}
 
-			res.end(JSON.stringify({ success: "Permission set!" }));
+			var parsedLevel = parseInt(permittedLevel, 10) || 0;
+			if (!(parsedLevel & 4)) {
+				res.end(JSON.stringify({
+					err: "You don't have permission to change permissions in this room."
+				}));
+				return;
+			}
+
+			applyPermission();
 		});
 		return;
 	}
@@ -1628,13 +1652,17 @@ var server = https.createServer(options, function (req, res) {
 		var uKey = parsedUrl.query.uKey;
 		var user = sessions.getUser("uKey", uKey);
 		var before = parseInt(parsedUrl.query.before);
-		var partner = parsedUrl.query.partner;
+		var partner = parsePositiveInt(typeof parsedUrl.query.partner === "string" ? parsedUrl.query.partner : "");
 
 		// If before is NaN, we force it to be undefined
 		if (before !== before) before = undefined;
 
 		if (!user) {
 			res.end('{"error": "You are not logged in!"}');
+			return;
+		}
+		if (!partner) {
+			res.end(JSON.stringify({ error: "Invalid conversation partner." }));
 			return;
 		}
 

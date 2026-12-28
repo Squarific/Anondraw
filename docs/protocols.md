@@ -545,7 +545,8 @@ this change.
   while sending `/closeroom`.
 - `setPermission` had an `UPDATE premissions` table-name typo and an unbound
   query callback; both are fixed in `PlayerDatabase.js`. The `/setpermission`
-  HTTP path now validates that the caller owns `roomid`, requires a valid
+  HTTP path now allows the room owner or a holder of the `CHANGE_PERMISSIONS`
+  (`4`) bit for that room, rejects self/owner targets, and requires a valid
   `userid` target and level 0–7, and upserts atomically. The real-time
   `setpermission` handler no longer references the undefined `socketId`
   variable and checks room ownership/permission before forwarding.
@@ -640,6 +641,26 @@ this change.
     dangerous URL schemes; grid generation clamps gutter calculations for
     single-square/tiny selections; guest join/leave chat entries no longer show
     a dead private-message button.
+- Fourth follow-up bug audit fixes:
+  - Real-time upvotes now require the target to be in the sender's room and
+    capture the original room for asynchronous reputation updates.
+  - `/setpermission` now honors the delegated `CHANGE_PERMISSIONS` bit used by
+    the real-time handler instead of rejecting every non-owner. `/getmessages`
+    validates the partner id, and the messages client no longer dereferences
+    null JSON payloads.
+  - DrawTogether client fixes: normal selection video exports no longer crash
+    on a missing animation entry; the inspect tool skips drawings without
+    points (fills/moves/images); favorite rename uses current coordinates after
+    a move; region permission removal refreshes the selector correctly; region
+    min-rep changes capture the opened region id; contest search discards stale
+    results; removed region rows guard detached DOM nodes; keyframe FPS input
+    is clamped to the supported 1-240 range.
+  - Submodule fixes: Paint.js `removePathPoint` uses the requested path and
+    iterates backwards; simple-realtime-broadcast returns after invalid room
+    termination, fixes the `Room.leave` precedence loop, and cleans up closed
+    sockets/empty rooms; Brightfox validates the real `Authorization` header,
+    validates plugin/version inputs and `changetype`, rolls back version rows
+    on source write failure, and returns a single plugin object from retrieve.
 - There is no protocol version negotiation between services. Deploy schema
   migrations and server changes in compatible order; see
   [database.md](database.md).

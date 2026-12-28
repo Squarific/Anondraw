@@ -1440,12 +1440,13 @@ Protocol.prototype.bindIO = function bindIO () {
 				});
 				return;
 			}
+			var room = socket.room;
 			var targetSocket = protocol.socketFromId(socketid);
 
-			if (!targetSocket) {
+			if (!targetSocket || targetSocket.room !== room) {
 				socket.emit("chatmessage", {
 					user: "SERVER",
-					message: "No user logged in with this socket id."
+					message: "No user logged in with this socket id in your room."
 				});
 				return;
 			}
@@ -1514,7 +1515,7 @@ Protocol.prototype.bindIO = function bindIO () {
 					return;
 				}
 
-				protocol.sendChatMessage(socket.room, {
+				protocol.sendChatMessage(room, {
 					user: "SERVER",
 					message: socket.name + " gave " + targetSocket.name + " " + (amount > 1 ? amount + " " : "") + "positive reputation! :D"
 				});
@@ -1525,7 +1526,7 @@ Protocol.prototype.bindIO = function bindIO () {
 						return;
 					}
 
-					protocol.io.to(socket.room).emit("reputation", {
+					protocol.io.to(targetSocket.room || room).emit("reputation", {
 						id: targetSocket.id,
 						reputation: data.rep
 					});
