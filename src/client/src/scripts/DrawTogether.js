@@ -42,6 +42,7 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.myAnimations = this.getAnimationsFromCookie();
 	this.ink = 0;
 	this.nextTip = 0;
+	this.initialTipShown = false;
 	this.previousInk = Infinity;
 
 	this.MAX_REP_TO_DISPLAY = 300; // if a pregion's minRepAllowed is higher than this. don't mention it to user.
@@ -233,6 +234,8 @@ DrawTogether.prototype.BIG_BRUSH_MIN_REP = 5;
 DrawTogether.prototype.GRID_MIN_REP = 5;
 DrawTogether.prototype.ZOOMED_OUT_MIN_REP = 2;
 DrawTogether.prototype.CLIENT_VERSION = 14;
+DrawTogether.prototype.ONBOARDING_STORAGE_KEY = "anondraw-onboarding-version";
+DrawTogether.prototype.ONBOARDING_VERSION = 1;
 
 DrawTogether.getReputationBenefitsText = function getReputationBenefitsText () {
 	var p = DrawTogether.prototype;
@@ -296,10 +299,6 @@ DrawTogether.prototype.addQuickSettingsCloseButton = function addQuickSettingsCl
 
 DrawTogether.prototype.defaultUserSettings = [{
 	title: "Show tips",
-	type: "boolean",
-	value: true
-}, {
-	title: "Show welcome",
 	type: "boolean",
 	value: true
 }, {
@@ -1462,6 +1461,7 @@ DrawTogether.prototype.displayTip = function displayTip() {
 	];*/
 
 	var tips = [
+		"Tip: Pick a color and brush size at the top of the screen, then draw on the canvas.",
 		"We organize a contest, check it out in the left menu.",
 		"Hold alt for color picking",
 		"Try some shortcuts: C, L, B, P, G",
@@ -1543,25 +1543,14 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 				this.getMyProtectedRegions();
 			}
 
-			// If we are new show the welcome window
-			// Currently disabled
-			if (this.userSettings.getBoolean("Show welcome") && false) {
-				this.openWelcomeWindow();
-
-				// We are not new, check if we already saw all the awesome new features
-			} else if (parseInt(localStorage.getItem("newfeaturewindowversion")) !== this.CLIENT_VERSION) {
-				this.openNewFeatureWindow();
-
-				// Premium window it is
-			} else if (!localStorage.getItem("wasPremium") && (!localStorage.getItem("premium_window")
-				|| Date.now() - parseInt(localStorage.getItem("premium_window")) > this.PREMIUM_WINDOW_EVERY)) {
-				localStorage.setItem("premium_window", Date.now());
-				this.openPremiumBuyWindow();
-			}
-
 			this.clickableAreas = clickableAreas || [];
 			this.setupClickableAreas();
 			this.removeLoading();
+			if (!this.initialTipShown) {
+				this.initialTipShown = true;
+				this.displayTip();
+			}
+			this.handleRoomEntryNotices();
 		}
 	}.bind(this));
 
@@ -6150,7 +6139,6 @@ DrawTogether.prototype.createRoomInformation = function createRoomInformation() 
 
 	var inkContainer = infoContainer.appendChild(document.createElement("div"));
 	inkContainer.className = "drawtogether-ink-container";
-	inkContainer.setAttribute("data-intro", "You can only draw if you have ink. You will slowly get more ink. Creating an account gives you more ink.");
 
 	this.inkDom = inkContainer.appendChild(document.createElement("div"));
 	this.inkDom.className = "drawtogether-ink";
@@ -7806,55 +7794,186 @@ DrawTogether.prototype.openPremiumBuyWindow = function openPremiumBuyWindow() {
 	}
 };
 
+DrawTogether.prototype.hasPriorUserState = function hasPriorUserState() {
+	var storedKeys = [
+		"newfeaturewindowversion",
+		"premium_window",
+		"wasPremium",
+		"anondraw-keybindings",
+		"anondraw-color-model",
+		"chatChimeVolume",
+		"chatBeepVolume"
+	];
+	for (var k = 0; k < storedKeys.length; k++) {
+		if (localStorage.getItem(storedKeys[k]) !== null) return true;
+	}
+	for (var i = 0; i < localStorage.length; i++) {
+		var key = localStorage.key(i);
+		if (!key) continue;
+		if (key.indexOf("quicksettings-") === 0) return true;
+		if (key.indexOf("drawtogether-") === 0 && key !== "drawtogether-name") return true;
+	}
+	return false;
+};
+
+DrawTogether.prototype.handleRoomEntryNotices = function handleRoomEntryNotices() {
+	var onboardingState = localStorage.getItem(this.ONBOARDING_STORAGE_KEY);
+	var returningUser = onboardingState === String(this.ONBOARDING_VERSION) || this.hasPriorUserState();
+	if (onboardingState !== String(this.ONBOARDING_VERSION))
+		localStorage.setItem(this.ONBOARDING_STORAGE_KEY, String(this.ONBOARDING_VERSION));
+
+	if (!returningUser) {
+		if (!localStorage.getItem("newfeaturewindowversion"))
+			localStorage.setItem("newfeaturewindowversion", String(this.CLIENT_VERSION));
+		if (!localStorage.getItem("premium_window"))
+			localStorage.setItem("premium_window", Date.now());
+		this.openWelcomeWindow();
+		return;
+	}
+
+	var featureVersion = parseInt(localStorage.getItem("newfeaturewindowversion"), 10);
+	if (!isNaN(featureVersion) && featureVersion !== this.CLIENT_VERSION) {
+		this.openNewFeatureWindow();
+	} else if (!localStorage.getItem("wasPremium") && (!localStorage.getItem("premium_window")
+		|| Date.now() - parseInt(localStorage.getItem("premium_window")) > this.PREMIUM_WINDOW_EVERY)) {
+		localStorage.setItem("premium_window", Date.now());
+		this.openPremiumBuyWindow();
+	}
+};
+
 DrawTogether.prototype.openWelcomeWindow = function openWelcomeWindow() {
-	var welcomeWindow = this.gui.createWindow({ title: "Welcome!", close: false });
+	if (this.container.querySelector(".welcome-window")) return;
+
+	var welcomeWindow = this.gui.createWindow({ title: "Welcome to Anondraw" });
 	welcomeWindow.classList.add("welcome-window");
 
-	var container = welcomeWindow.appendChild(document.createElement("div"))
-	container.className = "content";
+	var container = welcomeWindow.appendChild(document.createElement("div"));
+	container.className = "content welcome-content";
 
 	var title = container.appendChild(document.createElement("h2"));
-	title.appendChild(document.createTextNode("Hey you seem to be new!"));
+	title.appendChild(document.createTextNode("Start drawing in a few seconds"));
 
-	var p = container.appendChild(document.createElement("p"));
-	p.appendChild(document.createTextNode(
-		"Anondraw is a website where artists of all skill levels come together to draw. " +
-		"All drawings are allowed so that means this website might contain NSFW (18+) images. " +
-		"If you do not feel comfortable with that, you should not join the public rooms."));
+	var intro = container.appendChild(document.createElement("p"));
+	intro.className = "welcome-intro";
+	intro.appendChild(document.createTextNode("Anondraw is a shared canvas. Pick a room, choose a color, and start drawing. No account is needed to try it out."));
 
-	var p = container.appendChild(document.createElement("p"));
-	p.appendChild(document.createTextNode("License: You give us the non-exclusive, transferable right to display and modify all the content you create using this website. You also give everyone the Creative Commons share alike license for non commercial use."));
+	var steps = container.appendChild(document.createElement("ol"));
+	steps.className = "welcome-steps";
+	var stepTexts = [
+		"Choose a color and brush size at the top of the canvas.",
+		"Draw with the brush. Use the eraser or undo if you change your mind.",
+		"Chat with the room and share the invite link from the chat panel."
+	];
+	for (var k = 0; k < stepTexts.length; k++) {
+		var step = steps.appendChild(document.createElement("li"));
+		step.appendChild(document.createTextNode(stepTexts[k]));
+	}
 
-	var p = container.appendChild(document.createElement("p"));
-	p.appendChild(document.createTextNode("Lastly we like to create, not destroy. Griefing will result in a ban of up to 10 years."));
+	var actions = container.appendChild(document.createElement("div"));
+	actions.className = "welcome-actions";
 
-	var p = container.appendChild(document.createElement("p"));
-	p.appendChild(document.createTextNode("Regards,"));
-	p.appendChild(document.createElement("br"));
-	p.appendChild(document.createTextNode("Anondraw Team"));
+	var startButton = actions.appendChild(document.createElement("button"));
+	startButton.type = "button";
+	startButton.className = "drawtogether-button welcome-start-button";
+	startButton.appendChild(document.createTextNode("Start drawing"));
+	startButton.addEventListener("click", function () {
+		if (welcomeWindow.parentNode) welcomeWindow.parentNode.removeChild(welcomeWindow);
+	});
 
-	var tutorial = container.appendChild(document.createElement("div"));
-	tutorial.appendChild(document.createTextNode("Tutorial"))
-	tutorial.className = "drawtogether-button";
-	tutorial.addEventListener("click", function () {
-		if (welcomeWindow.parentNode)
-			welcomeWindow.parentNode.removeChild(welcomeWindow);
-
-		introJs()
-			.setOptions({ 'tooltipPosition': 'auto', 'showProgress': true, 'hideNext': true, 'exitOnOverlayClick': false, 'exitOnEsc': false })
-			.onchange(function () {
-				ga("send", "event", "tutorial", "next");
-			})
-			.onexit(function () {
-				ga("send", "event", "tutorial", "exit");
-				this.openWelcomeWindow();
-			}.bind(this))
-			.oncomplete(function () {
-				ga("send", "event", "tutorial", "complete");
-				this.userSettings.setBoolean("Show welcome", false, true);
-			}.bind(this))
-			.start();
+	var tourButton = actions.appendChild(document.createElement("button"));
+	tourButton.type = "button";
+	tourButton.className = "drawtogether-button welcome-tour-button";
+	tourButton.appendChild(document.createTextNode("Take the tour"));
+	tourButton.addEventListener("click", function () {
+		if (welcomeWindow.parentNode) welcomeWindow.parentNode.removeChild(welcomeWindow);
+		this.startTutorial();
 	}.bind(this));
+
+	var details = container.appendChild(document.createElement("details"));
+	details.className = "welcome-details";
+	var summary = details.appendChild(document.createElement("summary"));
+	summary.appendChild(document.createTextNode("Rules, safety & license"));
+	var detailsBody = details.appendChild(document.createElement("div"));
+	detailsBody.className = "welcome-details-body";
+	var detailsParagraphs = [
+		"Anondraw is a website where artists of all skill levels come together to draw. All drawings are allowed so that means this website might contain NSFW (18+) images. If you do not feel comfortable with that, you should not join the public rooms.",
+		"License: You give us the non-exclusive, transferable right to display and modify all the content you create using this website. You also give everyone the Creative Commons share alike license for non commercial use.",
+		"Lastly we like to create, not destroy. Griefing will result in a ban of up to 10 years."
+	];
+	for (var p = 0; p < detailsParagraphs.length; p++) {
+		var paragraph = detailsBody.appendChild(document.createElement("p"));
+		paragraph.appendChild(document.createTextNode(detailsParagraphs[p]));
+	}
+	var faqLink = detailsBody.appendChild(document.createElement("a"));
+	faqLink.href = "/faq";
+	faqLink.target = "_blank";
+	faqLink.rel = "noopener";
+	faqLink.appendChild(document.createTextNode("Read the FAQ"));
+};
+
+DrawTogether.prototype.setupTutorialSteps = function setupTutorialSteps() {
+	if (!this.controls || !this.paint) return;
+
+	var nameInput = this.controls.byName && this.controls.byName.name && this.controls.byName.name.input;
+	if (nameInput) {
+		nameInput.setAttribute("data-intro", "Use the top bar to change your name, switch modes or rooms, and open settings.");
+		nameInput.setAttribute("data-step", "1");
+	}
+
+	var brush = this.paint.controls && this.paint.controls.byName && this.paint.controls.byName.brush;
+	if (brush && brush.input) {
+		brush.input.setAttribute("data-intro", "Pick a drawing tool here. The brush and eraser are a good place to start.");
+		brush.input.setAttribute("data-step", "2");
+	}
+
+	var colorControl = this.paint.controls && this.paint.controls.byName && this.paint.controls.byName["tool-color"];
+	var colorInput = colorControl && colorControl.input;
+	var colorTarget = colorInput && colorInput.parentNode ? colorInput.parentNode.querySelector(".sp-replacer") : null;
+	colorTarget = colorTarget || colorInput;
+	if (colorTarget) {
+		colorTarget.setAttribute("data-intro", "Pick a drawing color here.");
+		colorTarget.setAttribute("data-step", "3");
+	}
+
+	var undo = this.paint.controls && this.paint.controls.byName && this.paint.controls.byName.undo;
+	if (undo && undo.input) {
+		undo.input.setAttribute("data-intro", "Made a mistake? Undo your last stroke here.");
+		undo.input.setAttribute("data-step", "4");
+	}
+
+	var randomButton = this.paint.coordDiv ? this.paint.coordDiv.querySelector(".random-button") : null;
+	if (randomButton) {
+		randomButton.setAttribute("data-intro", "Since you are new, you are restricted on where you can draw. Use this button to find a spot.");
+		randomButton.setAttribute("data-step", "5");
+	}
+};
+
+DrawTogether.prototype.startTutorial = function startTutorial() {
+	if (typeof introJs !== "function") return;
+	this.setupTutorialSteps();
+
+	introJs()
+		.setOptions({
+			tooltipPosition: "auto",
+			showProgress: true,
+			exitOnOverlayClick: false,
+			exitOnEsc: true,
+			nextLabel: "Next",
+			prevLabel: "Back",
+			skipLabel: "Skip",
+			doneLabel: "Done"
+		})
+		.onchange(function () {
+			ga("send", "event", "tutorial", "next");
+		})
+		.onexit(function () {
+			ga("send", "event", "tutorial", "exit");
+		})
+		.oncomplete(function () {
+			ga("send", "event", "tutorial", "complete");
+			localStorage.setItem(this.ONBOARDING_STORAGE_KEY, String(this.ONBOARDING_VERSION));
+		}.bind(this))
+		.start();
 };
 
 DrawTogether.prototype.openFeedbackWindow = function openFeedbackWindow() {

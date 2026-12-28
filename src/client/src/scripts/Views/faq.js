@@ -10,6 +10,9 @@ Anondraw.prototype.createFaqPage = function createFaqPage () {
 		question: "What is anondraw?",
 		answer: "It's a website where you can draw or doodle in group with friends or strangers. Join one of the rooms and start drawing and collaborating with the group. The interactive drawing works on the iPad and other android tablets. You can also doodle on phones."
 	}, {
+		question: "What are the rules, content warning and license?",
+		answer: "Public rooms are shared with everyone and may contain NSFW (18+) content. If you do not feel comfortable with that, avoid public rooms.\nLicense: You give us the non-exclusive, transferable right to display and modify all content you create using this website. You also give everyone the Creative Commons share alike license for non commercial use.\nWe like to create, not destroy. Griefing will result in a ban of up to 10 years."
+	}, {
 		question: "How do I chat?",
 		answer: "There is a chat to the right or if you are on mobile you can click on the chat button."
 	}, {
