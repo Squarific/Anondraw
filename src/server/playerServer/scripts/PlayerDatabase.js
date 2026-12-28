@@ -1,4 +1,5 @@
 var SHA256 = require("crypto-js/sha256");
+var crypto = require("crypto");
 
 // Hardcoded list of ids of the people allowed to give unlimited reputation
 // Will be removed once the title system is in place
@@ -172,28 +173,72 @@ PlayerDatabase.prototype.deleteClickableArea = function deleteClickableArea(room
 };
 
 PlayerDatabase.prototype.createClickableArea = function createClickableArea(userid, room, x, y, width, height, url, callback) {
-	this.database.query("select count(*) as amountOfAreas from clickableareas left join premium on userid=owner where owner = ? AND userid is null AND room = ?", [userid, room], function (err, rows) {
+	this.database.getConnection(function (err, connection) {
 		if (err) {
-			console.log("Createclickablearea db error on countcheck", err, room, userid);
+			console.log("CREATECLICKABLEAREA CONNECTION DB ERROR", err, userid, room);
 			callback("Could not create clickable area");
 			return;
 		}
 
-		if (rows[0].amountOfAreas > 0) {
-			callback("Having more than one clickable area is premium only.");
-			return;
+		function rollback(message) {
+			connection.rollback(function () {
+				connection.release();
+				callback(message);
+			});
 		}
 
-		this.database.query("INSERT INTO clickableareas (owner, x, y, width, height, url, room) VALUES (?, ?, ?, ?, ?, ?, ?)", [userid, x, y, width, height, url, room], function (err) {
+		function commit() {
+			connection.commit(function (err) {
+				if (err) {
+					console.log("CREATECLICKABLEAREA COMMIT DB ERROR", err, userid, room);
+					rollback("Could not create clickable area because of a database issue. Please contact an admin.");
+					return;
+				}
+				connection.release();
+				callback(null);
+			});
+		}
+
+		connection.beginTransaction(function (err) {
 			if (err) {
-				console.log("CREATECLICKABLEAREA DB ERROR", err, userid, x, y, width, height, url, room);
+				connection.release();
+				console.log("CREATECLICKABLEAREA TRANSACTION DB ERROR", err, userid, room);
 				callback("Could not create clickable area because of a database issue. Please contact an admin.");
 				return;
 			}
 
-			callback(null);
+			connection.query("SELECT id FROM users WHERE id = ? FOR UPDATE", [userid], function (err, userRows) {
+				if (err || !userRows || !userRows.length) {
+					console.log("Createclickablearea db error locking user", err, room, userid);
+					rollback("Could not create clickable area");
+					return;
+				}
+
+				connection.query("SELECT COUNT(*) AS amountOfAreas FROM clickableareas LEFT JOIN premium ON premium.userid = clickableareas.owner WHERE clickableareas.owner = ? AND clickableareas.room = ? AND premium.userid IS NULL", [userid, room], function (err, rows) {
+					if (err) {
+						console.log("Createclickablearea db error on countcheck", err, room, userid);
+						rollback("Could not create clickable area");
+						return;
+					}
+
+					if (rows[0].amountOfAreas > 0) {
+						rollback("Having more than one clickable area is premium only.");
+						return;
+					}
+
+					connection.query("INSERT INTO clickableareas (owner, x, y, width, height, url, room) VALUES (?, ?, ?, ?, ?, ?, ?)", [userid, x, y, width, height, url, room], function (err) {
+						if (err) {
+							console.log("CREATECLICKABLEAREA DB ERROR", err, userid, x, y, width, height, url, room);
+							rollback("Could not create clickable area because of a database issue. Please contact an admin.");
+							return;
+						}
+
+						commit();
+					});
+				});
+			});
 		});
-	}.bind(this));
+	});
 };
 
 // Don't allow two votes
@@ -911,31 +956,69 @@ PlayerDatabase.prototype.forgot = function forgot(email, ip, code, callback) {
 	Callback(err, id, email)
 */
 PlayerDatabase.prototype.reset = function reset(code, pass, callback) {
-	// SET PASS, DISABLE CODE
-	this.database.query("SELECT id, users.email FROM users JOIN forgotkeys ON users.email = forgotkeys.email WHERE code = ? AND active = 1 AND created > ? - INTERVAL 1 DAY; UPDATE forgotkeys SET active = 0 WHERE code = ?", [code, new Date(), code], function (err, results) {
+	this.database.getConnection(function (err, connection) {
 		if (err) {
-			console.log("[RESET] DB ERROR 1:", err);
+			console.log("[RESET] CONNECTION DB ERROR:", err);
 			callback("Reset database error #1");
 			return;
 		}
 
-		var rows = results[0];
-
-		if (!rows || rows.length < 1) {
-			callback("Code does not exist or has already been used!");
-			return;
+		function rollback(message) {
+			connection.rollback(function () {
+				connection.release();
+				callback(message);
+			});
 		}
 
-		this.setPassword(rows[0].id, pass, function (err) {
+		connection.beginTransaction(function (err) {
 			if (err) {
-				console.log("[RESET] DB ERROR 2:", err);
-				callback("Reset database error #2");
+				connection.release();
+				console.log("[RESET] TRANSACTION DB ERROR:", err);
+				callback("Reset database error #1");
 				return;
 			}
 
-			callback(null, rows[0].id, rows[0].email);
+			connection.query("SELECT users.id, users.email FROM users JOIN forgotkeys ON users.email = forgotkeys.email WHERE forgotkeys.code = ? AND forgotkeys.active = 1 AND forgotkeys.created > ? - INTERVAL 1 DAY FOR UPDATE", [code, new Date()], function (err, rows) {
+				if (err) {
+					console.log("[RESET] DB ERROR 1:", err);
+					rollback("Reset database error #1");
+					return;
+				}
+
+				if (!rows || rows.length < 1) {
+					rollback("Code does not exist or has already been used!");
+					return;
+				}
+
+				connection.query("UPDATE forgotkeys SET active = 0 WHERE code = ?", [code], function (err) {
+					if (err) {
+						console.log("[RESET] DB ERROR 2:", err);
+						rollback("Reset database error #1");
+						return;
+					}
+
+					connection.query("UPDATE users SET pass = ? WHERE id = ?", [SHA256(pass).toString(), rows[0].id], function (err) {
+						if (err) {
+							console.log("[RESET] DB ERROR 3:", err);
+							rollback("Reset database error #2");
+							return;
+						}
+
+						connection.commit(function (err) {
+							if (err) {
+								console.log("[RESET] COMMIT DB ERROR:", err);
+								rollback("Reset database error #2");
+								return;
+							}
+
+							connection.release();
+							callback(null, rows[0].id, rows[0].email);
+						});
+					});
+				});
+			});
 		});
-	}.bind(this));
+	});
 };
 
 /*
@@ -1366,43 +1449,104 @@ PlayerDatabase.prototype.getPublicFavorites = function getPublicFavorites(room, 
 };
 
 PlayerDatabase.prototype.addFavorite = function addFavorite(userid, x, y, name, room, callback) {
-	this.database.query("SELECT COUNT(*) AS amountOfFavorites FROM favorites LEFT JOIN premium ON premium.userid = favorites.owner WHERE favorites.owner = ? AND favorites.room = ? AND premium.userid IS NULL",
-		[userid, room],
-		function (err, countRows) {
+	this.database.getConnection(function (err, connection) {
+		if (err) {
+			console.log("addFavorite connection database error", err, userid, room);
+			callback("Database error. Please contact an admin. (ADDFAVORITECOUNT)");
+			return;
+		}
+
+		function rollback(message) {
+			connection.rollback(function () {
+				connection.release();
+				callback(message);
+			});
+		}
+
+		function commit() {
+			connection.commit(function (err) {
+				if (err) {
+					console.log("addFavorite commit database error", err, userid, room);
+					rollback("Database error. Please contact an admin. (ADDFAVORITECOUNT)");
+					return;
+				}
+				connection.release();
+				callback(null);
+			});
+		}
+
+		connection.beginTransaction(function (err) {
 			if (err) {
+				connection.release();
+				console.log("addFavorite transaction database error", err, userid, room);
 				callback("Database error. Please contact an admin. (ADDFAVORITECOUNT)");
-				console.log("addFavorite favorite count database error", err);
 				return;
 			}
-			if (countRows && countRows[0] && countRows[0].amountOfFavorites >= 5) {
-				callback("Having more than 5 favorite locations is premium only!");
-				return;
-			}
-			this.database.query("SELECT * FROM favorites WHERE room = ? AND owner = ? AND x = ? AND y = ?",
-				[room, userid, x, y],
-				function (err, rows) {
+
+			connection.query("SELECT id FROM users WHERE id = ? FOR UPDATE", [userid], function (err, userRows) {
+				if (err || !userRows || !userRows.length) {
+					console.log("addFavorite user lock database error", err, userid, room);
+					rollback("Database error. Please contact an admin. (ADDFAVORITECOUNT)");
+					return;
+				}
+
+				connection.query("SELECT 1 FROM premium WHERE userid = ? LIMIT 1", [userid], function (err, premiumRows) {
 					if (err) {
-						callback("Database error. Please contact an admin. (ADDFAVORITEEXIST)");
-						console.log("addFavorite database error", err);
+						console.log("addFavorite premium lookup database error", err, userid, room);
+						rollback("Database error. Please contact an admin. (ADDFAVORITECOUNT)");
 						return;
 					}
-					if (rows.length > 0) {
-						if (rows[0]["name"] !== "")
-							callback("You've already created this favorite at " + x + "," + y + " named " + rows[0]["name"]);
-						else
-							callback("You've already created this favorite at " + x + "," + y);
-						return;
-					}
-					this.database.query("INSERT INTO favorites (owner, x, y, room, name) VALUES (?, ?, ?, ?, ?)",
-						[userid, x, y, room, name],
-						function (err, rows) {
-							callback(err);
-							return;
+
+					var isPremium = !!(premiumRows && premiumRows.length);
+					function checkExisting() {
+						connection.query("SELECT * FROM favorites WHERE room = ? AND owner = ? AND x = ? AND y = ?", [room, userid, x, y], function (err, rows) {
+							if (err) {
+								console.log("addFavorite database error", err);
+								rollback("Database error. Please contact an admin. (ADDFAVORITEEXIST)");
+								return;
+							}
+							if (rows.length > 0) {
+								if (rows[0]["name"] !== "")
+									rollback("You've already created this favorite at " + x + "," + y + " named " + rows[0]["name"]);
+								else
+									rollback("You've already created this favorite at " + x + "," + y);
+								return;
+							}
+
+							connection.query("INSERT INTO favorites (owner, x, y, room, name) VALUES (?, ?, ?, ?, ?)", [userid, x, y, room, name], function (err) {
+								if (err) {
+									console.log("addFavorite insert database error", err, userid, x, y, room);
+									rollback("Database error. Please contact an admin. (ADDFAVORITEEXIST)");
+									return;
+								}
+								commit();
+							});
 						});
-				}.bind(this)
-			);
-		}.bind(this)
-	);
+					}
+
+					if (isPremium) {
+						checkExisting();
+						return;
+					}
+
+					connection.query("SELECT COUNT(*) AS amountOfFavorites FROM favorites WHERE favorites.owner = ? AND favorites.room = ?",
+						[userid, room],
+						function (err, countRows) {
+							if (err) {
+								rollback("Database error. Please contact an admin. (ADDFAVORITECOUNT)");
+								console.log("addFavorite favorite count database error", err);
+								return;
+							}
+							if (countRows && countRows[0] && countRows[0].amountOfFavorites >= 5) {
+								rollback("Having more than 5 favorite locations is premium only!");
+								return;
+							}
+							checkExisting();
+						});
+				});
+			});
+		});
+	});
 };
 
 PlayerDatabase.prototype.insertRegionHistory = function insertRegionHistory(entries, callback) {
@@ -1525,74 +1669,126 @@ PlayerDatabase.prototype.getRegionHistory = function getRegionHistory(regionId, 
 };
 
 PlayerDatabase.prototype.addProtectedRegion = function addProtectedRegion(userid, from, to, room, callback) {
-	this.database.query("select count(*) as amountOfRegions from regions left join premium on userid=owner where owner = ? AND userid is null AND room = ?",
-		[userid, room],
-		function (err, rows) {
-			if (err) {
-				console.log("Add protected region amountcheck database error", userid, from, to, room);
-				callback("Could not create protected region, database error. Please contact an admin.");
+	var minX = Math.min(from[0], to[0]);
+	var minY = Math.min(from[1], to[1]);
+	var maxX = Math.max(from[0], to[0]);
+	var maxY = Math.max(from[1], to[1]);
+	var lockName = "region:" + crypto.createHash("sha1").update(String(room)).digest("hex");
+
+	this.database.getConnection(function (err, connection) {
+		if (err) {
+			console.log("Add protected region connection database error", err, userid, room);
+			callback("Could not create protected region, database error. Please contact an admin.");
+			return;
+		}
+
+		var lockAcquired = false;
+
+		function releaseLockThen(done) {
+			if (!lockAcquired) {
+				connection.release();
+				done();
 				return;
 			}
+			lockAcquired = false;
+			connection.query("SELECT RELEASE_LOCK(?)", [lockName], function () {
+				connection.release();
+				done();
+			});
+		}
 
-			if (rows[0].amountOfRegions > 0) { // amountOfRegions always equals 0 when user is premium
-				callback("Having more than one region is premium only!");
+		function rollback(message) {
+			connection.rollback(function () {
+				releaseLockThen(function () {
+					callback(message);
+				});
+			});
+		}
+
+		function commit() {
+			connection.commit(function (err) {
+				if (err) {
+					console.log("Add protected region commit database error", err, userid, room);
+					rollback("Could not create protected region, database error. Please contact an admin.");
+					return;
+				}
+				releaseLockThen(function () {
+					callback();
+				});
+			});
+		}
+
+		connection.query("SELECT GET_LOCK(?, 5) AS acquired", [lockName], function (err, lockRows) {
+			if (err || !lockRows || !lockRows.length || Number(lockRows[0].acquired) !== 1) {
+				connection.release();
+				console.log("Add protected region lock database error", err, userid, room);
+				callback("Could not create protected region right now, please try again.");
 				return;
 			}
+			lockAcquired = true;
 
-			var minX = Math.min(from[0], to[0]);
-			var minY = Math.min(from[1], to[1]);
+			connection.beginTransaction(function (err) {
+				if (err) {
+					console.log("Add protected region transaction database error", err, userid, room);
+					releaseLockThen(function () {
+						callback("Could not create protected region, database error. Please contact an admin.");
+					});
+					return;
+				}
 
-			var maxX = Math.max(from[0], to[0]);
-			var maxY = Math.max(from[1], to[1]);
-
-			var collisionString = "? < maxX AND ";
-			collisionString += "? > minX AND ";
-			collisionString += "? < maxY AND ";
-			collisionString += "? > minY";
-
-			this.database.query("SELECT * FROM regions WHERE owner != ? AND " + collisionString + " AND room = ?",
-				[userid, minX, maxX, minY, maxY, room],
-				function (err, rows) {
+				connection.query("SELECT COUNT(*) AS amountOfRegions FROM regions LEFT JOIN premium ON premium.userid = regions.owner WHERE regions.owner = ? AND regions.room = ? AND premium.userid IS NULL", [userid, room], function (err, rows) {
 					if (err) {
-						callback("Database error. Please contact an admin. (GETPREGIONOVERLAP)");
-						console.log("Get protected region overlap databse error", err);
+						console.log("Add protected region amountcheck database error", err, userid, from, to, room);
+						rollback("Could not create protected region, database error. Please contact an admin.");
 						return;
 					}
 
-					if (rows.length > 0) {
-						callback('Someone already claimed this region!');
+					if (rows[0].amountOfRegions > 0) {
+						rollback("Having more than one region is premium only!");
 						return;
 					}
 
-					var now = new Date();
-					this.database.query("INSERT INTO regions (owner, minX, minY, maxX, maxY, room, minRepAllowed, created, modified, modified_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [userid, minX, minY, maxX, maxY, room, DEFAULT_MIN_REGION_REP, now, now, userid], function (err, result) {
-						if (err) {
-							callback("Database error. Please contact an admin. (ADDPREGIONINSERT)");
-							console.log("Add protected region database error", err);
-							return;
-						}
-
-						var regionId = result.insertId;
-						this.insertRegionHistory([{
-							regionId: regionId,
-							room: room,
-							regionOwner: userid,
-							action: "created",
-							actorId: userid,
-							createdAt: now
-						}], function (historyErr) {
-							if (historyErr) {
-								console.log("Add protected region history error", historyErr, regionId, userid, room);
-								callback("Region was created, but its history could not be saved.");
+					connection.query("SELECT id FROM regions WHERE owner != ? AND ? < maxX AND ? > minX AND ? < maxY AND ? > minY AND room = ? LIMIT 1",
+						[userid, minX, maxX, minY, maxY, room],
+						function (err, rows) {
+							if (err) {
+								console.log("Get protected region overlap database error", err);
+								rollback("Database error. Please contact an admin. (GETPREGIONOVERLAP)");
 								return;
 							}
-							callback();
+
+							if (rows.length > 0) {
+								rollback("Someone already claimed this region!");
+								return;
+							}
+
+							var now = new Date();
+							connection.query("INSERT INTO regions (owner, minX, minY, maxX, maxY, room, minRepAllowed, created, modified, modified_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+								[userid, minX, minY, maxX, maxY, room, DEFAULT_MIN_REGION_REP, now, now, userid],
+								function (err, result) {
+									if (err) {
+										console.log("Add protected region database error", err);
+										rollback("Database error. Please contact an admin. (ADDPREGIONINSERT)");
+										return;
+									}
+
+									var regionId = result.insertId;
+									connection.query("INSERT INTO region_history (regionId, room, regionOwner, action, actorId, targetUserId, oldValue, newValue, createdAt) VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, ?)",
+										[regionId, room, userid, "created", userid, now],
+										function (err) {
+											if (err) {
+												console.log("Add protected region history error", err, regionId, userid, room);
+												rollback("Could not create protected region, database error. Please contact an admin.");
+												return;
+											}
+											commit();
+										});
+								});
 						});
-					}.bind(this));
-				}.bind(this)
-			);
-		}.bind(this)
-	);
+				});
+			});
+		});
+	});
 };
 
 PlayerDatabase.prototype.resetProtectedRegions = function resetProtectedRegions(userid, room, callback) {
