@@ -76,7 +76,13 @@ Network.prototype._joinGame = function _joinGame (override, callback) {
 
 	req.addEventListener("readystatechange", function (event) {
 		if (req.status == 200 && req.readyState == 4) {
-			var data = JSON.parse(req.responseText);
+			var data;
+			try {
+				data = JSON.parse(req.responseText);
+			} catch (e) {
+				callback("Invalid server response while creating gameroom.");
+				return;
+			}
 			if (data.error) {
 				callback(data.error);
 				return;
@@ -96,7 +102,13 @@ Network.prototype.getRooms = function getRooms (callback) {
 
 	req.addEventListener("readystatechange", function (event) {
 		if (req.status == 200 && req.readyState == 4) {
-			var data = JSON.parse(req.responseText);
+			var data;
+			try {
+				data = JSON.parse(req.responseText);
+			} catch (e) {
+				callback("Invalid server response while getting rooms.");
+				return;
+			}
 			if (data.error) {
 				callback(data.error);
 				return;
@@ -116,7 +128,13 @@ Network.prototype.getServerFromRoom = function getServerFromRoom (room, specific
 
 	req.addEventListener("readystatechange", function (event) {
 		if (req.status == 200 && req.readyState == 4) {
-			var data = JSON.parse(req.responseText);
+			var data;
+			try {
+				data = JSON.parse(req.responseText);
+			} catch (e) {
+				callback("There was an error trying to find a server to play on. Invalid server response.");
+				return;
+			}
 
 			if (data.error) {
 				callback("There was an error trying to find a server to play on. Server response: " + data.error);

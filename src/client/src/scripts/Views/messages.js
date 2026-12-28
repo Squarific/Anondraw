@@ -107,24 +107,26 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 				messageInput.focus();
 				messageInput.maxLength = 1024;
 				messageInput.addEventListener("keydown", function (event) {
-					if (event.keyCode == 13) {
-						this.messages.sendMessage(partner, messageInput.value, function (err, data) {
-							if (err) {
-								var message = messageContainer.appendChild(document.createElement("div"));
-								message.className = "message error";
-								message.appendChild(document.createTextNode("Could not send message: " + err));
-								console.log(err);
-								messageContainer.scrollTop = messageContainer.scrollHeight - messageContainer.getBoundingClientRect().height;
-								return;
-							}
-						});
-						
+					if (event.keyCode != 13) return;
+					var text = messageInput.value.trim();
+					if (!text) return;
+					messageInput.value = "";
+					this.messages.sendMessage(partner, text, function (err, data) {
+						if (err) {
+							if (!messageInput.value) messageInput.value = text;
+							var message = messageContainer.appendChild(document.createElement("div"));
+							message.className = "message error";
+							message.appendChild(document.createTextNode("Could not send message: " + err));
+							console.log(err);
+							messageContainer.scrollTop = messageContainer.scrollHeight - messageContainer.getBoundingClientRect().height;
+							return;
+						}
+
 						var message = messageContainer.appendChild(document.createElement("div"));
 						message.className = "message";
-						message.appendChild(document.createTextNode(messageInput.value));
-						messageInput.value = "";
+						message.appendChild(document.createTextNode(text));
 						messageContainer.scrollTop = messageContainer.scrollHeight - messageContainer.getBoundingClientRect().height;
-					}
+					});
 				}.bind(this));
 				
 				this.messages.getMessages(partner, undefined, function (err, data) {

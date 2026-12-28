@@ -172,7 +172,7 @@ fs.readFile("./images/background.png", function (err, transparentBytes) {
 			fs.readFile(folder + "/" + x + "_" + y + ".png", function (err, imgBytes) {
 				if (err) {
 					if (err.code !== "ENOENT") {
-						throw "Image load error: " + err;
+						console.log("Image load error:", err, folder, x, y);
 					}
 
 					callback(transparent);
