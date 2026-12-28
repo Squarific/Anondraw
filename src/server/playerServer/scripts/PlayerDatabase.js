@@ -72,6 +72,11 @@ PlayerDatabase.prototype.getUUID = function getUUID(userid, callback) {
 			return;
 		}
 
+		if (!result || !result[0]) {
+			callback("User not found.");
+			return;
+		}
+
 		callback(null, result[0].uuid.toString());
 	});
 };
