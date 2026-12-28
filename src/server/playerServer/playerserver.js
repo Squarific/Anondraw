@@ -1015,6 +1015,9 @@ var server = https.createServer(options, function (req, res) {
 				}
 
 				playerDatabase.sharePicture(user.id, id, story, type, function (err) {
+					if (err) {
+						fs.unlink("images/" + id + ".png", function () {});
+					}
 					res.end(JSON.stringify({ error: err, id: id }));
 				});
 			});
@@ -2196,14 +2199,20 @@ var server = https.createServer(options, function (req, res) {
 	}
 
 	if (parsedUrl.pathname == "/createprotectedregion") {
-		var from = parsedUrl.query.from || "";
-		from = from.split(',');
-
-		var to = parsedUrl.query.to || "";
-		to = to.split(',');
-
+		var rawFrom = parsedUrl.query.from;
+		var rawTo = parsedUrl.query.to;
 		var uKey = parsedUrl.query.uKey;
 		var room = parsedUrl.query.room;
+
+		if (typeof rawFrom !== "string" || typeof rawTo !== "string" || typeof room !== "string" || !room) {
+			res.end(JSON.stringify({
+				error: "From or to was not an array of length 2, format: from=5,4"
+			}));
+			return;
+		}
+
+		var from = rawFrom.split(',');
+		var to = rawTo.split(',');
 
 		if (from.length !== 2 || to.length !== 2) {
 			res.end(JSON.stringify({

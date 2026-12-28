@@ -659,7 +659,7 @@ Account.prototype.checkLogin = function checkLogin(callback) {
 Account.prototype.getReputationList = function getReputationList(callback) {
 	this.request("/getreputationlist", {}, this.parseData.bind(this, function (err, data) {
 		if (err || !data || data.error || data.err) {
-			callback(err || data.error || data.err, data);
+			callback(err || (data && (data.error || data.err)), data);
 			return;
 		}
 
