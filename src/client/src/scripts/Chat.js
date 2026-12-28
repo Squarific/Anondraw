@@ -470,17 +470,14 @@ Chat.prototype.addMessage = function addMessage (user, message, userid, socketid
 		this.playChime();
 	}
 	if (mentioned && typeof this.onMention === "function") this.onMention(user, message);
-	if(globalNotification){
-
+	if (globalNotification && typeof Notification !== "undefined") {
 		if (Notification.permission !== "granted")
 			Notification.requestPermission();
-		else {
-			if (document[this.hidden]) {
-				var notification = new Notification(user + ":", {
-					icon: 'http://www.anondraw.com/favicon.ico',
-					body: message,
-				});
-			}
+		else if (document[this.hidden]) {
+			new Notification(user + ":", {
+				icon: 'http://www.anondraw.com/favicon.ico',
+				body: message
+			});
 		}
 	}
 

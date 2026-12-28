@@ -101,7 +101,7 @@ memory (`Sessions.js`) and expire after 30 minutes of inactivity.
 | Method | Parameters | Response / effect |
 | --- | --- | --- |
 | `/getpermission` | `roomid` (owner user id), `uKey` | Returns `{err, level}` for the logged-in user in that owner's `user_*` room. |
-| `/setpermission` | `roomid`, `uKey`, `level` | Legacy room-permission write path; see the audit note below. |
+| `/setpermission` | `roomid` (owner user id), `userid` (target user id), `uKey` (owner), `level` 0–7 | Owner-only permission upsert; validates target user and bitmask level. |
 | `/getpermissionlist` | `roomid` | Returns permission rows joined with user names. |
 | `/getclickableareas` | `room` | `{error, areas}` from `clickableareas`. |
 | `/createclickablearea` | `uKey`, `room`, `x`, `y`, `width`, `height`, `url` | Enforces the free-account area limit and inserts a row. |
@@ -544,12 +544,16 @@ this change.
   `/closeroom` request errors and keeps a server's registered URL unchanged
   while sending `/closeroom`.
 - `setPermission` had an `UPDATE premissions` table-name typo and an unbound
-  query callback; both are fixed in `PlayerDatabase.js`. The legacy
-  `/setpermission` HTTP path still deserves a
-  dedicated review of its caller contract (it compares the authenticated user
-  id to the query string and does not read a `level` query parameter in
-  `playerserver.js`), so do not treat that endpoint as a complete permission
-  API yet.
+  query callback; both are fixed in `PlayerDatabase.js`. The `/setpermission`
+  HTTP path now validates that the caller owns `roomid`, requires a valid
+  `userid` target and level 0–7, and upserts atomically. The real-time
+  `setpermission` handler no longer references the undefined `socketId`
+  variable and checks room ownership/permission before forwarding.
+- The login query no longer relies on non-aggregated columns under
+  `GROUP BY` (fixes login under MySQL 8 `ONLY_FULL_GROUP_BY`), and the
+  message-list/message-pagination queries are compatible with strict grouping
+  and same-timestamp cursor ties. Client JSON/localStorage parse helpers were
+  also guarded against malformed data.
 - Mutating operations use GET query parameters in several internal endpoints,
   and shared secrets are sent in query strings. This matches the existing
   deployment and HTTPS setup, but future protocol versions should move writes

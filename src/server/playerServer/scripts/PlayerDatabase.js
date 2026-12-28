@@ -137,7 +137,7 @@ PlayerDatabase.prototype.setBio = function setBio(id, bio, callback) {
 };
 
 PlayerDatabase.prototype.getAllMods = function getAllMods(callback) {
-	this.database.query("SELECT * mods", [], function (err, result) {
+	this.database.query("SELECT * FROM usermods", [], function (err, result) {
 		if (err) {
 			console.log("GETALLMODS DB ERROR", err);
 			callback("Could not get mods. Please contact support.");
@@ -1049,11 +1049,10 @@ PlayerDatabase.prototype.banId = function banId(id, by, minutes, reason, callbac
 
 // callback(err, id)
 PlayerDatabase.prototype.login = function login(email, pass, callback) {
-	var query = "select id, email, max(enddate) as endban, reason";
-	query += " from users left join accountbans";
-	query += " on users.id = accountbans.userid";
-	query += " where email = ? AND pass = ?";
-	query += " group by id";
+	var query = "SELECT users.id, users.email, " +
+		"(SELECT MAX(accountbans.enddate) FROM accountbans WHERE accountbans.userid = users.id) AS endban, " +
+		"(SELECT accountbans.reason FROM accountbans WHERE accountbans.userid = users.id ORDER BY accountbans.enddate DESC LIMIT 1) AS reason " +
+		"FROM users WHERE users.email = ? AND users.pass = ? LIMIT 1";
 
 	this.database.query(query, [email, SHA256(pass).toString()], function (err, rows) {
 		if (err) {
@@ -1267,7 +1266,7 @@ PlayerDatabase.prototype.checkReferralRep = function checkReferralRep() {
 	query += "FROM users AS triggereduser ";
 	query += "INNER JOIN reputations ";
 	query += "    ON triggereduser.id = reputations.to_id ";
-	query += "GROUP BY reputations.to_id ";
+	query += "GROUP BY triggereduser.id, triggereduser.referral ";
 	query += "HAVING COUNT(reputations.to_id) > " + REFERRAL_CONFIRMED_REP;
 	query += "    AND EXISTS (SELECT * FROM users WHERE id = triggereduser.referral) ";
 	query += "    AND NOT EXISTS ( ";
@@ -1314,24 +1313,27 @@ PlayerDatabase.prototype.reputationList = function reputationList(id, callback) 
 };
 
 PlayerDatabase.prototype.setPermission = function setPermission(roomid, userid, level, callback) {
-	this.database.query("SELECT roomid FROM permissions WHERE roomid = ? AND userid = ?",
-		[roomid, userid], function (err, rows) {
-			if (err) {
-				callback(err);
-				return;
-			}
+	var cleanLevel = parseInt(level, 10);
+	if (isNaN(cleanLevel) || cleanLevel < 0 || cleanLevel > 7) {
+		callback("Invalid permission level.");
+		return;
+	}
 
-			if (rows.length > 1) {
-				console.log("PERMISSION ERROR: Too many rows", roomid, userid);
-				callback("An internal error occured. (Too many rows)");
-			} else if (rows.length == 1) {
-				this.database.query("UPDATE permissions SET level = ? WHERE roomid = ? AND userid = ?",
-					[level, roomid, userid], callback);
-			} else {
-				this.database.query("INSERT INTO permissions VALUES (?, ?, ?)",
-					[roomid, userid, level], callback);
-			}
-		}.bind(this));
+	this.database.query("SELECT id FROM users WHERE id = ? LIMIT 1", [userid], function (err, rows) {
+		if (err) {
+			callback(err);
+			return;
+		}
+		if (!rows || !rows.length) {
+			callback("User not found.");
+			return;
+		}
+
+		this.database.query("INSERT INTO permissions (roomid, userid, level) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE level = VALUES(level)",
+			[roomid, userid, cleanLevel], function (err) {
+				callback(err || null);
+			});
+	}.bind(this));
 };
 
 PlayerDatabase.prototype.getPermissionList = function getPermissionList(roomid, callback) {

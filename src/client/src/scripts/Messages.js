@@ -122,8 +122,8 @@ Messages.prototype.parseData = function parseData (callback, err, request) {
 		err = "JSON Parse error. Server response was: " + request.responseText;
 	}
 	
-	if (data.error) {
-		callback(data.error)						
+	if (data && data.error) {
+		callback(data.error);
 		return;
 	}
 
