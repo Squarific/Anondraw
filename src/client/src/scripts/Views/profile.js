@@ -59,7 +59,7 @@ Anondraw.prototype.createProfilePicture = function createProfilePicture (data, c
 	var profilePicContainer = container.appendChild(document.createElement("div"));
 	profilePicContainer.className = "profilepiccontainer";
 
-	if (this.account.id == data.id) {
+	if (data.isSelf || this.account.id == data.id) {
 		this.createProfileEditButton(data, profilePicContainer);
 	}
 
@@ -365,56 +365,350 @@ Anondraw.prototype.createProfileColumn = function createProfileColumn (data, con
 	column.className = "column";
 
 	this.createProfileBio(data, column);
+	this.createProfileFriendRequests(data, column);
+	this.createProfileFriends(data, column);
 	this.createProfileFriendAction(data, column);
 	this.createSendMessage(data, column);
 	this.createGeneralInfo(data, column);
 };
 
-Anondraw.prototype.createProfileFriendAction = function createProfileFriendAction (data, container) {
-	if (!this.account.uKey || this.account.id == data.id) return;
+Anondraw.prototype.createProfileFriendRequests = function createProfileFriendRequests (data, container) {
+	if (!this.account.uKey || (!data.isSelf && this.account.id != data.id)) return;
 
-	var button = container.appendChild(document.createElement("button"));
+	var self = this;
+	var panel = container.appendChild(document.createElement("div"));
+	panel.className = "bio friend-requests";
+
+	var title = panel.appendChild(document.createElement("h2"));
+	title.appendChild(document.createTextNode("Friend requests"));
+
+	var status = panel.appendChild(document.createElement("span"));
+	status.className = "friend-requests-status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
+
+	var lists = panel.appendChild(document.createElement("div"));
+	lists.className = "friend-requests-lists";
+
+	function setStatus (message, isError) {
+		status.textContent = message || "";
+		status.className = "friend-requests-status" + (isError ? " error" : "");
+	}
+
+	function updateOwnFriendCount (delta) {
+		var countNode = document.querySelector(".profile .friend-count-value");
+		if (countNode) {
+			var current = parseInt(countNode.textContent, 10);
+			if (!isNaN(current)) countNode.textContent = Math.max(0, current + delta);
+		}
+		if (delta > 0 && typeof self.refreshProfileFriends === "function") self.refreshProfileFriends();
+	}
+
+	function createRequestRow (item, kind, onChanged) {
+		var row = document.createElement("div");
+		row.className = "friend-request-item";
+
+		var link = row.appendChild(document.createElement("a"));
+		link.className = "friend-request-name";
+		link.href = "/profile/" + encodeURIComponent(item.id);
+		link.setAttribute("data-navigo", "");
+		link.textContent = item.last_username || ("User " + item.id);
+
+		var actions = row.appendChild(document.createElement("div"));
+		actions.className = "friend-request-actions";
+
+		function addAction (label, method, successMessage, delta) {
+			var button = actions.appendChild(document.createElement("button"));
+			button.type = "button";
+			button.className = "button friend-request-action";
+			button.textContent = label;
+			button.addEventListener("click", function () {
+				if (button.disabled) return;
+				var buttons = actions.querySelectorAll("button");
+				for (var k = 0; k < buttons.length; k++) buttons[k].disabled = true;
+				setStatus("", false);
+
+				self.account[method](item.id, function (err, response) {
+					for (var k = 0; k < buttons.length; k++) buttons[k].disabled = false;
+
+					if (err || !response || response.error) {
+						setStatus(err || (response && response.error) || "Could not update friend request.", true);
+						return;
+					}
+
+					if (delta) updateOwnFriendCount(delta);
+					setStatus(successMessage, false);
+					onChanged();
+				});
+			});
+		}
+
+		if (kind === "incoming") {
+			addAction("Accept", "acceptFriendRequest", "Friend request accepted.", 1);
+			addAction("Decline", "declineFriendRequest", "Friend request declined.", 0);
+		} else {
+			addAction("Cancel", "cancelFriendRequest", "Friend request canceled.", 0);
+		}
+
+		return row;
+	}
+
+	function render (result) {
+		lists.textContent = "";
+		var incoming = (result && result.incoming) || [];
+		var outgoing = (result && result.outgoing) || [];
+
+		if (!incoming.length && !outgoing.length) {
+			var empty = lists.appendChild(document.createElement("div"));
+			empty.className = "friend-request-empty";
+			empty.textContent = "No pending friend requests.";
+			return;
+		}
+
+		function renderGroup (headingText, items, kind) {
+			if (!items.length) return;
+			var group = lists.appendChild(document.createElement("div"));
+			group.className = "friend-request-group";
+			var heading = group.appendChild(document.createElement("h3"));
+			heading.textContent = headingText + " (" + items.length + ")";
+			for (var k = 0; k < items.length; k++) group.appendChild(createRequestRow(items[k], kind, load));
+		}
+
+		renderGroup("Incoming", incoming, "incoming");
+		renderGroup("Outgoing", outgoing, "outgoing");
+		if (self.router && self.router.updatePageLinks) self.router.updatePageLinks();
+	}
+
+	function load () {
+		self.account.getFriendRequests(function (err, result) {
+			if (err || !result || result.error) {
+				setStatus(err || (result && result.error) || "Could not load friend requests.", true);
+				return;
+			}
+			render(result);
+		});
+	}
+
+	load();
+};
+
+Anondraw.prototype.createProfileFriends = function createProfileFriends (data, container) {
+	if (!this.account.uKey || (!data.isSelf && this.account.id != data.id)) return;
+
+	var self = this;
+	var panel = container.appendChild(document.createElement("div"));
+	panel.className = "bio profile-friends";
+
+	var title = panel.appendChild(document.createElement("h2"));
+	title.appendChild(document.createTextNode("Friends"));
+
+	var status = panel.appendChild(document.createElement("span"));
+	status.className = "profile-friends-status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
+
+	var list = panel.appendChild(document.createElement("div"));
+	list.className = "profile-friends-list";
+
+	function setStatus (message, isError) {
+		status.textContent = message || "";
+		status.className = "profile-friends-status" + (isError ? " error" : "");
+	}
+
+	function updateOwnFriendCount (delta) {
+		var countNode = document.querySelector(".profile .friend-count-value");
+		if (!countNode) return;
+		var current = parseInt(countNode.textContent, 10);
+		if (!isNaN(current)) countNode.textContent = Math.max(0, current + delta);
+	}
+
+	function render (friends) {
+		list.textContent = "";
+		if (!friends.length) {
+			var empty = list.appendChild(document.createElement("div"));
+			empty.className = "profile-friends-empty";
+			empty.textContent = "No friends yet.";
+			return;
+		}
+
+		for (var k = 0; k < friends.length; k++) {
+			(function (friend) {
+				var row = list.appendChild(document.createElement("div"));
+				row.className = "profile-friend-item";
+
+				var link = row.appendChild(document.createElement("a"));
+				link.className = "profile-friend-name";
+				link.href = "/profile/" + encodeURIComponent(friend.id);
+				link.setAttribute("data-navigo", "");
+				link.textContent = friend.last_username || ("User " + friend.id);
+				if (friend.last_online) link.title = "Last online: " + new Date(friend.last_online).toLocaleString();
+
+				var actions = row.appendChild(document.createElement("div"));
+				actions.className = "profile-friend-actions";
+
+				var removeButton = actions.appendChild(document.createElement("button"));
+				removeButton.type = "button";
+				removeButton.className = "profile-friend-remove";
+				removeButton.textContent = "Remove";
+				removeButton.addEventListener("click", function () {
+					if (removeButton.disabled) return;
+					removeButton.disabled = true;
+					setStatus("", false);
+					self.account.removeFriend(friend.id, function (err, response) {
+						removeButton.disabled = false;
+						if (err || !response || response.error) {
+							setStatus(err || (response && response.error) || "Could not remove friend.", true);
+							return;
+						}
+						updateOwnFriendCount(-1);
+						setStatus("Friend removed.", false);
+						load();
+					});
+				});
+			})(friends[k]);
+		}
+
+		if (self.router && self.router.updatePageLinks) self.router.updatePageLinks();
+	}
+
+	function load () {
+		self.account.getFriendList(function (err, result) {
+			if (err || !result || result.error) {
+				setStatus(err || (result && result.error) || "Could not load friends.", true);
+				return;
+			}
+			render(result.friendlist || []);
+		});
+	}
+
+	this.refreshProfileFriends = load;
+	load();
+};
+
+Anondraw.prototype.createProfileFriendAction = function createProfileFriendAction (data, container) {
+	if (!this.account.uKey || data.isSelf || this.account.id == data.id) return;
+
+	var actions = container.appendChild(document.createElement("div"));
+	actions.className = "friend-action-buttons";
+
+	var button = actions.appendChild(document.createElement("button"));
 	button.type = "button";
 	button.className = "button sendmessage friendbutton";
+
+	var declineButton = actions.appendChild(document.createElement("button"));
+	declineButton.type = "button";
+	declineButton.className = "button sendmessage frienddeclinebutton";
+	declineButton.textContent = "Decline";
 
 	var status = container.appendChild(document.createElement("span"));
 	status.className = "friendstatus";
 	status.setAttribute("role", "status");
 	status.setAttribute("aria-live", "polite");
 
-	function updateButton () {
-		button.textContent = data.isFriend ? "Remove friend" : "Add friend";
+	function setStatus (message, isError) {
+		status.className = "friendstatus" + (isError ? " error" : "");
+		status.textContent = message || "";
 	}
 
-	updateButton();
+	function updateActions () {
+		declineButton.style.display = "none";
+		if (data.isFriend) {
+			button.textContent = "Remove friend";
+		} else if (data.friendRequestIncoming) {
+			button.textContent = "Accept friend request";
+			declineButton.style.display = "";
+		} else if (data.friendRequestOutgoing) {
+			button.textContent = "Cancel request";
+		} else {
+			button.textContent = "Add friend";
+		}
+	}
 
-	button.addEventListener("click", function () {
+	function updateFriendCount (delta) {
+		data.friendCount = Math.max(0, (data.friendCount || 0) + delta);
+		var countNode = document.querySelector(".profile .friend-count-value");
+		if (countNode) countNode.textContent = data.friendCount;
+	}
+
+	function setBusy (busy) {
+		button.classList.toggle("friendbutton-busy", busy);
+		button.disabled = busy;
+		declineButton.disabled = busy;
+	}
+
+	function callAction (method, callback) {
 		if (button.classList.contains("friendbutton-busy")) return;
+		setBusy(true);
+		setStatus("", false);
 
-		button.classList.add("friendbutton-busy");
-		button.disabled = true;
-		status.className = "friendstatus";
-		status.textContent = "";
-
-		var action = data.isFriend ? "removeFriend" : "addFriend";
-		this.account[action](data.id, function (err, response) {
-			button.classList.remove("friendbutton-busy");
-			button.disabled = false;
+		this.account[method](data.id, function (err, response) {
+			setBusy(false);
 
 			if (err || !response || response.error) {
-				status.className = "friendstatus error";
-				status.textContent = err || (response && response.error) || "Could not update friend.";
+				setStatus(err || (response && response.error) || "Could not update friend.", true);
 				return;
 			}
 
-			data.isFriend = !data.isFriend;
-			data.friendCount = Math.max(0, (data.friendCount || 0) + (data.isFriend ? 1 : -1));
-			updateButton();
-
-			var countNode = document.querySelector(".profile .friend-count-value");
-			if (countNode) countNode.textContent = data.friendCount;
-			status.textContent = data.isFriend ? "Friend added." : "Friend removed.";
+			callback(response);
 		}.bind(this));
+	}
+
+	updateActions();
+	if (!data.isFriend && data.friendRequestIncoming) {
+		setStatus("This user sent you a friend request.", false);
+	} else if (!data.isFriend && data.friendRequestOutgoing) {
+		setStatus("Request sent.", false);
+	}
+
+	button.addEventListener("click", function () {
+		if (data.isFriend) {
+			callAction.call(this, "removeFriend", function () {
+				data.isFriend = false;
+				data.friendRequestIncoming = false;
+				data.friendRequestOutgoing = false;
+				updateFriendCount(-1);
+				updateActions();
+				setStatus("Friend removed.", false);
+			});
+		} else if (data.friendRequestIncoming) {
+			callAction.call(this, "acceptFriendRequest", function () {
+				data.isFriend = true;
+				data.friendRequestIncoming = false;
+				data.friendRequestOutgoing = false;
+				updateFriendCount(1);
+				updateActions();
+				setStatus("Friend request accepted.", false);
+			});
+		} else if (data.friendRequestOutgoing) {
+			callAction.call(this, "cancelFriendRequest", function () {
+				data.friendRequestOutgoing = false;
+				updateActions();
+				setStatus("Friend request canceled.", false);
+			});
+		} else {
+			callAction.call(this, "addFriend", function (response) {
+				if (response.status === "friends") {
+					data.isFriend = true;
+					data.friendRequestIncoming = false;
+					data.friendRequestOutgoing = false;
+					updateFriendCount(1);
+					updateActions();
+					setStatus("Friend added.", false);
+				} else {
+					data.friendRequestOutgoing = true;
+					updateActions();
+					setStatus("Friend request sent.", false);
+				}
+			});
+		}
+	}.bind(this));
+
+	declineButton.addEventListener("click", function () {
+		callAction.call(this, "declineFriendRequest", function () {
+			data.friendRequestIncoming = false;
+			updateActions();
+			setStatus("Friend request declined.", false);
+		});
 	}.bind(this));
 };
 

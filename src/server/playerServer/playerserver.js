@@ -624,8 +624,8 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		playerDatabase.addFriend(addFriendUser.id, friendId, function (err) {
-			res.end(JSON.stringify({ error: err }));
+		playerDatabase.addFriend(addFriendUser.id, friendId, function (err, result) {
+			res.end(JSON.stringify({ error: err, status: result && result.status }));
 		});
 		return;
 	}
@@ -642,8 +642,83 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		playerDatabase.removeFriend(removeFriendUser.id, removeFriendId, function (err) {
-			res.end(JSON.stringify({ error: err }));
+		playerDatabase.removeFriend(removeFriendUser.id, removeFriendId, function (err, result) {
+			res.end(JSON.stringify({ error: err, status: result && result.status }));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/acceptfriendrequest") {
+		var acceptFriendUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		var acceptFriendId = parsePositiveInt(parsedUrl.query.friendid);
+		if (!acceptFriendUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		if (!acceptFriendId) {
+			res.end(JSON.stringify({ error: "Friend request not found." }));
+			return;
+		}
+
+		playerDatabase.acceptFriendRequest(acceptFriendUser.id, acceptFriendId, function (err, result) {
+			res.end(JSON.stringify({ error: err, status: result && result.status }));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/declinefriendrequest") {
+		var declineFriendUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		var declineFriendId = parsePositiveInt(parsedUrl.query.friendid);
+		if (!declineFriendUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		if (!declineFriendId) {
+			res.end(JSON.stringify({ error: "Friend request not found." }));
+			return;
+		}
+
+		playerDatabase.declineFriendRequest(declineFriendUser.id, declineFriendId, function (err, result) {
+			res.end(JSON.stringify({ error: err, status: result && result.status }));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/cancelfriendrequest") {
+		var cancelFriendUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		var cancelFriendId = parsePositiveInt(parsedUrl.query.friendid);
+		if (!cancelFriendUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		if (!cancelFriendId) {
+			res.end(JSON.stringify({ error: "Friend request not found." }));
+			return;
+		}
+
+		playerDatabase.cancelFriendRequest(cancelFriendUser.id, cancelFriendId, function (err, result) {
+			res.end(JSON.stringify({ error: err, status: result && result.status }));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/getfriendrequests") {
+		var getFriendRequestsUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		if (!getFriendRequestsUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+
+		playerDatabase.getFriendRequests(getFriendRequestsUser.id, function (err, result) {
+			if (err) {
+				res.end(JSON.stringify({ error: err }));
+				return;
+			}
+
+			res.end(JSON.stringify({
+				incoming: result.incoming,
+				outgoing: result.outgoing
+			}));
 		});
 		return;
 	}

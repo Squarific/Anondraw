@@ -20,6 +20,29 @@ function PlayerDatabase(database) {
 	this.database = database;
 }
 
+function getFriendRelationship(queryable, viewerId, targetId, callback) {
+	queryable.query(
+		"SELECT " +
+		"(SELECT COUNT(*) FROM friendlist WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?)) AS isFriend, " +
+		"(SELECT COUNT(*) FROM friend_requests WHERE from_id = ? AND to_id = ?) AS outgoingRequest, " +
+		"(SELECT COUNT(*) FROM friend_requests WHERE from_id = ? AND to_id = ?) AS incomingRequest",
+		[viewerId, targetId, targetId, viewerId, viewerId, targetId, targetId, viewerId],
+		function (err, rows) {
+			if (err) {
+				callback(err);
+				return;
+			}
+
+			var row = (rows && rows[0]) || {};
+			callback(null, {
+				isFriend: Number(row.isFriend) > 0,
+				outgoingRequest: Number(row.outgoingRequest) > 0,
+				incomingRequest: Number(row.incomingRequest) > 0
+			});
+		}
+	);
+}
+
 // Callback(err, banned, {
 //	  enddate: enddate,
 //    reason: reason
@@ -46,6 +69,11 @@ PlayerDatabase.prototype.getUUID = function getUUID(userid, callback) {
 		if (err) {
 			console.log("GETUUID DB ERROR", err, userid);
 			callback("Getting UUID failed");
+			return;
+		}
+
+		if (!result || !result[0]) {
+			callback("User not found.");
 			return;
 		}
 
@@ -210,21 +238,26 @@ PlayerDatabase.prototype.getProfileData = function getProfileData(userid, viewer
 		}
 
 		var profile = rows[0];
+		profile.isSelf = !!(viewerId && viewerId == userid);
 		profile.isFriend = false;
+		profile.friendRequestIncoming = false;
+		profile.friendRequestOutgoing = false;
 
 		if (!viewerId || viewerId == userid) {
 			callback(null, profile);
 			return;
 		}
 
-		this.database.query("SELECT 1 FROM friendlist WHERE from_id = ? AND to_id = ? LIMIT 1", [viewerId, userid], function (err, friendRows) {
+		getFriendRelationship(this.database, viewerId, userid, function (err, relationship) {
 			if (err) {
 				console.log("GETPROFILEDATA FRIEND DB ERROR", err, userid, viewerId);
 				callback("Database error, couldn't get profile.");
 				return;
 			}
 
-			profile.isFriend = !!(friendRows && friendRows.length);
+			profile.isFriend = relationship.isFriend;
+			profile.friendRequestOutgoing = relationship.outgoingRequest;
+			profile.friendRequestIncoming = relationship.incomingRequest;
 			callback(null, profile);
 		});
 	}.bind(this));
@@ -608,41 +641,261 @@ PlayerDatabase.prototype.addFriend = function addFriend(userid, friendid, callba
 		return;
 	}
 
-	this.database.query("SELECT id FROM users WHERE id = ?", [friendid], function (err, rows) {
+	this.database.getConnection(function (err, connection) {
 		if (err) {
-			console.log("ADDFRIEND USER DB ERROR", err, userid, friendid);
-			callback("Could not add friend, a database error occured.");
+			console.log("ADDFRIEND CONNECTION DB ERROR", err, userid, friendid);
+			callback("Could not send friend request, a database error occured.");
 			return;
 		}
 
-		if (!rows || !rows[0]) {
-			callback("User not found.");
-			return;
+		function rollback(message) {
+			connection.rollback(function () {
+				connection.release();
+				callback(message);
+			});
 		}
 
-		var now = new Date();
-		this.database.query("INSERT INTO friendlist (from_id, to_id, friendtime) SELECT ?, ?, ? FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM friendlist WHERE from_id = ? AND to_id = ?); INSERT INTO friendlist (from_id, to_id, friendtime) SELECT ?, ?, ? FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM friendlist WHERE from_id = ? AND to_id = ?);", [userid, friendid, now, userid, friendid, friendid, userid, now, friendid, userid], function (err) {
+		function commit(result) {
+			connection.commit(function (err) {
+				if (err) {
+					console.log("ADDFRIEND COMMIT DB ERROR", err, userid, friendid);
+					rollback("Could not send friend request, a database error occured.");
+					return;
+				}
+
+				connection.release();
+				callback(null, result);
+			});
+		}
+
+		connection.beginTransaction(function (err) {
 			if (err) {
-				console.log("ADDFRIEND DB ERROR", err, userid, friendid);
-				callback("Could not add friend, a database error occured.");
+				console.log("ADDFRIEND TRANSACTION DB ERROR", err, userid, friendid);
+				connection.release();
+				callback("Could not send friend request, a database error occured.");
 				return;
 			}
 
-			callback(null);
+			connection.query("SELECT id FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE", [userid, friendid], function (err, userRows) {
+				if (err) {
+					console.log("ADDFRIEND USER DB ERROR", err, userid, friendid);
+					rollback("Could not send friend request, a database error occured.");
+					return;
+				}
+
+				if (!userRows || userRows.length < 2) {
+					rollback("User not found.");
+					return;
+				}
+
+				getFriendRelationship(connection, userid, friendid, function (err, relationship) {
+					if (err) {
+						console.log("ADDFRIEND RELATIONSHIP DB ERROR", err, userid, friendid);
+						rollback("Could not send friend request, a database error occured.");
+						return;
+					}
+
+					if (relationship.isFriend) {
+						rollback("You are already friends with this user.");
+						return;
+					}
+
+					if (relationship.incomingRequest) {
+						connection.query("DELETE FROM friend_requests WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?)", [userid, friendid, friendid, userid], function (err) {
+							if (err) {
+								console.log("ADDFRIEND CROSSING DELETE DB ERROR", err, userid, friendid);
+								rollback("Could not send friend request, a database error occured.");
+								return;
+							}
+
+							var now = new Date();
+							connection.query("INSERT IGNORE INTO friendlist (from_id, to_id, friendtime) VALUES (?, ?, ?), (?, ?, ?)", [userid, friendid, now, friendid, userid, now], function (err) {
+								if (err) {
+									console.log("ADDFRIEND CROSSING INSERT DB ERROR", err, userid, friendid);
+									rollback("Could not send friend request, a database error occured.");
+									return;
+								}
+
+								commit({ status: "friends" });
+							});
+						});
+						return;
+					}
+
+					if (relationship.outgoingRequest) {
+						rollback("Friend request already sent.");
+						return;
+					}
+
+					connection.query("INSERT INTO friend_requests (from_id, to_id, created) VALUES (?, ?, ?)", [userid, friendid, new Date()], function (err) {
+						if (err) {
+							console.log("ADDFRIEND INSERT DB ERROR", err, userid, friendid);
+							rollback("Could not send friend request, a database error occured.");
+							return;
+						}
+
+						commit({ status: "requested" });
+					});
+				});
+			});
 		});
-	}.bind(this));
+	});
+};
+
+PlayerDatabase.prototype.acceptFriendRequest = function acceptFriendRequest(userid, friendid, callback) {
+	if (userid == friendid) {
+		callback("Friend request not found.");
+		return;
+	}
+
+	this.database.getConnection(function (err, connection) {
+		if (err) {
+			console.log("ACCEPTFRIEND CONNECTION DB ERROR", err, userid, friendid);
+			callback("Could not accept friend request, a database error occured.");
+			return;
+		}
+
+		function rollback(message) {
+			connection.rollback(function () {
+				connection.release();
+				callback(message);
+			});
+		}
+
+		function commit() {
+			connection.commit(function (err) {
+				if (err) {
+					console.log("ACCEPTFRIEND COMMIT DB ERROR", err, userid, friendid);
+					rollback("Could not accept friend request, a database error occured.");
+					return;
+				}
+
+				connection.release();
+				callback(null, { status: "friends" });
+			});
+		}
+
+		connection.beginTransaction(function (err) {
+			if (err) {
+				console.log("ACCEPTFRIEND TRANSACTION DB ERROR", err, userid, friendid);
+				connection.release();
+				callback("Could not accept friend request, a database error occured.");
+				return;
+			}
+
+			connection.query("SELECT id FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE", [userid, friendid], function (err, userRows) {
+				if (err) {
+					console.log("ACCEPTFRIEND USER DB ERROR", err, userid, friendid);
+					rollback("Could not accept friend request, a database error occured.");
+					return;
+				}
+
+				if (!userRows || userRows.length < 2) {
+					rollback("Friend request not found.");
+					return;
+				}
+
+				getFriendRelationship(connection, userid, friendid, function (err, relationship) {
+					if (err) {
+						console.log("ACCEPTFRIEND RELATIONSHIP DB ERROR", err, userid, friendid);
+						rollback("Could not accept friend request, a database error occured.");
+						return;
+					}
+
+					if (!relationship.incomingRequest && !relationship.isFriend) {
+						rollback("Friend request not found.");
+						return;
+					}
+
+					connection.query("DELETE FROM friend_requests WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?)", [userid, friendid, friendid, userid], function (err) {
+						if (err) {
+							console.log("ACCEPTFRIEND DELETE REQUEST DB ERROR", err, userid, friendid);
+							rollback("Could not accept friend request, a database error occured.");
+							return;
+						}
+
+						if (relationship.isFriend) {
+							commit();
+							return;
+						}
+
+						var now = new Date();
+						connection.query("INSERT IGNORE INTO friendlist (from_id, to_id, friendtime) VALUES (?, ?, ?), (?, ?, ?)", [userid, friendid, now, friendid, userid, now], function (err) {
+							if (err) {
+								console.log("ACCEPTFRIEND INSERT FRIEND DB ERROR", err, userid, friendid);
+								rollback("Could not accept friend request, a database error occured.");
+								return;
+							}
+
+							commit();
+						});
+					});
+				});
+			});
+		});
+	});
+};
+
+PlayerDatabase.prototype.declineFriendRequest = function declineFriendRequest(userid, friendid, callback) {
+	this.database.query("DELETE FROM friend_requests WHERE from_id = ? AND to_id = ?", [friendid, userid], function (err) {
+		if (err) {
+			console.log("DECLINEFRIEND DB ERROR", err, userid, friendid);
+			callback("Could not decline friend request, a database error occured.");
+			return;
+		}
+
+		callback(null, { status: "none" });
+	});
+};
+
+PlayerDatabase.prototype.cancelFriendRequest = function cancelFriendRequest(userid, friendid, callback) {
+	this.database.query("DELETE FROM friend_requests WHERE from_id = ? AND to_id = ?", [userid, friendid], function (err) {
+		if (err) {
+			console.log("CANCELFRIEND DB ERROR", err, userid, friendid);
+			callback("Could not cancel friend request, a database error occured.");
+			return;
+		}
+
+		callback(null, { status: "none" });
+	});
 };
 
 PlayerDatabase.prototype.removeFriend = function removeFriend(userid, friendid, callback) {
-	this.database.query("DELETE FROM friendlist WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?)", [userid, friendid, friendid, userid], function (err) {
+	this.database.query("DELETE FROM friendlist WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?); DELETE FROM friend_requests WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?);", [userid, friendid, friendid, userid, userid, friendid, friendid, userid], function (err) {
 		if (err) {
 			console.log("REMOVEFRIEND DB ERROR", err, userid, friendid);
 			callback("Could not remove friend, a database error occured.");
 			return;
 		}
 
-		callback(null);
+		callback(null, { status: "none" });
 	});
+};
+
+PlayerDatabase.prototype.getFriendRequests = function getFriendRequests(userid, callback) {
+	var incomingQuery = "SELECT u.id, u.last_username, r.created FROM friend_requests r JOIN users u ON u.id = r.from_id WHERE r.to_id = ? ORDER BY r.created DESC, u.id ASC";
+	var outgoingQuery = "SELECT u.id, u.last_username, r.created FROM friend_requests r JOIN users u ON u.id = r.to_id WHERE r.from_id = ? ORDER BY r.created DESC, u.id ASC";
+
+	this.database.query(incomingQuery, [userid], function (err, incoming) {
+		if (err) {
+			console.log("GETFRIENDREQUESTS INCOMING DB ERROR", err, userid);
+			callback("Could not load friend requests, a database error occured.");
+			return;
+		}
+
+		this.database.query(outgoingQuery, [userid], function (err, outgoing) {
+			if (err) {
+				console.log("GETFRIENDREQUESTS OUTGOING DB ERROR", err, userid);
+				callback("Could not load friend requests, a database error occured.");
+				return;
+			}
+
+			callback(null, {
+				incoming: incoming || [],
+				outgoing: outgoing || []
+			});
+		});
+	}.bind(this));
 };
 
 PlayerDatabase.prototype.forgot = function forgot(email, ip, code, callback) {
@@ -860,9 +1113,9 @@ PlayerDatabase.prototype.setOnline = function setOnline(id) {
 
 PlayerDatabase.prototype.friendList = function friendList(id, callback) {
 	// TODO: reputation and premium level
-	var query = "SELECT u.last_username, u.last_online FROM friendlist ";
+	var query = "SELECT u.id, u.last_username, u.last_online FROM friendlist ";
 	query += "JOIN users u ON to_id = u.id ";
-	query += "WHERE from_id = ?";
+	query += "WHERE from_id = ? ORDER BY u.last_online DESC, u.last_username ASC";
 
 	this.database.query(query, id, callback);
 };

@@ -11,7 +11,7 @@ code and, where added by this audit, by natural primary/unique keys.
 | --- | --- |
 | `data/start/database.sql` | Main fresh-database initialization (accounts, social, feed, favorites, regions, messages, moderation, contest automation and seeded historical contest winners) |
 | `data/start/siteplugins.sql` | Brightfox `plugins` and `versions` tables in the same database |
-| `data/migrations/*.sql` | Incremental changes for existing databases; apply in filename order. The current set covers favorite visibility, region creation/modification metadata and history, feed features, contest automation and linked members, and schema constraints |
+| `data/migrations/*.sql` | Incremental changes for existing databases; apply in filename order. The current set covers favorite visibility, region creation/modification metadata and history, feed features, contest automation and linked members, schema constraints, and friend requests |
 
 Docker's MySQL entrypoint runs `data/start/*.sql` only when initializing an
 empty data directory. It does **not** run `data/migrations/`. The Brightfox
@@ -27,7 +27,8 @@ fresh initialization copy is the one under this repository's `data/start/`.
 | `users` | `id` PK; `email` unique; `uuid` BINARY(16) | `pass` stores a SHA-256 hex digest. `uuid` is filled by the `before_insert_anondrawusers` trigger using `UUID_TO_BIN(uuid())`. Profile fields and last-online timestamps are updated in place. |
 | `premium` | index on `userid` | Premium/member levels; `level` is read by the player server and real-time server to gate premium features. |
 | `reputations` | `id` PK; indexes on `(to_id, from_id)` and `(from_id, to_id)` | Reputation rows; absence of a unique key is intentional because configured moderators may give multiple reputation entries. `weight` sums into profile reputation; `source` distinguishes normal/premium/referral/bounty. |
-| `friendlist` | PK `(from_id, to_id)` | Symmetric friendships are stored as two directed rows. The player server inserts/removes both directions. The PK plus reverse index `(to_id, from_id)` replaces unbounded duplicate rows. |
+| `friendlist` | PK `(from_id, to_id)` | Symmetric friendships are stored as two directed rows. The player server inserts/removes both directions. The PK plus reverse index `(to_id, from_id)` replaces unbounded duplicate rows. Existing friendship rows remain accepted friends when friend requests are introduced. |
+| `friend_requests` | PK `(from_id, to_id)`; `(to_id, created)` index | Directed pending friend requests with a creation timestamp. Sending creates a request; accepting creates both `friendlist` rows and removes both request directions in one transaction; declining/canceling deletes the directed request; crossing requests auto-accept. Unfriending removes the friendship and any pending request between the two users. |
 | `messages` | PK `id`; `(fromId, toId, send, id)` and `(toId, fromId, send, id)` indexes; `send` index | Private messages. `isRead` is `BIT NOT NULL DEFAULT 0`; `id` is now the real primary key instead of a non-unique index. |
 | `forgotkeys` | `code` unique | Password-reset codes with `active` flag and creation time. |
 | `ipbans` | index on `(ip, enddate)`; `banned_by` index | IP ban records used by `/isbanned` and `/kickban`. Multiple ban records per IP are allowed. |
@@ -153,6 +154,7 @@ first on production, and verify with:
 
 ```sql
 SHOW CREATE TABLE friendlist;
+SHOW CREATE TABLE friend_requests;
 SHOW CREATE TABLE permissions;
 SHOW CREATE TABLE regions_permissions;
 SHOW CREATE TABLE favorites;

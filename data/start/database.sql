@@ -93,6 +93,14 @@ CREATE TABLE IF NOT EXISTS friendlist (
     INDEX(to_id, from_id)
 );
 
+CREATE TABLE IF NOT EXISTS friend_requests (
+    from_id INT UNSIGNED NOT NULL,
+    to_id INT UNSIGNED NOT NULL,
+    created DATETIME NOT NULL,
+    PRIMARY KEY(from_id, to_id),
+    INDEX(to_id, created)
+);
+
 CREATE TABLE IF NOT EXISTS premium (
     userid INT UNSIGNED,
     startdate DATETIME,
