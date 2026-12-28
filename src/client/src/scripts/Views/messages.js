@@ -62,9 +62,15 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 				}
 				
 				if (!found) {
+					var paramsUsername = params.username || "";
+					try {
+						paramsUsername = decodeURIComponent(paramsUsername);
+					} catch (e) {
+						paramsUsername = String(paramsUsername);
+					}
 					data.list.unshift({
 						partner: params.id,
-						last_username: decodeURIComponent(params.username)
+						last_username: paramsUsername
 					});
 				}
 			}

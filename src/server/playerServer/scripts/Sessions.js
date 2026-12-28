@@ -69,6 +69,15 @@ Sessions.prototype.logout = function logout (uKey) {
 	}
 };
 
+Sessions.prototype.logoutUser = function logoutUser (id) {
+	for (var k = 0; k < this.loggedInUsers.length; k++) {
+		if (this.loggedInUsers[k].id == id) {
+			this.loggedInUsers.splice(k, 1);
+			k--;
+		}
+	}
+};
+
 Sessions.prototype.loggedIn = function loggedIn (uKey) {
 	for (var k = 0; k < this.loggedInUsers.length; k++) {
 		if (this.loggedInUsers[k].uKey == uKey) {

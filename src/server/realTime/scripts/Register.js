@@ -72,8 +72,18 @@ Register.prototype.isOurs = function isOurs(room, callback) {
 		path: "/isourroom?room=" + encodeURIComponent(room) + "&id=" + encodeURIComponent(this.id),
 		rejectUnauthorized: config.insecure
 	}, function (res) {
+		var body = "";
 		res.on("data", function (chunk) {
-			var data = JSON.parse(chunk);
+			body += chunk;
+		});
+		res.on("end", function () {
+			var data;
+			try {
+				data = JSON.parse(body);
+			} catch (e) {
+				callback("Invalid response from load balancer.");
+				return;
+			}
 			if (data.error) {
 				if (data.error.indexOf("No server") !== -1) this.register();
 				callback(data.error);
@@ -99,8 +109,17 @@ Register.prototype.register = function register () {
 		path: "/register?key=" + encodeURIComponent(this.key) + "&url=" + encodeURIComponent(this.ip + ":" + this.port),
 		rejectUnauthorized: config.insecure
 	}, function (res) {
+		var body = "";
 		res.on("data", function (chunk) {
-			var data = JSON.parse(chunk);
+			body += chunk;
+		});
+		res.on("end", function () {
+			var data;
+			try {
+				data = JSON.parse(body);
+			} catch (e) {
+				throw "Invalid response from load balancer while registering.";
+			}
 			if (data.error) {
 				// Fail fast on purpose: room ownership is tracked by the load
 				// balancer. Let the supervisor restart this server cleanly instead
@@ -152,8 +171,18 @@ Register.prototype.updatePlayerCount = function updatePlayerCount() {
 		path: "/update?id=" + encodeURIComponent(this.id) + "&rooms=" + JSON.stringify(rooms),
 		rejectUnauthorized: config.insecure
 	}, function (res) {
+		var body = "";
 		res.on("data", function (chunk) {
-			var data = JSON.parse(chunk);
+			body += chunk;
+		});
+		res.on("end", function () {
+			var data;
+			try {
+				data = JSON.parse(body);
+			} catch (e) {
+				console.log("[PLAYERUPDATECOUNT][ERROR] Invalid response from load balancer");
+				return;
+			}
 
 			if (data.error) {
 				console.log("[PLAYERUPDATECOUNT][ERROR]", data.error);

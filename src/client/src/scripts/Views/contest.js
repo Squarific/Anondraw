@@ -12,11 +12,11 @@ Anondraw.prototype.createContestFeed = function createContestFeed () {
 	this.account.getContest(function (err, data) {
 		while (content.firstChild) content.removeChild(content.firstChild);
 
-		if (err) {
+		if (err || !data) {
 			var errorCard = content.appendChild(document.createElement("div"));
 			errorCard.className = "card";
 			errorCard.style.padding = "2em";
-			errorCard.appendChild(document.createTextNode(err));
+			errorCard.appendChild(document.createTextNode(err || "Could not load contest."));
 			return;
 		}
 

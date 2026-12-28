@@ -76,6 +76,13 @@ Players.prototype.setName = function setName(uKey, name, callback) {
 Players.prototype.request = function request(method, urlArguments, callback) {
 	if (typeof callback !== "function") callback = function () { };
 
+	var finished = false;
+	function done(err, data) {
+		if (finished) return;
+		finished = true;
+		callback(err, data);
+	}
+
 	var req = https.request({
 		hostname: this.server,
 		port: config.service.player.port,
@@ -91,13 +98,28 @@ Players.prototype.request = function request(method, urlArguments, callback) {
 		// Here because the docs are too hard
 		// Just wanna make sure everything can be garbagecollected
 		res.on("end", function () {
-			var parsed = JSON.parse(data);
-			callback(parsed.error, parsed);
+			var parsed;
+			try {
+				parsed = JSON.parse(data);
+			} catch (e) {
+				done("Invalid response from player server.");
+				return;
+			}
+
+			if (!parsed || typeof parsed !== "object") {
+				done("Invalid response from player server.");
+				return;
+			}
+
+			done(parsed.error || parsed.err, parsed);
+		});
+		res.on("error", function (e) {
+			done(e.message);
 		});
 	});
 
 	req.on("error", function (e) {
-		callback(e.message);
+		done(e.message);
 	});
 
 	req.end();

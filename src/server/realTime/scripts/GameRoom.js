@@ -81,6 +81,7 @@ GameRoom.prototype.chatmessage = function chatmessage (socket, message) {
 
 GameRoom.prototype.nextGame = function nextGame (guessed) {
 	clearTimeout(this.gameTimeout);
+	clearTimeout(this.waitForWordsTimeout);
 
 	// If noone is in the room, stop playing
 	if (this.players.length == 0) {
@@ -165,10 +166,13 @@ GameRoom.prototype.nextGame = function nextGame (guessed) {
 GameRoom.prototype.assignWord = function assignWord (word) {
 	clearTimeout(this.waitForWordsTimeout);
 
+	if (!this.currentPlayer || !Array.isArray(this.sendWords)) return;
+
 	if (this.sendWords.indexOf(word) === -1) {
-		console.log("[CHEATER] ", this.currentPlayer.ip, this.sendWords, word);
+		var cheater = this.currentPlayer;
+		console.log("[CHEATER] ", cheater.ip, this.sendWords, word);
+		this.io.to(cheater.room).emit("chatmessage", {user: "GAME", message: cheater.name + " cheated!"});
 		this.nextGame();
-		this.io.to(this.currentPlayer.room).emit("chatmessage", {user: "GAME", message: this.currentPlayer.name + " cheated!"});
 		return;
 	}
 
@@ -187,7 +191,7 @@ GameRoom.prototype.assignWord = function assignWord (word) {
 };
 
 GameRoom.prototype.forceWord = function forceWord () {
-	if (!this.currentWord) {
+	if (this.currentPlayer && !this.currentWord) {
 		this.nextGame()
 	}
 };

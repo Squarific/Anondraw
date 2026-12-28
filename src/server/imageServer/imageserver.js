@@ -16,7 +16,11 @@ var options = {
 };
 
 var room_regex = /^[a-z0-9_]+$/i;
-var currentlyDrawing = {};
+var currentlyDrawing = Object.create(null);
+
+function isValidRoom(room) {
+	return typeof room === "string" && room.length > 0 && room_regex.test(room);
+}
 
 function ensureDirectory(folder, callback) {
 	fs.mkdir(folder, { recursive: true }, function (err) {
@@ -204,7 +208,7 @@ fs.readFile("./images/background.png", function (err, transparentBytes) {
 			var layer = parseInt(parsedUrl.query.layer, 10);
 			if (isNaN(layer) || layer < 0) layer = 0;
 
-			if (!room_regex.test(room)) {
+			if (!isValidRoom(room)) {
 				res.writeHead(200, {
 					"Access-Control-Allow-Origin": "*",
 					"Content-Type": "image/png"
@@ -255,7 +259,7 @@ fs.readFile("./images/background.png", function (err, transparentBytes) {
 				"Content-Type": "application/json"
 			});
 
-			if (!room_regex.test(room)) {
+			if (!isValidRoom(room)) {
 				res.end(JSON.stringify({ err: "The room should only contain lowercase alphanumeric characters and _" }));
 				return;
 			}
@@ -297,7 +301,7 @@ fs.readFile("./images/background.png", function (err, transparentBytes) {
 			});
 
 			var room = parsedUrl.query.room;
-			if (!room || !room_regex.test(room)) {
+			if (!isValidRoom(room)) {
 				res.end(JSON.stringify({ error: "The room should only contain lowercase alphanumeric characters and _" }));
 				return;
 			}
@@ -340,7 +344,7 @@ fs.readFile("./images/background.png", function (err, transparentBytes) {
 			});
 
 			var room = parsedUrl.query.room;
-			if (!room || !room_regex.test(room)) {
+			if (!isValidRoom(room)) {
 				res.end(JSON.stringify({ error: "The room should only contain lowercase alphanumeric characters and _" }));
 				return;
 			}
@@ -450,45 +454,69 @@ fs.readFile("./images/background.png", function (err, transparentBytes) {
 
 			var room = parsedUrl.query.room;
 
+			if (!isValidRoom(room)) {
+				res.end('{"error": "The room should only contain lowercase alphanumeric characters and _"}');
+				return;
+			}
+
 			if (currentlyDrawing[room]) {
 				res.end('{"error": "This room is busy"}');
 				return;
 			}
 			currentlyDrawing[room] = true;
 
-			if (!room_regex.test(room)) {
-				res.end('{"error": "The room should only contain lowercase alphanumeric characters and _"}');
-				currentlyDrawing[room] = false;
-				return;
+			var drawFinished = false;
+			function finishDrawRequest(payload) {
+				if (drawFinished) return;
+				drawFinished = true;
+				delete currentlyDrawing[room];
+				res.end(payload);
+			}
+			function releaseDrawLock() {
+				delete currentlyDrawing[room];
 			}
 
 			var body = '';
 			req.on('data', function (data) {
+				if (drawFinished) return;
 				body += data;
 
 				// If the body length is bigger than 10MB
 				// stop the connection
 				if (body.length > 1e7) {
+					drawFinished = true;
+					releaseDrawLock();
 					req.connection.destroy();
 					console.log("[DRAWING] Request too big!");
 				}
 			});
 
+			req.on('aborted', function () {
+				drawFinished = true;
+				releaseDrawLock();
+			});
+
+			req.on('error', function (err) {
+				console.log("[DRAWING] Request error", room, err);
+				drawFinished = true;
+				releaseDrawLock();
+				if (!res.writableEnded) res.end('{"error": "Request error"}');
+			});
+
 			req.on('end', function () {
+				if (drawFinished) return;
 				try {
 					var data = JSON.parse(body);
 				} catch (e) {
 					console.log("Error parsing the drawings, is it valid json?", e);
-					res.end('{"error": "Invalid json!"}');
-					currentlyDrawing[room] = false;
+					finishDrawRequest('{"error": "Invalid json!"}');
 					return;
 				}
 
 				ensureDirectory('./images/' + room, function (err) {
 					if (err) {
-						res.end('{"error": "Faulty directory"}');
 						console.log("Error creating image folder for room", room, err);
-						currentlyDrawing[room] = false;
+						finishDrawRequest('{"error": "Faulty directory"}');
 						return;
 					}
 
@@ -507,8 +535,7 @@ fs.readFile("./images/background.png", function (err, transparentBytes) {
 					}
 
 					if (layerOrder.length === 0) {
-						res.end('{"success": "done"}');
-						currentlyDrawing[room] = false;
+						finishDrawRequest('{"success": "done"}');
 						return;
 					}
 
@@ -517,8 +544,7 @@ fs.readFile("./images/background.png", function (err, transparentBytes) {
 						function layerDone() {
 							remainingLayers--;
 							if (remainingLayers > 0) return;
-							res.end('{"success": "done"}');
-							currentlyDrawing[room] = false;
+							finishDrawRequest('{"success": "done"}');
 						}
 
 						for (var li = 0; li < layerOrder.length; li++) {

@@ -214,7 +214,7 @@ var server = https.createServer(options, function (req, res) {
 	var url = require("url");
 	var parsedUrl = url.parse(req.url, true);
 
-	console.log(req.url);
+	console.log(parsedUrl.pathname);
 
 	res.setHeader("Access-Control-Allow-Origin", "*");
 	res.setHeader("Content-Type", "application/json");
@@ -322,10 +322,10 @@ var server = https.createServer(options, function (req, res) {
 
 	if (parsedUrl.pathname == "/createclickablearea") {
 		var room = parsedUrl.query.room;
-		var x = parsedUrl.query.x;
-		var y = parsedUrl.query.y;
-		var width = parsedUrl.query.width;
-		var height = parsedUrl.query.height;
+		var x = parseInt(parsedUrl.query.x, 10);
+		var y = parseInt(parsedUrl.query.y, 10);
+		var width = parseInt(parsedUrl.query.width, 10);
+		var height = parseInt(parsedUrl.query.height, 10);
 		var url = parsedUrl.query.url;
 
 		var uKey = parsedUrl.query.uKey;
@@ -336,10 +336,26 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
+		if (typeof room !== "string" || !room || !isFinite(x) || !isFinite(y) ||
+			!isFinite(width) || !isFinite(height) || width <= 0 || height <= 0) {
+			res.end(JSON.stringify({ error: "Invalid clickable area position or size." }));
+			return;
+		}
+		if (Math.abs(x) > 1000000000 || Math.abs(y) > 1000000000) {
+			res.end(JSON.stringify({ error: "Clickable area coordinates are out of range." }));
+			return;
+		}
+
 		if (width > 500 || height > 500) {
 			res.end(JSON.stringify({ error: "That is a bit big don't you think?" }));
 			return;
 		}
+
+		if (typeof url !== "string" || !url.trim() || url.length > 255) {
+			res.end(JSON.stringify({ error: "Invalid clickable area target." }));
+			return;
+		}
+		url = url.trim();
 
 		playerDatabase.createClickableArea(user.id, room, x, y, width, height, url, function (err) {
 			res.end(JSON.stringify({
@@ -389,8 +405,6 @@ var server = https.createServer(options, function (req, res) {
 				}));
 				return;
 			}
-
-			console.log(uuid);
 
 			res.end(JSON.stringify({
 				jwt: jwt.sign({ uuid: uuid }, privateKey, { algorithm: 'HS256', expiresIn: '1d' })
@@ -1221,26 +1235,33 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		if (!email) {
+		if (typeof email !== "string" || !email.trim()) {
 			res.end(JSON.stringify({ err: "No email provided" }));
+			return;
+		}
+		email = email.trim();
+		if (email.length > 255) {
+			res.end(JSON.stringify({ err: "Invalid email address" }));
 			return;
 		}
 
 		forgot[req.connection.remoteAddress] = Date.now();
 
 		var code = randomString(16);
-		console.log("Forgot pass", req.connection.remoteAddress, email);
+		console.log("Forgot pass request from", req.connection.remoteAddress);
 
-		var forgotLink = config.mail.forgotlink + '/reset?code=' + code;
-		sendMail({
-			subject: "Password reset for anondraw.com",
-			recipient: email,
-			body: emailTemplate.replace("$forgotlink", forgotLink)
-		}, function (err) {
-			if (err) console.log("Forgot send mail error:", err);
-		});
+		playerDatabase.forgot(email, req.connection.remoteAddress, code, function (err, created) {
+			if (!err && created) {
+				var forgotLink = config.mail.forgotlink + '/reset?code=' + code;
+				sendMail({
+					subject: "Password reset for anondraw.com",
+					recipient: email,
+					body: emailTemplate.replace("$forgotlink", forgotLink)
+				}, function (mailErr) {
+					if (mailErr) console.log("Forgot send mail error:", mailErr);
+				});
+			}
 
-		playerDatabase.forgot(email, req.connection.remoteAddress, code, function (err) {
 			res.end(JSON.stringify({
 				err: err
 			}));
@@ -1252,14 +1273,21 @@ var server = https.createServer(options, function (req, res) {
 		var code = parsedUrl.query.code;
 		var pass = parsedUrl.query.pass;
 
-		console.log("Resetting password", code, req.connection.remoteAddress, pass);
+		if (typeof code !== "string" || !code || code.length > 128 ||
+			typeof pass !== "string" || !pass || pass.length > 512) {
+			res.end(JSON.stringify({ err: "Invalid reset request." }));
+			return;
+		}
+
+		console.log("Resetting password from", req.connection.remoteAddress);
 
 		playerDatabase.reset(code, pass, function (err, id, email) {
 			if (err) {
-				res.end('{"err": "' + err + '"}');
+				res.end(JSON.stringify({ err: err }));
 				return;
 			}
 
+			sessions.logoutUser(id);
 			var uKey = sessions.addSession(id, email);
 			playerDatabase.setOnline(id);
 			res.end(JSON.stringify({
@@ -1275,19 +1303,20 @@ var server = https.createServer(options, function (req, res) {
 		var email = parsedUrl.query.email;
 		var pass = parsedUrl.query.pass;
 
-		if (!email || !pass) {
-			res.end('{"error": "No user or password provided"}');
+		if (typeof email !== "string" || typeof pass !== "string" ||
+			!email || !pass || email.length > 255 || pass.length > 512) {
+			res.end(JSON.stringify({ error: "No user or password provided" }));
 			return;
 		}
 
 		if (sessions.tooManySessions(email)) {
-			res.end('{"error": "You have too many open sessions. Try logging out or waiting!"}');
+			res.end(JSON.stringify({ error: "You have too many open sessions. Try logging out or waiting!" }));
 			return;
 		}
 
 		playerDatabase.login(email, pass, function (err, id) {
 			if (err) {
-				res.end('{"error": "' + err + '"}');
+				res.end(JSON.stringify({ error: err }));
 				return;
 			}
 
@@ -1309,30 +1338,31 @@ var server = https.createServer(options, function (req, res) {
 	if (parsedUrl.pathname == "/register") {
 		var email = parsedUrl.query.email;
 		var pass = parsedUrl.query.pass;
-		var referral = parseInt(parsedUrl.query.referral);
+		var referral = parseInt(parsedUrl.query.referral, 10);
 
-		if (!email || !pass) {
-			res.end('{"error": "No user or password provided"}');
+		if (typeof email !== "string" || typeof pass !== "string" ||
+			!email || !pass || email.length > 255 || pass.length > 512) {
+			res.end(JSON.stringify({ error: "No user or password provided" }));
 			return;
 		}
 
-		if (referral !== referral) referral = 0;
+		if (!isFinite(referral) || referral <= 0 || referral > 4294967295) referral = 0;
 
 		playerDatabase.isIpBanned(req.connection.remoteAddress, function (err, banned, info) {
 			if (err) {
-				res.end('{"error": "Couldn\'t check if your ip was banned."}');
+				res.end(JSON.stringify({ error: "Couldn't check if your ip was banned." }));
 				console.error(err);
 				return;
 			}
 
 			if (banned) {
-				res.end('{"error": "Your ip has been banned till ' + new Date(info.enddate) + '. Reason: ' + info.reason + '"}');
+				res.end(JSON.stringify({ error: "Your ip has been banned till " + new Date(info.enddate) + ". Reason: " + info.reason }));
 				return;
 			}
 
 			playerDatabase.register(email, pass, referral, function (err, id) {
 				if (err) {
-					res.end('{"error": "' + err + '"}');
+					res.end(JSON.stringify({ error: err }));
 					return;
 				}
 
@@ -1517,10 +1547,12 @@ var server = https.createServer(options, function (req, res) {
 
 		message = message.trim();
 
-		if (!to) {
-			res.end('{"error": "You need to specify who you want to send a message to"}');
+		var toId = parsePositiveInt(typeof to === "string" ? to : "");
+		if (!toId) {
+			res.end(JSON.stringify({ error: "You need to specify who you want to send a message to" }));
 			return;
 		}
+		to = toId;
 
 		if (message.length > 1024) {
 			res.end('{"error": "Messages should not be longer than 1024 characters"}');
@@ -1608,13 +1640,33 @@ var server = https.createServer(options, function (req, res) {
 		var name = parsedUrl.query.name;
 
 		if (!user) {
-			res.end('{"error": "You are not logged in!"}');
+			res.end(JSON.stringify({ error: "You are not logged in!" }));
 			return;
 		}
 
-		console.log("[SET NAME]", user.id, name);
-		playerDatabase.setName(user.id, name);
-		res.end('{"success": "done"}');
+		if (typeof name !== "string") {
+			res.end(JSON.stringify({ error: "Invalid name." }));
+			return;
+		}
+
+		name = name.replace(/[^\x20-\x7E]/g, "").trim();
+		if (!name) {
+			res.end(JSON.stringify({ error: "Name cannot be empty." }));
+			return;
+		}
+		if (name.length > 32) name = name.slice(0, 32);
+		if (name.toLowerCase() === "server") {
+			res.end(JSON.stringify({ error: "Don't steal my name!" }));
+			return;
+		}
+
+		playerDatabase.setName(user.id, name, function (err) {
+			if (err) {
+				res.end(JSON.stringify({ error: "Could not update name, a database error occured." }));
+				return;
+			}
+			res.end(JSON.stringify({ success: "done" }));
+		});
 		return;
 	}
 
@@ -1772,43 +1824,50 @@ var server = https.createServer(options, function (req, res) {
 
 		var by = sessions.getUser("uKey", parsedUrl.query.by);
 		if (!by) {
-			res.end('{"error": "The person trying to ban is not logged in."}');
+			res.end(JSON.stringify({ error: "The person trying to ban is not logged in." }));
 			return;
 		}
+
+		var minutes = parseInt(parsedUrl.query.minutes, 10);
+		if (!isFinite(minutes) || minutes <= 0 || minutes > 10 * 365 * 24 * 60) {
+			res.end(JSON.stringify({ error: "Invalid ban duration." }));
+			return;
+		}
+		var reason = typeof parsedUrl.query.reason === "string" ? parsedUrl.query.reason.slice(0, 500) : "";
 
 		if (parsedUrl.query.target) {
 			var target = sessions.getUser("uKey", parsedUrl.query.target);
 			if (!target) {
-				res.end('{"error": "The account you are trying to ban is not logged in"}');
+				res.end(JSON.stringify({ error: "The account you are trying to ban is not logged in" }));
 				return;
 			}
 
-			playerDatabase.banId(target.id, by.id, parsedUrl.query.minutes, parsedUrl.query.reason, function (err) {
+			playerDatabase.banId(target.id, by.id, minutes, reason, function (err) {
 				if (err) {
-					res.end('{"error": "Couldn\'t ban this person"}');
-					console.log("[BANID][ERROR]", err, target);
+					res.end(JSON.stringify({ error: "Couldn't ban this person" }));
+					console.log("[BANID][ERROR]", err, target.id);
 					return;
 				}
 
-				res.end('{"success": "User banned"}');
-				sessions.logout(target.ukey);
+				res.end(JSON.stringify({ success: "User banned" }));
+				sessions.logoutUser(target.id);
 			});
 			return;
 		}
 
-		if (!parsedUrl.query.ip) {
-			res.end('{"error": "No target ukey or ip provided!"}');
+		if (typeof parsedUrl.query.ip !== "string" || !parsedUrl.query.ip) {
+			res.end(JSON.stringify({ error: "No target ukey or ip provided!" }));
 			return;
 		}
 
-		playerDatabase.banIp(parsedUrl.query.ip, by.id, parsedUrl.query.minutes, parsedUrl.query.reason, function (err) {
+		playerDatabase.banIp(parsedUrl.query.ip, by.id, minutes, reason, function (err) {
 			if (err) {
-				res.end('{"error": "Couldn\'t ban this ip"}');
+				res.end(JSON.stringify({ error: "Couldn't ban this ip" }));
 				console.log("[BANIP][ERROR]", err, parsedUrl.query.ip);
 				return;
 			}
 
-			res.end('{"success": "Ip banned"}');
+			res.end(JSON.stringify({ success: "Ip banned" }));
 		});
 		return;
 	}
