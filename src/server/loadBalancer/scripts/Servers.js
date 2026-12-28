@@ -156,13 +156,17 @@ Servers.prototype.sendCloseRoomServer = function sendCloseRoomServer(server, roo
 		path: "/closeroom?room=" + encodeURIComponent(room) + "&code=" + encodeURIComponent(this.code),
 		rejectUnauthorized: config.insecure
 	}, function (res) {
+		var body = "";
 		res.on("data", function (chunk) {
+			body += chunk;
+		});
+		res.on("end", function () {
 			var data;
 			try {
-				data = JSON.parse(chunk);
+				data = JSON.parse(body);
 			} catch (e) {
 				data = {};
-				data.error = "FAILED TO PARSE JSON. RESPONSE WAS: " + chunk;
+				data.error = "FAILED TO PARSE JSON. RESPONSE WAS: " + body;
 			}
 
 			if (data.error) {

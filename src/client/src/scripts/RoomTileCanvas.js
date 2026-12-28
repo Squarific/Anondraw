@@ -241,12 +241,15 @@ RoomTileCanvas.prototype.requestChunk = function requestChunk (x, y, callback) {
 RoomTileCanvas.prototype.decodeTiles = function decodeTiles (tiles) {
 	var object = {};
 
+	if (!Array.isArray(tiles)) return object;
 	for (var k = 0; k < tiles.length; k++) {
+		if (typeof tiles[k] !== "string") continue;
 		var coords = tiles[k].split("_");
-		coords[0] = parseInt(coords[0]);
-		coords[1] = parseInt(coords[1]);
-		object[coords[0]] = object[coords[0]] || {};
-		object[coords[0]][coords[1]] = true;
+		var x = parseInt(coords[0], 10);
+		var y = parseInt(coords[1], 10);
+		if (isNaN(x) || isNaN(y)) continue;
+		object[x] = object[x] || {};
+		object[x][y] = true;
 	}
 
 	return object;
@@ -267,10 +270,16 @@ RoomTileCanvas.prototype.requestData = function requestData (server, room) {
 	
 	req.addEventListener("readystatechange", function (event) {
 		if (req.status == 200 && req.readyState == 4) {
-			var data = JSON.parse(req.responseText);
+			var data;
+			try {
+				data = JSON.parse(req.responseText);
+			} catch (e) {
+				this.displayError("Could not load tile map: invalid server response.");
+				return;
+			}
 
-			if (data.error) {
-				this.displayError("Could not load tile map: " + data.error);
+			if (!data || data.error || data.err || !Array.isArray(data.tiles)) {
+				this.displayError("Could not load tile map: " + ((data && (data.error || data.err)) || "invalid tile data."));
 				return;
 			}
 

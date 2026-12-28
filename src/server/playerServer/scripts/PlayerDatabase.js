@@ -256,7 +256,7 @@ PlayerDatabase.prototype.vote = function vote(userid, imageid, callback) {
 			return;
 		}
 
-		this.database.query("INSERT INTO votes (SELECT ?, ?, (SELECT COUNT(*) FROM reputations WHERE to_id = ?), ?)", [userid, new Date(), userid, imageid], function (err) {
+		this.database.query("INSERT INTO votes (SELECT ?, ?, COALESCE(SUM(weight), 0), ? FROM reputations WHERE to_id = ?)", [userid, new Date(), imageid, userid], function (err) {
 			if (err) {
 				console.log("VOTE DB ERROR", err, userid, imageid);
 				callback("Voting failed, did you vote for this image already?");

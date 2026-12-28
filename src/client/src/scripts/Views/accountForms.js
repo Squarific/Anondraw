@@ -97,6 +97,10 @@ Anondraw.prototype.createLoginPage = function createLoginPage () {
 
 	var login = function login () {
 		if (accountForm.classList.contains("disabled")) return;
+		if (!emailInput.value || !passwordInput.value) {
+			this.setAccountFormStatus(error, "Please enter your email and password.", true);
+			return;
+		}
 		accountForm.classList.add("disabled");
 		loginButton.disabled = true;
 		this.setAccountFormStatus(error, "", false);
@@ -157,6 +161,10 @@ Anondraw.prototype.createRegisterPage = function createRegisterPage () {
 
 	var register = function register () {
 		if (accountForm.classList.contains("disabled")) return;
+		if (!emailInput.value || !passwordInput.value) {
+			this.setAccountFormStatus(error, "Please enter an email and password.", true);
+			return;
+		}
 		accountForm.classList.add("disabled");
 		registerButton.disabled = true;
 		this.setAccountFormStatus(error, "", false);
@@ -314,9 +322,11 @@ function getQueryVariable(variable) {
     var vars = query.split('&');
     for (var i = 0; i < vars.length; i++) {
         var pair = vars[i].split('=');
-        if (decodeURIComponent(pair[0]) == variable) {
-            return decodeURIComponent(pair[1]);
-        }
+        try {
+            if (decodeURIComponent(pair[0]) == variable) {
+                return decodeURIComponent(vars[i].slice(pair[0].length + 1));
+            }
+        } catch (e) {}
     }
     console.log('Query variable %s not found', variable);
 }
@@ -358,6 +368,10 @@ Anondraw.prototype.createResetPage = function createResetPage () {
 
 	var reset = function reset () {
 		if (accountForm.classList.contains("disabled")) return;
+		if (!passwordInput.value) {
+			this.setAccountFormStatus(error, "Please enter a new password.", true);
+			return;
+		}
 		accountForm.classList.add("disabled");
 		resetButton.disabled = true;
 		this.setAccountFormStatus(error, "", false);

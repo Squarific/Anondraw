@@ -61,8 +61,21 @@ function applyClip (context, clip) {
     context.clip();
 }
 
+function normalizeColor (value) {
+    try {
+        var color = tinycolor(value);
+        if (color && typeof color.isValid === "function" && !color.isValid()) {
+            return tinycolor("#000000");
+        }
+        return color || tinycolor("#000000");
+    } catch (e) {
+        return tinycolor("#000000");
+    }
+}
+
 function decodeDrawing (drawing) {
-    if (typeof drawing.color !== "undefined") drawing.color = tinycolor(drawing.color);
+    if (!drawing || typeof drawing !== "object") return drawing;
+    drawing.color = normalizeColor(drawing.color);
     return drawing;
 }
 
@@ -107,6 +120,11 @@ TiledCanvas.prototype.defaultSettings = {
 };
 
 TiledCanvas.prototype.drawDrawings = function drawDrawings (drawings, callback) {
+    callback = callback || function () {};
+    if (!Array.isArray(drawings) || drawings.length === 0) {
+        callback();
+        return;
+    }
     var todo = drawings.length;
 
     function lowerAndCheck () {
@@ -122,12 +140,18 @@ TiledCanvas.prototype.drawDrawings = function drawDrawings (drawings, callback) 
 };
 
 TiledCanvas.prototype.drawDrawing = function drawDrawing (decodedDrawing, callback) {
-    if (!decodedDrawing) {
+    if (!decodedDrawing || typeof decodedDrawing !== "object") {
         callback();
         return;
     }
-    
-    this.drawFunctions[decodedDrawing.type](this.context, decodedDrawing, this, callback);
+
+    var drawFunction = this.drawFunctions[decodedDrawing.type];
+    if (typeof drawFunction !== "function") {
+        callback();
+        return;
+    }
+
+    drawFunction.call(this.drawFunctions, this.context, decodedDrawing, this, callback);
 };
 
 TiledCanvas.prototype.drawFunctions = {
@@ -208,26 +232,28 @@ TiledCanvas.prototype.drawFunctions = {
         }
     },
     path: function (ctx, path, tiledCanvas, callback) {
-        if (typeof path.size !== "number") {
+        if (!path || typeof path.size !== "number" || !isFinite(path.size) || path.size <= 0) {
             callback();
             return;
         }
 
-        if (!path.points || path.points.length < 1) {
+        if (!Array.isArray(path.points) || path.points.length < 1) {
             callback();
             return;
         }
-        
+
+        // Start on the first point
+        if (!Array.isArray(path.points[0]) ||
+            typeof path.points[0][0] !== "number" || !isFinite(path.points[0][0]) ||
+            typeof path.points[0][1] !== "number" || !isFinite(path.points[0][1])) {
+            callback();
+            return;
+        }
+
         var minX = path.points[0][0],
             minY = path.points[0][1],
             maxX = path.points[0][0],
-            maxY = path.points[0][1]; 
-
-        // Start on the first point
-        if (typeof path.points[0][0] !== "number" || typeof path.points[0][1] !== "number") {
-            callback();
-            return;
-        }
+            maxY = path.points[0][1];
 
         if (hasPressurePoints(path)) {
             var pressurePoints = [];
@@ -350,16 +376,18 @@ TiledCanvas.prototype.drawFunctions = {
 
         // Connect a line between all points
         for (var pointId = 1; pointId < path.points.length; pointId++) {
-            if (typeof path.points[pointId][0] !== "number" ||
-                typeof path.points[pointId][1] !== "number")
+            var point = path.points[pointId];
+            if (!Array.isArray(point) ||
+                typeof point[0] !== "number" || !isFinite(point[0]) ||
+                typeof point[1] !== "number" || !isFinite(point[1]))
                 continue;
 
-            ctx.lineTo(path.points[pointId][0], path.points[pointId][1] + FIX_CANVAS_PIXEL_SIZE);
+            ctx.lineTo(point[0], point[1] + FIX_CANVAS_PIXEL_SIZE);
 
-            minX = Math.min(path.points[pointId][0], minX);
-            minY = Math.min(path.points[pointId][1], minY);
-            maxX = Math.max(path.points[pointId][0], maxX);
-            maxY = Math.max(path.points[pointId][1], maxY);
+            minX = Math.min(point[0], minX);
+            minY = Math.min(point[1], minY);
+            maxX = Math.max(point[0], maxX);
+            maxY = Math.max(point[1], maxY);
         }
 
         if (path.erase) {
@@ -394,6 +422,7 @@ TiledCanvas.prototype.drawFunctions = {
         }
         var rotation = normalizeTextRotation(drawing.rotation);
         var font = buildTextFont(drawing.size, drawing.fontFamily, drawing.bold, drawing.italic);
+        var text = typeof drawing.text === "string" ? drawing.text : "";
         ctx.save();
         applyClip(ctx, drawing.clip);
         ctx.font = font;
@@ -401,16 +430,16 @@ TiledCanvas.prototype.drawFunctions = {
         if (rotation) {
             ctx.translate(drawing.x, drawing.y);
             ctx.rotate(rotation * Math.PI / 180);
-            ctx.fillText(drawing.text, 0, 0);
+            ctx.fillText(text, 0, 0);
         } else {
-            ctx.fillText(drawing.text, drawing.x, drawing.y);
+            ctx.fillText(text, drawing.x, drawing.y);
         }
         ctx.restore();
 
         var canvas = Canvas.createCanvas();
         var hiddenContext = canvas.getContext('2d');
         hiddenContext.font = font;
-        var textWidth = hiddenContext.measureText(drawing.text).width;
+        var textWidth = hiddenContext.measureText(text).width;
 
         if (rotation) {
             var angle = rotation * Math.PI / 180;
@@ -794,19 +823,17 @@ TiledCanvas.prototype.setUserChunk = function setUserChunk (chunkX, chunkY, imag
     // Don't set the user chunk twice
     if (this.chunks[chunkX] && this.chunks[chunkX][chunkY]) return;
 
-    // If the image is falsy and there is no queue then this chunk is transparent
-    // for performance reasons empty chunks should not allocate memory
-    if (!image && (!this.requestChunkCallbackList[chunkX] || this.requestChunkCallbackList[chunkX][chunkY].lenth == 0)) {
-        this.chunks[chunkX] = this.chunks[chunkX] || {};
-        this.chunks[chunkX][chunkY] = "empty";
-        return;
-    }
-
-    // Draw the chunk
     this.chunks[chunkX] = this.chunks[chunkX] || {};
-    this.chunks[chunkX][chunkY] =  this.newCtx(this.settings.chunkSize, this.settings.chunkSize, -chunkX * this.settings.chunkSize, -chunkY * this.settings.chunkSize);
 
-    if (image) {
+    var callbackList = (this.requestChunkCallbackList && this.requestChunkCallbackList[chunkX] && this.requestChunkCallbackList[chunkX][chunkY]) || [];
+
+    // If the image is falsy this chunk is transparent. For performance reasons
+    // empty chunks should not allocate memory.
+    if (!image) {
+        this.chunks[chunkX][chunkY] = "empty";
+    } else {
+        // Draw the chunk
+        this.chunks[chunkX][chunkY] = this.newCtx(this.settings.chunkSize, this.settings.chunkSize, -chunkX * this.settings.chunkSize, -chunkY * this.settings.chunkSize);
         try {
             this.chunks[chunkX][chunkY].drawImage(image, chunkX * this.settings.chunkSize, chunkY * this.settings.chunkSize);
         } catch (e) {
@@ -815,12 +842,13 @@ TiledCanvas.prototype.setUserChunk = function setUserChunk (chunkX, chunkY, imag
     }
 
     // Run all callbacks
-    var callbackList = this.requestChunkCallbackList[chunkX][chunkY];
     for (var k = 0; k < callbackList.length; k++) {
         callbackList[k]();
     }
 
-    delete this.requestChunkCallbackList[chunkX][chunkY];
+    if (this.requestChunkCallbackList && this.requestChunkCallbackList[chunkX]) {
+        delete this.requestChunkCallbackList[chunkX][chunkY];
+    }
 };
 
 TiledCanvas.prototype.copyArray = function copyArray (arr) {
@@ -891,17 +919,39 @@ TiledCanvas.prototype.createContext = function createContext () {
     var context = {};
     var canvas = Canvas.createCanvas();
     var ctx = canvas.getContext('2d');
-    for (var key in ctx) {
-        if (typeof ctx[key] === 'function') {
+    var wantedKeys = {};
+    var key;
+
+    // In newer node-canvas releases context methods live on the prototype
+    // and are not enumerable, so collect both enumerable keys and prototype
+    // method/property names.
+    for (key in ctx) wantedKeys[key] = true;
+    var proto = Object.getPrototypeOf(ctx);
+    while (proto && proto !== Object.prototype) {
+        var names = Object.getOwnPropertyNames(proto);
+        for (var n = 0; n < names.length; n++) wantedKeys[names[n]] = true;
+        proto = Object.getPrototypeOf(proto);
+    }
+
+    for (key in wantedKeys) {
+        if (key === "constructor") continue;
+        var valueType;
+        try {
+            valueType = typeof ctx[key];
+        } catch (e) {
+            continue;
+        }
+        if (valueType === 'function') {
             context[key] = function (func) {
                 this.contextQueue.push(arguments);
             }.bind(this, key);
-        } else if (typeof ctx[key] !== 'object') {
+        } else if (valueType !== 'object') {
             context.__defineGetter__(key, function (key) {
-                var ctx = this.newCtx();
+                var ctx = this.newCtx(1, 1, 0, 0);
                 for (var queuekey = 0; queuekey < this.contextQueue.length; queuekey++) {
+                    var args = this.contextQueue[queuekey];
                     if (typeof ctx[args[0]] === 'function') {
-                        ctx[args[0]].apply(ctx, args.slice(1));
+                        ctx[args[0]].apply(ctx, Array.prototype.slice.call(args, 1));
                     } else {
                         ctx[args[0]] = args[1];
                     }

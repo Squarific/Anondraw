@@ -74,6 +74,8 @@ var Sessions = require("./scripts/Sessions.js");
 var SpamGuard = require("../../common/spamGuard.js");
 var emoteValidation = require("../../common/customEmote.js");
 
+var EMPTY_PASS_HASH = crypto.createHash("sha256").update("").digest("base64");
+
 var playerDatabase = new PlayerDatabase(database);
 var messageDatabase = new MessageDatabase(database);
 var contestManager = new ContestManager(database);
@@ -1278,6 +1280,10 @@ var server = https.createServer(options, function (req, res) {
 			res.end(JSON.stringify({ err: "Invalid reset request." }));
 			return;
 		}
+		if (pass === EMPTY_PASS_HASH) {
+			res.end(JSON.stringify({ err: "Password cannot be empty." }));
+			return;
+		}
 
 		console.log("Resetting password from", req.connection.remoteAddress);
 
@@ -1343,6 +1349,10 @@ var server = https.createServer(options, function (req, res) {
 		if (typeof email !== "string" || typeof pass !== "string" ||
 			!email || !pass || email.length > 255 || pass.length > 512) {
 			res.end(JSON.stringify({ error: "No user or password provided" }));
+			return;
+		}
+		if (pass === EMPTY_PASS_HASH) {
+			res.end(JSON.stringify({ error: "Password cannot be empty." }));
 			return;
 		}
 

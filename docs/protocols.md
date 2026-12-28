@@ -597,6 +597,36 @@ this change.
     HTTP clients parse complete responses with guarded JSON handling.
   - Game-room turn timers are cleared on every transition so an old word-pick
     timeout cannot skip a new player's turn.
+- Second follow-up bug audit fixes:
+  - Real-time `drawing` validation now checks finite coordinates/sizes and
+    color strings for brush/block/line/path/text/fill shapes (and `sp` checks
+    its color), preventing malformed payloads from reaching clients or the
+    image renderer.
+  - `TiledCanvas` now discovers context methods on the node-canvas prototype
+    (newer node-canvas exposes them as non-enumerable, which made the
+    context queue proxy miss `save`/`fillRect`/etc. and crashed drawing saves),
+    normalizes/falls back on malformed colors, safely ignores null/unknown
+    drawings and malformed path points, and fixes the empty-chunk typo while
+    still invoking pending callbacks. Image-server `drawings` requests with
+    malformed entries now complete without crashing the process.
+  - `/closeroom` also unloads the real-time room's in-memory drawings, paths,
+    layers and layer-loading state (`DrawTogether.unloadRoom`), so a room that
+    later moves back to the same server cannot serve stale drawings.
+  - Contest votes now record the voter's total reputation weight
+    (`SUM(reputations.weight)`) rather than counting reputation rows, matching
+    the weighted-vote behavior and Premium reputation gifts.
+  - Load-balancer close-room responses are parsed after collecting the full
+    response body.
+  - Client Chat safely handles corrupted localStorage filters, invalid filter
+    regexes, prototype-named words/emotes, sound-volume bounds, rejected audio
+    play promises, and malformed shared animation links. Animation manager
+    data is validated, the onion-loop preview no longer references an
+    undefined `frames` variable, chat word-filter rows reindex correctly after
+    deletion (and keep visibility 0), player-filter matching handles guests,
+    room tile maps guard malformed `/tiles` responses, draggable windows
+    release drags outside the title bar, feed scope switches discard stale
+    in-flight responses, and empty login/register/reset passwords are rejected
+    in both client UI and server auth endpoints.
 - There is no protocol version negotiation between services. Deploy schema
   migrations and server changes in compatible order; see
   [database.md](database.md).
