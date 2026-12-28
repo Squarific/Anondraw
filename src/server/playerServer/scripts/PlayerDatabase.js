@@ -1113,9 +1113,9 @@ PlayerDatabase.prototype.setOnline = function setOnline(id) {
 
 PlayerDatabase.prototype.friendList = function friendList(id, callback) {
 	// TODO: reputation and premium level
-	var query = "SELECT u.last_username, u.last_online FROM friendlist ";
+	var query = "SELECT u.id, u.last_username, u.last_online FROM friendlist ";
 	query += "JOIN users u ON to_id = u.id ";
-	query += "WHERE from_id = ?";
+	query += "WHERE from_id = ? ORDER BY u.last_online DESC, u.last_username ASC";
 
 	this.database.query(query, id, callback);
 };

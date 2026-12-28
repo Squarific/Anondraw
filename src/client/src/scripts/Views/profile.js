@@ -366,6 +366,7 @@ Anondraw.prototype.createProfileColumn = function createProfileColumn (data, con
 
 	this.createProfileBio(data, column);
 	this.createProfileFriendRequests(data, column);
+	this.createProfileFriends(data, column);
 	this.createProfileFriendAction(data, column);
 	this.createSendMessage(data, column);
 	this.createGeneralInfo(data, column);
@@ -396,9 +397,11 @@ Anondraw.prototype.createProfileFriendRequests = function createProfileFriendReq
 
 	function updateOwnFriendCount (delta) {
 		var countNode = document.querySelector(".profile .friend-count-value");
-		if (!countNode) return;
-		var current = parseInt(countNode.textContent, 10);
-		if (!isNaN(current)) countNode.textContent = Math.max(0, current + delta);
+		if (countNode) {
+			var current = parseInt(countNode.textContent, 10);
+			if (!isNaN(current)) countNode.textContent = Math.max(0, current + delta);
+		}
+		if (delta > 0 && typeof self.refreshProfileFriends === "function") self.refreshProfileFriends();
 	}
 
 	function createRequestRow (item, kind, onChanged) {
@@ -486,6 +489,99 @@ Anondraw.prototype.createProfileFriendRequests = function createProfileFriendReq
 		});
 	}
 
+	load();
+};
+
+Anondraw.prototype.createProfileFriends = function createProfileFriends (data, container) {
+	if (!this.account.uKey || (!data.isSelf && this.account.id != data.id)) return;
+
+	var self = this;
+	var panel = container.appendChild(document.createElement("div"));
+	panel.className = "bio profile-friends";
+
+	var title = panel.appendChild(document.createElement("h2"));
+	title.appendChild(document.createTextNode("Friends"));
+
+	var status = panel.appendChild(document.createElement("span"));
+	status.className = "profile-friends-status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
+
+	var list = panel.appendChild(document.createElement("div"));
+	list.className = "profile-friends-list";
+
+	function setStatus (message, isError) {
+		status.textContent = message || "";
+		status.className = "profile-friends-status" + (isError ? " error" : "");
+	}
+
+	function updateOwnFriendCount (delta) {
+		var countNode = document.querySelector(".profile .friend-count-value");
+		if (!countNode) return;
+		var current = parseInt(countNode.textContent, 10);
+		if (!isNaN(current)) countNode.textContent = Math.max(0, current + delta);
+	}
+
+	function render (friends) {
+		list.textContent = "";
+		if (!friends.length) {
+			var empty = list.appendChild(document.createElement("div"));
+			empty.className = "profile-friends-empty";
+			empty.textContent = "No friends yet.";
+			return;
+		}
+
+		for (var k = 0; k < friends.length; k++) {
+			(function (friend) {
+				var row = list.appendChild(document.createElement("div"));
+				row.className = "profile-friend-item";
+
+				var link = row.appendChild(document.createElement("a"));
+				link.className = "profile-friend-name";
+				link.href = "/profile/" + encodeURIComponent(friend.id);
+				link.setAttribute("data-navigo", "");
+				link.textContent = friend.last_username || ("User " + friend.id);
+				if (friend.last_online) link.title = "Last online: " + new Date(friend.last_online).toLocaleString();
+
+				var actions = row.appendChild(document.createElement("div"));
+				actions.className = "profile-friend-actions";
+
+				var removeButton = actions.appendChild(document.createElement("button"));
+				removeButton.type = "button";
+				removeButton.className = "profile-friend-remove";
+				removeButton.textContent = "Remove";
+				removeButton.addEventListener("click", function () {
+					if (removeButton.disabled) return;
+					removeButton.disabled = true;
+					setStatus("", false);
+					self.account.removeFriend(friend.id, function (err, response) {
+						removeButton.disabled = false;
+						if (err || !response || response.error) {
+							setStatus(err || (response && response.error) || "Could not remove friend.", true);
+							return;
+						}
+						updateOwnFriendCount(-1);
+						setStatus("Friend removed.", false);
+						load();
+					});
+				});
+			})(friends[k]);
+		}
+
+		if (self.router && self.router.updatePageLinks) self.router.updatePageLinks();
+	}
+
+	function load () {
+		self.account.getFriendList(function (err, result) {
+			if (err || !result || result.error) {
+				setStatus(err || (result && result.error) || "Could not load friends.", true);
+				return;
+			}
+			render(result.friendlist || []);
+		});
+	}
+
+	this.refreshProfileFriends = load;
 	load();
 };
 

@@ -402,7 +402,8 @@ The client calls the account server over HTTPS with query parameters and
 `/togglepostlike`, `/getpostcomments`, `/addcomment`, `/editcomment`,
 `/deletecomment`, `/addfriend`, `/removefriend`, `/acceptfriendrequest`,
 `/declinefriendrequest`, `/cancelfriendrequest`, `/getfriendrequests`,
-`/getfavorites`, `/createfavorite`, `/getregionhistory`). Feed post/comment
+`/friendlist`, `/getfavorites`, `/createfavorite`, `/getregionhistory`).
+Feed post/comment
 bodies are sent as the request body for create/edit operations; the server
 enforces the length limits in `playerserver.js`.
 
@@ -414,7 +415,9 @@ request (or cleans up if already friends), `/declinefriendrequest` removes an
 incoming request, `/cancelfriendrequest` removes an outgoing request, and
 `/removefriend` removes both the friendship rows and any pending requests
 between the pair. `/getfriendrequests` returns the logged-in user's pending
-incoming and outgoing requests for the profile page; friend requests are
+incoming and outgoing requests, and `/friendlist` returns their accepted
+friends (id, username and last-online time) for the profile Friends panel;
+friend requests are
 in-app only and do not send real-time or email notifications.
 `/getprofiledata` includes `isFriend`, `friendRequestOutgoing` and
 `friendRequestIncoming` for the viewer so the profile action button can show

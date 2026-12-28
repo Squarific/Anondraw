@@ -198,18 +198,21 @@
 	color:#ffd0d0;
 }
 
-.profile .friend-requests-status {
+.profile .friend-requests-status,
+.profile .profile-friends-status {
 	display:block;
 	margin:0 0 0.5em;
 	color:#3f7a58;
 	font-weight:600;
 }
 
-.profile .friend-requests-status:empty {
+.profile .friend-requests-status:empty,
+.profile .profile-friends-status:empty {
 	display:none;
 }
 
-.profile .friend-requests-status.error {
+.profile .friend-requests-status.error,
+.profile .profile-friends-status.error {
 	color:#a13c3c;
 }
 
@@ -266,8 +269,57 @@
 	cursor:default;
 }
 
-.friend-request-empty {
+.friend-request-empty,
+.profile-friends-empty {
 	color:#556779;
+}
+
+.profile-friend-item {
+	display:flex;
+	flex-wrap:wrap;
+	align-items:center;
+	gap:0.4em;
+	padding:0.45em 0;
+	border-top:1px solid #d5dfe8;
+}
+
+.profile-friend-name {
+	color:#456789;
+	font-weight:700;
+	text-decoration:none;
+	overflow-wrap:anywhere;
+}
+
+.profile-friend-name:hover {
+	text-decoration:underline;
+}
+
+.profile-friend-actions {
+	display:flex;
+	flex-wrap:wrap;
+	gap:0.3em;
+	margin-left:auto;
+}
+
+.profile-friend-remove {
+	margin:0 !important;
+	padding:0.35em 0.55em !important;
+	border:0;
+	border-radius:0.3em;
+	background:#8a4b4b;
+	color:#fff;
+	font-size:0.8em;
+	font-weight:700;
+	cursor:pointer;
+}
+
+.profile-friend-remove:hover {
+	background:#a35a5a;
+}
+
+.profile-friend-remove:disabled {
+	opacity:0.6;
+	cursor:default;
 }
 
 

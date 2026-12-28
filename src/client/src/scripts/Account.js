@@ -286,6 +286,12 @@ Account.prototype.getFriendRequests = function getFriendRequests(callback) {
 	}, this.parseData.bind(this, callback));
 };
 
+Account.prototype.getFriendList = function getFriendList(callback) {
+	this.request("/friendlist", {
+		uKey: this.uKey
+	}, this.parseData.bind(this, callback));
+};
+
 Account.prototype.setCoordFavorite = function (newX, newY, x, y, name, room, callback) {
 	this.request("/setcoordfavorite", {
 		uKey: this.uKey,
