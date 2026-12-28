@@ -49,6 +49,12 @@ changes are in `data/migrations/`.
   Anondraw-specific configuration through Paint settings instead of local
   patches (see `src/client/vendor/PAINTJS.md`), and update the corresponding
   server/image-server drawing validation and rendering when syncing new tools.
+- All git submodules are maintained and in scope (`src/client/vendor/paintjs`,
+  `src/server/brightfoxServer/libs/Brightfox-server` and
+  `src/server/simpleBroadcast/libraries/simpleRealtimeBroadcast`). If you find
+  problems in any submodule while working on Anondraw, do not ignore them:
+  either fix them immediately upstream first and update the submodule pointer,
+  or create a follow-up issue, and report the fix or issue to the user.
 - The client HTML no longer loads the retired Universal Analytics/AddThis
   tags; `ga(...)` calls use a local no-op shim until analytics replacement
   (#347). Nginx config changes require rebuilding `client-nginx-only`.

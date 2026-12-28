@@ -3825,10 +3825,24 @@ DrawTogether.prototype.createKeyframeManager = function createKeyframeManager() 
 	fpsInput.className = "keyframe-control keyframe-fps-input";
 	fpsInput.type = "number";
 	fpsInput.min = 1;
-	fpsInput.max = Number.MAX_SAFE_INTEGER;
+	fpsInput.max = 240;
 	fpsInput.defaultValue = 24;
 	fpsInput.addEventListener("input", function (e) {
-		this.myAnimations[this.keyframeManager.animationIndex].fps = parseInt(e.target.value);
+		var animation = this.myAnimations[this.keyframeManager.animationIndex];
+		if (!animation) return;
+		var parsedFps = parseInt(e.target.value, 10);
+		if (isNaN(parsedFps) || parsedFps < 1 || parsedFps > 240) return;
+		animation.fps = parsedFps;
+		this.updateAnimationsCookieDelay();
+	}.bind(this));
+	fpsInput.addEventListener("change", function (e) {
+		var animation = this.myAnimations[this.keyframeManager.animationIndex];
+		if (!animation) return;
+		var parsedFps = parseInt(e.target.value, 10);
+		if (isNaN(parsedFps)) parsedFps = animation.fps || 24;
+		parsedFps = Math.max(1, Math.min(240, parsedFps));
+		animation.fps = parsedFps;
+		e.target.value = parsedFps;
 		this.updateAnimationsCookieDelay();
 	}.bind(this));
 	this.keyframeManager.fpsInput = fpsInput;
@@ -4907,7 +4921,7 @@ DrawTogether.prototype.insertOneFavorite = function insertOneFavorite(x, y, name
 			var newName = associatedInputBox.value;
 			var curFavContainer = favoriteContainer;
 			clearTimeout(_favoriteRenameDelayTimeout);
-			this.renameFavorite(x, y, newName, curFavContainer);
+			this.renameFavorite(curFavContainer.dataset.x, curFavContainer.dataset.y, newName, curFavContainer);
 		} else {
 			favoriteRenameContainer.style.visibility = "visible";
 			favoriteRenameContainer.style.opacity = 1;
@@ -5663,21 +5677,23 @@ DrawTogether.prototype.whoDrewInThisArea = function (from, to) {
 	var peopleWhoDrewInTheAreaHash = new Object();
 	peopleWhoDrewInTheAreaHash.length = 0;
 	for (var i = this.paint.publicdrawings.length - 1; i >= 0; i--) {
-		var socketid = this.paint.publicdrawings[i].id || this.paint.publicdrawings[i].socketid;
+		var drawing = this.paint.publicdrawings[i];
+		var socketid = drawing.id || drawing.socketid;
+		var points = Array.isArray(drawing.points) ? drawing.points : null;
 
 		if (peopleWhoDrewInTheAreaHash[socketid]) continue; //already found user in region
 
-		if (!this.paint.publicdrawings[i].points) {
-			if (this.paint.publicdrawings[i].type === 'line') {
-				if ((this.paint.publicdrawings[i].x >= minX
-					&& this.paint.publicdrawings[i].x <= maxX
-					&& this.paint.publicdrawings[i].y >= minY
-					&& this.paint.publicdrawings[i].y <= maxY)
+		if (!points) {
+			if (drawing.type === 'line') {
+				if ((drawing.x >= minX
+					&& drawing.x <= maxX
+					&& drawing.y >= minY
+					&& drawing.y <= maxY)
 					||
-					(this.paint.publicdrawings[i].x1 >= minX
-						&& this.paint.publicdrawings[i].x1 <= maxX
-						&& this.paint.publicdrawings[i].y1 >= minY
-						&& this.paint.publicdrawings[i].y1 <= maxY)) {
+					(drawing.x1 >= minX
+						&& drawing.x1 <= maxX
+						&& drawing.y1 >= minY
+						&& drawing.y1 <= maxY)) {
 					var player = this.playerFromId(socketid);
 					peopleWhoDrewInTheAreaHash[socketid] = true;
 					peopleWhoDrewInTheAreaHash.length++;
@@ -5696,16 +5712,16 @@ DrawTogether.prototype.whoDrewInThisArea = function (from, to) {
 				}
 				continue;
 			}
-			else if (this.paint.publicdrawings[i].type === 'text') {
-				if ((this.paint.publicdrawings[i].x >= minX
-					&& this.paint.publicdrawings[i].x <= maxX
-					&& this.paint.publicdrawings[i].y >= minY
-					&& this.paint.publicdrawings[i].y <= maxY)
+			else if (drawing.type === 'text') {
+				if ((drawing.x >= minX
+					&& drawing.x <= maxX
+					&& drawing.y >= minY
+					&& drawing.y <= maxY)
 					||
-					(this.paint.publicdrawings[i].x1 >= minX
-						&& this.paint.publicdrawings[i].x1 <= maxX
-						&& this.paint.publicdrawings[i].y + this.paint.publicdrawings[i].size >= minY
-						&& this.paint.publicdrawings[i].y + this.paint.publicdrawings[i].size <= maxY)) {
+					(drawing.x1 >= minX
+						&& drawing.x1 <= maxX
+						&& drawing.y + drawing.size >= minY
+						&& drawing.y + drawing.size <= maxY)) {
 					var player = this.playerFromId(socketid);
 					peopleWhoDrewInTheAreaHash[socketid] = true;
 					peopleWhoDrewInTheAreaHash.length++;
@@ -5724,20 +5740,20 @@ DrawTogether.prototype.whoDrewInThisArea = function (from, to) {
 				}
 				continue;
 			}
-
+			continue;
 		}
 
-
-
-		var pointsamt = this.paint.publicdrawings[i].points.length || 0;
+		var pointsamt = points.length;
 
 		//var checkEveryX = Math.round(pointsamt / 5);
 
 		for (var k = pointsamt - 1; k >= 0; k--) {//i -= checkEveryX){
-			if (this.paint.publicdrawings[i].points[k][0] >= minX
-				&& this.paint.publicdrawings[i].points[k][0] <= maxX
-				&& this.paint.publicdrawings[i].points[k][1] >= minY
-				&& this.paint.publicdrawings[i].points[k][1] <= maxY) {
+			var point = points[k];
+			if (!Array.isArray(point) || point.length < 2) continue;
+			if (point[0] >= minX
+				&& point[0] <= maxX
+				&& point[1] >= minY
+				&& point[1] <= maxY) {
 				var player = this.playerFromId(socketid);
 				peopleWhoDrewInTheAreaHash[socketid] = true;
 				peopleWhoDrewInTheAreaHash.length++;
@@ -5823,7 +5839,7 @@ DrawTogether.prototype.removeProtectedRegion = function (regionId, element, over
 				this.displayRegionTutorial(true);
 			}
 			element.style.display = "none";
-			element.parentNode.removeChild(element);
+			if (element.parentNode) element.parentNode.removeChild(element);
 		}
 
 		setTimeout(this.getMyProtectedRegions.bind(this), 2000);
@@ -6067,13 +6083,13 @@ DrawTogether.prototype.enterTheContest = function (from, to) {
 	searchInput.addEventListener("input", function () {
 		clearTimeout(searchTimer);
 		var query = searchInput.value.trim();
+		var requestId = ++searchRequestId;
 		if (query.length < 2) {
 			clearSuggestions();
 			return;
 		}
 
 		searchTimer = setTimeout(function () {
-			var requestId = ++searchRequestId;
 			account.searchUsers(query, function (err, data) {
 				if (requestId !== searchRequestId) return;
 				if (err || !data) {
@@ -6360,15 +6376,16 @@ DrawTogether.prototype.exportMyAnimation = function (myAnimation, index) {
 
 DrawTogether.prototype.exportVideo = function (from, to, leftTop, squares, sqwidth, sqheight, gutter, myAnimationIndex) {
 	var exportVideoWindow = this.gui.createWindow({ title: "Export to video region: " + JSON.stringify(from) + JSON.stringify(to) });
+	var myAnimation = (typeof myAnimationIndex == "number") ? this.myAnimations[myAnimationIndex] : null;
 
 	var settings = QuickSettings.create(0, 0, "Specific settings");
 	var title = "Your title";
-	if (typeof myAnimationIndex == "number" && this.myAnimations[myAnimationIndex].name)
-		title = this.myAnimations[myAnimationIndex].name;
+	if (myAnimation && myAnimation.name)
+		title = myAnimation.name;
 	var timeout = null;
 	settings.addText("Name", title, function (value) {
-		if (typeof myAnimationIndex == "number") {
-			this.myAnimations[myAnimationIndex].name = value;
+		if (myAnimation) {
+			myAnimation.name = value;
 			if (timeout)
 				clearTimeout(timeout)
 			timeout = setTimeout(this.updateAnimationManager.bind(this), 2000);
@@ -6378,10 +6395,10 @@ DrawTogether.prototype.exportVideo = function (from, to, leftTop, squares, sqwid
 	settings.addRange("Frames", 1, squares || 200, squares || 10, 1);
 	settings.addRange("Gutter", 0, 200, gutter || 0, 1);
 
-	if (typeof myAnimationIndex == "number") {
+	if (myAnimation) {
 		settings._controls.Frames.container.style.display = "none"
 		settings._controls.Gutter.container.style.display = "none"
-		var fps = this.myAnimations[myAnimationIndex].fps;
+		var fps = myAnimation.fps;
 		this.videoExportSettings._controls.framerate.label.textContent = "framerate: " + fps
 		this.videoExportSettings._controls.framerate.control.value = fps;
 	}
@@ -6394,7 +6411,7 @@ DrawTogether.prototype.exportVideo = function (from, to, leftTop, squares, sqwid
 	renderButton.appendChild(document.createTextNode("Render"));
 	renderButton.className = "drawtogether-button";
 	renderButton.addEventListener("click", function () {
-		this.exportVideoRender(settings.getText("Name"), from, to, leftTop, settings.getRangeValue("Frames"), sqwidth, sqheight, settings.getRangeValue("Gutter"), this.myAnimations[myAnimationIndex].bufferFrames);
+		this.exportVideoRender(settings.getText("Name"), from, to, leftTop, settings.getRangeValue("Frames"), sqwidth, sqheight, settings.getRangeValue("Gutter"), myAnimation ? myAnimation.bufferFrames : undefined);
 	}.bind(this));
 
 	var settingsButton = container.appendChild(document.createElement("div"));
@@ -6606,8 +6623,17 @@ DrawTogether.prototype.createRegionPermissionsWindow = function createRegionPerm
 		if (temparr.length > 0) {
 			this.removeUsersFromMyProtectedRegion(temparr, this.myRegions[this.regionPermissionsWindow.regionIndex].regionId, function () {
 				//regionlist should be updated
-				for (var i = 0; i < temparr.length; i++)
-					regionListBox2.remove(this.myRegions[this.regionPermissionsWindow.regionIndex][temparr[i]]);
+				for (var i = regionListBox2.length - 1; i >= 0; i--)
+					regionListBox2.options.remove(i);
+
+				var region = this.myRegions[this.regionPermissionsWindow.regionIndex];
+				if (!region || !Array.isArray(region.permissions)) return;
+				for (var i = 0; i < region.permissions.length; i++) {
+					var option = document.createElement("option");
+					option.label = region.permissions[i].oldName;
+					option.textContent = region.permissions[i].oldName;
+					regionListBox2.add(option);
+				}
 			}.bind(this));
 		}
 	}.bind(this));
@@ -6617,12 +6643,15 @@ DrawTogether.prototype.createRegionPermissionsWindow = function createRegionPerm
 	var rep = (this.myRegions[this.regionPermissionsWindow.regionIndex].minRepAllowed <= this.MAX_REP_TO_DISPLAY) ? this.myRegions[this.regionPermissionsWindow.regionIndex].minRepAllowed : this.MAX_REP_TO_DISPLAY;
 
 	regionPermissionsWindow.addRange("Minimum Rep Allowed", 0, this.MAX_REP_TO_DISPLAY, rep, 1, function (value) {
+		var region = this.myRegions[this.regionPermissionsWindow.regionIndex];
+		if (!region) return;
+		var regionId = region.regionId;
 
 		if (regionPermissionsWindow.minRepTimeout)
 			clearTimeout(regionPermissionsWindow.minRepTimeout);
 
 		regionPermissionsWindow.minRepTimeout = setTimeout(function () {
-			this.setMinimumRepInProtectedRegion(value, this.myRegions[this.regionPermissionsWindow.regionIndex].regionId);
+			this.setMinimumRepInProtectedRegion(value, regionId);
 		}.bind(this), 2000)
 
 	}.bind(this));

@@ -83,8 +83,16 @@ Network.prototype._joinGame = function _joinGame (override, callback) {
 				callback("Invalid server response while creating gameroom.");
 				return;
 			}
+			if (!data || typeof data !== "object") {
+				callback("Invalid server response while creating gameroom.");
+				return;
+			}
 			if (data.error) {
 				callback(data.error);
+				return;
+			}
+			if (typeof data.room !== "string" || !data.room || typeof data.server !== "string" || !data.server) {
+				callback("Invalid server response while creating gameroom.");
 				return;
 			}
 			callback(null, data);
@@ -109,11 +117,15 @@ Network.prototype.getRooms = function getRooms (callback) {
 				callback("Invalid server response while getting rooms.");
 				return;
 			}
+			if (!data || typeof data !== "object") {
+				callback("Invalid server response while getting rooms.");
+				return;
+			}
 			if (data.error) {
 				callback(data.error);
 				return;
 			}
-			callback(null, data.rooms);
+			callback(null, data.rooms || {});
 		} else if (req.readyState == 4) {
 			callback("There was an error getting the room. Are you conntected to the internet? Status code: " + req.status);
 		}
@@ -136,8 +148,18 @@ Network.prototype.getServerFromRoom = function getServerFromRoom (room, specific
 				return;
 			}
 
+			if (!data || typeof data !== "object") {
+				callback("There was an error trying to find a server to play on. Invalid server response.");
+				return;
+			}
+
 			if (data.error) {
 				callback("There was an error trying to find a server to play on. Server response: " + data.error);
+				return;
+			}
+
+			if (typeof data.server !== "string" || !data.server) {
+				callback("There was an error trying to find a server to play on. Invalid server response.");
 				return;
 			}
 
@@ -158,6 +180,10 @@ Network.prototype.getServerFromRoom = function getServerFromRoom (room, specific
 
 // If we are not connected to the given server, change our socket
 Network.prototype.changeServer = function changeServer (server, callback) {
+	if (typeof server !== "string" || !server) {
+		callback("Invalid server address.");
+		return;
+	}
 	if (server.indexOf("https://") == -1) server = "https://" + server;
 
 	// If the current socket is to the right server, just callback
