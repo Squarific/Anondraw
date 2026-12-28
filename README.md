@@ -150,7 +150,7 @@ respects the project's `.yarnrc.yml`.
 
    ```sh
    cd src/server/brightfoxServer/libs/Brightfox-server
-   node -r ./.pnp.js ../../main.js
+   node -r ./.pnp.cjs ../../main.js
    ```
 5. After accepting the certificates for the local HTTPS ports, open
    `src/client/dist/index.html` in your browser.

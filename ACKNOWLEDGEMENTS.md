@@ -41,7 +41,7 @@ Anondraw; they are covered by the repository license.
 
 | Component | Used for | License | Upstream / license link |
 | --- | --- | --- | --- |
-| jQuery 2.2.4 (with a jQuery 1.8.3 compatibility fallback in `DrawTogether.js`) | DOM/plugin support for the color picker and client UI | MIT | <https://jquery.com/> |
+| jQuery 3.7.1 (client CDN; Paint.js demo vendors the same version) | DOM/plugin support for the color picker and client UI | MIT | <https://jquery.com/> |
 
 ## Server and build dependencies
 

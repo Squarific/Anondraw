@@ -16,5 +16,5 @@ RUN mkdir -p /etc/letsencrypt/live/direct.anondraw.com
 WORKDIR /usr/src/app/server/brightfoxServer/
 
 # Start server
-CMD sh -c "cd libs/Brightfox-server && node -r ./.pnp.js ../../main.js"
+CMD sh -c "cd libs/Brightfox-server && node -r ./.pnp.cjs ../../main.js"
 EXPOSE 6552
