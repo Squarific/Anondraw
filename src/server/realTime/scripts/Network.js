@@ -811,7 +811,7 @@ Protocol.prototype.inkTick = function inkTick () {
 	this.io.sockets.sockets.forEach(function (socket) {
 		var divide = 1;
 
-		if (ips.indexOf(socket.ip) !== -1 && socket.reputation < SHARE_IP_MIN_REP) {
+		if (ips.indexOf(socket.ip) !== -1 && (socket.reputation || 0) < SHARE_IP_MIN_REP) {
 			if (Date.now() - socket.lastIpInkMessage > 60000) {
 				this.informClient(socket, SAME_IP_INK_MESSAGE);
 				socket.lastIpInkMessage = Date.now();
@@ -830,7 +830,7 @@ Protocol.prototype.inkTick = function inkTick () {
 
 		socket.emit("setink", socket.ink);
 
-		if (socket.reputation < SHARE_IP_MIN_REP)
+		if ((socket.reputation || 0) < SHARE_IP_MIN_REP)
 			ips.push(socket.ip);
 	}.bind(this));
 };
@@ -1290,27 +1290,36 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 
 		socket.on("uploadimage", function (base64, toAlbum, callback) {
+			callback = (typeof callback == "function") ? callback : function () {};
 			var banAlbum = false;
-			
-			if(toAlbum == "main")
-				album = "L3ntm"
-			else if(toAlbum == "ban") {
+			var album;
+
+			if (typeof base64 !== "string" || !base64) {
+				callback({ error: "No image supplied." });
+				return;
+			}
+
+			if (toAlbum == "main") {
+				album = "L3ntm";
+			} else if (toAlbum == "ban") {
 				album = "oG8bJ";
 				banAlbum = true;
+			} else {
+				callback({ error: "Unknown upload album." });
+				return;
 			}
-			
+
 			if (!banAlbum && Date.now() - socket.lastImgurUpload < 10000) {
-				callback({ error: "You are uploading too quickly! Wait a few seconds."})
+				callback({ error: "You are uploading too quickly! Wait a few seconds."});
 				return;
 			}
 
 			socket.lastImgurUpload = Date.now();
 			console.log("Imgur upload request from " + socket.ip + " to album:" + toAlbum);
 
-			callback = (typeof callback == "function") ? callback : function () {};
 			protocol.imgur.uploadBase64(base64, album)
 			.then(function (json) {
-				console.log("[" + banAlbum ? "BAN " : "" + "IMAGE UPLOAD] id:" + socket.userid + " ip:" + socket.ip + " " + json.data.link);
+				console.log("[" + (banAlbum ? "BAN " : "") + "IMAGE UPLOAD] id:" + socket.userid + " ip:" + socket.ip + " " + json.data.link);
 				callback({
 					url: json.data.link
 				});
@@ -1324,21 +1333,31 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 
 		socket.on("uKey", function (uKey) {
+			var previousUKey = socket.uKey;
+			if (uKey && previousUKey === uKey && socket.userid) return;
+
+			delete socket.userid;
+			delete socket.memberlevel;
+			socket.uKey = undefined;
+			socket.reputation = 0;
+			socket.role = "user";
+			socket.permissions = {};
+
 			if (!uKey) {
 				delete socket.uKey;
-				socket.reputation = 0;
-				socket.role = "user";
-				socket.emit("setreputation", socket.reputation);
-				socket.emit("setmemberlevel", socket.memberlevel);
+				socket.emit("setreputation", 0);
+				socket.emit("setmemberlevel", 0);
+				if (socket.room) protocol.io.to(socket.room).emit("playerlist", protocol.getUserList(socket.room));
 				return;
 			}
-			
+
 			socket.uKey = uKey;
 			protocol.players.setName(socket.uKey, socket.name);
 
 			protocol.players.getReputationFromUKey(uKey, function (err, data) {
-				if (err) {
-					console.log("GET REP ERROR:", err); 
+				if (socket.uKey !== uKey) return;
+				if (err || !data || data.err || data.error) {
+					console.log("GET REP ERROR:", err, data);
 					return;
 				}
 
@@ -1346,17 +1365,20 @@ Protocol.prototype.bindIO = function bindIO () {
 				socket.reputation = data.rep;
 
 				socket.emit("setreputation", socket.reputation);
-				protocol.io.to(socket.room).emit("reputation", {
-					id: socket.id,
-					reputation: data.rep
-				});
+				if (socket.room) {
+					protocol.io.to(socket.room).emit("reputation", {
+						id: socket.id,
+						reputation: data.rep
+					});
+				}
 			});
 
 			protocol.players.request("getmemberlevel", {
 				uKey: uKey
 			}, function (err, data) {
-				if (err || data.err || data.error) {
-					console.log("Error getting member level", uKey, err, data);
+				if (socket.uKey !== uKey) return;
+				if (err || !data || data.err || data.error) {
+					console.log("Error getting member level", err, data);
 					return;
 				}
 
@@ -1364,7 +1386,23 @@ Protocol.prototype.bindIO = function bindIO () {
 				socket.userid = data.userid;
 				socket.role = data.role || "user";
 				socket.emit("setmemberlevel", socket.memberlevel);
-				protocol.io.to(socket.room).emit("playerlist", protocol.getUserList(socket.room));
+				if (socket.room) protocol.io.to(socket.room).emit("playerlist", protocol.getUserList(socket.room));
+
+				if (socket.room && socket.room.indexOf("user_") === 0) {
+					var currentOwnerId = parseInt(socket.room.slice(5), 10);
+					if (socket.userid && parseInt(socket.userid, 10) === currentOwnerId) {
+						socket.permissions[currentOwnerId] = Number.MAX_SAFE_INTEGER;
+					} else {
+						var currentRoom = socket.room;
+						protocol.players.request("getpermission", {
+							roomid: currentOwnerId,
+							uKey: socket.uKey
+						}, function (permErr, permData) {
+							if (socket.uKey !== uKey || socket.room !== currentRoom) return;
+							socket.permissions[currentOwnerId] = parseInt((permData && permData.level) || 0, 10) || 0;
+						});
+					}
+				}
 			});
 		});
 
@@ -1465,10 +1503,20 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 
 		socket.on("changename", function (name, callback) {
-			if (!name) return;
+			callback = (typeof callback == "function") ? callback : function () {};
 
-			// Remove all bad characters
-			name.replace(/[^\x00-\x7F]/g, "");
+			if (typeof name !== "string") {
+				callback("Invalid name.");
+				return;
+			}
+
+			// Remove all non-ASCII and control characters
+			name = name.replace(/[^\x20-\x7E]/g, "").trim();
+
+			if (!name) {
+				callback("Name cannot be empty.");
+				return;
+			}
 
 			if (name.length > 32)
 				name = name.substr(0, 32);
@@ -1529,6 +1577,11 @@ Protocol.prototype.bindIO = function bindIO () {
 			if (!socket.room) {
 				callback();
 				protocol.informClient(socket, "You can't draw when not in a room!");
+				return;
+			}
+
+			if (!drawing || typeof drawing !== "object" || Array.isArray(drawing)) {
+				callback();
 				return;
 			}
 
@@ -1769,7 +1822,7 @@ Protocol.prototype.bindIO = function bindIO () {
 
 			// If we aren't in a private room, check our ink
 			if (socket.room.indexOf("private_") !== 0 && socket.room.indexOf("game_") !== 0 
-				&& socket.reputation < IGNORE_INK_REP && !socket.memberlevel) {
+				&& (socket.reputation || 0) < IGNORE_INK_REP && !socket.memberlevel) {
 				var usage = protocol.drawTogether.inkUsageFromDrawing(drawing);
 
 				if (socket.ink < usage) {
@@ -1791,8 +1844,25 @@ Protocol.prototype.bindIO = function bindIO () {
 	
 		// Startpath, endpath and pathpoint handlers
         socket.on("sp", function (color, size, captype, erase, clip) {
-            if (size > MAX_SIZE || size < 0) return;
+            if (typeof size !== "number" || !isFinite(size) || size <= 0 || size > MAX_SIZE) return;
             if (!socket.room) return;
+
+            if (socket.room.indexOf("member_") == 0 && (!socket.reputation || socket.reputation < MEMBER_MIN_REP)) {
+                protocol.informClient(socket, "This is a member only room, you need at least " + MEMBER_MIN_REP + " rep!");
+                return;
+            }
+            if (socket.room.indexOf("user_") == 0) {
+                var spPermission = socket.permissions[parseInt(socket.room.slice(5), 10)];
+                if (!spPermission || !(spPermission & PERMISSIONS.DRAWING)) {
+                    protocol.informClient(socket, "You don't have permission for this room. Ask the owner to grant it to you.");
+                    return;
+                }
+            }
+            if (protocol.gameRooms[socket.room] && protocol.gameRooms[socket.room].currentPlayer !== socket) {
+                protocol.informClient(socket, "Not your turn!");
+                return;
+            }
+
             var clipInfo = getClipInfo({ clip: clip });
             if (clipInfo.error) return;
             erase = !!erase;
@@ -1813,6 +1883,11 @@ Protocol.prototype.bindIO = function bindIO () {
         });
 
 		socket.on("ep", function (callback) {
+			callback = (typeof callback === "function") ? callback : function () {};
+			if (!socket.room) {
+				callback(socket.id, false);
+				return;
+			}
 			protocol.drawTogether.finalizePath(socket.room, socket.id, callback.bind(undefined, socket.id));
 			socket.broadcast.to(socket.room).emit("ep", socket.id);
 		});
@@ -1824,6 +1899,11 @@ Protocol.prototype.bindIO = function bindIO () {
 			if (!socket.room) {
 				callback(false);
 				protocol.informClient(socket, "You can't draw when not in a room!");
+				return;
+			}
+
+			if (!protocol.drawTogether.paths[socket.room] || !protocol.drawTogether.paths[socket.room][socket.id]) {
+				callback(false);
 				return;
 			}
 
@@ -1842,13 +1922,16 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 
-			if (socket.room.indexOf("user_") == 0 && (!permission || !(permission & PERMISSIONS.DRAWING) )) {
-				if (!socket.lastNoUserPermissionWarning || Date.now() - socket.lastNoUserPermissionWarning > 5000) {
-					protocol.informClient(socket, "You don't have permission for this room. Ask the owner to grant it to you.");
-					socket.lastNoUserPermissionWarning = Date.now();
+			if (socket.room.indexOf("user_") == 0) {
+				var permission = socket.permissions[parseInt(socket.room.slice(5), 10)];
+				if (!permission || !(permission & PERMISSIONS.DRAWING)) {
+					if (!socket.lastNoUserPermissionWarning || Date.now() - socket.lastNoUserPermissionWarning > 5000) {
+						protocol.informClient(socket, "You don't have permission for this room. Ask the owner to grant it to you.");
+						socket.lastNoUserPermissionWarning = Date.now();
+					}
+					callback(false);
+					return;
 				}
-				callback(false);
-				return;
 			}
 
 			if (!Array.isArray(point) || (point.length !== 2 && point.length !== 3)) {
@@ -1940,8 +2023,9 @@ Protocol.prototype.bindIO = function bindIO () {
 			}
 
 			socket.lastPathPoint = cleanPoint;
-			callback(protocol.drawTogether.addPathPoint(socket.room, socket.id, cleanPoint));
-			socket.broadcast.to(socket.room).emit("pp", socket.id, cleanPoint);
+			var addedPoint = protocol.drawTogether.addPathPoint(socket.room, socket.id, cleanPoint);
+			callback(addedPoint);
+			if (addedPoint) socket.broadcast.to(socket.room).emit("pp", socket.id, cleanPoint);
 		});
 
 		socket.on("layerid", function (layerId, callback) {
@@ -1999,7 +2083,7 @@ Protocol.prototype.bindIO = function bindIO () {
 			callback = (typeof callback == "function") ? callback : function () {};
 			var changeToken = socket._roomChangeToken = (socket._roomChangeToken || 0) + 1;
 
-			if (!room_regex.test(room)) {
+			if (typeof room !== "string" || !room || !room_regex.test(room)) {
 				callback("The room can only exist of lowercase letters, numbers and _");
 				return;
 			}
@@ -2009,7 +2093,7 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 
-			if (protocol.getUserCount(room) > MAX_USERS_IN_ROOM && socket.name.toLowerCase() !== "uberlord") {
+			if (protocol.getUserCount(room) >= MAX_USERS_IN_ROOM && socket.name.toLowerCase() !== "uberlord") {
 				callback("Too many users");
 				return;
 			}
@@ -2026,11 +2110,12 @@ Protocol.prototype.bindIO = function bindIO () {
 					roomid: parseInt(room.slice(5)),
 					uKey: socket.uKey
 				}, function (err, data) {
-					if (err || data.err)
-						console.log("Get permission error", data.err);
-					
-					socket.permissions[parseInt(room.slice(5))] =
-						parseInt((data && data.level) || 0);
+					if (err || (data && data.err)) {
+						console.log("Get permission error", err || (data && data.err));
+					}
+
+					socket.permissions[parseInt(room.slice(5), 10)] =
+						parseInt((data && data.level) || 0, 10) || 0;
 
 					handleRoom();
 				});
@@ -2064,11 +2149,12 @@ Protocol.prototype.bindIO = function bindIO () {
 					socket.redoStack = [];
 					socket.isDrawing = false;
 					socket.cursor = null;
-					if (socket.room)
+					if (socket.room) {
 						socket.broadcast.to(socket.room).emit("leave", { id: socket.id });
-					socket.leave(socket.room);
-					protocol.drawTogether.finalizePath(socket.room, socket.id);
-					socket.broadcast.to(socket.room).emit("ep", socket.id);
+						protocol.drawTogether.finalizePath(socket.room, socket.id);
+						socket.broadcast.to(socket.room).emit("ep", socket.id);
+						socket.leave(socket.room);
+					}
 
 					// If this is a GameRoom, create one for it
 					// or register our socket if it exists, we should also
@@ -2139,6 +2225,7 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 
 		socket.on("playerfromsocketid", function (socketid, callback) {
+			callback = (typeof callback === "function") ? callback : function () {};
 			if(!socketid){
 				callback({error: "socketid undefined"});
 				return;
@@ -2152,6 +2239,7 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 
 		socket.on("undo", function () {
+			if (!socket.room) return;
 			var undone = protocol.drawTogether.undoDrawings(socket.room, socket.id);
 			if (undone) {
 				socket.redoStack = socket.redoStack || [];
@@ -2345,18 +2433,25 @@ Protocol.prototype.bindIO = function bindIO () {
 		socket.on("createprotectedregion", function (from, to, callback) {
 			if (typeof callback !== 'function') return;
 
-			if (!from || typeof from.join !== 'function') {
-				callback("From array was not in the correct format");
+			if (!socket.room) {
+				callback("You are not in a room.");
 				return;
 			}
 
-			if (!to || typeof to.join !== 'function') {
-				callback("To array was not in the correct format");
+			if (!Array.isArray(from) || from.length !== 2 ||
+				typeof from[0] !== "number" || typeof from[1] !== "number" ||
+				!isFinite(from[0]) || !isFinite(from[1]) ||
+				!Array.isArray(to) || to.length !== 2 ||
+				typeof to[0] !== "number" || typeof to[1] !== "number" ||
+				!isFinite(to[0]) || !isFinite(to[1])) {
+				callback("From or to array was not in the correct format");
 				return;
 			}
+
 			if (!socket.memberlevel) {
-				if (socket.reputation < REGION_MIN_REP) {
-					callback("You must have at least"+ REGION_MIN_REP +"! or Premium.");
+				var viewerReputation = socket.reputation || 0;
+				if (viewerReputation < REGION_MIN_REP) {
+					callback("You must have at least " + REGION_MIN_REP + "! or Premium.");
 					return;
 				}
 				var width = Math.abs(from[0] - to[0]);
@@ -2368,7 +2463,7 @@ Protocol.prototype.bindIO = function bindIO () {
 					//where x = 100 output = 63 thousand
 					//where x = 150 output = 113 thousand
 
-				var x = (this.reputation < 150) ? this.reputation : 150;
+				var x = Math.min(viewerReputation, 150);
 				var regionMaxSize = 2 * (x*x) + 500 * x - 6666;
 
 				var distanceBetweenPoints = width+height;
@@ -2394,7 +2489,11 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 
 		socket.on("resetprotectedregions", function (callback) {
-			if (typeof callback !== 'function') return;
+			callback = (typeof callback === 'function') ? callback : function () {};
+			if (!socket.room) {
+				callback("You are not in a room.");
+				return;
+			}
 
 			protocol.players.request('resetprotectedregions', {
 				uKey: socket.uKey,
@@ -2406,7 +2505,12 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 
 		socket.on("removeprotectedregion", function (regionId, overrideOwner, callback) {
-			if (typeof callback !== 'function') return;
+			callback = (typeof callback === 'function') ? callback : function () {};
+
+			if (!socket.room) {
+				callback("You are not in a room.");
+				return;
+			}
 
 			if (isNaN(regionId)) {
 				callback("Region id is undefined.")
@@ -2425,7 +2529,8 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 
 		socket.on("getmyprotectedregions", function (callback) {
-			if (!socket.userid) {
+			callback = (typeof callback === 'function') ? callback : function () {};
+			if (!socket.userid || !socket.room) {
 				callback();
 				return;
 			}
@@ -2440,6 +2545,7 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 		
 		socket.on("setnameofprotectedregion", function (name, regionId, callback) {
+			callback = (typeof callback === 'function') ? callback : function () {};
 			if (!socket.userid) {
 				callback("No User");
 				return;
@@ -2461,6 +2567,7 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 
 		socket.on("adduserstomyprotectedregion", function (userIdArr, regionId, callback) {
+			callback = (typeof callback === 'function') ? callback : function () {};
 			if (!socket.userid) {
 				callback("No User");
 				return;
@@ -2487,6 +2594,7 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 
 		socket.on("removeUsersFromMyProtectedRegion", function (userIdArr, regionId, callback) {
+			callback = (typeof callback === 'function') ? callback : function () {};
 			if (!socket.userid) {
 				callback("No User");
 				return;
@@ -2512,6 +2620,7 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 
 		socket.on("setminimumrepinprotectedregion", function (repAmount, regionId, callback) {
+			callback = (typeof callback === 'function') ? callback : function () {};
 			if (!socket.userid) {
 				callback("No User");
 				return;
@@ -2525,7 +2634,7 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 			if (isNaN(regionId) || regionId < 0) {
-				callback("Invalid rep amount");
+				callback("Invalid region id");
 				return;
 			}			
 
@@ -2541,16 +2650,20 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 
 		socket.on("deleteclickablearea", function (index, callback) {
+			callback = (typeof callback === 'function') ? callback : function () {};
 			var room = socket.room;
 
 			if (!socket.uKey) {
 				socket.emit("chatmessage", {
 					user: "SERVER",
-					message: "You are logged in!"
+					message: "You are not logged in!"
 				});
+				callback("You are not logged in!");
 				return;
 			}
-			if(index < 0 && index >= protocol.clickableAreas[room].length){
+			if (!room || !protocol.clickableAreas[room] ||
+				!isIntegerNumber(index) || index < 0 || index >= protocol.clickableAreas[room].length) {
+				callback("Clickable area not found.");
 				return;
 			}
 			if(protocol.clickableAreas[room][index].owner !== socket.userid){
@@ -2558,6 +2671,7 @@ Protocol.prototype.bindIO = function bindIO () {
 					user: "SERVER",
 					message: "You are not the owner of that clickable area!"
 				});
+				callback("You are not the owner of that clickable area!");
 				return;
 			}
 
@@ -2592,10 +2706,21 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 
+			if (Math.abs(pos[0]) > 1000000000 || Math.abs(pos[1]) > 1000000000) {
+				callback("Invalid button position.");
+				return;
+			}
+
 			if (size[0] > 500 || size[1] > 500) {
 				callback("That is a bit big don't you think?");
 				return;
 			}
+
+			if (typeof url !== "string" || !url.trim() || url.length > 255) {
+				callback("Invalid button target.");
+				return;
+			}
+			url = url.trim();
 
 			var areaObjects = [protocol.satObjectFromRect(pos[0], pos[1], size[0], size[1])];
 			var regionData = protocol.isInsideProtectedRegion(socket.reputation, socket.userid, areaObjects, socket.room);
@@ -2645,19 +2770,23 @@ Protocol.prototype.bindIO = function bindIO () {
 			if (socket.room)
 				socket.broadcast.to(socket.room).emit("leave", { id: socket.id });
 
-			if (protocol.gameRooms[socket.room]) {
+			if (socket.room && protocol.gameRooms[socket.room]) {
 				protocol.gameRooms[socket.room].leave(socket);
 				if (protocol.gameRooms[socket.room].players.length == 0) {
 					delete protocol.gameRooms[socket.room];
 				}
 			}
 
-			protocol.leftSocketIpAndId[socket.id] = deepCopyWithoutFunctions(socket);
+			var leftSocket = deepCopyWithoutFunctions(socket);
+			leftSocket.time = Date.now();
+			protocol.leftSocketIpAndId[socket.id] = leftSocket;
 
 			setTimeout(protocol.register.updatePlayerCount.bind(protocol.register), 500);
 
-			protocol.drawTogether.finalizePath(socket.room, socket.id);
-			socket.broadcast.to(socket.room).emit("ep", socket.id);
+			if (socket.room) {
+				protocol.drawTogether.finalizePath(socket.room, socket.id);
+				socket.broadcast.to(socket.room).emit("ep", socket.id);
+			}
 		});
 	}.bind(this));
 };

@@ -77,12 +77,12 @@ PlayerDatabase.prototype.getUUID = function getUUID(userid, callback) {
 			return;
 		}
 
-		callback(null, result[0].uuid.toString());
+		callback(null, result[0].uuid ? result[0].uuid.toString() : null);
 	});
 };
 
 PlayerDatabase.prototype.getProfile = function getProfile(userId, callback) {
-	this.database.query();
+	this.getProfileData(userId, null, callback);
 };
 
 // Callback see isbannedhandler
@@ -256,7 +256,7 @@ PlayerDatabase.prototype.vote = function vote(userid, imageid, callback) {
 			return;
 		}
 
-		this.database.query("INSERT INTO votes (SELECT ?, ?, (SELECT count(*) FROM users INNER JOIN reputations AS r ON users.id = r.to_id WHERE users.id = ? GROUP BY users.id), ?)", [userid, new Date(), userid, imageid], function (err) {
+		this.database.query("INSERT INTO votes (SELECT ?, ?, (SELECT COUNT(*) FROM reputations WHERE to_id = ?), ?)", [userid, new Date(), userid, imageid], function (err) {
 			if (err) {
 				console.log("VOTE DB ERROR", err, userid, imageid);
 				callback("Voting failed, did you vote for this image already?");
@@ -943,10 +943,14 @@ PlayerDatabase.prototype.getFriendRequests = function getFriendRequests(userid, 
 };
 
 PlayerDatabase.prototype.forgot = function forgot(email, ip, code, callback) {
-	this.database.query("INSERT INTO forgotkeys (email, ip, code, created, active) VALUES (?, ?, ?, ?, 1)", [email, ip, code, new Date()], function (err, result) {
-		if (err) console.log("Forgot DB error:", err);
-		callback(err ? "Database error" : null);
-	});
+	this.database.query(
+		"INSERT INTO forgotkeys (email, ip, code, created, active) SELECT email, ?, ?, ?, 1 FROM users WHERE email = ? LIMIT 1",
+		[ip, code, new Date(), email],
+		function (err, result) {
+			if (err) console.log("Forgot DB error:", err);
+			callback(err ? "Database error" : null, !!(result && result.affectedRows));
+		}
+	);
 };
 
 /*
@@ -1282,8 +1286,11 @@ PlayerDatabase.prototype.checkReferralRep = function checkReferralRep() {
 	});
 };
 
-PlayerDatabase.prototype.setName = function setName(id, name) {
-	this.database.query("UPDATE users SET last_username = ?, last_online = ? WHERE id = ?", [name, new Date(), id]);
+PlayerDatabase.prototype.setName = function setName(id, name, callback) {
+	this.database.query("UPDATE users SET last_username = ?, last_online = ? WHERE id = ?", [name, new Date(), id], function (err) {
+		if (err) console.log("SETNAME DB ERROR", err, id);
+		if (typeof callback === "function") callback(err || null);
+	});
 };
 
 PlayerDatabase.prototype.setOnline = function setOnline(id) {

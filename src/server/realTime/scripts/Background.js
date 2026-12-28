@@ -73,6 +73,14 @@ Background.prototype.requestLayers = function (method, room, payload, callback) 
 };
 
 Background.prototype.sendDrawings = function (room, drawings, callback) {
+	callback = (typeof callback === "function") ? callback : function () {};
+	var finished = false;
+	function done(err) {
+		if (finished) return;
+		finished = true;
+		callback(err);
+	}
+
 	var req = https.request({
 		hostname: this.server,
 		port: config.service.image.port,
@@ -80,21 +88,33 @@ Background.prototype.sendDrawings = function (room, drawings, callback) {
 		path: "/drawings?drawcode=" + encodeURIComponent(this.drawcode) + "&room=" + encodeURIComponent(room),
 		rejectUnauthorized: config.insecure
 	}, function (res) {
+		var data = "";
 		res.on("data", function (chunk) {
-			data = JSON.parse(chunk);
-
-			if (data.error) {
-				callback(data.error);
+			data += chunk;
+		});
+		res.on("end", function () {
+			var parsed;
+			try {
+				parsed = JSON.parse(data);
+			} catch (e) {
+				done("Invalid response from image server");
 				return;
 			}
 
-			callback();
+			if (parsed && parsed.error) {
+				done(parsed.error);
+				return;
+			}
 
-		}.bind(this));
-	}.bind(this));
+			done();
+		});
+		res.on("error", function (e) {
+			done(e);
+		});
+	});
 
 	req.on("error", function (e) {
-		callback(e);
+		done(e);
 	});
 
 	req.write(JSON.stringify(drawings));

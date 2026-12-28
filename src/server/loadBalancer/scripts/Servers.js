@@ -210,10 +210,12 @@ Servers.prototype.rebalance = function rebalance() {
 
 		for (var name in most.rooms) {
 			if (most.rooms[name] * most.rooms[name] + 50 < maxTargetLoad &&
-				(!currentTargetRoom || most.rooms[name].load > most.rooms[currentTargetRoom].load)) {
+				(!currentTargetRoom || most.rooms[name] > most.rooms[currentTargetRoom])) {
 				currentTargetRoom = name;
 			}
 		}
+
+		if (!currentTargetRoom) return;
 
 		console.log("Unbalanced, retargeting room ", currentTargetRoom);
 		this.retargetRoom(currentTargetRoom);

@@ -570,6 +570,33 @@ this change.
   and concurrent region permission edits were reviewed but not converted to
   full transactions in this pass; revisit them if moderation/edit contention
   becomes relevant.
+- Follow-up bug audit fixes:
+  - Load balancer rebalancing now compares numeric room populations (the old
+    `rooms[name].load` check always compared `undefined`) and skips retargeting
+    when no room fits the margin; `/update` rejects malformed room maps and the
+    room-capacity checks enforce the configured maximums inclusively.
+  - Image-server room validation requires an actual string room name, the
+    `drawings` lock no longer inherits `Object` keys such as `constructor`, and
+    the lock is released on aborted/errored/oversized requests so a room cannot
+    stay permanently busy.
+  - Real-time path drawing no longer rejects every `pp` point in user rooms due
+    to an undefined `permission` variable; `sp` now enforces member/user-room
+    permission and turn checks, `pp` requires an active path, and invalid
+    `changeroom`/`changename` arguments and missing acknowledgements are
+    handled without crashing. Guest ink checks and shared-IP ink limits now
+    treat missing reputation as zero, region creation checks guest reputation
+    correctly, clickable-area creation validates targets and uses the top-left
+    corner, and expired left-socket snapshots are actually cleaned up.
+  - Player-server auth/moderation paths validate parameter types and lengths
+    (preventing crashes on missing reset passwords or duplicate query params),
+    redact secrets from request logs, JSON-encode error messages containing
+    user-supplied ban reasons, revoke all of a user's sessions on password
+    reset and account kickban, only send reset mail after a matching account
+    key is stored, and validate `/setname`, `/sendmessage` targets and
+    clickable-area inputs. Real-time-to-player and image-server background
+    HTTP clients parse complete responses with guarded JSON handling.
+  - Game-room turn timers are cleared on every transition so an old word-pick
+    timeout cannot skip a new player's turn.
 - There is no protocol version negotiation between services. Deploy schema
   migrations and server changes in compatible order; see
   [database.md](database.md).

@@ -26,8 +26,8 @@ Anondraw.prototype.view.createContestEntries = function createContestEntries (co
 	info.className = "card";
 	info.style.padding = "2em";
 
-	if (err) {
-		info.appendChild(document.createTextNode(err));
+	if (err || !data || !Array.isArray(data.entries)) {
+		info.appendChild(document.createTextNode(err || "Could not load contest entries."));
 		return;
 	}
 	

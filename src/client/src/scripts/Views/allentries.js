@@ -28,12 +28,12 @@ Anondraw.prototype.view.allentries.createContestEntries = function createContest
 	info.className = "card";
 	info.style.padding = "2em";
 
-	if (err) {
-		info.appendChild(document.createTextNode(err));
+	if (err || !data || !Array.isArray(data.entries)) {
+		info.appendChild(document.createTextNode(err || "Could not load contest entries."));
 		return;
 	}
 	
-	var months = ["January", "February", "March", "April", "May", "June", "July", "Augustus", "September", "October", "November", "December"];
+	var months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 	info.appendChild(document.createTextNode("These were all the entries for " + months[params.month - 1] + " " + params.year));
 	
 	var entriesDom = container.appendChild(document.createElement("div"));

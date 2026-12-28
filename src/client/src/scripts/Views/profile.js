@@ -17,8 +17,8 @@ Anondraw.prototype.createProfilePage = function createProfilePage (userid) {
 */
 Anondraw.prototype.createProfile = function createProfile (userid, content) {
 	this.account.getProfileData(userid, function (err, data) {
-		if (err || data.error || data.err) {
-			content.appendChild(document.createTextNode(err || data.error || data.err));
+		if (err || !data || data.error || data.err || !data.profile) {
+			content.appendChild(document.createTextNode(err || (data && (data.error || data.err)) || "Profile not found."));
 			content.classList.add("error");
 			return;
 		}
@@ -716,7 +716,7 @@ Anondraw.prototype.createSendMessage = function createSendMessage (data, contain
 	var a = container.appendChild(document.createElement("a"));
 	a.className = "button sendmessage";
 	a.appendChild(document.createTextNode("Send Message"));
-	a.href = "messages/" + data.id + "/" + data.last_username;
+	a.href = "messages/" + encodeURIComponent(data.id) + "/" + encodeURIComponent(data.last_username || ("User " + data.id));
 	a.setAttribute("data-navigo", "");
 
 	this.router.updatePageLinks();

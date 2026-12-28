@@ -133,7 +133,6 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.mods = new Brightfox(this.gui, { url: this.settings.brightfoxServer });
 	this.mods.setJWT(this.account.JWT);
 	this.account.addEventListener("JWT_CHANGED", function () {
-		console.log("JWT Changed", this.account.JWT);
 		this.mods.setJWT(this.account.JWT);
 	}.bind(this));
 
@@ -518,8 +517,10 @@ DrawTogether.prototype.clickClickableArea = function clickClickableArea(index, e
 		return;
 	}
 
-	if (coords.length == 2 && parseInt(coords[0]) == parseInt(coords[0]) && parseInt(coords[1]) == parseInt(coords[1])) {
-		this.handleGotoAndCenter(parseInt(coords[0]), parseInt(coords[1]));
+	var targetX = coords.length == 2 ? parseInt(coords[0], 10) : NaN;
+	var targetY = coords.length == 2 ? parseInt(coords[1], 10) : NaN;
+	if (coords.length == 2 && isFinite(targetX) && isFinite(targetY)) {
+		this.handleGotoAndCenter(targetX, targetY);
 	} else {
 		this.gui.prompt("You are about to go to " + this.clickableAreas[index].url + ". Are you sure you want to do that?", ["Yeah I'm brave", "Nah that sounds dangerous"], function (answer) {
 			if (answer == "Yeah I'm brave") window.open(this.clickableAreas[index].url);
@@ -1451,7 +1452,9 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 	this.network.on("setmemberlevel", function (level) {
 		self.memberlevel = level;
 		console.log("We have memberlevel ", level);
-		localStorage.setItem("wasPremium", true);
+		if (self.memberlevel > 0) {
+			localStorage.setItem("wasPremium", true);
+		}
 
 		if (self.memberlevel > 0 && !localStorage.getItem("buyreported")) {
 			goog_report_buy();
@@ -4165,14 +4168,15 @@ DrawTogether.prototype.handlePaintUserPathPoint = function handlePaintUserPathPo
 	this.network.socket.emit("pp", event.point, timeoutCallback(function (success, timeOut) {
 
 
-		if (typeof success === 'boolean' ? !success : !success.isAllowed) {
+		var denied = !success || (typeof success === "object" ? success.isAllowed === false : !success);
+		if (denied) {
 			event.removePathPoint();
 
-			if (typeof success.isAllowed !== 'undefined') {
+			if (success && typeof success === "object" && typeof success.isAllowed !== 'undefined') {
 				this.createPermissionChatMessageWithTimeout(success);
 				this.outlineProtectedRegion(success, true);
 				this.createRegionProtectedWindow(success);
-			} else if (typeof success.inSpawnArea !== 'undefined') {
+			} else if (success && typeof success === "object" && typeof success.inSpawnArea !== 'undefined') {
 				this.createRegionProtectedWindow(success);
 			}
 
@@ -4630,7 +4634,7 @@ DrawTogether.prototype.createClickableArea = function createClickableArea(from, 
 				Math.max(from[1], to[1]) - pos[1]
 			];
 
-			this.network.socket.emit("createclickablearea", from, size, url, function (err, data) {
+			this.network.socket.emit("createclickablearea", pos, size, url, function (err, data) {
 				if (err) {
 					this.gui.prompt(err, ["Ok"]);
 				}
@@ -5737,13 +5741,13 @@ DrawTogether.prototype.createProtectedRegion = function (from, to) {
 	var regionCount = this.myRegions.length || 0;
 
 	if (!this.memberlevel) {
-		if (this.reputation < this.REGION_MIN_REP) {
+		if ((this.reputation || 0) < this.REGION_MIN_REP) {
 
 			this.warnUser("You must have at least " + this.REGION_MIN_REP + " rep!");
 			return;
 		}
 		if (typeof this.myRegions !== 'undefined' && typeof this.myRegions.length === 'number') {
-			if (this.myRegions.length > 1) {
+			if (this.myRegions.length >= 1) {
 				this.warnUser("Having more than one region is premium only!");
 				return;
 			}

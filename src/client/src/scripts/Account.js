@@ -419,8 +419,8 @@ Account.prototype.reset = function (code, unhashedPass, callback) {
 		code: code,
 		pass: pass
 	}, this.parseData.bind(this, function (err, data) {
-		if (err) {
-			callback(err);
+		if (err || !data) {
+			callback(err || "Invalid response from reset server.");
 			return;
 		}
 
@@ -445,7 +445,17 @@ Account.prototype.loginNoHash = function loginNoHash(email, pass, callback) {
 
 	req.addEventListener("readystatechange", function (event) {
 		if (req.status == 200 && req.readyState == 4) {
-			var data = JSON.parse(req.responseText);
+			var data;
+			try {
+				data = JSON.parse(req.responseText);
+			} catch (e) {
+				callback("Invalid response from login server.");
+				return;
+			}
+			if (!data || typeof data !== "object") {
+				callback("Invalid response from login server.");
+				return;
+			}
 
 			if (data.error) {
 				callback(data.error)
@@ -479,7 +489,17 @@ Account.prototype.register = function register(email, pass, callback) {
 
 	req.addEventListener("readystatechange", function (event) {
 		if (req.status == 200 && req.readyState == 4) {
-			var data = JSON.parse(req.responseText);
+			var data;
+			try {
+				data = JSON.parse(req.responseText);
+			} catch (e) {
+				callback("Invalid response from registration server.");
+				return;
+			}
+			if (!data || typeof data !== "object") {
+				callback("Invalid response from registration server.");
+				return;
+			}
 
 			if (data.error) {
 				callback(data.error)
@@ -510,7 +530,17 @@ Account.prototype.logout = function logout(callback) {
 
 	req.addEventListener("readystatechange", function (event) {
 		if (req.status == 200 && req.readyState == 4) {
-			var data = JSON.parse(req.responseText);
+			var data;
+			try {
+				data = JSON.parse(req.responseText);
+			} catch (e) {
+				callback("Invalid response from logout server.");
+				return;
+			}
+			if (!data || typeof data !== "object") {
+				callback("Invalid response from logout server.");
+				return;
+			}
 
 			if (data.error) {
 				callback("There was an error trying to logout: " + data.error)
@@ -565,7 +595,17 @@ Account.prototype.checkLogin = function checkLogin(callback) {
 
 	req.addEventListener("readystatechange", function (event) {
 		if (req.status == 200 && req.readyState == 4) {
-			var data = JSON.parse(req.responseText);
+			var data;
+			try {
+				data = JSON.parse(req.responseText);
+			} catch (e) {
+				callback("Invalid response from login check.");
+				return;
+			}
+			if (!data || typeof data !== "object") {
+				callback("Invalid response from login check.");
+				return;
+			}
 
 			if (data.error) {
 				if (data.error == "Not logged in.") {

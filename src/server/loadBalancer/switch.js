@@ -95,12 +95,12 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		if (server.rooms[room] > MAX_USERS_PER_ROOM && !maxOverride && !specificOverride) {
+		if (server.rooms[room] >= MAX_USERS_PER_ROOM && !maxOverride && !specificOverride) {
 			res.end('{"error": "Too many users"}');
 			return;
 		}
 
-		if (server.rooms[room] > MAX_USERS_PER_ROOM_IF_SPECIFIC && !maxOverride) {
+		if (server.rooms[room] >= MAX_USERS_PER_ROOM_IF_SPECIFIC && !maxOverride) {
 			res.end('{"error": "Too many users in this room"}');
 			return;
 		}
@@ -164,6 +164,19 @@ var server = https.createServer(options, function (req, res) {
 		} catch (e) {
 			res.end('{"error": "Rooms was not valid JSON!"}');
 			return;
+		}
+
+		if (!rooms || typeof rooms !== "object" || Array.isArray(rooms)) {
+			res.end('{"error": "Rooms must be an object mapping room names to player counts."}');
+			return;
+		}
+
+		for (var roomName in rooms) {
+			if (!room_regex.test(roomName) || typeof rooms[roomName] !== "number" ||
+				!isFinite(rooms[roomName]) || rooms[roomName] < 0) {
+				res.end('{"error": "Rooms contained an invalid room name or player count."}');
+				return;
+			}
 		}
 
 		if (!servers.setLoad(id, rooms)) {
