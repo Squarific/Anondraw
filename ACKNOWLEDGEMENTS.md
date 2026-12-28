@@ -41,7 +41,7 @@ Anondraw; they are covered by the repository license.
 
 | Component | Used for | License | Upstream / license link |
 | --- | --- | --- | --- |
-| jQuery 3.7.1 (client CDN; Paint.js demo vendors the same version) | DOM/plugin support for the color picker and client UI | MIT | <https://jquery.com/> |
+| jQuery 3.7.1 (client CDN) / jQuery 3.8.0 (Paint.js npm dependency) | DOM/plugin support for the color picker and client UI | MIT | <https://jquery.com/> |
 
 ## Server and build dependencies
 
