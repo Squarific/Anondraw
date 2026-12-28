@@ -129,6 +129,49 @@ input.paint-texttool {
   display:none !important;
 }
 
+.drawtogether-spawn-notice {
+  position:absolute;
+  top:4.2em;
+  left:50%;
+  transform:translateX(-50%);
+  z-index:130;
+  display:flex;
+  flex-direction:column;
+  gap:.55em;
+  max-width:min(34em, calc(100% - 1em));
+  padding:.7em .85em;
+  border:1px solid rgba(255,255,255,.18);
+  border-radius:.55em;
+  background:rgba(35,52,69,.94);
+  color:#fff;
+  box-shadow:0 .5em 1.2em rgba(0,0,0,.35);
+  font-size:.9em;
+  line-height:1.35;
+  text-align:left;
+}
+
+.drawtogether-spawn-notice-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:.4em;
+}
+
+.drawtogether-spawn-notice .drawtogether-button {
+  margin:0;
+  padding:.4em .65em;
+  border:0;
+  border-radius:.35em;
+  background:#456789;
+  color:#fff;
+  box-shadow:0 .15em 0 #1b2733;
+  font-size:.9em;
+  cursor:pointer;
+}
+
+.drawtogether-spawn-notice .drawtogether-spawn-dismiss-button {
+  background:#5b6f82;
+}
+
 .welcome-window {
   width:min(34em, calc(100vw - 2em));
 }
@@ -1941,6 +1984,40 @@ input.paint-texttool {
   .drawtogether-info-container,
   .drawtogether-chat-container {
     display:none !important;
+  }
+
+  /* Keep a compact ink level visible in the mobile drawing view. */
+  .collab-container:not(.drawtogether-mobile-chat) .drawtogether-info-container {
+    display:block !important;
+    position:absolute;
+    top:calc(2.8rem + env(safe-area-inset-top) + 3.55em);
+    right:.4em;
+    left:auto;
+    bottom:auto;
+    width:auto;
+    height:auto;
+    max-height:none;
+    overflow:visible;
+    background:transparent;
+    pointer-events:none;
+    z-index:117;
+  }
+  .collab-container:not(.drawtogether-mobile-chat) .drawtogether-info-container .drawtogether-pl-title,
+  .collab-container:not(.drawtogether-mobile-chat) .drawtogether-info-container .drawtogether-info-playerlist {
+    display:none;
+  }
+  .collab-container:not(.drawtogether-mobile-chat) .drawtogether-info-container .drawtogether-ink-container {
+    margin:0;
+    min-width:8.5em;
+    border-width:.15em;
+    border-radius:.35em;
+    overflow:hidden;
+    background:rgba(35,52,69,.92);
+    box-shadow:0 1px 5px rgba(0,0,0,.35);
+  }
+  .collab-container:not(.drawtogether-mobile-chat) .drawtogether-info-container .drawtogether-ink {
+    padding:.25em .45em;
+    font-size:.72em;
   }
   .drawtogether-mobile-chat .drawtogether-paint-container {
     display:none !important;

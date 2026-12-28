@@ -54,6 +54,9 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.lastTimeoutError = 0;      // Last time since a socket timed out
 
 	this.insideProtectedRegionWarningTimeout = null; // a setTimeout for the chat message warning
+	this.spawnGuidanceDismissed = false;
+	this.spawnGuidanceEligible = false;
+	this.spawnGuidanceNotice = null;
 
 	this.lastScreenMove = Date.now();    // Last time we moved the screen
 	this.lastScreenMoveStartPosition;    // Last start position
@@ -211,6 +214,11 @@ DrawTogether.prototype.IMAGE_IMPORT_MIN_REP = 25;
 DrawTogether.prototype.UPVOTE_MIN_REP = 7;
 DrawTogether.prototype.MEMBER_MIN_REP = 15;
 DrawTogether.prototype.SPAWN_MIN_REP = 25;
+// Keep these bounds in sync with Protocol.isInsideSpawnArea in src/server/realTime/scripts/Network.js.
+DrawTogether.prototype.SPAWN_AREA_MIN_X = 299191;
+DrawTogether.prototype.SPAWN_AREA_MIN_Y = 327280;
+DrawTogether.prototype.SPAWN_AREA_MAX_X = 1321431;
+DrawTogether.prototype.SPAWN_AREA_MAX_Y = 349440;
 DrawTogether.prototype.CURSOR_SEND_INTERVAL = 50;
 DrawTogether.prototype.CURSOR_TIMEOUT = 30000;
 
@@ -1416,6 +1424,7 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 	this.network.on("setreputation", function (rep) {
 		self.reputation = rep;
 		console.log("Our reputation is ", rep);
+		self.handleSpawnGuidanceForReputation();
 		if (self.layersContainer) self.updateLayersWindow();
 
 		var lastOpen = localStorage.getItem('moderatorwelcomewindowlastopen');
@@ -1539,6 +1548,8 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 	if (this.changingRoom) return;
 	this.changingRoom = true;
 	if (this.paint && this.paint.clearSelection) this.paint.clearSelection();
+	this.hideSpawnGuidanceNotice(false);
+	this.spawnGuidanceEligible = false;
 	this.clearProtectedRegions();
 	var changingRoomTimeout = setTimeout(function () {
 		this.changingRoom = false;
@@ -1561,7 +1572,11 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 			this.paint.showAllLayers();
 			this.updateLayersWindow();
 			var spawn = this.getSpawn(room + number);
-			this.handleGotoAndCenter(x || spawn[0], y || spawn[1], true);
+			var targetX = x || spawn[0];
+			var targetY = y || spawn[1];
+			this.handleGotoAndCenter(targetX, targetY, true);
+			this.spawnGuidanceEligible = (room + number).indexOf("main") === 0 &&
+				targetX === spawn[0] && targetY === spawn[1];
 			this.paint.changeTool("grab");
 			this.paint.addPublicDrawings(this.decodeDrawings(drawings));
 			this.updateEditHistoryUI();
@@ -1580,6 +1595,7 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 				this.displayTip();
 			}
 			this.handleRoomEntryNotices();
+			this.maybeShowSpawnGuidanceNotice();
 		}
 	}.bind(this));
 
@@ -2199,32 +2215,137 @@ DrawTogether.prototype.createPermissionChatMessage = function createPermissionCh
 	return PermissionDom;
 };
 
-DrawTogether.prototype.createRegionProtectedWindow = function createRegionProtectedWindow() {
+DrawTogether.prototype.isInsideProtectedSpawnArea = function isInsideProtectedSpawnArea(x, y) {
+	return x >= this.SPAWN_AREA_MIN_X && x <= this.SPAWN_AREA_MAX_X &&
+		y >= this.SPAWN_AREA_MIN_Y && y <= this.SPAWN_AREA_MAX_Y;
+};
+
+DrawTogether.prototype.isDrawableRandomLocation = function isDrawableRandomLocation(x, y) {
+	if ((this.reputation || 0) < this.SPAWN_MIN_REP && this.isInsideProtectedSpawnArea(x, y))
+		return false;
+	for (var k = 0; k < this.protectedRegions.length; k++) {
+		var region = this.protectedRegions[k];
+		if (x >= region.minX && x <= region.maxX && y >= region.minY && y <= region.maxY)
+			return false;
+	}
+	return true;
+};
+
+DrawTogether.prototype.findDrawableRandomLocation = function findDrawableRandomLocation() {
+	var maxCoords = this.paint && this.paint.MAX_RANDOM_COORDS ? this.paint.MAX_RANDOM_COORDS : 1048576;
+	for (var attempt = 0; attempt < 80; attempt++) {
+		var x = Math.random() * maxCoords * 2 - maxCoords;
+		var y = Math.random() * maxCoords * 2 - maxCoords;
+		if (this.isDrawableRandomLocation(x, y))
+			return { x: x, y: y };
+	}
+	return { x: -Math.random() * maxCoords, y: Math.random() * maxCoords * 2 - maxCoords };
+};
+
+DrawTogether.prototype.showInkWarning = function showInkWarning() {
+	var message = "Not enough ink! Wait a moment for ink to regenerate, or create an account for more ink.";
+	this.displayMessage(message, 5000);
+	this.chat.addMessage("SERVER", message, undefined, undefined, true);
+	this.chat.addMessage("SERVER", "Tip: Small brushes use less ink.", undefined, undefined, true);
+};
+
+DrawTogether.prototype.hideSpawnGuidanceNotice = function hideSpawnGuidanceNotice(dismissed) {
+	if (dismissed) this.spawnGuidanceDismissed = true;
+	this.spawnGuidanceEligible = false;
+	if (this.spawnGuidanceNotice && this.spawnGuidanceNotice.parentNode)
+		this.spawnGuidanceNotice.parentNode.removeChild(this.spawnGuidanceNotice);
+	this.spawnGuidanceNotice = null;
+};
+
+DrawTogether.prototype.maybeShowSpawnGuidanceNotice = function maybeShowSpawnGuidanceNotice() {
+	if (!this.spawnGuidanceEligible || this.spawnGuidanceDismissed || this.spawnGuidanceNotice) return;
+	if (!this.current_room || this.current_room.indexOf("main") !== 0) return;
+	if (this.account && this.account.uKey && typeof this.reputation !== "number") return;
+	if ((this.reputation || 0) >= this.SPAWN_MIN_REP) return;
+	if (this.paint && this.paint.public && this.paint.public.canvas) {
+		var view = this.paint.public;
+		var centerX = view.leftTopX + view.canvas.width / 2 / view.zoom;
+		var centerY = view.leftTopY + view.canvas.height / 2 / view.zoom;
+		if (!this.isInsideProtectedSpawnArea(centerX, centerY)) {
+			this.spawnGuidanceEligible = false;
+			return;
+		}
+	}
+
+	var notice = this.paintContainer.appendChild(document.createElement("div"));
+	notice.className = "drawtogether-spawn-notice";
+	notice.setAttribute("role", "region");
+	notice.setAttribute("aria-label", "Protected spawn drawing guidance");
+
+	var text = notice.appendChild(document.createElement("div"));
+	text.className = "drawtogether-spawn-notice-text";
+	text.textContent = "You are at the protected spawn. New guests can look around here, but drawing here unlocks at " +
+		this.SPAWN_MIN_REP + " reputation. You can draw right away somewhere else.";
+
+	var actions = notice.appendChild(document.createElement("div"));
+	actions.className = "drawtogether-spawn-notice-actions";
+
+	var findButton = actions.appendChild(document.createElement("button"));
+	findButton.type = "button";
+	findButton.className = "drawtogether-button drawtogether-spawn-find-button";
+	findButton.appendChild(document.createTextNode("Find a drawing spot"));
+	findButton.addEventListener("click", function () {
+		this.hideSpawnGuidanceNotice(true);
+		var location = this.findDrawableRandomLocation();
+		this.handleGotoAndCenter(location.x, location.y);
+	}.bind(this));
+
+	var dismissButton = actions.appendChild(document.createElement("button"));
+	dismissButton.type = "button";
+	dismissButton.className = "drawtogether-button drawtogether-spawn-dismiss-button";
+	dismissButton.appendChild(document.createTextNode("Not now"));
+	dismissButton.addEventListener("click", function () {
+		this.hideSpawnGuidanceNotice(true);
+	}.bind(this));
+
+	this.spawnGuidanceNotice = notice;
+};
+
+DrawTogether.prototype.handleSpawnGuidanceForReputation = function handleSpawnGuidanceForReputation() {
+	if (this.spawnGuidanceNotice && (this.reputation || 0) >= this.SPAWN_MIN_REP) {
+		this.hideSpawnGuidanceNotice(false);
+		return;
+	}
+	this.maybeShowSpawnGuidanceNotice();
+};
+
+DrawTogether.prototype.createRegionProtectedWindow = function createRegionProtectedWindow(regionInfo) {
 	if (this.regionProtectedWindowTimeout && Date.now() - this.regionProtectedWindowTimeout < 15000) return;
 	this.regionProtectedWindowTimeout = Date.now();
 
-	if (this.reputation && this.reputation > 10) return
-
+	var inSpawn = !!(regionInfo && regionInfo.inSpawnArea);
 	var protectedWindow = this.gui.createWindow({
-		title: "Permission denied"
+		title: inSpawn ? "Protected spawn" : "Protected area"
 	});
 
 	var content = protectedWindow.appendChild(document.createElement("div"));
 	content.classList.add("content");
 
 	var title = content.appendChild(document.createElement("h2"));
-	title.appendChild(document.createTextNode("Sorry, but you can't draw here."));
+	title.appendChild(document.createTextNode(inSpawn ? "The spawn is view-only for new guests." : "This area is protected."));
 
 	var p = content.appendChild(document.createElement("p"));
-	p.appendChild(document.createTextNode("To prevent grief, this region has been protected. We can find you an empty spot though. There you can draw and build up reputation."));
+	if (inSpawn) {
+		p.appendChild(document.createTextNode("You can look around the spawn first; drawing here unlocks at " +
+			this.SPAWN_MIN_REP + " reputation. You can start drawing right away at a free spot elsewhere." +
+			(this.account.uKey ? "" : " Creating an account and earning reputation unlocks the spawn.")));
+	} else {
+		p.appendChild(document.createTextNode("Another player protected this area. Ask the owner for permission, or find a free spot elsewhere to draw and build up reputation."));
+	}
 
-	var button = content.appendChild(document.createElement("div"));
-	button.classList = "drawtogether-button";
-	button.appendChild(document.createTextNode("Go to a random location"));
+	var button = content.appendChild(document.createElement("button"));
+	button.type = "button";
+	button.className = "drawtogether-button";
+	button.appendChild(document.createTextNode("Find a drawing spot"));
 	button.addEventListener("click", function () {
-		var maxCoords = this.paint.MAX_RANDOM_COORDS;
-		this.paint.goto(Math.random() * maxCoords * 2 - maxCoords, Math.random() * maxCoords * 2 - maxCoords);
-		protectedWindow.parentNode.removeChild(protectedWindow);
+		var location = this.findDrawableRandomLocation();
+		this.handleGotoAndCenter(location.x, location.y);
+		if (protectedWindow.parentNode) protectedWindow.parentNode.removeChild(protectedWindow);
 	}.bind(this));
 };
 
@@ -2603,6 +2724,13 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	this.paint.addEventListener("randomlocation", function (event) {
 		var screenSize = [this.paint.public.canvas.width / this.paint.public.zoom,
 		this.paint.public.canvas.height / this.paint.public.zoom];
+		var centerX = event.leftTopX + screenSize[0] / 2;
+		var centerY = event.leftTopY + screenSize[1] / 2;
+		if (!this.isDrawableRandomLocation(centerX, centerY)) {
+			var drawableLocation = this.findDrawableRandomLocation();
+			event.leftTopX = drawableLocation.x - screenSize[0] / 2;
+			event.leftTopY = drawableLocation.y - screenSize[1] / 2;
+		}
 		var previous = this.getCurrentLocation();
 		if (previous) {
 			this.recordTeleport({
@@ -2611,6 +2739,14 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 			}, { x: previous[0], y: previous[1] });
 		}
 		this.handleGoto(event.leftTopX, event.leftTopY);
+	}.bind(this));
+	this.paint.addEventListener("move", function () {
+		if (!this.spawnGuidanceNotice || !this.paint) return;
+		var view = this.paint.public;
+		var centerX = view.leftTopX + view.canvas.width / 2 / view.zoom;
+		var centerY = view.leftTopY + view.canvas.height / 2 / view.zoom;
+		if (!this.isInsideProtectedSpawnArea(centerX, centerY))
+			this.hideSpawnGuidanceNotice(false);
 	}.bind(this));
 	this.userCtx = this.paint.newCanvasOnTop("userinteraction").getContext("2d");
 	this.setLoadImage();
@@ -2673,9 +2809,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 			var usage = this.inkUsageFromDrawing(event.drawing);
 			if (this.ink < usage) {
 				if (Date.now() - this.lastInkWarning > 5000) {
-					this.chat.addMessage("Not enough ink! You will regain ink every few seconds.");
-					this.chat.addMessage("Tip: Small brushes use less ink.");
-					this.chat.addMessage("Tip: logged in users receive more ink");
+					this.showInkWarning();
 					this.lastInkWarning = Date.now();
 				}
 				event.removeDrawing();
@@ -2702,10 +2836,10 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 		this.sendDrawing(event.drawing, function (success) {
 			if (typeof success !== 'undefined' && typeof success.isAllowed !== 'undefined' && !success.isAllowed) {
 				this.createPermissionChatMessageWithTimeout(success);
-				this.createRegionProtectedWindow();
+				this.createRegionProtectedWindow(success);
 			}
 			else if (typeof success !== 'undefined' && typeof success.inSpawnArea !== 'undefined') {
-				this.createRegionProtectedWindow();
+				this.createRegionProtectedWindow(success);
 			}
 
 			event.removeDrawing();
@@ -3872,9 +4006,7 @@ DrawTogether.prototype.handlePaintUserPathPoint = function handlePaintUserPathPo
 		var usage = this.inkUsageFromPath(event.point, this.lastPathPoint, this.lastPathSize);
 		if (this.ink < usage) {
 			if (Date.now() - this.lastInkWarning > 20000) {
-				this.chat.addMessage("CLIENT", "Not enough ink! You will regain ink every 20 seconds.");
-				this.chat.addMessage("CLIENT", "Tip: Small brushes use less ink.");
-				this.chat.addMessage("CLIENT", "Tip: logged in users receive more ink");
+				this.showInkWarning();
 				this.lastInkWarning = Date.now();
 			}
 			event.removePathPoint();
@@ -3905,9 +4037,9 @@ DrawTogether.prototype.handlePaintUserPathPoint = function handlePaintUserPathPo
 			if (typeof success.isAllowed !== 'undefined') {
 				this.createPermissionChatMessageWithTimeout(success);
 				this.outlineProtectedRegion(success, true);
-				this.createRegionProtectedWindow();
+				this.createRegionProtectedWindow(success);
 			} else if (typeof success.inSpawnArea !== 'undefined') {
-				this.createRegionProtectedWindow();
+				this.createRegionProtectedWindow(success);
 			}
 
 			if (typeof timeOut !== 'undefined' && timeOut) {
@@ -7363,6 +7495,10 @@ DrawTogether.prototype.createModeSelector = function createModeSelector() {
 	var subtitle = selectWindow.appendChild(document.createElement("p"));
 	subtitle.className = "drawtogether-selectwindow-subtitle";
 	subtitle.textContent = "Pick a shared canvas, a private room, or a drawing game.";
+
+	var spawnNote = selectWindow.appendChild(document.createElement("p"));
+	spawnNote.className = "drawtogether-selectwindow-spawn-note";
+	spawnNote.textContent = "Public rooms open at the shared spawn. You can look around first, then use the random-spot button to jump to a free drawing spot.";
 
 	var buttonContainer = selectWindow.appendChild(document.createElement("div"));
 	buttonContainer.className = "drawtogether-buttoncontainer";
