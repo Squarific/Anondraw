@@ -376,7 +376,9 @@ no mutation occurs.
   and messages longer than 256 characters are rejected with a throttled notice.
 - Chat commands (`/me`, `/help`, `/shortcuts`, privileged commands) must match
   the command name exactly and count against the same rate budget as regular
-  messages. `/me` requires a non-empty action.
+  messages. `/me` requires a non-empty action. Privileged chat commands and
+  protected-region moderation now check the persisted `admin` role instead of
+  hardcoded user ID lists.
 - `chatanimation` must be a string under 8 KB containing a JSON object with
   bounded `fps`, `leftTop`, `squares`, `sqwidth`, `sqheight`, `gutter` and
   `bufferFrames` values. Valid animations are broadcast as canonical JSON.
@@ -402,10 +404,44 @@ The client calls the account server over HTTPS with query parameters and
 `/togglepostlike`, `/getpostcomments`, `/addcomment`, `/editcomment`,
 `/deletecomment`, `/addfriend`, `/removefriend`, `/acceptfriendrequest`,
 `/declinefriendrequest`, `/cancelfriendrequest`, `/getfriendrequests`,
-`/friendlist`, `/getfavorites`, `/createfavorite`, `/getregionhistory`).
-Feed post/comment
-bodies are sent as the request body for create/edit operations; the server
+`/friendlist`, `/getfavorites`, `/createfavorite`, `/getregionhistory`, plus the custom emote
+endpoints below). `/login`, `/register` and `/checklogin` include the account
+`role` (`user` or `admin`), and `/getmemberlevel` includes role plus premium
+level for the real-time server. Feed post/comment bodies are sent as the
+request body for create/edit operations; the server
 enforces the length limits in `playerserver.js`.
+
+### Premium custom emotes
+
+Custom emote tokens are plain space-delimited `[A-Za-z0-9_]{2,24}` names,
+unique case-insensitively and excluding all built-in emote names (the server
+uses the reserved list in `src/common/builtinEmotes.js`). One emote is allowed
+per premium account; premium and role checks are enforced server-side.
+
+- `GET /saveemote?uKey=...&name=...` with a `data:image/png|gif;base64,...`
+  POST body validates PNG or animated GIF images (dimensions, size, frame count
+  and per-loop animation duration), writes the image under the player server's
+  `images/` directory, and upserts the user's emote as `pending`. Hard caps are
+  256×256, 2 MB, 300 frames and 15s per loop. Editing an approved emote resets
+  it to `pending`.
+- `GET /getmyemote?uKey=...` returns the logged-in user's emote including
+  status, rejection reason, metadata and review warnings.
+- `GET /getcustomemotes` publicly returns approved emotes whose owner still has
+  premium; the client merges them into its chat emoji map.
+- `GET /emoteimage?id=<48-char-id>&type=png|gif` serves custom emote image
+  bytes with the correct image content type.
+- `GET /adminlistemotes?uKey=...` requires an admin role and returns all custom
+  emotes with owner name, metadata, status and warnings. GIF metadata and
+  warnings include dimensions, size, frame count, loop count (0 means infinite)
+  and duration per loop so admins can spot oversized or long/hidden animations.
+- `GET /adminreviewemote?uKey=...&ownerid=...&action=approve|reject|rename&name=...&reason=...`
+  requires an admin role. Admins can approve, reject with an optional reason,
+  or rename custom emotes; they cannot replace images (owners re-submit).
+
+Client-side chat also shows visible timestamps, groups consecutive messages from
+the same user, highlights/notifies `@name` mentions, and provides an
+emote picker plus prefix autocomplete. These are local rendering features and
+do not change the real-time chat protocol.
 
 Friend requests are directed pending rows in `friend_requests`; `/addfriend`
 sends a request unless the other user already has a pending request to the

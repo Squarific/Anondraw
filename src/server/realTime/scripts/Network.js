@@ -91,8 +91,6 @@ function isChatCommand (message, command) {
 	return message === command || message.indexOf(command + " ") === 0;
 }
 
-// Only uber/lukas/float can use administrative chat commands.
-var CHAT_ADMIN_USER_IDS = [1, 27, 2659];
 var CHAT_PUBLIC_COMMANDS = [
 	"/help - Show this help",
 	"/me [text] - Emote",
@@ -104,7 +102,7 @@ var CHAT_ADMIN_COMMANDS = [
 ];
 
 function isChatAdmin (socket) {
-	return !!socket && CHAT_ADMIN_USER_IDS.indexOf(socket.userid) > -1;
+	return !!socket && socket.role === "admin";
 }
 
 function getChatHelpMessages (socket) {
@@ -1279,6 +1277,7 @@ Protocol.prototype.bindIO = function bindIO () {
 			if (!uKey) {
 				delete socket.uKey;
 				socket.reputation = 0;
+				socket.role = "user";
 				socket.emit("setreputation", socket.reputation);
 				socket.emit("setmemberlevel", socket.memberlevel);
 				return;
@@ -1313,6 +1312,7 @@ Protocol.prototype.bindIO = function bindIO () {
 
 				socket.memberlevel = data.memberlevel;
 				socket.userid = data.userid;
+				socket.role = data.role || "user";
 				socket.emit("setmemberlevel", socket.memberlevel);
 				protocol.io.to(socket.room).emit("playerlist", protocol.getUserList(socket.room));
 			});

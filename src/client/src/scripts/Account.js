@@ -5,6 +5,7 @@
 
 function Account(server, uKey) {
 	this.uKey = uKey || localStorage.getItem("drawtogether-uKey") || "";
+	this.role = "user";
 	this.mail = localStorage.getItem("drawtogether-mail");
 	this.lastLoginCheck; //Date.now() that we last checked if we were logged in
 	this.server = server;
@@ -292,6 +293,49 @@ Account.prototype.getFriendList = function getFriendList(callback) {
 	}, this.parseData.bind(this, callback));
 };
 
+Account.prototype.isAdmin = function isAdmin() {
+	return this.role === "admin";
+};
+
+Account.prototype.getCustomEmotes = function getCustomEmotes(callback) {
+	this.request("/getcustomemotes", {}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.getMyCustomEmote = function getMyCustomEmote(callback) {
+	this.request("/getmyemote", {
+		uKey: this.uKey
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.saveCustomEmote = function saveCustomEmote(name, imageDataUrl, callback) {
+	this.request("/saveemote", {
+		uKey: this.uKey,
+		name: name
+	}, imageDataUrl, this.parseData.bind(this, callback));
+};
+
+Account.prototype.getAdminCustomEmotes = function getAdminCustomEmotes(callback) {
+	this.request("/adminlistemotes", {
+		uKey: this.uKey
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.adminReviewCustomEmote = function adminReviewCustomEmote(ownerid, action, options, callback) {
+	options = options || {};
+	this.request("/adminreviewemote", {
+		uKey: this.uKey,
+		ownerid: ownerid,
+		action: action,
+		name: options.name || "",
+		reason: options.reason || ""
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.getCustomEmoteImageUrl = function getCustomEmoteImageUrl(imageId, mediaType) {
+	var type = mediaType === "image/gif" ? "gif" : "png";
+	return this.server + "/emoteimage?id=" + encodeURIComponent(imageId) + "&type=" + type;
+};
+
 Account.prototype.setCoordFavorite = function (newX, newY, x, y, name, room, callback) {
 	this.request("/setcoordfavorite", {
 		uKey: this.uKey,
@@ -410,6 +454,7 @@ Account.prototype.loginNoHash = function loginNoHash(email, pass, callback) {
 
 			this.uKey = data.uKey;
 			this.id = data.id;
+			this.role = data.role || "user";
 			this.mail = email;
 			this.lastLoginCheck = Date.now();
 			localStorage.setItem("drawtogether-uKey", data.uKey);
@@ -443,6 +488,7 @@ Account.prototype.register = function register(email, pass, callback) {
 
 			this.uKey = data.uKey;
 			this.id = data.id;
+			this.role = data.role || "user";
 			this.mail = email;
 			this.lastLoginCheck = Date.now();
 			localStorage.setItem("drawtogether-uKey", data.uKey);
@@ -477,6 +523,7 @@ Account.prototype.logout = function logout(callback) {
 			delete this.uKey;
 			delete this.mail;
 			delete this.id;
+			this.role = "user";
 			this.dispatchEvent({ type: "change" });
 
 			setTimeout(function () {
@@ -524,6 +571,7 @@ Account.prototype.checkLogin = function checkLogin(callback) {
 				if (data.error == "Not logged in.") {
 					delete this.uKey;
 					delete this.id;
+					this.role = "user";
 					localStorage.removeItem("drawtogether-uKey");
 
 					// Our uKey expired, try logging in again
@@ -544,6 +592,7 @@ Account.prototype.checkLogin = function checkLogin(callback) {
 			}
 
 			this.id = data.id;
+			this.role = data.role || "user";
 			this.lastLoginCheck = Date.now();
 
 			// Our uKey is still valid

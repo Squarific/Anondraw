@@ -3,7 +3,6 @@ var SHA256 = require("crypto-js/sha256");
 // Hardcoded list of ids of the people allowed to give unlimited reputation
 // Will be removed once the title system is in place
 var MULTIPLE_REP_GIVE = [1, 27, 87, 1529, 2028, 2659, 5866]; // Avery, Lukas, Nyrrti, Corro, Sonny, intOrFloat
-var PROTECTED_REGIONS_IDS = [1, 27, 2659];
 var MODERATE_REGION_MIN_REP = 100;
 var UPVOTE_MIN_REP = 7;
 var DEFAULT_MIN_REGION_REP = 2000000000;
@@ -1347,19 +1346,26 @@ PlayerDatabase.prototype.isRegionModerator = function isRegionModerator(userid, 
 		return;
 	}
 
-	if (PROTECTED_REGIONS_IDS.indexOf(parseInt(userid, 10)) !== -1) {
-		callback(null, true);
-		return;
-	}
-
-	this.getReputation(userid, function (err, reputation) {
+	this.getUserRole(userid, function (err, role) {
 		if (err) {
 			callback(err);
 			return;
 		}
 
-		callback(null, Number(reputation) >= MODERATE_REGION_MIN_REP);
-	});
+		if (role === "admin") {
+			callback(null, true);
+			return;
+		}
+
+		this.getReputation(userid, function (err, reputation) {
+			if (err) {
+				callback(err);
+				return;
+			}
+
+			callback(null, Number(reputation) >= MODERATE_REGION_MIN_REP);
+		});
+	}.bind(this));
 };
 
 PlayerDatabase.prototype.canViewRegionHistory = function canViewRegionHistory(regionId, regionOwner, viewerId, callback) {
@@ -1931,6 +1937,172 @@ PlayerDatabase.prototype.setMinimunRepInProtectedRegion = function setMinimunRep
 			}], callback);
 		}.bind(this));
 	}.bind(this));
+};
+
+PlayerDatabase.prototype.getUserRole = function getUserRole(userid, callback) {
+	this.database.query("SELECT role FROM users WHERE id = ? LIMIT 1", [userid], function (err, rows) {
+		if (err) {
+			callback(err);
+			return;
+		}
+
+		callback(null, rows && rows[0] ? (rows[0].role || "user") : null);
+	});
+};
+
+PlayerDatabase.prototype.isPremiumUser = function isPremiumUser(userid, callback) {
+	this.database.query("SELECT 1 FROM premium WHERE userid = ? LIMIT 1", [userid], function (err, rows) {
+		if (err) {
+			callback(err);
+			return;
+		}
+
+		callback(null, !!(rows && rows.length));
+	});
+};
+
+PlayerDatabase.prototype.getCustomEmoteByUser = function getCustomEmoteByUser(userid, callback) {
+	this.database.query("SELECT * FROM user_emotes WHERE userid = ? LIMIT 1", [userid], function (err, rows) {
+		if (err) {
+			callback(err);
+			return;
+		}
+
+		callback(null, rows && rows[0] ? rows[0] : null);
+	});
+};
+
+PlayerDatabase.prototype.getPublicCustomEmotes = function getPublicCustomEmotes(callback) {
+	this.database.query(
+		"SELECT e.name, e.image_id, e.media_type, e.width, e.height, e.frame_count, e.loop_count, e.duration_ms, e.userid, u.last_username AS ownerName " +
+		"FROM user_emotes e " +
+		"JOIN users u ON u.id = e.userid " +
+		"WHERE e.status = 'approved' AND EXISTS (SELECT 1 FROM premium p WHERE p.userid = e.userid) " +
+		"ORDER BY e.name ASC",
+		function (err, rows) {
+			if (err) {
+				callback(err);
+				return;
+			}
+
+			callback(null, rows || []);
+		}
+	);
+};
+
+PlayerDatabase.prototype.saveCustomEmote = function saveCustomEmote(userid, data, callback) {
+	this.getCustomEmoteByUser(userid, function (err, existing) {
+		if (err) {
+			console.log("SAVE CUSTOM EMOTE LOOKUP DB ERROR", err, userid);
+			callback("Could not save custom emote, a database error occured.");
+			return;
+		}
+
+		var now = new Date();
+		var query = "INSERT INTO user_emotes (userid, name, image_id, media_type, file_size, width, height, frame_count, loop_count, duration_ms, status, rejection_reason, created, updated, reviewed_at, reviewed_by) " +
+			"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL, ?, ?, NULL, NULL) " +
+			"ON DUPLICATE KEY UPDATE name = VALUES(name), image_id = VALUES(image_id), media_type = VALUES(media_type), " +
+			"file_size = VALUES(file_size), width = VALUES(width), height = VALUES(height), frame_count = VALUES(frame_count), " +
+			"loop_count = VALUES(loop_count), duration_ms = VALUES(duration_ms), status = 'pending', rejection_reason = NULL, " +
+			"updated = VALUES(updated), reviewed_at = NULL, reviewed_by = NULL";
+		var args = [
+			userid, data.name, data.imageId, data.mediaType, data.fileSize,
+			data.width, data.height, data.frameCount, data.loopCount, data.durationMs,
+			now, now
+		];
+
+		this.database.query(query, args, function (err) {
+			if (err) {
+				if (err.code === "ER_DUP_ENTRY") {
+					callback("That emote name is already in use.");
+					return;
+				}
+
+				console.log("SAVE CUSTOM EMOTE DB ERROR", err, userid);
+				callback("Could not save custom emote, a database error occured.");
+				return;
+			}
+
+			this.getCustomEmoteByUser(userid, function (err, saved) {
+				if (err || !saved) {
+					console.log("SAVE CUSTOM EMOTE LOAD DB ERROR", err, userid);
+					callback("Could not load saved custom emote.");
+					return;
+				}
+
+				callback(null, {
+					emote: saved,
+					oldImageId: existing ? existing.image_id : null,
+					oldMediaType: existing ? existing.media_type : null
+				});
+			});
+		}.bind(this));
+	}.bind(this));
+};
+
+PlayerDatabase.prototype.listAllCustomEmotes = function listAllCustomEmotes(callback) {
+	this.database.query(
+		"SELECT e.*, u.last_username AS ownerName FROM user_emotes e " +
+		"JOIN users u ON u.id = e.userid " +
+		"ORDER BY FIELD(e.status, 'pending', 'rejected', 'approved'), e.updated DESC",
+		function (err, rows) {
+			if (err) {
+				callback(err);
+				return;
+			}
+
+			callback(null, rows || []);
+		}
+	);
+};
+
+PlayerDatabase.prototype.renameCustomEmote = function renameCustomEmote(ownerid, name, adminId, callback) {
+	var now = new Date();
+	this.database.query(
+		"UPDATE user_emotes SET name = ?, updated = ?, reviewed_at = ?, reviewed_by = ? WHERE userid = ?",
+		[name, now, now, adminId, ownerid],
+		function (err, result) {
+			if (err) {
+				if (err.code === "ER_DUP_ENTRY") {
+					callback("That emote name is already in use.");
+					return;
+				}
+
+				console.log("RENAME CUSTOM EMOTE DB ERROR", err, ownerid);
+				callback("Could not rename custom emote, a database error occured.");
+				return;
+			}
+
+			if (!result || !result.affectedRows) {
+				callback("Custom emote not found.");
+				return;
+			}
+
+			callback(null);
+		}
+	);
+};
+
+PlayerDatabase.prototype.setCustomEmoteStatus = function setCustomEmoteStatus(ownerid, status, reason, adminId, callback) {
+	var now = new Date();
+	this.database.query(
+		"UPDATE user_emotes SET status = ?, rejection_reason = ?, updated = ?, reviewed_at = ?, reviewed_by = ? WHERE userid = ?",
+		[status, reason || null, now, now, adminId, ownerid],
+		function (err, result) {
+			if (err) {
+				console.log("REVIEW CUSTOM EMOTE DB ERROR", err, ownerid, status);
+				callback("Could not update custom emote, a database error occured.");
+				return;
+			}
+
+			if (!result || !result.affectedRows) {
+				callback("Custom emote not found.");
+				return;
+			}
+
+			callback(null);
+		}
+	);
 };
 
 module.exports = PlayerDatabase;

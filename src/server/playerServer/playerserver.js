@@ -72,6 +72,7 @@ var MessageDatabase = require("./scripts/MessageDatabase.js");
 var ContestManager = require("./scripts/ContestManager.js");
 var Sessions = require("./scripts/Sessions.js");
 var SpamGuard = require("../../common/spamGuard.js");
+var emoteValidation = require("../../common/customEmote.js");
 
 var playerDatabase = new PlayerDatabase(database);
 var messageDatabase = new MessageDatabase(database);
@@ -94,6 +95,7 @@ var forgot = {};
 var MAX_STORY_LENGTH = 4096;
 var MAX_COMMENT_LENGTH = 2000;
 var MAX_SMALL_BODY = 64 * 1024;
+var MAX_EMOTE_BODY = 4 * 1024 * 1024;
 
 var KB = 1024;
 var MB = 1024 * KB;
@@ -122,6 +124,62 @@ function toQueryArray(value) {
 
 function contestProfileUrl(userid) {
 	return "https://www.anondraw.com/profile/" + userid;
+}
+
+function formatCustomEmote(row, includeOwner) {
+	if (!row) return null;
+	var emote = {
+		userid: row.userid,
+		name: row.name,
+		imageId: row.image_id,
+		mediaType: row.media_type,
+		fileSize: row.file_size,
+		width: row.width,
+		height: row.height,
+		frameCount: row.frame_count,
+		loopCount: row.loop_count,
+		durationMs: row.duration_ms,
+		status: row.status,
+		rejectionReason: row.rejection_reason || null,
+		warnings: emoteValidation.getEmoteWarnings({
+			fileSize: row.file_size,
+			width: row.width,
+			height: row.height,
+			frameCount: row.frame_count,
+			loopCount: row.loop_count,
+			durationMs: row.duration_ms
+		})
+	};
+
+	if (includeOwner) {
+		emote.ownerName = row.ownerName || row.last_username || ("User " + row.userid);
+		emote.created = row.created;
+		emote.updated = row.updated;
+		emote.reviewedAt = row.reviewed_at;
+		emote.reviewedBy = row.reviewed_by;
+	}
+
+	return emote;
+}
+
+function requireAdminUser(uKey, res, callback) {
+	var user = sessions.getUser("uKey", uKey);
+	if (!user) {
+		res.end(JSON.stringify({ error: "User not logged in!" }));
+		return;
+	}
+
+	playerDatabase.getUserRole(user.id, function (err, role) {
+		if (err) {
+			res.end(JSON.stringify({ error: err }));
+			return;
+		}
+		if (role !== "admin") {
+			res.end(JSON.stringify({ error: "Admin only." }));
+			return;
+		}
+		callback(user);
+	});
 }
 
 function readSmallBody(req, maxBytes, callback) {
@@ -177,6 +235,30 @@ var server = https.createServer(options, function (req, res) {
 			}
 
 			res.setHeader("Content-Type", "image/png");
+			res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+			res.end(data);
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/emoteimage") {
+		var imageId = parsedUrl.query.id;
+		var imageType = parsedUrl.query.type;
+		if (typeof imageId !== "string" || !/^[a-z0-9]{48}$/.test(imageId) ||
+			(imageType !== "png" && imageType !== "gif")) {
+			res.statusCode = 400;
+			res.end(JSON.stringify({ error: "Invalid emote image id." }));
+			return;
+		}
+
+		fs.readFile("images/" + imageId + "." + imageType, function (err, data) {
+			if (err) {
+				res.statusCode = 404;
+				res.end(JSON.stringify({ error: "Emote image not found." }));
+				return;
+			}
+
+			res.setHeader("Content-Type", imageType === "gif" ? "image/gif" : "image/png");
 			res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
 			res.end(data);
 		});
@@ -926,6 +1008,198 @@ var server = https.createServer(options, function (req, res) {
 		return;
 	}
 
+	if (parsedUrl.pathname == "/getcustomemotes") {
+		playerDatabase.getPublicCustomEmotes(function (err, rows) {
+			if (err) {
+				console.log("GET CUSTOM EMOTES DB ERROR", err);
+				res.end(JSON.stringify({ error: "Could not load custom emotes." }));
+				return;
+			}
+
+			res.end(JSON.stringify({
+				error: null,
+				emotes: rows.map(function (row) {
+					return {
+						name: row.name,
+						imageId: row.image_id,
+						mediaType: row.media_type,
+						width: row.width,
+						height: row.height,
+						ownerName: row.ownerName || ("User " + row.userid)
+					};
+				})
+			}));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/getmyemote") {
+		var myEmoteUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		if (!myEmoteUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+
+		playerDatabase.getCustomEmoteByUser(myEmoteUser.id, function (err, row) {
+			if (err) {
+				console.log("GET MY EMOTE DB ERROR", err, myEmoteUser.id);
+				res.end(JSON.stringify({ error: "Could not load custom emote." }));
+				return;
+			}
+
+			res.end(JSON.stringify({ error: null, emote: formatCustomEmote(row, true) }));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/saveemote") {
+		var saveEmoteUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		var emoteName = typeof parsedUrl.query.name === "string" ? parsedUrl.query.name.trim() : "";
+		if (!saveEmoteUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+
+		var emoteNameError = emoteValidation.validateEmoteName(emoteName);
+		if (emoteNameError) {
+			res.end(JSON.stringify({ error: emoteNameError }));
+			return;
+		}
+
+		playerDatabase.isPremiumUser(saveEmoteUser.id, function (err, premium) {
+			if (err) {
+				console.log("SAVE EMOTE PREMIUM CHECK ERROR", err, saveEmoteUser.id);
+				res.end(JSON.stringify({ error: "Could not verify Premium status." }));
+				return;
+			}
+			if (!premium) {
+				res.end(JSON.stringify({ error: "Custom emotes are a Premium feature." }));
+				return;
+			}
+
+			readSmallBody(req, MAX_EMOTE_BODY, function (err, body) {
+				if (err) {
+					res.end(JSON.stringify({ error: err }));
+					return;
+				}
+
+				var match = /^data:image\/(png|gif);base64,([A-Za-z0-9+/=]+)$/.exec(body || "");
+				if (!match) {
+					res.end(JSON.stringify({ error: "Only PNG and GIF images are supported." }));
+					return;
+				}
+
+				var imageBuffer;
+				try {
+					imageBuffer = Buffer.from(match[2], "base64");
+				} catch (e) {
+					res.end(JSON.stringify({ error: "Invalid image data." }));
+					return;
+				}
+
+				var metadata;
+				try {
+					metadata = emoteValidation.validateEmoteImage(imageBuffer);
+				} catch (validationError) {
+					res.end(JSON.stringify({ error: validationError.message || "Invalid image." }));
+					return;
+				}
+
+				var imageId = randomString(48);
+				var filename = "images/" + imageId + "." + metadata.extension;
+				fs.writeFile(filename, imageBuffer, function (err) {
+					if (err) {
+						console.log("SAVE EMOTE IMAGE WRITE ERROR", err);
+						res.end(JSON.stringify({ error: "Could not save image." }));
+						return;
+					}
+
+					playerDatabase.saveCustomEmote(saveEmoteUser.id, {
+						name: emoteName,
+						imageId: imageId,
+						mediaType: metadata.mediaType,
+						fileSize: imageBuffer.length,
+						width: metadata.width,
+						height: metadata.height,
+						frameCount: metadata.frameCount,
+						loopCount: metadata.loopCount,
+						durationMs: metadata.durationMs
+					}, function (err, result) {
+						if (err) {
+							fs.unlink(filename, function () {});
+							res.end(JSON.stringify({ error: err }));
+							return;
+						}
+
+						if (result.oldImageId && result.oldImageId !== imageId) {
+							var oldExt = result.oldMediaType === "image/gif" ? "gif" : "png";
+							fs.unlink("images/" + result.oldImageId + "." + oldExt, function () {});
+						}
+
+						res.end(JSON.stringify({ error: null, emote: formatCustomEmote(result.emote, true) }));
+					});
+				});
+			});
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/adminlistemotes") {
+		requireAdminUser(parsedUrl.query.uKey, res, function () {
+			playerDatabase.listAllCustomEmotes(function (err, rows) {
+				if (err) {
+					console.log("ADMIN LIST EMOTES DB ERROR", err);
+					res.end(JSON.stringify({ error: "Could not load custom emotes." }));
+					return;
+				}
+
+				res.end(JSON.stringify({
+					error: null,
+					emotes: rows.map(function (row) { return formatCustomEmote(row, true); })
+				}));
+			});
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/adminreviewemote") {
+		requireAdminUser(parsedUrl.query.uKey, res, function (adminUser) {
+			var ownerId = parsePositiveInt(parsedUrl.query.ownerid);
+			var action = parsedUrl.query.action;
+			if (!ownerId) {
+				res.end(JSON.stringify({ error: "Custom emote not found." }));
+				return;
+			}
+
+			if (action === "approve" || action === "reject") {
+				var reason = typeof parsedUrl.query.reason === "string" ? parsedUrl.query.reason.trim() : "";
+				if (reason.length > 255) reason = reason.slice(0, 255);
+				if (action === "approve") reason = "";
+				playerDatabase.setCustomEmoteStatus(ownerId, action === "approve" ? "approved" : "rejected", reason, adminUser.id, function (err) {
+					res.end(JSON.stringify({ error: err || null }));
+				});
+				return;
+			}
+
+			if (action === "rename") {
+				var newName = typeof parsedUrl.query.name === "string" ? parsedUrl.query.name.trim() : "";
+				var nameError = emoteValidation.validateEmoteName(newName);
+				if (nameError) {
+					res.end(JSON.stringify({ error: nameError }));
+					return;
+				}
+
+				playerDatabase.renameCustomEmote(ownerId, newName, adminUser.id, function (err) {
+					res.end(JSON.stringify({ error: err || null }));
+				});
+				return;
+			}
+
+			res.end(JSON.stringify({ error: "Unknown custom emote action." }));
+		});
+		return;
+	}
+
 	if (parsedUrl.pathname == "/profile") {
 		var userId = parsedUrl.query.user;
 
@@ -1019,11 +1293,14 @@ var server = https.createServer(options, function (req, res) {
 
 			var uKey = sessions.addSession(id, email);
 			playerDatabase.setOnline(id);
-			res.end(JSON.stringify({
-				success: "Logged in",
-				uKey: uKey,
-				id: id
-			}));
+			playerDatabase.getUserRole(id, function (roleErr, role) {
+				res.end(JSON.stringify({
+					success: "Logged in",
+					uKey: uKey,
+					id: id,
+					role: role || "user"
+				}));
+			});
 		});
 
 		return;
@@ -1061,11 +1338,14 @@ var server = https.createServer(options, function (req, res) {
 
 				var uKey = sessions.addSession(id, email);
 				playerDatabase.setOnline(id);
-				res.end(JSON.stringify({
-					success: "Logged in",
-					uKey: uKey,
-					id: id
-				}));
+				playerDatabase.getUserRole(id, function (roleErr, role) {
+					res.end(JSON.stringify({
+						success: "Logged in",
+						uKey: uKey,
+						id: id,
+						role: role || "user"
+					}));
+				});
 			});
 		});
 
@@ -1081,12 +1361,18 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		playerDatabase.getMemberLevel(user.id, function (err, memberlevel, userid) {
+		playerDatabase.getMemberLevel(user.id, function (err, memberlevel) {
 			if (err) {
 				res.end(JSON.stringify({ error: err }));
 				return;
 			}
-			res.end(JSON.stringify({ memberlevel: memberlevel, userid: user.id }));
+			playerDatabase.getUserRole(user.id, function (roleErr, role) {
+				if (roleErr) {
+					res.end(JSON.stringify({ error: roleErr }));
+					return;
+				}
+				res.end(JSON.stringify({ memberlevel: memberlevel, userid: user.id, role: role || "user" }));
+			});
 		});
 
 		return;
@@ -1375,7 +1661,17 @@ var server = https.createServer(options, function (req, res) {
 		}
 
 		playerDatabase.setOnline(user.id);
-		res.end('{"success": "Logged in", "id": ' + user.id + '}');
+		playerDatabase.getUserRole(user.id, function (roleErr, role) {
+			if (roleErr) {
+				res.end(JSON.stringify({ error: roleErr }));
+				return;
+			}
+			res.end(JSON.stringify({
+				success: "Logged in",
+				id: user.id,
+				role: role || "user"
+			}));
+		});
 		return;
 	}
 
