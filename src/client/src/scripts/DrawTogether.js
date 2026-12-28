@@ -1762,6 +1762,7 @@ DrawTogether.prototype.changeName = function changeName(name) {
 		}
 
 		localStorage.setItem("drawtogether-name", realname);
+		if (this.chat) this.chat.setOwnName(realname);
 	}.bind(this));
 };
 
@@ -1892,6 +1893,7 @@ DrawTogether.prototype.decodeDrawings = function decodeDrawings(drawings) {
 DrawTogether.prototype.setName = function setName(name) {
 	// Set the input field to our username, mention in chat and save to storage
 	this.controls.byName.name.input.value = name;
+	if (this.chat) this.chat.setOwnName(name);
 	this.chat.addMessage("SERVER", "Name set to '" + name + "'");
 	localStorage.setItem("drawtogether-name", name);
 };
@@ -2208,6 +2210,7 @@ DrawTogether.prototype.initDom = function initDom() {
 	this.setupEditHistory();
 	this.setAdvancedToolsEnabled(this.userSettings.getBoolean("Show advanced tools"));
 	this.setProLayoutEnabled(this.userSettings.getBoolean("Pro drawing layout"));
+	this.refreshCustomEmotes();
 };
 
 DrawTogether.prototype.usernameFromSocketid = function usernameFromSocketid(socketid) {
@@ -2691,6 +2694,9 @@ DrawTogether.prototype.createChat = function createChat() {
 	chatContainer.className = "drawtogether-chat-container";
 	this.chat = new Chat(chatContainer, this.sendMessage.bind(this), this.soundSettings, this.emotesHash);
 	this.chat.onTeleport = this.handleGotoAndCenter.bind(this);
+	this.chat.onMention = function (user, message) {
+		if (!this.isChatVisible()) this.displayMessage(user + " mentioned you: " + message, 8000);
+	}.bind(this);
 	this.chatContainer = chatContainer;
 
 	var chatToggleButton = this.container.appendChild(document.createElement("div"));
@@ -2701,6 +2707,20 @@ DrawTogether.prototype.createChat = function createChat() {
 
 	this.chat.addMessage("Welcome to anondraw, the free interactive group drawing app.");
 	this.chat.onMessageAdded = this.handleChatMessageAdded.bind(this);
+};
+
+DrawTogether.prototype.refreshCustomEmotes = function refreshCustomEmotes() {
+	if (!this.account || !this.account.getCustomEmotes || !this.chat) return;
+	this.account.getCustomEmotes(function (err, data) {
+		if (err || !data || data.error || !Array.isArray(data.emotes)) return;
+		var customEmotes = {};
+		for (var k = 0; k < data.emotes.length; k++) {
+			var emote = data.emotes[k];
+			if (!emote || !emote.name || !emote.imageId) continue;
+			customEmotes[emote.name] = this.account.getCustomEmoteImageUrl(emote.imageId, emote.mediaType);
+		}
+		this.chat.setCustomEmotes(customEmotes);
+	}.bind(this));
 };
 
 DrawTogether.prototype.updateChatToggleButton = function updateChatToggleButton() {
@@ -7362,6 +7382,24 @@ DrawTogether.prototype.createAccountWindow = function createAccountWindow() {
 				this.openPremiumBuyWindow();
 			}.bind(this));
 
+			var customEmoteButton = formContainer.appendChild(document.createElement("div"));
+			customEmoteButton.appendChild(document.createTextNode("Custom emote"));
+			customEmoteButton.className = "drawtogether-button";
+			customEmoteButton.addEventListener("click", function () {
+				this.closeAccountWindow();
+				this.openCustomEmoteWindow();
+			}.bind(this));
+
+			if (this.account.isAdmin()) {
+				var reviewEmotesButton = formContainer.appendChild(document.createElement("div"));
+				reviewEmotesButton.appendChild(document.createTextNode("Review custom emotes"));
+				reviewEmotesButton.className = "drawtogether-button";
+				reviewEmotesButton.addEventListener("click", function () {
+					this.closeAccountWindow();
+					this.openEmoteAdminWindow();
+				}.bind(this));
+			}
+
 			var logoutButton = formContainer.appendChild(document.createElement("div"));
 			logoutButton.appendChild(document.createTextNode("Logout"));
 			logoutButton.className = "drawtogether-button drawtogether-logout-button";
@@ -7381,6 +7419,360 @@ DrawTogether.prototype.createAccountWindow = function createAccountWindow() {
 			this.getMyProtectedRegions();
 		}
 	}.bind(this));
+};
+
+DrawTogether.prototype.formatCustomEmoteDetails = function formatCustomEmoteDetails(emote) {
+	if (!emote) return "";
+	var parts = [
+		emote.width + "x" + emote.height,
+		Math.max(1, Math.round((emote.fileSize || 0) / 1024)) + " KB"
+	];
+	if ((emote.frameCount || 1) > 1) {
+		parts.push(emote.frameCount + " frames");
+		parts.push((emote.durationMs / 1000).toFixed(2) + "s per loop");
+		if (emote.loopCount === 0) parts.push("loops infinitely");
+		else parts.push((emote.loopCount || 1) + (emote.loopCount === 1 ? " loop" : " loops"));
+	}
+	return parts.join(" \u00b7 ");
+};
+
+DrawTogether.prototype.appendCustomEmoteWarnings = function appendCustomEmoteWarnings(container, warnings) {
+	if (!warnings || !warnings.length) return;
+	var warningList = container.appendChild(document.createElement("ul"));
+	warningList.className = "emote-warnings";
+	for (var k = 0; k < warnings.length; k++) {
+		var item = warningList.appendChild(document.createElement("li"));
+		item.textContent = warnings[k];
+	}
+};
+
+DrawTogether.prototype.openCustomEmoteWindow = function openCustomEmoteWindow() {
+	var self = this;
+	if (!this.account.uKey) {
+		this.openAccountWindow();
+		return;
+	}
+
+	var existing = this.gui.container.querySelector(".custom-emote-window");
+	if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+	var windowDom = this.gui.createWindow({ title: "My custom emote" });
+	windowDom.classList.add("custom-emote-window");
+	var content = windowDom.appendChild(document.createElement("div"));
+	content.className = "content custom-emote-content";
+
+	var intro = content.appendChild(document.createElement("p"));
+	intro.className = "custom-emote-intro";
+	intro.textContent = "Premium members can have one custom emote. An admin must approve it before it appears in chat. Static PNG or animated GIF, up to 256x256 and 2 MB.";
+
+	if (!this.isPremium()) {
+		var premiumNotice = content.appendChild(document.createElement("div"));
+		premiumNotice.className = "custom-emote-premium-notice";
+		premiumNotice.appendChild(document.createTextNode("Custom emotes are a Premium feature. "));
+		var getPremiumButton = premiumNotice.appendChild(document.createElement("button"));
+		getPremiumButton.type = "button";
+		getPremiumButton.className = "drawtogether-button";
+		getPremiumButton.textContent = "Get Premium";
+		getPremiumButton.addEventListener("click", function () {
+			windowDom.parentNode.removeChild(windowDom);
+			self.openPremiumBuyWindow();
+		});
+	}
+
+	var status = content.appendChild(document.createElement("div"));
+	status.className = "custom-emote-status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
+
+	var current = content.appendChild(document.createElement("div"));
+	current.className = "custom-emote-current";
+
+	function setStatus(message, isError) {
+		status.textContent = message || "";
+		status.className = "custom-emote-status" + (isError ? " error" : "");
+	}
+
+	function renderCurrent(emote) {
+		current.textContent = "";
+		if (!emote) {
+			var none = current.appendChild(document.createElement("p"));
+			none.textContent = "You have no custom emote yet.";
+			return;
+		}
+
+		var preview = current.appendChild(document.createElement("img"));
+		preview.className = "emote-preview";
+		preview.src = self.account.getCustomEmoteImageUrl(emote.imageId, emote.mediaType);
+		preview.alt = emote.name;
+
+		var info = current.appendChild(document.createElement("div"));
+		info.className = "emote-preview-info";
+
+		var nameLine = info.appendChild(document.createElement("strong"));
+		nameLine.textContent = emote.name;
+
+		var stateLine = info.appendChild(document.createElement("div"));
+		stateLine.className = "emote-status-line emote-status-" + emote.status;
+		var statusLabels = { pending: "Pending admin review", approved: "Approved", rejected: "Rejected" };
+		stateLine.textContent = statusLabels[emote.status] || emote.status;
+
+		var details = info.appendChild(document.createElement("div"));
+		details.className = "emote-details";
+		details.textContent = self.formatCustomEmoteDetails(emote);
+
+		if (emote.status === "rejected" && emote.rejectionReason) {
+			var rejection = info.appendChild(document.createElement("div"));
+			rejection.className = "emote-rejection-reason";
+			rejection.textContent = "Reason: " + emote.rejectionReason;
+		}
+
+		self.appendCustomEmoteWarnings(info, emote.warnings);
+	}
+
+	function refresh() {
+		self.account.getMyCustomEmote(function (err, data) {
+			if (err || !data || data.error) {
+				setStatus(err || (data && data.error) || "Could not load your custom emote.", true);
+				return;
+			}
+			renderCurrent(data.emote);
+		});
+	}
+
+	var form = content.appendChild(document.createElement("div"));
+	form.className = "custom-emote-form";
+
+	var nameLabel = form.appendChild(document.createElement("label"));
+	nameLabel.textContent = "Emote name";
+	var nameInput = form.appendChild(document.createElement("input"));
+	nameInput.type = "text";
+	nameInput.maxLength = 24;
+	nameInput.placeholder = "e.g. PartyCat";
+	nameInput.setAttribute("aria-label", "Emote name");
+
+	var help = form.appendChild(document.createElement("div"));
+	help.className = "emote-help-text";
+	help.textContent = "2-24 letters, numbers or underscores. Built-in emote names are reserved. Typing the name in chat shows the emote.";
+
+	var fileLabel = form.appendChild(document.createElement("label"));
+	fileLabel.textContent = "Image (PNG or GIF)";
+	var fileInput = form.appendChild(document.createElement("input"));
+	fileInput.type = "file";
+	fileInput.accept = "image/png,image/gif";
+	fileInput.setAttribute("aria-label", "Emote image");
+
+	var uploadPreview = form.appendChild(document.createElement("img"));
+	uploadPreview.className = "emote-preview emote-upload-preview";
+	uploadPreview.alt = "Selected emote preview";
+	uploadPreview.style.display = "none";
+
+	fileInput.addEventListener("change", function () {
+		if (!fileInput.files || !fileInput.files[0]) {
+			uploadPreview.style.display = "none";
+			return;
+		}
+		uploadPreview.src = URL.createObjectURL(fileInput.files[0]);
+		uploadPreview.style.display = "";
+		setStatus("", false);
+	});
+
+	var submit = form.appendChild(document.createElement("button"));
+	submit.type = "button";
+	submit.className = "drawtogether-button";
+	submit.textContent = "Submit for review";
+
+	submit.addEventListener("click", function () {
+		if (submit.disabled) return;
+		if (!self.isPremium()) {
+			setStatus("Custom emotes are a Premium feature.", true);
+			return;
+		}
+
+		var name = nameInput.value.trim();
+		if (!/^[A-Za-z0-9_]{2,24}$/.test(name)) {
+			setStatus("Emote names must be 2-24 characters using letters, numbers or underscores.", true);
+			return;
+		}
+		if (!fileInput.files || !fileInput.files[0]) {
+			setStatus("Select a PNG or GIF image first.", true);
+			return;
+		}
+		var file = fileInput.files[0];
+		if (file.type !== "image/png" && file.type !== "image/gif") {
+			setStatus("Only PNG and GIF images are supported.", true);
+			return;
+		}
+		if (file.size > 2 * 1024 * 1024) {
+			setStatus("Emote images must be at most 2048 KB.", true);
+			return;
+		}
+
+		submit.disabled = true;
+		setStatus("Uploading...", false);
+		var reader = new FileReader();
+		reader.onerror = function () {
+			submit.disabled = false;
+			setStatus("Could not read that file.", true);
+		};
+		reader.onload = function () {
+			self.account.saveCustomEmote(name, reader.result, function (err, data) {
+				submit.disabled = false;
+				if (err || !data || data.error) {
+					setStatus(err || (data && data.error) || "Could not save custom emote.", true);
+					return;
+				}
+				setStatus("Emote submitted for admin review.", false);
+				fileInput.value = "";
+				uploadPreview.style.display = "none";
+				if (data.emote) renderCurrent(data.emote);
+				self.refreshCustomEmotes();
+			});
+		};
+		reader.readAsDataURL(file);
+	});
+
+	refresh();
+};
+
+DrawTogether.prototype.openEmoteAdminWindow = function openEmoteAdminWindow() {
+	var self = this;
+	if (!this.account.isAdmin()) {
+		this.warnUser("Admin only.");
+		return;
+	}
+
+	var existing = this.gui.container.querySelector(".emote-admin-window");
+	if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+	var windowDom = this.gui.createWindow({ title: "Custom emote review" });
+	windowDom.classList.add("emote-admin-window");
+	var content = windowDom.appendChild(document.createElement("div"));
+	content.className = "content emote-admin-content";
+
+	var status = content.appendChild(document.createElement("div"));
+	status.className = "emote-admin-status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
+
+	var list = content.appendChild(document.createElement("div"));
+	list.className = "emote-admin-list";
+
+	function setStatus(message, isError) {
+		status.textContent = message || "";
+		status.className = "emote-admin-status" + (isError ? " error" : "");
+	}
+
+	function renderRows(emotes) {
+		list.textContent = "";
+		if (!emotes.length) {
+			var empty = list.appendChild(document.createElement("div"));
+			empty.className = "emote-admin-empty";
+			empty.textContent = "No custom emotes yet.";
+			return;
+		}
+
+		for (var k = 0; k < emotes.length; k++) {
+			(function (emote) {
+				var row = list.appendChild(document.createElement("div"));
+				row.className = "emote-admin-row emote-admin-status-" + emote.status;
+
+				var preview = row.appendChild(document.createElement("img"));
+				preview.className = "emote-preview emote-admin-preview";
+				preview.src = self.account.getCustomEmoteImageUrl(emote.imageId, emote.mediaType);
+				preview.alt = emote.name;
+
+				var info = row.appendChild(document.createElement("div"));
+				info.className = "emote-admin-info";
+
+				var heading = info.appendChild(document.createElement("div"));
+				heading.className = "emote-admin-heading";
+				heading.textContent = emote.ownerName + " (#" + emote.userid + ") \u2014 " + emote.name;
+
+				var state = info.appendChild(document.createElement("div"));
+				state.className = "emote-status-line emote-status-" + emote.status;
+				state.textContent = emote.status + (emote.rejectionReason ? " (" + emote.rejectionReason + ")" : "");
+
+				var details = info.appendChild(document.createElement("div"));
+				details.className = "emote-details";
+				details.textContent = self.formatCustomEmoteDetails(emote);
+
+				self.appendCustomEmoteWarnings(info, emote.warnings);
+
+				var controls = info.appendChild(document.createElement("div"));
+				controls.className = "emote-admin-controls";
+
+				var nameInput = controls.appendChild(document.createElement("input"));
+				nameInput.type = "text";
+				nameInput.maxLength = 24;
+				nameInput.value = emote.name;
+				nameInput.className = "emote-admin-name";
+				nameInput.setAttribute("aria-label", "Emote name for " + emote.ownerName);
+
+				function disableRow(disabled) {
+					var inputs = controls.querySelectorAll("input, button");
+					for (var i = 0; i < inputs.length; i++) inputs[i].disabled = disabled;
+				}
+
+				function runAction(action, options, successMessage) {
+					disableRow(true);
+					self.account.adminReviewCustomEmote(emote.userid, action, options, function (err, data) {
+						disableRow(false);
+						if (err || !data || data.error) {
+							setStatus(err || (data && data.error) || "Could not update custom emote.", true);
+							return;
+						}
+						setStatus(successMessage, false);
+						self.refreshCustomEmotes();
+						load();
+					});
+				}
+
+				var renameButton = controls.appendChild(document.createElement("button"));
+				renameButton.type = "button";
+				renameButton.className = "drawtogether-button";
+				renameButton.textContent = "Save name";
+				renameButton.addEventListener("click", function () {
+					runAction("rename", { name: nameInput.value.trim() }, "Emote renamed.");
+				});
+
+				var reasonInput = controls.appendChild(document.createElement("input"));
+				reasonInput.type = "text";
+				reasonInput.maxLength = 255;
+				reasonInput.placeholder = "Rejection reason (optional)";
+				reasonInput.className = "emote-admin-reason";
+				reasonInput.setAttribute("aria-label", "Rejection reason for " + emote.ownerName);
+
+				var approveButton = controls.appendChild(document.createElement("button"));
+				approveButton.type = "button";
+				approveButton.className = "drawtogether-button emote-approve-button";
+				approveButton.textContent = emote.status === "approved" ? "Approved" : "Approve";
+				approveButton.disabled = emote.status === "approved";
+				approveButton.addEventListener("click", function () {
+					runAction("approve", {}, "Emote approved.");
+				});
+
+				var rejectButton = controls.appendChild(document.createElement("button"));
+				rejectButton.type = "button";
+				rejectButton.className = "drawtogether-button emote-reject-button";
+				rejectButton.textContent = "Reject";
+				rejectButton.addEventListener("click", function () {
+					runAction("reject", { reason: reasonInput.value.trim() }, "Emote rejected.");
+				});
+			})(emotes[k]);
+		}
+	}
+
+	function load() {
+		self.account.getAdminCustomEmotes(function (err, data) {
+			if (err || !data || data.error) {
+				setStatus(err || (data && data.error) || "Could not load custom emotes.", true);
+				return;
+			}
+			renderRows(data.emotes || []);
+		});
+	}
+
+	load();
 };
 
 DrawTogether.prototype.createRoomWindow = function createRoomWindow() {

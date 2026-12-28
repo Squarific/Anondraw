@@ -11,7 +11,7 @@ code and, where added by this audit, by natural primary/unique keys.
 | --- | --- |
 | `data/start/database.sql` | Main fresh-database initialization (accounts, social, feed, favorites, regions, messages, moderation, contest automation and seeded historical contest winners) |
 | `data/start/siteplugins.sql` | Brightfox `plugins` and `versions` tables in the same database |
-| `data/migrations/*.sql` | Incremental changes for existing databases; apply in filename order. The current set covers favorite visibility, region creation/modification metadata and history, feed features, contest automation and linked members, schema constraints, and friend requests |
+| `data/migrations/*.sql` | Incremental changes for existing databases; apply in filename order. The current set covers favorite visibility, region creation/modification metadata and history, feed features, contest automation and linked members, schema constraints, friend requests, user roles and premium custom emotes |
 
 Docker's MySQL entrypoint runs `data/start/*.sql` only when initializing an
 empty data directory. It does **not** run `data/migrations/`. The Brightfox
@@ -24,8 +24,9 @@ fresh initialization copy is the one under this repository's `data/start/`.
 
 | Table | Key columns | Purpose / notes |
 | --- | --- | --- |
-| `users` | `id` PK; `email` unique; `uuid` BINARY(16) | `pass` stores a SHA-256 hex digest. `uuid` is filled by the `before_insert_anondrawusers` trigger using `UUID_TO_BIN(uuid())`. Profile fields and last-online timestamps are updated in place. |
-| `premium` | index on `userid` | Premium/member levels; `level` is read by the player server and real-time server to gate premium features. |
+| `users` | `id` PK; `email` unique; `uuid` BINARY(16) | `pass` stores a SHA-256 hex digest. `uuid` is filled by the `before_insert_anondrawusers` trigger using `UUID_TO_BIN(uuid())`. Profile fields and last-online timestamps are updated in place. `role` is a persisted role string (`user` default, `admin`); the migration maps the historical hardcoded admin IDs `1`, `27`, `2659` to `admin`. |
+| `premium` | index on `userid` | Premium/member levels; `level` is read by the player server and real-time server to gate premium features. Custom emote uploads require a premium row server-side. |
+| `user_emotes` | PK `userid`; unique `name`; `(status, name)`, `reviewed_by` indexes | One custom emote per premium account: unique token name, PNG/GIF image id, media type, file size, dimensions, frame count, loop count, animation duration, review status (`pending`/`approved`/`rejected`), rejection reason and reviewer metadata. Editing replaces the row and resets it to `pending`; approved rows are only exposed publicly while the owner still has premium. Built-in emote names are reserved and enforced in server validation. |
 | `reputations` | `id` PK; indexes on `(to_id, from_id)` and `(from_id, to_id)` | Reputation rows; absence of a unique key is intentional because configured moderators may give multiple reputation entries. `weight` sums into profile reputation; `source` distinguishes normal/premium/referral/bounty. |
 | `friendlist` | PK `(from_id, to_id)` | Symmetric friendships are stored as two directed rows. The player server inserts/removes both directions. The PK plus reverse index `(to_id, from_id)` replaces unbounded duplicate rows. Existing friendship rows remain accepted friends when friend requests are introduced. |
 | `friend_requests` | PK `(from_id, to_id)`; `(to_id, created)` index | Directed pending friend requests with a creation timestamp. Sending creates a request; accepting creates both `friendlist` rows and removes both request directions in one transaction; declining/canceling deletes the directed request; crossing requests auto-accept. Unfriending removes the friendship and any pending request between the two users. |

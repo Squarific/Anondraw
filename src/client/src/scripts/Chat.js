@@ -18,22 +18,52 @@ function Chat (container, onmessage, userSettings, emotesHash) {
 			this.sendChat();
 		}
 	}.bind(this));
+	this.input.addEventListener("input", this.updateEmoteAutocomplete.bind(this));
+	this.input.addEventListener("keydown", function (event) {
+		if (event.keyCode === 27 && this.isEmotePickerOpen()) {
+			event.preventDefault();
+			this.closeEmotePicker();
+		}
+	}.bind(this));
 	this.input.maxLength = 255;
 	this.input.setAttribute("data-snap-ignore", "true");
 
-	button = this.inputContainerDom.appendChild(document.createElement("div"));
-	button.classList.add("button-small");
-	button.setAttribute("data-snap-ignore", "true");
+	this.emotePickerButton = this.inputContainerDom.appendChild(document.createElement("button"));
+	this.emotePickerButton.type = "button";
+	this.emotePickerButton.className = "chat-emote-toggle";
+	this.emotePickerButton.title = "Insert emote";
+	this.emotePickerButton.setAttribute("aria-label", "Insert emote");
+	this.emotePickerButton.setAttribute("data-snap-ignore", "true");
+	this.emotePickerButton.appendChild(document.createTextNode("\u263a"));
+	this.emotePickerButton.addEventListener("click", function (event) {
+		event.stopPropagation();
+		this.toggleEmotePicker();
+	}.bind(this));
 
-	button.appendChild(document.createTextNode("Send"));
-	button.addEventListener("click", this.sendChat.bind(this));
+	var sendButton = this.inputContainerDom.appendChild(document.createElement("div"));
+	sendButton.classList.add("button-small");
+	sendButton.setAttribute("data-snap-ignore", "true");
+	sendButton.appendChild(document.createTextNode("Send"));
+	sendButton.addEventListener("click", this.sendChat.bind(this));
 
 	this.onMessage = onmessage || function () {};
 	this.onMessageAdded = null;
+	this.onMention = null;
 	this.messageSound = new Audio("sounds/message.wav");
 	this.banSound = new Audio("sounds/whip.wav");
 
-	this.emotesHash = emotesHash;
+	this.builtinEmotesHash = emotesHash || {};
+	this.customEmotesHash = {};
+	this.emotesHash = this.builtinEmotesHash;
+	this.ownName = localStorage.getItem("drawtogether-name") || "";
+	this.lastMessageMeta = null;
+
+	this.createEmotePicker(container);
+	document.addEventListener("click", function (event) {
+		if (!this.isEmotePickerOpen()) return;
+		if (this.inputContainerDom.contains(event.target) || this.emotePickerDom.contains(event.target)) return;
+		this.closeEmotePicker();
+	}.bind(this));
 
 	//Visibility compatibility 
 	// Set the name of the hidden property and the change event for visibility
@@ -94,23 +124,278 @@ Chat.prototype.coordinateRegex = /(http[\S]*)?([-]?\d\d*)(?:[\s*{0,4}]?,[\s*{0,4
 // 4444.5555
 // 5555 , 55554
 
+Chat.prototype.setCustomEmotes = function setCustomEmotes (customMap) {
+	this.customEmotesHash = customMap || {};
+	var merged = {};
+	var key;
+	for (key in this.builtinEmotesHash) {
+		if (Object.prototype.hasOwnProperty.call(this.builtinEmotesHash, key))
+			merged[key] = this.builtinEmotesHash[key];
+	}
+	for (key in this.customEmotesHash) {
+		if (Object.prototype.hasOwnProperty.call(this.customEmotesHash, key) &&
+			!Object.prototype.hasOwnProperty.call(merged, key)) {
+			merged[key] = this.customEmotesHash[key];
+		}
+	}
+	this.emotesHash = merged;
+	if (this.isEmotePickerOpen()) {
+		if (this.emotePickerMode === "picker")
+			this.renderEmotePicker(this.emoteSearchInput.value);
+		else
+			this.updateEmoteAutocomplete();
+	}
+};
+
+Chat.prototype.setOwnName = function setOwnName (name) {
+	this.ownName = String(name || "").trim();
+};
+
+Chat.prototype.getAllEmoteEntries = function getAllEmoteEntries () {
+	var entries = [];
+	var key;
+	var customKeys = Object.keys(this.customEmotesHash).sort();
+	var builtinKeys = Object.keys(this.builtinEmotesHash).sort();
+	for (var k = 0; k < customKeys.length; k++) {
+		key = customKeys[k];
+		entries.push({ name: key, url: this.customEmotesHash[key], custom: true });
+	}
+	for (var b = 0; b < builtinKeys.length; b++) {
+		key = builtinKeys[b];
+		entries.push({ name: key, url: this.builtinEmotesHash[key], custom: false });
+	}
+	return entries;
+};
+
+Chat.prototype.createEmotePicker = function createEmotePicker (container) {
+	var picker = container.appendChild(document.createElement("div"));
+	picker.className = "chat-emote-picker";
+	picker.style.display = "none";
+	picker.setAttribute("data-snap-ignore", "true");
+
+	var search = picker.appendChild(document.createElement("input"));
+	search.type = "text";
+	search.className = "chat-emote-search";
+	search.placeholder = "Search emotes...";
+	search.setAttribute("aria-label", "Search emotes");
+	search.addEventListener("input", function () {
+		this.renderEmotePicker(search.value);
+	}.bind(this));
+
+	var list = picker.appendChild(document.createElement("div"));
+	list.className = "chat-emote-list";
+	list.setAttribute("role", "listbox");
+	list.setAttribute("aria-label", "Emotes");
+
+	this.emotePickerDom = picker;
+	this.emoteSearchInput = search;
+	this.emotePickerList = list;
+	this.emotePickerMode = "picker";
+	this.emoteAutocompletePrefix = "";
+};
+
+Chat.prototype.isEmotePickerOpen = function isEmotePickerOpen () {
+	return !!(this.emotePickerDom && this.emotePickerDom.style.display !== "none");
+};
+
+Chat.prototype.openEmotePicker = function openEmotePicker () {
+	if (!this.emotePickerDom) return;
+	this.emotePickerMode = "picker";
+	this.emoteAutocompletePrefix = "";
+	this.emoteSearchInput.style.display = "";
+	this.emoteSearchInput.value = "";
+	this.emotePickerDom.style.display = "block";
+	this.renderEmotePicker("");
+	this.emoteSearchInput.focus();
+};
+
+Chat.prototype.closeEmotePicker = function closeEmotePicker () {
+	if (!this.emotePickerDom) return;
+	this.emotePickerDom.style.display = "none";
+	this.emotePickerMode = "picker";
+	this.emoteAutocompletePrefix = "";
+};
+
+Chat.prototype.toggleEmotePicker = function toggleEmotePicker () {
+	if (this.isEmotePickerOpen() && this.emotePickerMode === "picker") {
+		this.closeEmotePicker();
+		return;
+	}
+	this.openEmotePicker();
+};
+
+Chat.prototype.renderEmotePickerEntries = function renderEmotePickerEntries (entries) {
+	if (!this.emotePickerList) return;
+	var self = this;
+	this.emotePickerList.textContent = "";
+
+	if (!entries.length) {
+		var empty = this.emotePickerList.appendChild(document.createElement("div"));
+		empty.className = "chat-emote-empty";
+		empty.textContent = "No emotes found.";
+		return;
+	}
+
+	var fragment = document.createDocumentFragment();
+	var limit = Math.min(entries.length, 300);
+	for (var k = 0; k < limit; k++) {
+		(function (entry) {
+			var button = fragment.appendChild(document.createElement("button"));
+			button.type = "button";
+			button.className = "chat-emote-option" + (entry.custom ? " chat-emote-custom" : "");
+			button.title = entry.name + (entry.custom ? " (custom)" : "");
+			button.setAttribute("role", "option");
+			button.setAttribute("aria-label", entry.name);
+			var img = button.appendChild(document.createElement("img"));
+			img.src = entry.url;
+			img.alt = entry.name;
+			img.loading = "lazy";
+			img.draggable = false;
+			var label = button.appendChild(document.createElement("span"));
+			label.textContent = entry.name;
+			button.addEventListener("click", function (event) {
+				event.stopPropagation();
+				if (self.emotePickerMode === "autocomplete") {
+					self.applyEmoteAutocomplete(entry);
+				} else {
+					self.insertEmoteTokenAtCursor(entry.name);
+					self.closeEmotePicker();
+				}
+			});
+		})(entries[k]);
+	}
+
+	this.emotePickerList.appendChild(fragment);
+};
+
+Chat.prototype.renderEmotePicker = function renderEmotePicker (query) {
+	var entries = this.getAllEmoteEntries();
+	var lowerQuery = String(query || "").toLowerCase();
+	if (lowerQuery) {
+		entries = entries.filter(function (entry) {
+			return entry.name.toLowerCase().indexOf(lowerQuery) !== -1;
+		});
+	}
+	this.renderEmotePickerEntries(entries);
+};
+
+Chat.prototype.insertEmoteTokenAtCursor = function insertEmoteTokenAtCursor (name) {
+	var input = this.input;
+	var start = typeof input.selectionStart === "number" ? input.selectionStart : input.value.length;
+	var end = typeof input.selectionEnd === "number" ? input.selectionEnd : start;
+	var before = input.value.slice(0, start);
+	var after = input.value.slice(end);
+	var insert = name;
+	if (before && !/\s$/.test(before)) insert = " " + insert;
+	if (!after || !/^\s/.test(after)) insert += " ";
+	input.value = before + insert + after;
+	var position = (before + insert).length;
+	input.focus();
+	if (input.setSelectionRange) input.setSelectionRange(position, position);
+};
+
+Chat.prototype.updateEmoteAutocomplete = function updateEmoteAutocomplete () {
+	if (!this.emotePickerDom) return;
+	var cursor = typeof this.input.selectionStart === "number" ? this.input.selectionStart : this.input.value.length;
+	var before = this.input.value.slice(0, cursor);
+	var match = /(?:^|\s)([A-Za-z0-9_]{2,24})$/.exec(before);
+	if (!match) {
+		if (this.isEmotePickerOpen() && this.emotePickerMode === "autocomplete")
+			this.closeEmotePicker();
+		return;
+	}
+
+	var prefix = match[1];
+	var entries = this.getAllEmoteEntries().filter(function (entry) {
+		return entry.name !== prefix && entry.name.indexOf(prefix) === 0;
+	}).slice(0, 12);
+	if (!entries.length) {
+		if (this.isEmotePickerOpen() && this.emotePickerMode === "autocomplete")
+			this.closeEmotePicker();
+		return;
+	}
+
+	this.emotePickerMode = "autocomplete";
+	this.emoteAutocompletePrefix = prefix;
+	this.emoteSearchInput.style.display = "none";
+	this.emotePickerDom.style.display = "block";
+	this.renderEmotePickerEntries(entries);
+};
+
+Chat.prototype.applyEmoteAutocomplete = function applyEmoteAutocomplete (entry) {
+	var input = this.input;
+	var cursor = typeof input.selectionStart === "number" ? input.selectionStart : input.value.length;
+	var before = input.value.slice(0, cursor);
+	var after = input.value.slice(cursor);
+	var prefix = this.emoteAutocompletePrefix || "";
+	if (prefix && before.slice(-prefix.length) === prefix)
+		before = before.slice(0, -prefix.length);
+	after = after.replace(/^\s+/, "");
+	input.value = before + entry.name + " " + after;
+	var position = (before + entry.name + " ").length;
+	this.closeEmotePicker();
+	input.focus();
+	if (input.setSelectionRange) input.setSelectionRange(position, position);
+};
+
+Chat.prototype.mentionsOwnName = function mentionsOwnName (message) {
+	if (!this.ownName) return false;
+	var lowerMessage = String(message || "").toLowerCase();
+	var needle = "@" + this.ownName.toLowerCase();
+	var index = lowerMessage.indexOf(needle);
+	while (index !== -1) {
+		var before = index === 0 ? "" : lowerMessage.charAt(index - 1);
+		var after = lowerMessage.charAt(index + needle.length);
+		if ((!before || /[\s.,!?;:]/.test(before)) &&
+			(!after || /[\s.,!?;:]/.test(after))) {
+			return true;
+		}
+		index = lowerMessage.indexOf(needle, index + 1);
+	}
+	return false;
+};
+
+Chat.prototype.encodeMentions = function encodeMentions (message) {
+	if (!this.ownName) return message;
+	var escapedName = this.ownName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+	return String(message).replace(new RegExp("@" + escapedName, "gi"), function (match) {
+		return "@" + match.slice(1).replace(/\s+/g, "\u0001");
+	});
+};
+
 Chat.prototype.addMessage = function addMessage (user, message, userid, socketid, skipSound) {
 	var messageDom = this.messagesDom.appendChild(document.createElement("div"));
 	messageDom.classList.add("chat-message");
 
-	var time = new Date();
-	time = ("0" + time.getHours()).slice(-2) + ":"
-	     + ("0" + time.getMinutes()).slice(-2) + ":"
-	     + ("0" + time.getSeconds()).slice(-2);
+	var now = new Date();
+	var time = ("0" + now.getHours()).slice(-2) + ":"
+	     + ("0" + now.getMinutes()).slice(-2) + ":"
+	     + ("0" + now.getSeconds()).slice(-2);
+	var shortTime = time.slice(0, 5);
+	var nowMs = now.getTime();
+	var hasUser = typeof message !== "undefined";
+	var isUserMessage = hasUser && user !== "SERVER" && user !== "CLIENT" && user !== "GAME";
+	var isGrouped = isUserMessage && this.lastMessageMeta &&
+		this.lastMessageMeta.user === user &&
+		this.lastMessageMeta.userid === userid &&
+		nowMs - this.lastMessageMeta.at <= 5 * 60 * 1000;
 
 	// Make it possible to call this function without user
-	if (typeof message == "undefined") {
+	if (!hasUser) {
 		message = user;
-	} else {
+	} else if (!isGrouped) {
 		var userSpan = messageDom.appendChild(document.createElement("span"));
+		userSpan.className = "chat-message-user";
 		userSpan.appendChild(document.createTextNode(user + ": "));
 		userSpan.style.color = this.string2Color(user);
+	} else {
+		messageDom.classList.add("chat-message-continuation");
 	}
+
+	var mentioned = hasUser && this.mentionsOwnName(message);
+	if (mentioned) messageDom.classList.add("chat-message-mentioned");
+	if (user === "SERVER" || user === "CLIENT" || user === "GAME")
+		messageDom.classList.add("chat-message-system");
 	var chatFilterByWordsArrStringified = localStorage.getItem("chatFilterByWordsArr");
 	if(chatFilterByWordsArrStringified)
 		var chatFilterByWordsArr = JSON.parse(chatFilterByWordsArrStringified);
@@ -167,13 +452,24 @@ Chat.prototype.addMessage = function addMessage (user, message, userid, socketid
 	}
 
 	this.addMessageToDom(messageDom, message);
+	var timeSpan = messageDom.appendChild(document.createElement("span"));
+	timeSpan.className = "chat-message-time";
+	timeSpan.textContent = shortTime;
+	timeSpan.title = time;
 	messageDom.title = time;
 	messageDom.alt = time;
+
+	if (isUserMessage) {
+		this.lastMessageMeta = { user: user, userid: userid, at: nowMs };
+	} else {
+		this.lastMessageMeta = null;
+	}
 
 	// Only play audio if it was a normal message
 	if (!skipSound && user !== message && ( !this.userSettings.getBoolean("Mute chat") || overrideMuteAll ) && !mute){
 		this.playChime();
 	}
+	if (mentioned && typeof this.onMention === "function") this.onMention(user, message);
 	if(globalNotification){
 
 		if (Notification.permission !== "granted")
@@ -212,7 +508,7 @@ Chat.prototype.addElementAsMessage = function addElementAsMessage (elem, classNa
 };
 
 Chat.prototype.addMessageToDom = function addMessageToDom (messageDom, message) {
-
+	message = this.encodeMentions(message);
 	//message = message.replace(this.coordinateRegex, " $2,$3 "); // removes spaces from between coordinates so it can be split below
 	var messages = message.split(" ");
 	var temp;
@@ -244,6 +540,15 @@ Chat.prototype.addMessageList = function addMessageList (messageDom, messages) {
 	var old_scroll = Math.ceil(this.messagesDom.scrollTop);
 	
 	for (var k = 0; k < messages.length; k++) {
+		if (typeof messages[k] === "string" && messages[k].indexOf("\u0001") !== -1) {
+			var mention = document.createElement("span");
+			mention.className = "chat-mention";
+			mention.textContent = messages[k].replace(/\u0001/g, " ");
+			messageDom.appendChild(mention);
+			messageDom.appendChild(document.createTextNode('\u00A0'));
+			continue;
+		}
+
 		var emoteUrl = this.emotesHash[messages[k]];
 
 		if (emoteUrl) {
@@ -474,5 +779,6 @@ Chat.prototype.sendChat = function sendChat () {
 
 	this.lastSentAt = now;
 	this.input.value = "";
+	this.closeEmotePicker();
 	this.onMessage(text);
 };
