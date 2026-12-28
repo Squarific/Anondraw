@@ -400,10 +400,26 @@ The client calls the account server over HTTPS with query parameters and
 `uKey` authentication (for example `/login`, `/register`, `/checklogin`,
 `/getprofiledata`, `/getfeed`, `/createpost`, `/editpost`, `/deletepost`,
 `/togglepostlike`, `/getpostcomments`, `/addcomment`, `/editcomment`,
-`/deletecomment`, `/addfriend`, `/removefriend`, `/getfavorites`,
-`/createfavorite`, `/getregionhistory`). Feed post/comment bodies are sent as
-the request body for create/edit operations; the server enforces the length
-limits in `playerserver.js`.
+`/deletecomment`, `/addfriend`, `/removefriend`, `/acceptfriendrequest`,
+`/declinefriendrequest`, `/cancelfriendrequest`, `/getfriendrequests`,
+`/getfavorites`, `/createfavorite`, `/getregionhistory`). Feed post/comment
+bodies are sent as the request body for create/edit operations; the server
+enforces the length limits in `playerserver.js`.
+
+Friend requests are directed pending rows in `friend_requests`; `/addfriend`
+sends a request unless the other user already has a pending request to the
+caller, in which case it auto-accepts and creates the symmetric `friendlist`
+rows. `/acceptfriendrequest` creates the friendship only for an incoming
+request (or cleans up if already friends), `/declinefriendrequest` removes an
+incoming request, `/cancelfriendrequest` removes an outgoing request, and
+`/removefriend` removes both the friendship rows and any pending requests
+between the pair. `/getfriendrequests` returns the logged-in user's pending
+incoming and outgoing requests for the profile page; friend requests are
+in-app only and do not send real-time or email notifications.
+`/getprofiledata` includes `isFriend`, `friendRequestOutgoing` and
+`friendRequestIncoming` for the viewer so the profile action button can show
+the current state. All mutations run in transactions where needed to handle
+duplicate and simultaneous/crossing requests safely.
 
 Private messages sent to `/sendmessage` are trimmed, must contain non-whitespace
 text, and are limited to 1024 characters. Sends are rate-limited in-memory per

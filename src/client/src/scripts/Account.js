@@ -259,6 +259,33 @@ Account.prototype.removeFriend = function removeFriend(friendid, callback) {
 	}, this.parseData.bind(this, callback));
 };
 
+Account.prototype.acceptFriendRequest = function acceptFriendRequest(friendid, callback) {
+	this.request("/acceptfriendrequest", {
+		uKey: this.uKey,
+		friendid: friendid
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.declineFriendRequest = function declineFriendRequest(friendid, callback) {
+	this.request("/declinefriendrequest", {
+		uKey: this.uKey,
+		friendid: friendid
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.cancelFriendRequest = function cancelFriendRequest(friendid, callback) {
+	this.request("/cancelfriendrequest", {
+		uKey: this.uKey,
+		friendid: friendid
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.getFriendRequests = function getFriendRequests(callback) {
+	this.request("/getfriendrequests", {
+		uKey: this.uKey
+	}, this.parseData.bind(this, callback));
+};
+
 Account.prototype.setCoordFavorite = function (newX, newY, x, y, name, room, callback) {
 	this.request("/setcoordfavorite", {
 		uKey: this.uKey,

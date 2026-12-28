@@ -158,6 +158,26 @@
 	background:#89b59a;
 }
 
+.profile .friend-action-buttons {
+	display:flex;
+	flex-wrap:wrap;
+	gap:0.5em;
+	margin-bottom:1em;
+}
+
+.profile .friend-action-buttons .button.sendmessage {
+	flex:1 1 10em;
+	margin:0;
+}
+
+.profile .button.sendmessage.frienddeclinebutton {
+	background:#8a4b4b;
+}
+
+.profile .button.sendmessage.frienddeclinebutton:hover {
+	background:#a35a5a;
+}
+
 .profile .button.friendbutton.friendbutton-busy {
 	opacity:0.6;
 	cursor:default;
@@ -176,6 +196,78 @@
 
 .profile .friendstatus.error {
 	color:#ffd0d0;
+}
+
+.profile .friend-requests-status {
+	display:block;
+	margin:0 0 0.5em;
+	color:#3f7a58;
+	font-weight:600;
+}
+
+.profile .friend-requests-status:empty {
+	display:none;
+}
+
+.profile .friend-requests-status.error {
+	color:#a13c3c;
+}
+
+.friend-request-group h3 {
+	margin:0.6em 0 0.2em;
+	font-size:0.95em;
+}
+
+.friend-request-item {
+	display:flex;
+	flex-wrap:wrap;
+	align-items:center;
+	gap:0.4em;
+	padding:0.45em 0;
+	border-top:1px solid #d5dfe8;
+}
+
+.friend-request-name {
+	color:#456789;
+	font-weight:700;
+	text-decoration:none;
+	overflow-wrap:anywhere;
+}
+
+.friend-request-name:hover {
+	text-decoration:underline;
+}
+
+.friend-request-actions {
+	display:flex;
+	flex-wrap:wrap;
+	gap:0.3em;
+	margin-left:auto;
+}
+
+.friend-request-action {
+	margin:0 !important;
+	padding:0.35em 0.55em !important;
+	border:0;
+	border-radius:0.3em;
+	background:#456789;
+	color:#fff;
+	font-size:0.8em;
+	font-weight:700;
+	cursor:pointer;
+}
+
+.friend-request-action:hover {
+	background:#233445;
+}
+
+.friend-request-action:disabled {
+	opacity:0.6;
+	cursor:default;
+}
+
+.friend-request-empty {
+	color:#556779;
 }
 
 
