@@ -1379,7 +1379,9 @@ var server = https.createServer(options, function (req, res) {
 	}
 
 	if (parsedUrl.pathname == "/setpermission") {
-		var roomid = parsedUrl.query.roomid;
+		var roomid = parsePositiveInt(parsedUrl.query.roomid);
+		var targetUserId = parsePositiveInt(parsedUrl.query.userid);
+		var level = parseInt(parsedUrl.query.level, 10);
 		var uKey = parsedUrl.query.uKey;
 		var user = sessions.getUser("uKey", uKey);
 
@@ -1390,14 +1392,28 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		if (user.id !== roomid) {
+		if (!roomid || roomid !== user.id) {
 			res.end(JSON.stringify({
-				err: "You can only change the premissions of your own room."
+				err: "You can only change the permissions of your own room."
 			}));
 			return;
 		}
 
-		playerDatabase.setPermission(roomid, user.id, level, function (err) {
+		if (!targetUserId || targetUserId === user.id) {
+			res.end(JSON.stringify({
+				err: "Invalid target user."
+			}));
+			return;
+		}
+
+		if (isNaN(level) || level < 0 || level > 7) {
+			res.end(JSON.stringify({
+				err: "Invalid permission level."
+			}));
+			return;
+		}
+
+		playerDatabase.setPermission(roomid, targetUserId, level, function (err) {
 			if (err) {
 				res.end(JSON.stringify({ err: err }));
 				return;

@@ -39,14 +39,16 @@ PrivateChats.prototype.bindSocketListeners = function bindSocketListeners () {
 		}
 	
 		this.addMessage(fromId, true, sendDate, message);
-		
-		if (Notification.permission !== "granted")
-			Notification.requestPermission();
-		else {
-			var notification = new Notification("PM: ", {
-				icon: 'https://www.anondraw.com/favicon.ico',
-				body: message,
-			});
+
+		if (typeof Notification !== "undefined") {
+			if (Notification.permission !== "granted")
+				Notification.requestPermission();
+			else {
+				new Notification("PM: ", {
+					icon: 'https://www.anondraw.com/favicon.ico',
+					body: message
+				});
+			}
 		}
 	}.bind(this));
 	
@@ -87,8 +89,14 @@ PrivateChats.prototype.createChatWindow = function createChatWindow (userId, nam
 */
 PrivateChats.prototype.isUserBlocked = function isUserBlocked (userId) {
 	var chatFilterByPlayerArrStringified = localStorage.getItem("chatFilterByPlayerArr");
-	if (chatFilterByPlayerArrStringified)
-		var chatFilterByPlayerArr = JSON.parse(chatFilterByPlayerArrStringified);
+	var chatFilterByPlayerArr = null;
+	if (chatFilterByPlayerArrStringified) {
+		try {
+			chatFilterByPlayerArr = JSON.parse(chatFilterByPlayerArrStringified);
+		} catch (e) {
+			chatFilterByPlayerArr = null;
+		}
+	}
 	if (chatFilterByPlayerArr)
 		for (var k = 0; k < chatFilterByPlayerArr.length; k++) {
 			if (chatFilterByPlayerArr[k].userid && chatFilterByPlayerArr[k].userid == userId)

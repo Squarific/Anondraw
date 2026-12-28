@@ -3627,10 +3627,13 @@ DrawTogether.prototype.toggleFramesManager = function toggleFramesManager() {
 
 DrawTogether.prototype.getAnimationsFromCookie = function getAnimationsFromCookie() {
 	var temp = localStorage.getItem('myAnimations');
-	if (temp)
-		return JSON.parse(temp);
-	else
+	if (!temp) return [];
+	try {
+		var animations = JSON.parse(temp);
+		return Array.isArray(animations) ? animations : [];
+	} catch (e) {
 		return [];
+	}
 };
 DrawTogether.prototype.updateAnimationsCookieDelay = function updateAnimationsCookieDelay() {
 	if (this.updateAnimationsCookieDelayTimeout)
@@ -7046,7 +7049,12 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 
 DrawTogether.prototype.getFilterByPlayerArr = function getFilterByPlayerArr(playerlist) {
 	var chatFilterByPlayerArrStringified = localStorage.getItem("chatFilterByPlayerArr");
-	var chatFilterByPlayerArr = JSON.parse(chatFilterByPlayerArrStringified);
+	var chatFilterByPlayerArr = null;
+	try {
+		chatFilterByPlayerArr = chatFilterByPlayerArrStringified ? JSON.parse(chatFilterByPlayerArrStringified) : null;
+	} catch (e) {
+		chatFilterByPlayerArr = null;
+	}
 	var changed = false;
 
 	if (!chatFilterByPlayerArr || !chatFilterByPlayerArr.length || chatFilterByPlayerArr.length < 1 || typeof chatFilterByPlayerArr[0] !== "object") {
@@ -7086,7 +7094,11 @@ DrawTogether.prototype.getFilterByWordsArr = function getFilterByWordsArr(addEmp
 	var chatFilterByWordsArrStringified = localStorage.getItem("chatFilterByWordsArr");
 	var chatFilterByWordsArr = [];
 
-	chatFilterByWordsArr = JSON.parse(chatFilterByWordsArrStringified);
+	try {
+		chatFilterByWordsArr = chatFilterByWordsArrStringified ? JSON.parse(chatFilterByWordsArrStringified) : [];
+	} catch (e) {
+		chatFilterByWordsArr = [];
+	}
 	if (!chatFilterByWordsArr || !chatFilterByWordsArr.length || chatFilterByWordsArr.length < 1 || typeof chatFilterByWordsArr[0] !== "object") {
 		chatFilterByWordsArr = []; // reset array
 		addEmptyObjectToEnd = true
@@ -7202,7 +7214,7 @@ DrawTogether.prototype.createFilterByPlayerRow = function createFilterByPlayerRo
 			chatFilterByPlayerArr[indexOfPlayer].globalNotification = globalNotificationCheckbox.checked;
 
 		localStorage.setItem("chatFilterByPlayerArr", JSON.stringify(chatFilterByPlayerArr));
-		if (Notification.permission !== "granted")
+		if (typeof Notification !== "undefined" && Notification.permission !== "granted")
 			Notification.requestPermission();
 	}.bind(this));
 
@@ -7295,7 +7307,7 @@ DrawTogether.prototype.createFilterByWordRow = function createFilterByWordRow(ne
 		chatFilterByWordsArr[index].globalNotification = globalNotificationCheckbox.checked;
 		localStorage.setItem("chatFilterByWordsArr", JSON.stringify(chatFilterByWordsArr));
 
-		if (Notification.permission !== "granted")
+		if (typeof Notification !== "undefined" && Notification.permission !== "granted")
 			Notification.requestPermission();
 	}.bind(this));
 

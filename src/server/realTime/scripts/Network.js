@@ -1021,23 +1021,73 @@ Protocol.prototype.clearRedoStacks = function clearRedoStacks (room) {
 };
 
 Protocol.prototype.setPermission = function setPermission (fromsocket, socketid, level) {
+	function informFromSocket(message) {
+		fromsocket.emit("chatmessage", {
+			user: "SERVER",
+			message: message
+		});
+	}
+
+	if (!fromsocket || !fromsocket.uKey) {
+		informFromSocket("You need to be logged in to change permissions.");
+		return;
+	}
+	if (!fromsocket.room || fromsocket.room.indexOf("user_") !== 0) {
+		informFromSocket("Permissions can only be changed in a user room.");
+		return;
+	}
+
+	var roomOwnerId = parseInt(fromsocket.room.slice(5), 10);
+	if (!roomOwnerId) {
+		informFromSocket("Invalid user room.");
+		return;
+	}
+
+	var fromPermission = fromsocket.permissions && fromsocket.permissions[roomOwnerId];
+	var isOwner = fromsocket.userid && parseInt(fromsocket.userid, 10) === roomOwnerId;
+	var canChangePermissions = isOwner ||
+		fromPermission === Number.MAX_SAFE_INTEGER ||
+		(fromPermission && (fromPermission & PERMISSIONS.CHANGE_PERMISSIONS));
+	if (!canChangePermissions) {
+		informFromSocket("You don't have permission to change permissions in this room.");
+		return;
+	}
+
 	var targetSocket = this.socketFromId(socketid);
 	if (!targetSocket) {
-		fromsocket.emit("chatmessage", "Could not set permission. Player was not online.");
+		informFromSocket("Could not set permission. Player was not online.");
+		return;
+	}
+	if (targetSocket === fromsocket) {
+		informFromSocket("You cannot change your own permissions.");
+		return;
+	}
+	if (!targetSocket.uKey || !targetSocket.userid) {
+		informFromSocket("You can only set the permission for logged in users. Ask the other person to create an account first.");
 		return;
 	}
 
-	if (!targetSocket.uKey) {
-		fromsocket.emit("chatmessage", "You can only set the permission for logged in users. Ask the other person to create an account first.")
+	var cleanLevel = parseInt(level, 10);
+	if (isNaN(cleanLevel) || cleanLevel < 0 || cleanLevel > 7) {
+		informFromSocket("Invalid permission level.");
 		return;
 	}
 
+	var protocol = this;
 	this.players.request("setpermission", {
-		uKey: targetSocket.uKey,
-		roomid: socketid,
-		level: level
+		uKey: fromsocket.uKey,
+		roomid: roomOwnerId,
+		userid: targetSocket.userid,
+		level: cleanLevel
 	}, function (err, data) {
+		if (err || (data && (data.err || data.error))) {
+			informFromSocket(err || (data && (data.err || data.error)) || "Could not set permission.");
+			return;
+		}
 
+		targetSocket.permissions = targetSocket.permissions || {};
+		targetSocket.permissions[roomOwnerId] = cleanLevel;
+		informFromSocket("Updated permissions for " + targetSocket.name + ".");
 	});
 };
 
@@ -2289,7 +2339,7 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 
 		socket.on("setpermission", function (socketid, level) {
-			protocol.setPermission(socket, socketId, level);
+			protocol.setPermission(socket, socketid, level);
 		});
 		
 		socket.on("createprotectedregion", function (from, to, callback) {
