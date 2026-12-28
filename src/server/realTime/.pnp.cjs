@@ -32,7 +32,7 @@ const RAW_RUNTIME_STATE =
           ["canvas", "npm:3.2.5"],\
           ["imgur", "npm:1.0.2"],\
           ["rbush", "npm:2.0.2"],\
-          ["sat", "npm:0.5.0"],\
+          ["sat", "npm:0.9.0"],\
           ["socket.io", "npm:4.8.4"]\
         ],\
         "linkType": "SOFT"\
@@ -166,7 +166,7 @@ const RAW_RUNTIME_STATE =
           ["canvas", "npm:3.2.5"],\
           ["imgur", "npm:1.0.2"],\
           ["rbush", "npm:2.0.2"],\
-          ["sat", "npm:0.5.0"],\
+          ["sat", "npm:0.9.0"],\
           ["socket.io", "npm:4.8.4"]\
         ],\
         "linkType": "SOFT"\
@@ -1108,10 +1108,10 @@ const RAW_RUNTIME_STATE =
       }]\
     ]],\
     ["sat", [\
-      ["npm:0.5.0", {\
-        "packageLocation": "./.yarn/cache/sat-npm-0.5.0-a7f7097542-5db644183f.zip/node_modules/sat/",\
+      ["npm:0.9.0", {\
+        "packageLocation": "./.yarn/cache/sat-npm-0.9.0-3af4d1406c-c5dff0a3a5.zip/node_modules/sat/",\
         "packageDependencies": [\
-          ["sat", "npm:0.5.0"]\
+          ["sat", "npm:0.9.0"]\
         ],\
         "linkType": "HARD"\
       }]\

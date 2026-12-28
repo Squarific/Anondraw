@@ -116,7 +116,7 @@ __metadata:
     canvas: "npm:^3.2.5"
     imgur: "npm:^1.0.2"
     rbush: "npm:^2.0.1"
-    sat: "npm:^0.5.0"
+    sat: "npm:^0.9.0"
     socket.io: "npm:^4.8.4"
   languageName: unknown
   linkType: soft
@@ -911,10 +911,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"sat@npm:^0.5.0":
-  version: 0.5.0
-  resolution: "sat@npm:0.5.0"
-  checksum: 10c0/5db644183fb93524e28569116d185affe5af22434ca6b1bbfdf626d43fc4226249adf5712f4b51d9928f937f001364107ca0e1ddb496a6f2486200fa2e95550c
+"sat@npm:^0.9.0":
+  version: 0.9.0
+  resolution: "sat@npm:0.9.0"
+  checksum: 10c0/c5dff0a3a5661685703bae218f143adff545f89b2d55ce297558c0065457205796ba73895fa37339ec39af7fc36e70b210860090c5fe4f2a79fc1e0b249d0533
   languageName: node
   linkType: hard
 
