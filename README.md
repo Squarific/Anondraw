@@ -108,7 +108,7 @@ certificate paths.
 
 ### Option 2: Manual setup
 
-You need Node.js 22 (the version used by the Anondraw Dockerfiles; the
+You need Node.js 26 (the version used by the Anondraw Dockerfiles; the
 real-time and image servers use `node-canvas` 3.2.5), Yarn, and the system
 dependencies for
 [node-canvas](https://github.com/Automattic/node-canvas) (see also
@@ -145,8 +145,8 @@ respects the project's `.yarnrc.yml`.
    the real-time server registers with the load balancer and intentionally
    exits if registration fails. The player server listens on both port 4552
    (HTTPS API) and port 2552 (private-message Socket.IO). Brightfox is a git
-   submodule with its own Yarn PnP project; the Docker override runs the
-   wrapper from `src/server/brightfoxServer/libs/Brightfox-server`:
+   submodule with its own Yarn PnP project; the Docker image runs the wrapper
+   from `src/server/brightfoxServer/libs/Brightfox-server`:
 
    ```sh
    cd src/server/brightfoxServer/libs/Brightfox-server

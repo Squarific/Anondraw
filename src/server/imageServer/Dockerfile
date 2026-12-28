@@ -1,5 +1,5 @@
 # Base inmage
-FROM node:22 AS build
+FROM node:26.15.1-bookworm AS build
 
 # Install dependencies
 RUN apt-get update && apt-get install -y \
@@ -25,8 +25,8 @@ WORKDIR /etc/letsencrypt/live/direct.anondraw.com
 # Go back to app dir
 WORKDIR /usr/src/app/server/imageServer
 
-RUN yarn install --inline-builds
+RUN node .yarn/releases/yarn-4.19.0.cjs install --inline-builds
 
 # Start server
-CMD yarn run server
+CMD node .yarn/releases/yarn-4.19.0.cjs run server
 EXPOSE 5552
