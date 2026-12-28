@@ -64,7 +64,7 @@ PrivateChats.prototype.bindSocketListeners = function bindSocketListeners () {
 */
 PrivateChats.prototype.createChatWindow = function createChatWindow (userId, name) {
 	if (!userId) { console.log("No userId provided when creating chat window"); return; }
-	if (this.windows[userId] && this.windows[userId].parent) {
+	if (this.windows[userId] && this.windows[userId].parentNode) {
 		console.log("A window for user " + userId + " was already open.");
 		return;
 	}
@@ -98,10 +98,12 @@ PrivateChats.prototype.isUserBlocked = function isUserBlocked (userId) {
 			chatFilterByPlayerArr = null;
 		}
 	}
-	if (chatFilterByPlayerArr)
+	if (Array.isArray(chatFilterByPlayerArr))
 		for (var k = 0; k < chatFilterByPlayerArr.length; k++) {
-			if (chatFilterByPlayerArr[k].userid && chatFilterByPlayerArr[k].userid == userId)
-				if (chatFilterByPlayerArr[k].visibility == 0)
+			var filter = chatFilterByPlayerArr[k];
+			if (!filter || typeof filter !== "object") continue;
+			if (filter.userid && filter.userid == userId)
+				if (Number(filter.visibility) === 0)
 					return true;
 		}
 	return false;

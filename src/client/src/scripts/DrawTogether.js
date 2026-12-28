@@ -501,11 +501,14 @@ DrawTogether.prototype.updateClickableAreas = function updateClickableAreas() {
 };
 
 DrawTogether.prototype.clickClickableArea = function clickClickableArea(index, event) {
-	var coords = this.clickableAreas[index].url.split(",");
+	var area = this.clickableAreas[index];
+	if (!area) return;
+	var url = typeof area.url === "string" ? area.url : "";
+	var coords = url.split(",");
 
 	if (event.shiftKey) { // Delete
 		var myUserId = this.account.id;
-		var ownerId = this.clickableAreas[index].owner;
+		var ownerId = area.owner;
 		if (myUserId == ownerId) {
 			this.gui.prompt("You are about to delete your button. Are you sure you want to do that?", ["Yes", "No"], function (answer) {
 				if (answer == "Yes") this.deleteClickableArea(index);
@@ -522,8 +525,8 @@ DrawTogether.prototype.clickClickableArea = function clickClickableArea(index, e
 	if (coords.length == 2 && isFinite(targetX) && isFinite(targetY)) {
 		this.handleGotoAndCenter(targetX, targetY);
 	} else {
-		this.gui.prompt("You are about to go to " + this.clickableAreas[index].url + ". Are you sure you want to do that?", ["Yeah I'm brave", "Nah that sounds dangerous"], function (answer) {
-			if (answer == "Yeah I'm brave") window.open(this.clickableAreas[index].url);
+		this.gui.prompt("You are about to go to " + url + ". Are you sure you want to do that?", ["Yeah I'm brave", "Nah that sounds dangerous"], function (answer) {
+			if (answer == "Yeah I'm brave" && !/^\s*(javascript|data|vbscript):/i.test(url)) window.open(url, "_blank", "noopener,noreferrer");
 		}.bind(this));
 	}
 };
@@ -2485,12 +2488,15 @@ DrawTogether.prototype.createPlayerChatDom = function createPlayerChatDom(player
 		this.upvotePlayer(playerid);
 	}.bind(this, player.id));
 
-	var messageButton = document.createElement("span");
-	messageButton.className = "drawtogether-player-button drawtogether-upvote-button fa fa-envelope";
+	var messageButton = null;
+	if (player.userid) {
+		messageButton = document.createElement("span");
+		messageButton.className = "drawtogether-player-button drawtogether-upvote-button fa fa-envelope";
 
-	messageButton.addEventListener("click", function (userid, event) {
-		this.pms.createChatWindow(userid, player.name);
-	}.bind(this, player.userid));
+		messageButton.addEventListener("click", function (userid, event) {
+			this.pms.createChatWindow(userid, player.name);
+		}.bind(this, player.userid));
+	}
 
 	var nameText = document.createElement("span");
 	nameText.className = "drawtogether-player-name";
@@ -2507,7 +2513,7 @@ DrawTogether.prototype.createPlayerChatDom = function createPlayerChatDom(player
 	nameText.appendChild(document.createTextNode(this.getDisplayName(player) + rep + score + appendedText))
 
 	playerDom.appendChild(upvoteButton);
-	playerDom.appendChild(messageButton);
+	if (messageButton) playerDom.appendChild(messageButton);
 	playerDom.appendChild(nameText);
 
 	return playerDom;
@@ -8262,16 +8268,24 @@ DrawTogether.prototype.outlineProtectedRegion = function outlineProtectedRegion(
 
 };
 
+DrawTogether.prototype.normalizeGridGutter = function normalizeGridGutter(from, to, squares, gutter) {
+	squares = parseInt(squares, 10);
+	gutter = Number(gutter);
+	if (!isFinite(gutter) || gutter < 0) gutter = 0;
+	if (!isFinite(squares) || squares <= 1) return 0;
+	var maxgutter = Math.ceil((Math.abs(to[0] - from[0]) - squares * 2) / (squares - 1));
+	if (maxgutter < 0) maxgutter = 0;
+	return Math.min(gutter, maxgutter);
+};
+
 DrawTogether.prototype.updateGeneratedGridPreview = function updateGeneratedGridPreview(generationSettings, from, to) {
 	if (generationSettings == "Clear Grid Preview") {
 		this.paint.previewGrid([0, 0], 0, 0, 0, 0);
 		return;
 	}
 	var squares = generationSettings.getRangeValue("Squares");
-	var gutter = generationSettings.getRangeValue("Gutter");
+	var gutter = this.normalizeGridGutter(from, to, squares, generationSettings.getRangeValue("Gutter"));
 
-	var maxgutter = Math.ceil((Math.abs(to[0] - from[0]) - squares * 2) / (squares - 1));
-	if (gutter > maxgutter) gutter = maxgutter;
 	var guttertotal = gutter * (squares - 1);
 	var totalWidth = Math.floor(Math.abs(to[0] - from[0] - guttertotal) / (squares)) * squares + guttertotal;
 
@@ -8314,10 +8328,8 @@ DrawTogether.prototype.createGridInSelection = function createGridInSelection(fr
 	});
 	generationSettings.addButton("Save for animation manager", function () {
 		var squares = generationSettings.getRangeValue("Squares");
-		var gutter = generationSettings.getRangeValue("Gutter");
+		var gutter = this.normalizeGridGutter(from, to, squares, generationSettings.getRangeValue("Gutter"));
 
-		var maxgutter = Math.ceil((Math.abs(to[0] - from[0]) - squares * 2) / (squares - 1));
-		if (gutter > maxgutter) gutter = maxgutter;
 		var guttertotal = gutter * (squares - 1);
 		var totalWidth = Math.floor(Math.abs(to[0] - from[0] - guttertotal) / (squares)) * squares + guttertotal;
 
@@ -8344,11 +8356,8 @@ DrawTogether.prototype.createGridInSelection = function createGridInSelection(fr
 
 	generationSettings.addButton("Generate", function () {
 		var squares = generationSettings.getRangeValue("Squares");
-		var gutter = generationSettings.getRangeValue("Gutter");
+		var gutter = this.normalizeGridGutter(from, to, squares, generationSettings.getRangeValue("Gutter"));
 
-
-		var maxgutter = Math.ceil((Math.abs(to[0] - from[0]) - squares * 2) / (squares - 1));
-		if (gutter > maxgutter) gutter = maxgutter;
 		var guttertotal = gutter * (squares - 1);
 		var totalWidth = Math.floor(Math.abs(to[0] - from[0] - guttertotal) / (squares)) * squares + guttertotal;
 

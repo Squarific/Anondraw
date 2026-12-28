@@ -234,27 +234,31 @@ DrawTogether.prototype.addDrawing = function addDrawing (room, drawing, callback
 		if (typeof this.onFinalize == "function") this.onFinalize(room, cacheIgnore);
 		else console.log("No finalize handler");
 
-		this.background.sendDrawings(room, this.drawings[room].slice(0, this.drawings[room].sendLength), function (err) {
-			this.drawings[room].last_send_to_img_server = new Date();
+		var pendingDrawings = this.drawings[room];
+		var sendLength = pendingDrawings.sendLength;
+		this.background.sendDrawings(room, pendingDrawings.slice(0, sendLength), function (err) {
+			// The room may have been closed/cleared while the save request was in flight.
+			if (this.drawings[room] !== pendingDrawings) return;
+			pendingDrawings.last_send_to_img_server = new Date();
 			if (err) {
-				this.drawings[room].sending = false;
-				this.drawings[room].ignoreCache = true;
+				pendingDrawings.sending = false;
+				pendingDrawings.ignoreCache = true;
 				console.log("[SENDDRAWING][ERROR] ", err);
 				return;
 			}
 			
-			this.drawings[room].splice(0, this.drawings[room].sendLength);
+			pendingDrawings.splice(0, sendLength);
 
 			// Reset the amount of parts, we recount instead of
 			// subtracting what we send to ensure it never goes out of sync
-			this.drawings[room].currentParts = this.countParts(this.drawings[room], cacheIgnore);
+			pendingDrawings.currentParts = this.countParts(pendingDrawings, cacheIgnore);
 			
-			if(this.drawings[room].ignoreCache)
+			if(pendingDrawings.ignoreCache)
 				console.log("Room " + room + " force synced.");
 			else
 				console.log("Room " + room + " synced.");
-			this.drawings[room].sending = false;
-			this.drawings[room].ignoreCache = false;
+			pendingDrawings.sending = false;
+			pendingDrawings.ignoreCache = false;
 			
 		}.bind(this));
 	}

@@ -956,6 +956,9 @@ var server = https.createServer(options, function (req, res) {
 						}
 
 						playerDatabase.enterContest(user.id, postId, team, function (err) {
+							if (err) {
+								fs.unlink("images/" + postId + ".png", function () {});
+							}
 							res.end(JSON.stringify({
 								error: err
 							}));

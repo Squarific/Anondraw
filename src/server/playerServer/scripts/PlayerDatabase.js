@@ -308,33 +308,67 @@ PlayerDatabase.prototype.getProfileData = function getProfileData(userid, viewer
 };
 
 PlayerDatabase.prototype.enterContest = function enterContest(userid, imageid, team, callback) {
-	var query = "INSERT INTO teams (submittime, image, owner) VALUES (?, ?, ?)";
-	var queryArgs = [new Date(), imageid, userid];
-
-	this.database.query(query, queryArgs, function (err, result) {
+	this.database.getConnection(function (err, connection) {
 		if (err) {
+			console.log("SAVE TEAM CONNECTION DB ERROR", err, userid, imageid);
 			callback("Couldn't save team, a database error occured.");
-			console.log("SAVE TEAM DB ERROR", err, userid, imageid, team);
 			return;
 		}
 
-		var teamId = result.insertId;
+		function rollback(message) {
+			connection.rollback(function () {
+				connection.release();
+				callback(message);
+			});
+		}
 
-		var members = [];
-		for (var k = 0; k < team.length; k++)
-			members.push([teamId, team[k].userId || null, team[k].name, team[k].social]);
-
-		var query = "INSERT INTO members (teamid, userId, name, social) VALUES ?";
-		this.database.query(query, [members], function (err, result) {
+		connection.beginTransaction(function (err) {
 			if (err) {
-				callback("Couldn't save members, a database error occured.");
-				console.log("SAVE MEMBER DB ERROR", err, userid, imageid, team);
+				connection.release();
+				console.log("SAVE TEAM TRANSACTION DB ERROR", err, userid, imageid);
+				callback("Couldn't save team, a database error occured.");
 				return;
 			}
 
-			callback(null);
+			connection.query("INSERT INTO teams (submittime, image, owner) VALUES (?, ?, ?)", [new Date(), imageid, userid], function (err, result) {
+				if (err) {
+					console.log("SAVE TEAM DB ERROR", err, userid, imageid, team);
+					rollback("Couldn't save team, a database error occured.");
+					return;
+				}
+
+				var teamId = result.insertId;
+				var members = [];
+				for (var k = 0; k < team.length; k++) {
+					if (!team[k]) continue;
+					members.push([teamId, team[k].userId || null, team[k].name, team[k].social]);
+				}
+
+				if (!members.length) {
+					rollback("Couldn't save team members, a database error occured.");
+					return;
+				}
+
+				connection.query("INSERT INTO members (teamid, userId, name, social) VALUES ?", [members], function (err) {
+					if (err) {
+						console.log("SAVE MEMBER DB ERROR", err, userid, imageid, team);
+						rollback("Couldn't save members, a database error occured.");
+						return;
+					}
+
+					connection.commit(function (err) {
+						if (err) {
+							console.log("SAVE TEAM COMMIT DB ERROR", err, userid, imageid);
+							rollback("Couldn't save team, a database error occured.");
+							return;
+						}
+						connection.release();
+						callback(null);
+					});
+				});
+			});
 		});
-	}.bind(this));
+	});
 };
 
 PlayerDatabase.prototype.sharePicture = function sharePicture(userid, postid, story, type, callback) {
