@@ -554,6 +554,18 @@ this change.
   and shared secrets are sent in query strings. This matches the existing
   deployment and HTTPS setup, but future protocol versions should move writes
   to authenticated request bodies and avoid logging query secrets.
+- Concurrency audit (#283): reputation gifts lock both user rows in a
+  transaction; friend request mutations lock both user rows; non-premium
+  clickable-area limits and favorite creation lock the owner user row before
+  count/duplicate checks and insert; protected-region creation uses a
+  per-room MySQL advisory lock plus transaction so owner-count, overlap and
+  history checks are serialized; password reset codes are redeemed with a
+  row-locking transaction that disables the code and updates the password
+  atomically. Unique keys already protect votes, post likes and friend pairs.
+  Remaining lower-risk read-then-write paths such as feed post/comment edits
+  and concurrent region permission edits were reviewed but not converted to
+  full transactions in this pass; revisit them if moderation/edit contention
+  becomes relevant.
 - There is no protocol version negotiation between services. Deploy schema
   migrations and server changes in compatible order; see
   [database.md](database.md).
