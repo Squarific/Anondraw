@@ -1,5 +1,5 @@
 # Base image
-FROM node:18 AS build
+FROM node:26.15.1-bookworm AS build
 
 
 WORKDIR /usr/src/app
@@ -16,5 +16,5 @@ RUN mkdir -p /etc/letsencrypt/live/direct.anondraw.com
 WORKDIR /usr/src/app/server/brightfoxServer/
 
 # Start server
-CMD yarn run server
+CMD sh -c "cd libs/Brightfox-server && node -r ./.pnp.js ../../main.js"
 EXPOSE 6552

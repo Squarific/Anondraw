@@ -70,7 +70,7 @@ services:
     volumes:
       - /src/common/certs:/etc/letsencrypt/live/direct.anondraw.com
   database:
-    image: mysql
+    image: mysql:8.0.46
     command: --default-authentication-plugin=mysql_native_password
     environment:
       MYSQL_ROOT_PASSWORD: yQ25*IwPYS*7
@@ -80,6 +80,6 @@ services:
       - ./data/configs:/etc/mysql/conf.d:ro
       - ./data/start:/docker-entrypoint-initdb.d
   adminer:
-    image: adminer
+    image: adminer:6.3.4
     ports:
       - 4400:8080

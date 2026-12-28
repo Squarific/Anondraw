@@ -32,13 +32,12 @@ changes are in `data/migrations/`.
   3552, 6552, 7552 and 4400. Do not stop, recreate or point an isolated test at
   an already-running shared stack on those ports.
 - `docker compose.override.yml` is required for the local stack and is loaded
-  automatically by `docker compose`. It pins MySQL to 8.0 because the unversioned
-  `mysql` image is MySQL 9 (which removed `mysql_native_password` and the
-  `--default-authentication-plugin` flag), runs Brightfox from inside its Yarn
-  PnP submodule project, keeps the real-time service restarting, and defines
-  the one-shot `clientbuilder`.
+  automatically by `docker compose`. It keeps MySQL on the 8.0 line because
+  MySQL 9 removed `mysql_native_password` and the
+  `--default-authentication-plugin` flag, keeps the real-time service
+  restarting, and defines the one-shot `clientbuilder`.
 - Build the client with `docker compose run --rm clientbuilder`. It is a
-  one-shot Node 22 build, not a watcher; rerun it after client source or config
+  one-shot Node 26 build, not a watcher; rerun it after client source or config
   changes. Generated client HTML/JS/CSS are ignored and `src/client/dist` is
   mounted into the nginx container. The build injects a per-build version
   (timestamp plus commit when available) into asset `?v=` URLs; nginx serves
@@ -69,15 +68,18 @@ changes are in `data/migrations/`.
 ## Local development lessons learned
 
 - Use Docker Compose v2 (`docker compose`), not legacy `docker-compose`.
-- The Anondraw client and server images use Node 22; `node-canvas` 3.2.5
-  supports Node 22. The Brightfox and `simpleRealtimeBroadcast` submodule
-  images still pin their own Node 18 bases.
+- The Anondraw client and server images use pinned Node 26
+  (`node:26.15.1-bookworm`); `node-canvas` 3.2.5 supports Node 26. The
+  Brightfox and `simpleRealtimeBroadcast` images use the same pinned Node base.
+  Keep base image tags pinned to exact versions instead of floating majors.
 - Each project uses committed Yarn 4 Berry files and PnP (`.pnp.cjs` and
   `.pnp.loader.mjs`); do not reintroduce `npm install`, commit `node_modules`,
   or downgrade to Yarn 2.4. `node-gyp` 13 and `tar` 8 rely on `node:` builtin
-  imports that Yarn 2.4 PnP cannot resolve. The Brightfox server is a submodule
-  with its own Yarn PnP project and wrapper (`main-as-module.js`), which is why
-  Compose overrides its working directory/command.
+  imports that Yarn 2.4 PnP cannot resolve. Node 26 images do not bundle a
+  global `yarn` binary, so Dockerfiles invoke the committed Yarn release
+  (`node .yarn/releases/yarn-4.19.0.cjs ...`). The Brightfox server is a
+  submodule with its own Yarn PnP project and wrapper (`main-as-module.js`);
+  its Dockerfile runs the wrapper from inside that submodule project.
 - Tracked development certificates live in `src/common/certs` and are mounted
   at `/etc/letsencrypt/live/direct.anondraw.com`. The `private.key` material is
   shared with Brightfox JWT verification; keep player-server and Brightfox key

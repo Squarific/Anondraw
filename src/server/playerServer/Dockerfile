@@ -1,5 +1,5 @@
 # Base inmage
-FROM node:22 AS build
+FROM node:26.15.1-bookworm AS build
 
 # Copy all file
 WORKDIR /usr/src/app
@@ -18,6 +18,6 @@ RUN mkdir -p /etc/letsencrypt/live/direct.anondraw.com
 WORKDIR /usr/src/app/server/playerServer/
 
 # Start server
-CMD yarn run server
+CMD node .yarn/releases/yarn-4.19.0.cjs run server
 EXPOSE 4552
 EXPOSE 2552
