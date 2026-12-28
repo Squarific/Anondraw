@@ -45,7 +45,7 @@ Anondraw.prototype.createFaqPage = function createFaqPage () {
 		answer: DrawTogether.getReputationBenefitsText()
 	}, {
 		question: "How do I get reputation?",
-		answer: "Other people have to give you an upvote, every upvote is one reputation."
+		answer: "Other people have to give you an upvote. Every upvote is worth one reputation, or up to 5 from a Premium member."
 	}, {
 		question: "Am I allowed to destroy doodles or drawings?",
 		answer: "The goal is to let people draw together. You should never be afraid to help or change a drawing. However griefing on purpose is not allowed."

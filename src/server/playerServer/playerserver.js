@@ -1709,6 +1709,8 @@ var server = https.createServer(options, function (req, res) {
 		var uKey = parsedUrl.query.uKey;
 		var userid = parsedUrl.query.userid;
 		var uKeyTo = parsedUrl.query.uKeyTo;
+		var amount = parseInt(parsedUrl.query.amount, 10);
+		if (isNaN(amount)) amount = 1;
 
 		if (!uKey || (!userid && !uKeyTo)) {
 			res.end('{"error": "This command requires a uKey and (userid or uKeyTo) to be provided!"}');
@@ -1730,14 +1732,16 @@ var server = https.createServer(options, function (req, res) {
 			userid = toUser.id;
 		}
 
-		playerDatabase.giveReputation(fromUser.id, userid, function (err) {
+		playerDatabase.giveReputation(fromUser.id, userid, amount, function (err, result) {
 			if (err) {
-				res.end('{"error": "' + err + '"}');
+				res.end(JSON.stringify({ error: err }));
 				return;
 			}
 
-			res.end('{"success": "You gave reputation!"}');
-			return;
+			res.end(JSON.stringify({
+				success: "You gave reputation!",
+				amount: result && result.amount
+			}));
 		});
 		return;
 	}

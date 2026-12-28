@@ -310,7 +310,7 @@ DrawTogether.getReputationBenefitsText = function getReputationBenefitsText () {
 		"Everyone can draw, chat, and use brush and text sizes up to 20.",
 		"At " + p.ZOOMED_OUT_MIN_REP + " reputation, you can draw while zoomed out.",
 		"At " + p.BIG_BRUSH_MIN_REP + " reputation, you can use brush and text sizes above 20 and generate larger grids (more than 5 squares, wider than 1000 pixels, or squares larger than 200 pixels).",
-		"At " + p.UPVOTE_MIN_REP + " reputation, you can give reputation to other players who have less reputation than you.",
+		"At " + p.UPVOTE_MIN_REP + " reputation, you can give reputation to other players who have less reputation than you. Premium members can give up to 5 reputation to anyone.",
 		"At " + p.MEMBER_MIN_REP + " reputation, you can join member-only rooms and share an IP with other players without reduced ink regeneration.",
 		"At " + p.SPAWN_MIN_REP + " reputation, you can draw in the active spawn area and import images.",
 		"At " + p.REGION_MIN_REP + " reputation, you can create one protected region; larger regions unlock as your reputation grows (premium removes the region limits).",
@@ -2437,6 +2437,20 @@ DrawTogether.prototype.createRegionProtectedWindow = function createRegionProtec
 	}.bind(this));
 };
 
+DrawTogether.prototype.upvotePlayer = function upvotePlayer(playerid) {
+	if (!this.isPremium()) {
+		this.network.socket.emit("upvote", playerid);
+		return;
+	}
+
+	this.gui.prompt("Give how much reputation? Premium members can give up to 5.", ["1", "2", "3", "4", "5", "Cancel"], function (amount) {
+		if (!amount || amount === "Cancel") return;
+		var parsedAmount = parseInt(amount, 10);
+		if (isNaN(parsedAmount) || parsedAmount < 1 || parsedAmount > 5) return;
+		this.network.socket.emit("upvote", playerid, parsedAmount);
+	}.bind(this));
+};
+
 DrawTogether.prototype.createPlayerChatDom = function createPlayerChatDom(player, appendedText) {
 	var playerDom = document.createElement("div");
 	playerDom.className = "drawtogether-player";
@@ -2454,7 +2468,7 @@ DrawTogether.prototype.createPlayerChatDom = function createPlayerChatDom(player
 	upvoteButton.className = "drawtogether-player-button drawtogether-upvote-button fa fa-caret-up";
 
 	upvoteButton.addEventListener("click", function (playerid, event) {
-		this.network.socket.emit("upvote", playerid);
+		this.upvotePlayer(playerid);
 	}.bind(this, player.id));
 
 	var messageButton = document.createElement("span");
@@ -2529,7 +2543,7 @@ DrawTogether.prototype.createPlayerDom = function createPlayerDom(player) {
 	upvoteButton.className = "drawtogether-player-button drawtogether-upvote-button fa fa-caret-up";
 
 	upvoteButton.addEventListener("click", function (playerid, event) {
-		this.network.socket.emit("upvote", playerid);
+		this.upvotePlayer(playerid);
 	}.bind(this, player.id));
 
 	if (player.userid) {
@@ -8360,7 +8374,7 @@ DrawTogether.prototype.openPremiumBuyWindow = function openPremiumBuyWindow() {
 		{ icon: "star", feature: "Icon and rainbow name" },
 		{ icon: "emote", feature: "Your own custom emote" },
 		{ icon: "reputation", feature: "Get 20 reputations" },
-		{ icon: "give", feature: "Give reputation to anyone", soon: true },
+		{ icon: "give", feature: "Give up to 5 reputation to anyone" },
 		{ icon: "discover", feature: "Jump to a random drawing" },
 		{ icon: "region", feature: "Unlimited regions" },
 		{ icon: "locations", feature: "Unlimited locations" },
@@ -8920,7 +8934,7 @@ DrawTogether.prototype.createFAQDom = function createFAQDom() {
 		answer: DrawTogether.getReputationBenefitsText()
 	}, {
 		question: "How do I get reputation?",
-		answer: "Other people have to give you an upvote, every upvote is one reputation."
+		answer: "Other people have to give you an upvote. Every upvote is worth one reputation, or up to 5 from a Premium member."
 	}, {
 		question: "Am I allowed to destroy doodles or drawings?",
 		answer: "The goal is to let people draw together. You should never be afraid to help or change a drawing. However griefing on purpose is not allowed."

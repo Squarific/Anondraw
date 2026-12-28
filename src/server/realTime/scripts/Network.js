@@ -1318,7 +1318,7 @@ Protocol.prototype.bindIO = function bindIO () {
 			});
 		});
 
-		socket.on("upvote", function (socketid) {
+		socket.on("upvote", function (socketid, rawAmount) {
 			var targetSocket = protocol.socketFromId(socketid);
 
 			if (!targetSocket) {
@@ -1359,7 +1359,24 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 
-			if (socket.reputation < UPVOTE_MIN_REP) {
+			var amount = (typeof rawAmount === "undefined" || rawAmount === null) ? 1 : parseInt(rawAmount, 10);
+			if (isNaN(amount) || amount < 1) amount = 1;
+			if (amount > 5) {
+				socket.emit("chatmessage", {
+					user: "SERVER",
+					message: "You can give at most 5 reputation at a time."
+				});
+				return;
+			}
+			if (amount > 1 && !socket.memberlevel) {
+				socket.emit("chatmessage", {
+					user: "SERVER",
+					message: "Only Premium members can give more than 1 reputation at a time."
+				});
+				return;
+			}
+
+			if (!socket.memberlevel && socket.reputation < UPVOTE_MIN_REP) {
 				socket.emit("chatmessage", {
 					user: "SERVER",
 					message: "You need at least " + UPVOTE_MIN_REP + "R yourself before you can give others!"
@@ -1367,7 +1384,7 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 
-			protocol.players.giveReputation(socket.uKey, targetSocket.uKey, function (err) {
+			protocol.players.giveReputation(socket.uKey, targetSocket.uKey, amount, function (err) {
 				if (err) {
 					socket.emit("chatmessage", {
 						user: "SERVER",
@@ -1378,7 +1395,7 @@ Protocol.prototype.bindIO = function bindIO () {
 
 				protocol.sendChatMessage(socket.room, {
 					user: "SERVER",
-					message: socket.name + " gave " + targetSocket.name + " positive reputation! :D"
+					message: socket.name + " gave " + targetSocket.name + " " + (amount > 1 ? amount + " " : "") + "positive reputation! :D"
 				});
 	
 				protocol.players.getReputationFromUKey(targetSocket.uKey, function (err, data) {
