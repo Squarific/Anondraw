@@ -5,13 +5,13 @@ __metadata:
   version: 10
   cacheKey: 10c0
 
-"@node-minify/clean-css@npm:^6.2.0":
-  version: 6.4.0
-  resolution: "@node-minify/clean-css@npm:6.4.0"
+"@node-minify/clean-css@npm:^11.1.2":
+  version: 11.1.2
+  resolution: "@node-minify/clean-css@npm:11.1.2"
   dependencies:
-    "@node-minify/utils": "npm:^6.4.0"
-    clean-css: "npm:5.3.1"
-  checksum: 10c0/a6ab1775be9839ac069873ae742c01baf100d07d77e0cf0b65ab78e164984431285b35e307ee7bb8307372b5c0e1b24ef2e4e77c6966f6c6b0f0577d4feb5877
+    "@node-minify/utils": "npm:11.1.2"
+    clean-css: "npm:5.3.3"
+  checksum: 10c0/a35941192d15aadc64fc41e88a3c4cfa31020a1b4154b0bde8e324018fcebeb7ac18876bc53d9cdd7727ea27a6e4cebfd56fcb438f52c13073f68ad1bdfbe6a0
   languageName: node
   linkType: hard
 
@@ -33,6 +33,15 @@ __metadata:
     "@node-minify/utils": "npm:^6.4.0"
     uglify-es: "npm:3.3.9"
   checksum: 10c0/ba5d34b6c9fb5ad765d83f29d70d340829fed993260bebf2d84c32cff875c42532311cf003d9d052f6949feb5cf2fabe387688a5bcdae23cff2b4ef8ce5dd10f
+  languageName: node
+  linkType: hard
+
+"@node-minify/utils@npm:11.1.2":
+  version: 11.1.2
+  resolution: "@node-minify/utils@npm:11.1.2"
+  dependencies:
+    fast-glob: "npm:^3.3.3"
+  checksum: 10c0/cb1ec608f596822647142da821b64d5f7cb6fd526648b5979fff97b845247208da577f586c89c029fa0e9049222f67b7edd9a1e14f70fceabf476e11f94c3651
   languageName: node
   linkType: hard
 
@@ -148,12 +157,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"clean-css@npm:5.3.1":
-  version: 5.3.1
-  resolution: "clean-css@npm:5.3.1"
+"clean-css@npm:5.3.3":
+  version: 5.3.3
+  resolution: "clean-css@npm:5.3.3"
   dependencies:
     source-map: "npm:~0.6.0"
-  checksum: 10c0/c8e111c8e3af09fea50e93870eddcdb82fb2df3e00ff56a41d64a8707285a9a1c4e7121fa4223599f004bb97ee48b50fbf13d8c0f3cf9cc7ca7af08f1bd2a511
+  checksum: 10c0/381de7523e23f3762eb180e327dcc0cedafaf8cb1cd8c26b7cc1fc56e0829a92e734729c4f955394d65ed72fb62f82d8baf78af34b33b8a7d41ebad2accdd6fb
   languageName: node
   linkType: hard
 
@@ -161,7 +170,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "client@workspace:."
   dependencies:
-    "@node-minify/clean-css": "npm:^6.2.0"
+    "@node-minify/clean-css": "npm:^11.1.2"
     "@node-minify/core": "npm:^6.2.0"
     "@node-minify/uglify-es": "npm:^6.2.0"
     lodash: "npm:^4.18.1"
@@ -226,7 +235,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"fast-glob@npm:^3.1.1":
+"fast-glob@npm:^3.1.1, fast-glob@npm:^3.3.3":
   version: 3.3.3
   resolution: "fast-glob@npm:3.3.3"
   dependencies:

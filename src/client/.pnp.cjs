@@ -28,7 +28,7 @@ const RAW_RUNTIME_STATE =
       [null, {\
         "packageLocation": "./",\
         "packageDependencies": [\
-          ["@node-minify/clean-css", "npm:6.4.0"],\
+          ["@node-minify/clean-css", "npm:11.1.2"],\
           ["@node-minify/core", "npm:6.4.0"],\
           ["@node-minify/uglify-es", "npm:6.4.0"],\
           ["client", "workspace:."],\
@@ -40,12 +40,12 @@ const RAW_RUNTIME_STATE =
       }]\
     ]],\
     ["@node-minify/clean-css", [\
-      ["npm:6.4.0", {\
-        "packageLocation": "./.yarn/cache/@node-minify-clean-css-npm-6.4.0-beef50d531-a6ab1775be.zip/node_modules/@node-minify/clean-css/",\
+      ["npm:11.1.2", {\
+        "packageLocation": "./.yarn/cache/@node-minify-clean-css-npm-11.1.2-7593396c40-a35941192d.zip/node_modules/@node-minify/clean-css/",\
         "packageDependencies": [\
-          ["@node-minify/clean-css", "npm:6.4.0"],\
-          ["@node-minify/utils", "npm:6.4.0"],\
-          ["clean-css", "npm:5.3.1"]\
+          ["@node-minify/clean-css", "npm:11.1.2"],\
+          ["@node-minify/utils", "npm:11.1.2"],\
+          ["clean-css", "npm:5.3.3"]\
         ],\
         "linkType": "HARD"\
       }]\
@@ -74,6 +74,14 @@ const RAW_RUNTIME_STATE =
       }]\
     ]],\
     ["@node-minify/utils", [\
+      ["npm:11.1.2", {\
+        "packageLocation": "./.yarn/cache/@node-minify-utils-npm-11.1.2-dd68fb0f72-cb1ec608f5.zip/node_modules/@node-minify/utils/",\
+        "packageDependencies": [\
+          ["@node-minify/utils", "npm:11.1.2"],\
+          ["fast-glob", "npm:3.3.3"]\
+        ],\
+        "linkType": "HARD"\
+      }],\
       ["npm:6.4.0", {\
         "packageLocation": "./.yarn/cache/@node-minify-utils-npm-6.4.0-a0dba56753-4bdbf23f2b.zip/node_modules/@node-minify/utils/",\
         "packageDependencies": [\
@@ -200,10 +208,10 @@ const RAW_RUNTIME_STATE =
       }]\
     ]],\
     ["clean-css", [\
-      ["npm:5.3.1", {\
-        "packageLocation": "./.yarn/cache/clean-css-npm-5.3.1-e052e24a9f-c8e111c8e3.zip/node_modules/clean-css/",\
+      ["npm:5.3.3", {\
+        "packageLocation": "./.yarn/cache/clean-css-npm-5.3.3-d2bb553a94-381de7523e.zip/node_modules/clean-css/",\
         "packageDependencies": [\
-          ["clean-css", "npm:5.3.1"],\
+          ["clean-css", "npm:5.3.3"],\
           ["source-map", "npm:0.6.1"]\
         ],\
         "linkType": "HARD"\
@@ -213,7 +221,7 @@ const RAW_RUNTIME_STATE =
       ["workspace:.", {\
         "packageLocation": "./",\
         "packageDependencies": [\
-          ["@node-minify/clean-css", "npm:6.4.0"],\
+          ["@node-minify/clean-css", "npm:11.1.2"],\
           ["@node-minify/core", "npm:6.4.0"],\
           ["@node-minify/uglify-es", "npm:6.4.0"],\
           ["client", "workspace:."],\
