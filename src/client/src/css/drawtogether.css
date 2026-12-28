@@ -3284,3 +3284,30 @@ input.paint-texttool {
     font-size: 0.86em;
   }
 }
+
+/* Pro drawing layout keeps the desktop header and toolbar compact. */
+@media (min-width: 1025px) {
+  html.anondraw-pro-layout .drawtogether-control-container {
+    height: 2.4rem;
+    padding: 0.2em 0.45em;
+    gap: 0.2em;
+  }
+
+  html.anondraw-pro-layout .drawtogether-control-container .control-button,
+  html.anondraw-pro-layout .drawtogether-control-container .control-text-input {
+    height: 1.9rem;
+    min-height: 1.9rem;
+    line-height: 1.9rem;
+    margin: 0 0.15em;
+  }
+
+  html.anondraw-pro-layout .drawtogether-control-container .control-text-input {
+    width: 6.5em;
+    min-width: 6.5em;
+    padding: 0.2em 0.45em;
+  }
+
+  html.anondraw-pro-layout .drawtogether-paint-container {
+    top: 2.4rem;
+  }
+}
