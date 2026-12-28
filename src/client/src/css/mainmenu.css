@@ -321,3 +321,27 @@
 		-webkit-overflow-scrolling: touch;
 	}
 }
+
+/* Pro drawing layout collapses the site navigation to an icon rail. */
+@media (min-width: 751px) {
+	html.anondraw-pro-layout {
+		--side-menu-width: 3.4em;
+	}
+
+	html.anondraw-pro-layout .menu {
+		padding: 0.35em 0;
+	}
+
+	html.anondraw-pro-layout .menu span.menuText {
+		display: none;
+	}
+
+	html.anondraw-pro-layout .menu a.menuItem {
+		gap: 0;
+		padding: 0.55em 0.2em;
+	}
+
+	html.anondraw-pro-layout .menuOverflow {
+		padding-top: 0.35em;
+	}
+}

@@ -373,6 +373,10 @@ DrawTogether.prototype.defaultUserSettings = [{
 	type: "boolean",
 	value: false
 }, {
+	title: "Pro drawing layout",
+	type: "boolean",
+	value: false
+}, {
 	title: "Direct teleporting",
 	type: "boolean",
 	value: false
@@ -2203,6 +2207,7 @@ DrawTogether.prototype.initDom = function initDom() {
 	this.createStatusWindow();
 	this.setupEditHistory();
 	this.setAdvancedToolsEnabled(this.userSettings.getBoolean("Show advanced tools"));
+	this.setProLayoutEnabled(this.userSettings.getBoolean("Pro drawing layout"));
 };
 
 DrawTogether.prototype.usernameFromSocketid = function usernameFromSocketid(socketid) {
@@ -2337,6 +2342,7 @@ DrawTogether.prototype.hideSpawnGuidanceNotice = function hideSpawnGuidanceNotic
 };
 
 DrawTogether.prototype.maybeShowSpawnGuidanceNotice = function maybeShowSpawnGuidanceNotice() {
+	if (this.proLayoutEnabled) return;
 	if (!this.spawnGuidanceEligible || this.spawnGuidanceDismissed || this.spawnGuidanceNotice) return;
 	if (!this.current_room || this.current_room.indexOf("main") !== 0) return;
 	if (this.account && this.account.uKey && typeof this.reputation !== "number") return;
@@ -6598,6 +6604,12 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 				this.setAdvancedToolsEnabled(show);
 			}.bind(this);
 		}
+		if (userSetting.title === "Pro drawing layout") {
+			userSetting = this.utils.copy(userSetting);
+			userSetting.callback = function (show) {
+				this.setProLayoutEnabled(show);
+			}.bind(this);
+		}
 		if (userSetting.title === "Show join/leave messages") {
 			userSetting = this.utils.copy(userSetting);
 			userSetting.callback = function (show) {
@@ -8112,6 +8124,14 @@ DrawTogether.prototype.setAdvancedToolsEnabled = function setAdvancedToolsEnable
 		this.paint.current_tool === "select")) {
 		this.paint.changeTool("brush");
 	}
+};
+
+DrawTogether.prototype.setProLayoutEnabled = function setProLayoutEnabled(enabled) {
+	enabled = !!enabled;
+	this.proLayoutEnabled = enabled;
+	if (document.documentElement) document.documentElement.classList.toggle("anondraw-pro-layout", enabled);
+	if (this.container) this.container.classList.toggle("drawtogether-pro-layout", enabled);
+	if (enabled) this.hideSpawnGuidanceNotice(false);
 };
 
 DrawTogether.prototype.hasPriorUserState = function hasPriorUserState() {
