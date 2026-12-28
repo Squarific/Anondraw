@@ -3132,9 +3132,9 @@ input.paint-texttool {
 /* Paint.js upstream toolbar additions */
 .control-button.stamp-button {
   font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
-  font-size: 1.2em;
-  line-height: 1;
-  min-width: 2em;
+  font-size: 1em;
+  line-height: 2rem;
+  height: 2rem;
   text-align: center;
 }
 
@@ -3196,7 +3196,7 @@ input.paint-texttool {
     color: #1b2733;
   }
   .drawtogether-paint-container .control-container .control-button.stamp-button {
-    font-size: 1.2em;
+    font-size: 1em;
   }
 }
 
