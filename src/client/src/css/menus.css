@@ -481,9 +481,17 @@ body > .msettings_main {
 }
 
 .drawtogether-selectwindow-subtitle {
-	margin: 0 0 1.6rem;
+	margin: 0 0 0.55rem;
 	color: #d5e0eb;
 	font-size: 1rem;
+}
+
+.drawtogether-selectwindow-spawn-note {
+	margin: 0 0 1.35rem;
+	max-width: 40rem;
+	color: #c8d7e5;
+	font-size: 0.88rem;
+	line-height: 1.4;
 }
 
 .drawtogether-selectwindow .drawtogether-buttoncontainer {
