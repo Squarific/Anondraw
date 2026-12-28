@@ -59,7 +59,7 @@ Anondraw.prototype.createProfilePicture = function createProfilePicture (data, c
 	var profilePicContainer = container.appendChild(document.createElement("div"));
 	profilePicContainer.className = "profilepiccontainer";
 
-	if (this.account.id == data.id) {
+	if (data.isSelf || this.account.id == data.id) {
 		this.createProfileEditButton(data, profilePicContainer);
 	}
 
@@ -372,7 +372,7 @@ Anondraw.prototype.createProfileColumn = function createProfileColumn (data, con
 };
 
 Anondraw.prototype.createProfileFriendRequests = function createProfileFriendRequests (data, container) {
-	if (!this.account.uKey || this.account.id != data.id) return;
+	if (!this.account.uKey || (!data.isSelf && this.account.id != data.id)) return;
 
 	var self = this;
 	var panel = container.appendChild(document.createElement("div"));
@@ -490,7 +490,7 @@ Anondraw.prototype.createProfileFriendRequests = function createProfileFriendReq
 };
 
 Anondraw.prototype.createProfileFriendAction = function createProfileFriendAction (data, container) {
-	if (!this.account.uKey || this.account.id == data.id) return;
+	if (!this.account.uKey || data.isSelf || this.account.id == data.id) return;
 
 	var actions = container.appendChild(document.createElement("div"));
 	actions.className = "friend-action-buttons";

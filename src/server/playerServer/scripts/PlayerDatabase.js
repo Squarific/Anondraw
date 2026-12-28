@@ -233,6 +233,7 @@ PlayerDatabase.prototype.getProfileData = function getProfileData(userid, viewer
 		}
 
 		var profile = rows[0];
+		profile.isSelf = !!(viewerId && viewerId == userid);
 		profile.isFriend = false;
 		profile.friendRequestIncoming = false;
 		profile.friendRequestOutgoing = false;
