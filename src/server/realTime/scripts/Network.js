@@ -1433,6 +1433,13 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 
 		socket.on("upvote", function (socketid, rawAmount) {
+			if (!socket.room) {
+				socket.emit("chatmessage", {
+					user: "SERVER",
+					message: "You need to be in a room to give reputation."
+				});
+				return;
+			}
 			var targetSocket = protocol.socketFromId(socketid);
 
 			if (!targetSocket) {
@@ -1490,7 +1497,7 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 
-			if (!socket.memberlevel && socket.reputation < UPVOTE_MIN_REP) {
+			if (!socket.memberlevel && (typeof socket.reputation !== "number" || socket.reputation < UPVOTE_MIN_REP)) {
 				socket.emit("chatmessage", {
 					user: "SERVER",
 					message: "You need at least " + UPVOTE_MIN_REP + "R yourself before you can give others!"
@@ -1513,8 +1520,8 @@ Protocol.prototype.bindIO = function bindIO () {
 				});
 	
 				protocol.players.getReputationFromUKey(targetSocket.uKey, function (err, data) {
-					if (err) {
-						console.error("[VOTE][GETREPUTATION]", err);
+					if (err || !data) {
+						console.error("[VOTE][GETREPUTATION]", err, data);
 						return;
 					}
 

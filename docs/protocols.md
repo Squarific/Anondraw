@@ -627,6 +627,19 @@ this change.
     release drags outside the title bar, feed scope switches discard stale
     in-flight responses, and empty login/register/reset passwords are rejected
     in both client UI and server auth endpoints.
+- Third follow-up bug audit fixes:
+  - Real-time room save callbacks now ignore results when the room was
+    closed/cleared or replaced while the image-server save was in flight,
+    preventing crashes and stale-array mutations.
+  - Contest team/member inserts are transactional, and failed DB submissions
+    remove the already written contest image file.
+  - Private-chat windows correctly detect an already-open window with
+    `parentNode` and safely ignore malformed/empty player filter entries.
+  - Upvote handling requires the sender to be in a room and treats missing
+    reputation as 0; clickable-area navigation guards missing URLs and blocks
+    dangerous URL schemes; grid generation clamps gutter calculations for
+    single-square/tiny selections; guest join/leave chat entries no longer show
+    a dead private-message button.
 - There is no protocol version negotiation between services. Deploy schema
   migrations and server changes in compatible order; see
   [database.md](database.md).
