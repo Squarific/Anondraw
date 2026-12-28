@@ -29,7 +29,7 @@ const RAW_RUNTIME_STATE =
         "packageLocation": "./",\
         "packageDependencies": [\
           ["@node-minify/clean-css", "npm:6.4.0"],\
-          ["@node-minify/core", "npm:6.4.0"],\
+          ["@node-minify/core", "npm:11.1.2"],\
           ["@node-minify/uglify-es", "npm:6.4.0"],\
           ["client", "workspace:."],\
           ["lodash", "npm:4.18.1"],\
@@ -51,13 +51,11 @@ const RAW_RUNTIME_STATE =
       }]\
     ]],\
     ["@node-minify/core", [\
-      ["npm:6.4.0", {\
-        "packageLocation": "./.yarn/cache/@node-minify-core-npm-6.4.0-f6d1687681-5067349020.zip/node_modules/@node-minify/core/",\
+      ["npm:11.1.2", {\
+        "packageLocation": "./.yarn/cache/@node-minify-core-npm-11.1.2-7db5130af6-b6648ef11d.zip/node_modules/@node-minify/core/",\
         "packageDependencies": [\
-          ["@node-minify/core", "npm:6.4.0"],\
-          ["@node-minify/utils", "npm:6.4.0"],\
-          ["globby", "npm:11.0.4"],\
-          ["mkdirp", "npm:1.0.4"]\
+          ["@node-minify/core", "npm:11.1.2"],\
+          ["@node-minify/utils", "npm:11.1.2"]\
         ],\
         "linkType": "HARD"\
       }]\
@@ -74,6 +72,14 @@ const RAW_RUNTIME_STATE =
       }]\
     ]],\
     ["@node-minify/utils", [\
+      ["npm:11.1.2", {\
+        "packageLocation": "./.yarn/cache/@node-minify-utils-npm-11.1.2-dd68fb0f72-cb1ec608f5.zip/node_modules/@node-minify/utils/",\
+        "packageDependencies": [\
+          ["@node-minify/utils", "npm:11.1.2"],\
+          ["fast-glob", "npm:3.3.3"]\
+        ],\
+        "linkType": "HARD"\
+      }],\
       ["npm:6.4.0", {\
         "packageLocation": "./.yarn/cache/@node-minify-utils-npm-6.4.0-a0dba56753-4bdbf23f2b.zip/node_modules/@node-minify/utils/",\
         "packageDependencies": [\
@@ -130,15 +136,6 @@ const RAW_RUNTIME_STATE =
           ["anymatch", "npm:3.1.3"],\
           ["normalize-path", "npm:3.0.0"],\
           ["picomatch", "npm:2.3.2"]\
-        ],\
-        "linkType": "HARD"\
-      }]\
-    ]],\
-    ["array-union", [\
-      ["npm:2.1.0", {\
-        "packageLocation": "./.yarn/cache/array-union-npm-2.1.0-4e4852b221-429897e681.zip/node_modules/array-union/",\
-        "packageDependencies": [\
-          ["array-union", "npm:2.1.0"]\
         ],\
         "linkType": "HARD"\
       }]\
@@ -214,7 +211,7 @@ const RAW_RUNTIME_STATE =
         "packageLocation": "./",\
         "packageDependencies": [\
           ["@node-minify/clean-css", "npm:6.4.0"],\
-          ["@node-minify/core", "npm:6.4.0"],\
+          ["@node-minify/core", "npm:11.1.2"],\
           ["@node-minify/uglify-es", "npm:6.4.0"],\
           ["client", "workspace:."],\
           ["lodash", "npm:4.18.1"],\
@@ -261,16 +258,6 @@ const RAW_RUNTIME_STATE =
         "packagePeers": [\
           "@types/supports-color",\
           "supports-color"\
-        ],\
-        "linkType": "HARD"\
-      }]\
-    ]],\
-    ["dir-glob", [\
-      ["npm:3.0.1", {\
-        "packageLocation": "./.yarn/cache/dir-glob-npm-3.0.1-1aea628b1b-dcac00920a.zip/node_modules/dir-glob/",\
-        "packageDependencies": [\
-          ["dir-glob", "npm:3.0.1"],\
-          ["path-type", "npm:4.0.0"]\
         ],\
         "linkType": "HARD"\
       }]\
@@ -378,21 +365,6 @@ const RAW_RUNTIME_STATE =
         "linkType": "HARD"\
       }]\
     ]],\
-    ["globby", [\
-      ["npm:11.0.4", {\
-        "packageLocation": "./.yarn/cache/globby-npm-11.0.4-592ce71cca-de5f828c83.zip/node_modules/globby/",\
-        "packageDependencies": [\
-          ["array-union", "npm:2.1.0"],\
-          ["dir-glob", "npm:3.0.1"],\
-          ["fast-glob", "npm:3.3.3"],\
-          ["globby", "npm:11.0.4"],\
-          ["ignore", "npm:5.3.2"],\
-          ["merge2", "npm:1.4.1"],\
-          ["slash", "npm:3.0.0"]\
-        ],\
-        "linkType": "HARD"\
-      }]\
-    ]],\
     ["graceful-fs", [\
       ["npm:4.2.12", {\
         "packageLocation": "./.yarn/cache/graceful-fs-npm-4.2.12-b83a8a0530-a4e2ccd9fe.zip/node_modules/graceful-fs/",\
@@ -417,15 +389,6 @@ const RAW_RUNTIME_STATE =
         "packageLocation": "./.yarn/cache/has-flag-npm-3.0.0-16ac11fe05-1c6c83b14b.zip/node_modules/has-flag/",\
         "packageDependencies": [\
           ["has-flag", "npm:3.0.0"]\
-        ],\
-        "linkType": "HARD"\
-      }]\
-    ]],\
-    ["ignore", [\
-      ["npm:5.3.2", {\
-        "packageLocation": "./.yarn/cache/ignore-npm-5.3.2-346d3ba017-f9f652c957.zip/node_modules/ignore/",\
-        "packageDependencies": [\
-          ["ignore", "npm:5.3.2"]\
         ],\
         "linkType": "HARD"\
       }]\
@@ -525,15 +488,6 @@ const RAW_RUNTIME_STATE =
         "linkType": "HARD"\
       }]\
     ]],\
-    ["mkdirp", [\
-      ["npm:1.0.4", {\
-        "packageLocation": "./.yarn/cache/mkdirp-npm-1.0.4-37f6ef56b9-46ea0f3ffa.zip/node_modules/mkdirp/",\
-        "packageDependencies": [\
-          ["mkdirp", "npm:1.0.4"]\
-        ],\
-        "linkType": "HARD"\
-      }]\
-    ]],\
     ["ms", [\
       ["npm:2.1.3", {\
         "packageLocation": "./.yarn/cache/ms-npm-2.1.3-81ff3cfac1-d924b57e73.zip/node_modules/ms/",\
@@ -605,15 +559,6 @@ const RAW_RUNTIME_STATE =
         "packageLocation": "./.yarn/cache/normalize-path-npm-3.0.0-658ba7d77f-e008c8142b.zip/node_modules/normalize-path/",\
         "packageDependencies": [\
           ["normalize-path", "npm:3.0.0"]\
-        ],\
-        "linkType": "HARD"\
-      }]\
-    ]],\
-    ["path-type", [\
-      ["npm:4.0.0", {\
-        "packageLocation": "./.yarn/cache/path-type-npm-4.0.0-10d47fc86a-666f6973f3.zip/node_modules/path-type/",\
-        "packageDependencies": [\
-          ["path-type", "npm:4.0.0"]\
         ],\
         "linkType": "HARD"\
       }]\
@@ -705,15 +650,6 @@ const RAW_RUNTIME_STATE =
         "packageDependencies": [\
           ["semver", "npm:7.8.6"],\
           ["simple-update-notifier", "npm:2.0.0"]\
-        ],\
-        "linkType": "HARD"\
-      }]\
-    ]],\
-    ["slash", [\
-      ["npm:3.0.0", {\
-        "packageLocation": "./.yarn/cache/slash-npm-3.0.0-b87de2279a-e18488c6a4.zip/node_modules/slash/",\
-        "packageDependencies": [\
-          ["slash", "npm:3.0.0"]\
         ],\
         "linkType": "HARD"\
       }]\
