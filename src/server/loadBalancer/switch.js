@@ -45,7 +45,10 @@ var server = https.createServer(options, function (req, res) {
 		"Content-Type": "application/json"
 	});
 
-	if (torIps.indexOf(req.connection.remoteAddress) !== -1) res.end('{"error": "Nah tor isn\'t cool man."}');
+	if (torIps.indexOf(req.connection.remoteAddress) !== -1) {
+		res.end('{"error": "Nah tor isn\'t cool man."}');
+		return;
+	}
 
 	var parsedUrl = urlParser.parse(req.url, true);
 

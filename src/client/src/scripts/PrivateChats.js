@@ -75,12 +75,13 @@ PrivateChats.prototype.createChatWindow = function createChatWindow (userId, nam
 	
 	if (!name)
 		this.messages.getName(userId, function (err, data) {
-			while (this.windows[userId].children[0].children[0].firstChild)
-				this.windows[userId].children[0].children[0].removeChild(
-					this.windows[userId].children[0].children[0].firstChild);
-					
-			this.windows[userId].children[0].children[0].appendChild(
-				document.createTextNode("Chat with " + data.name));
+			if (err || !data || !data.name) return;
+			var win = this.windows[userId];
+			if (!win || !win.parentNode) return;
+			var titleNode = win.children[0] && win.children[0].children[0];
+			if (!titleNode) return;
+			while (titleNode.firstChild) titleNode.removeChild(titleNode.firstChild);
+			titleNode.appendChild(document.createTextNode("Chat with " + data.name));
 		}.bind(this));
 };
 
@@ -134,18 +135,18 @@ PrivateChats.prototype.setupInput = function setupInput (userId) {
 	messageInput.focus();
 	messageInput.maxLength = 1024;
 	messageInput.addEventListener("keydown", function (event) {
-		if (event.keyCode == 13 && messageInput.value !== "") {
-			this.messages.sendMessage(userId, messageInput.value, function (err, data) {
-				if (err) {
-					this.addError(userId, "Could not send message: " + err);
-					console.log(err);
-					return;
-				}
-			}.bind(this));
-			
-			this.addMessage(userId, false, Date.now(), messageInput.value);
-			messageInput.value = "";
-		}
+		if (event.keyCode != 13) return;
+		var text = messageInput.value.trim();
+		if (!text) return;
+		messageInput.value = "";
+		this.messages.sendMessage(userId, text, function (err, data) {
+			if (err) {
+				this.addError(userId, "Could not send message: " + err);
+				if (!messageInput.value) messageInput.value = text;
+				return;
+			}
+			this.addMessage(userId, false, Date.now(), text);
+		}.bind(this));
 	}.bind(this));
 };
 
