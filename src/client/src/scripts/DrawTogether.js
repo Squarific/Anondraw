@@ -271,6 +271,38 @@ DrawTogether.prototype.simpleModeHiddenShortcutActions = [
 	"verticalMirror",
 	"toggleAdvancedOptions"
 ];
+DrawTogether.prototype.paintToolbarOrder = [
+	"brush",
+	"eraser",
+	"fill",
+	"line",
+	"curve",
+	"text",
+	"text-rotation",
+	"text-font",
+	"text-bold",
+	"text-italic",
+	"picker",
+	"tool-color",
+	"tool-size",
+	"pressure",
+	"blend",
+	"spray",
+	"stamp_ok",
+	"stamp_up",
+	"stamp_down",
+	"stamp_smile",
+	"select",
+	"importimage",
+	"undo",
+	"redo",
+	"zoom-in",
+	"zoom-reset",
+	"zoom-out",
+	"zoom",
+	"grab",
+	"toggle-grid"
+];
 
 DrawTogether.getReputationBenefitsText = function getReputationBenefitsText () {
 	var p = DrawTogether.prototype;
@@ -2778,6 +2810,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 			colorModel: "anondraw-color-model"
 		}
 	});
+	this.setupPaintToolbarOrder();
 	this.paint.addEventListener("randomdrawing", this.gotoRandomDrawing.bind(this));
 	this.paint.addEventListener("randomlocation", function (event) {
 		var screenSize = [this.paint.public.canvas.width / this.paint.public.zoom,
@@ -7380,6 +7413,34 @@ DrawTogether.prototype.createRoomWindow = function createRoomWindow() {
 		this.changeRoom("private_" + Math.random().toString(36).substr(2, 5), undefined, 0, 0, true);
 		this.closeRoomWindow();
 	}.bind(this));
+};
+
+DrawTogether.prototype.setupPaintToolbarOrder = function setupPaintToolbarOrder() {
+	if (!this.paint || !this.paint.controlContainer) return;
+	var container = this.paint.controlContainer;
+	var children = Array.prototype.slice.call(container.children);
+	var byName = {};
+	var k;
+	for (k = 0; k < children.length; k++) {
+		var name = children[k].getAttribute && children[k].getAttribute("data-control-name");
+		if (name) byName[name] = children[k];
+	}
+	var colorInput = byName["tool-color"];
+	var colorReplacer = null;
+	if (colorInput && colorInput.nextElementSibling && colorInput.nextElementSibling.classList.contains("sp-replacer"))
+		colorReplacer = colorInput.nextElementSibling;
+
+	var ordered = [];
+	for (k = 0; k < this.paintToolbarOrder.length; k++) {
+		var controlName = this.paintToolbarOrder[k];
+		if (!byName[controlName]) continue;
+		ordered.push(byName[controlName]);
+		if (controlName === "tool-color" && colorReplacer) ordered.push(colorReplacer);
+	}
+	for (k = 0; k < children.length; k++) {
+		if (ordered.indexOf(children[k]) === -1) ordered.push(children[k]);
+	}
+	for (k = 0; k < ordered.length; k++) container.appendChild(ordered[k]);
 };
 
 DrawTogether.prototype.createControls = function createControls() {
