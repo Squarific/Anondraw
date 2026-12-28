@@ -30,7 +30,7 @@ const RAW_RUNTIME_STATE =
         "packageDependencies": [\
           ["@node-minify/clean-css", "npm:6.4.0"],\
           ["@node-minify/core", "npm:6.4.0"],\
-          ["@node-minify/uglify-es", "npm:6.4.0"],\
+          ["@node-minify/uglify-es", "npm:10.5.0"],\
           ["client", "workspace:."],\
           ["lodash", "npm:4.18.1"],\
           ["mustache", "npm:4.2.0"],\
@@ -63,17 +63,26 @@ const RAW_RUNTIME_STATE =
       }]\
     ]],\
     ["@node-minify/uglify-es", [\
-      ["npm:6.4.0", {\
-        "packageLocation": "./.yarn/cache/@node-minify-uglify-es-npm-6.4.0-2c343611d4-ba5d34b6c9.zip/node_modules/@node-minify/uglify-es/",\
+      ["npm:10.5.0", {\
+        "packageLocation": "./.yarn/cache/@node-minify-uglify-es-npm-10.5.0-fc42bc90d8-2d3f10698e.zip/node_modules/@node-minify/uglify-es/",\
         "packageDependencies": [\
-          ["@node-minify/uglify-es", "npm:6.4.0"],\
-          ["@node-minify/utils", "npm:6.4.0"],\
+          ["@node-minify/uglify-es", "npm:10.5.0"],\
+          ["@node-minify/utils", "npm:10.5.0"],\
           ["uglify-es", "npm:3.3.9"]\
         ],\
         "linkType": "HARD"\
       }]\
     ]],\
     ["@node-minify/utils", [\
+      ["npm:10.5.0", {\
+        "packageLocation": "./.yarn/cache/@node-minify-utils-npm-10.5.0-094120685f-faa9536e24.zip/node_modules/@node-minify/utils/",\
+        "packageDependencies": [\
+          ["@node-minify/utils", "npm:10.5.0"],\
+          ["fast-glob", "npm:3.3.3"],\
+          ["gzip-size", "npm:7.0.0"]\
+        ],\
+        "linkType": "HARD"\
+      }],\
       ["npm:6.4.0", {\
         "packageLocation": "./.yarn/cache/@node-minify-utils-npm-6.4.0-a0dba56753-4bdbf23f2b.zip/node_modules/@node-minify/utils/",\
         "packageDependencies": [\
@@ -215,7 +224,7 @@ const RAW_RUNTIME_STATE =
         "packageDependencies": [\
           ["@node-minify/clean-css", "npm:6.4.0"],\
           ["@node-minify/core", "npm:6.4.0"],\
-          ["@node-minify/uglify-es", "npm:6.4.0"],\
+          ["@node-minify/uglify-es", "npm:10.5.0"],\
           ["client", "workspace:."],\
           ["lodash", "npm:4.18.1"],\
           ["mustache", "npm:4.2.0"],\
@@ -408,6 +417,14 @@ const RAW_RUNTIME_STATE =
         "packageDependencies": [\
           ["duplexer", "npm:0.1.2"],\
           ["gzip-size", "npm:6.0.0"]\
+        ],\
+        "linkType": "HARD"\
+      }],\
+      ["npm:7.0.0", {\
+        "packageLocation": "./.yarn/cache/gzip-size-npm-7.0.0-cc99ecf165-0bf63084d5.zip/node_modules/gzip-size/",\
+        "packageDependencies": [\
+          ["duplexer", "npm:0.1.2"],\
+          ["gzip-size", "npm:7.0.0"]\
         ],\
         "linkType": "HARD"\
       }]\

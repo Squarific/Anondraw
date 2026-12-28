@@ -26,13 +26,23 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@node-minify/uglify-es@npm:^6.2.0":
-  version: 6.4.0
-  resolution: "@node-minify/uglify-es@npm:6.4.0"
+"@node-minify/uglify-es@npm:^10.5.0":
+  version: 10.5.0
+  resolution: "@node-minify/uglify-es@npm:10.5.0"
   dependencies:
-    "@node-minify/utils": "npm:^6.4.0"
+    "@node-minify/utils": "npm:10.5.0"
     uglify-es: "npm:3.3.9"
-  checksum: 10c0/ba5d34b6c9fb5ad765d83f29d70d340829fed993260bebf2d84c32cff875c42532311cf003d9d052f6949feb5cf2fabe387688a5bcdae23cff2b4ef8ce5dd10f
+  checksum: 10c0/2d3f10698e25601d749973ea0b75d23af6155c0de277ce5e4af540b0e09e0afb400c467351afd26246ae0ba112b0f059c445b09a896c536a4cbe116a966f3292
+  languageName: node
+  linkType: hard
+
+"@node-minify/utils@npm:10.5.0":
+  version: 10.5.0
+  resolution: "@node-minify/utils@npm:10.5.0"
+  dependencies:
+    fast-glob: "npm:^3.3.3"
+    gzip-size: "npm:7.0.0"
+  checksum: 10c0/faa9536e241b36c9978ffc8573fc42a1339d6b06885852180b48d9eb854546dde9dd5dc19f313b795a7d6f0adcb275952bfdedb02138c4d77d64b2ae4a9bb990
   languageName: node
   linkType: hard
 
@@ -163,7 +173,7 @@ __metadata:
   dependencies:
     "@node-minify/clean-css": "npm:^6.2.0"
     "@node-minify/core": "npm:^6.2.0"
-    "@node-minify/uglify-es": "npm:^6.2.0"
+    "@node-minify/uglify-es": "npm:^10.5.0"
     lodash: "npm:^4.18.1"
     mustache: "npm:^4.2.0"
     nodemon: "npm:3.1.11"
@@ -226,7 +236,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"fast-glob@npm:^3.1.1":
+"fast-glob@npm:^3.1.1, fast-glob@npm:^3.3.3":
   version: 3.3.3
   resolution: "fast-glob@npm:3.3.3"
   dependencies:
@@ -324,6 +334,15 @@ __metadata:
   dependencies:
     duplexer: "npm:^0.1.2"
   checksum: 10c0/4ccb924626c82125897a997d1c84f2377846a6ef57fbee38f7c0e6b41387fba4d00422274440747b58008b5d60114bac2349c2908e9aba55188345281af40a3f
+  languageName: node
+  linkType: hard
+
+"gzip-size@npm:7.0.0":
+  version: 7.0.0
+  resolution: "gzip-size@npm:7.0.0"
+  dependencies:
+    duplexer: "npm:^0.1.2"
+  checksum: 10c0/0bf63084d5fea0880f3607ecd361d4663aab26b9cb0d3e97ba77373a0246c8f8de57d8613ac4e57e1e6c28522dcee6f8682aae55c275b9262b66d2ffd698f72b
   languageName: node
   linkType: hard
 
