@@ -1270,7 +1270,7 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 		player.cursor = self.normalizePlayerCursor(player.cursor);
 		self.playerList.push(player);
 		self.chat.addElementAsMessage(self.createPlayerJoinedDom(player), "chat-join-leave-message");
-		self.chat.playJoinBeep();
+		self.chat.playJoinChime();
 		self.updatePlayerList();
 	});
 
@@ -6380,8 +6380,16 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 		value: false
 	});
 
+	// Preserve preferences saved under the old "beep" name.
+	var legacyJoinLeaveKey = "quicksettings-Mute join/leave beep";
+	var legacyJoinLeaveSetting = localStorage.getItem(legacyJoinLeaveKey);
+	if (legacyJoinLeaveSetting !== null && localStorage.getItem("quicksettings-Mute join/leave chime") === null)
+		localStorage.setItem("quicksettings-Mute join/leave chime", legacyJoinLeaveSetting);
+	if (legacyJoinLeaveSetting !== null)
+		localStorage.removeItem(legacyJoinLeaveKey);
+
 	this.soundSettings.addControl({
-		title: "Mute join/leave beep",
+		title: "Mute join/leave chime",
 		type: "boolean",
 		value: false
 	});
@@ -6392,7 +6400,14 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 		value: false
 	});
 
-	var storedSoundVolume = localStorage.getItem("chatBeepVolume");
+	var storedSoundVolume = localStorage.getItem("chatChimeVolume");
+	var legacyStoredSoundVolume = localStorage.getItem("chatBeepVolume");
+	if (storedSoundVolume === null && legacyStoredSoundVolume !== null) {
+		storedSoundVolume = legacyStoredSoundVolume;
+		localStorage.setItem("chatChimeVolume", storedSoundVolume);
+	}
+	if (legacyStoredSoundVolume !== null)
+		localStorage.removeItem("chatBeepVolume");
 	var soundVolume = storedSoundVolume === null ? 100 : Math.round(parseFloat(storedSoundVolume) * 100);
 	if (!isFinite(soundVolume)) soundVolume = 100;
 
@@ -6404,7 +6419,7 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 		step: 5,
 		value: soundVolume,
 		callback: function (value) {
-			localStorage.setItem("chatBeepVolume", value * 0.01);
+			localStorage.setItem("chatChimeVolume", value * 0.01);
 		}
 	});
 
