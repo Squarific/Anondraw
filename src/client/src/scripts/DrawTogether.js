@@ -475,7 +475,7 @@ DrawTogether.prototype.clickClickableArea = function clickClickableArea(index, e
 			}.bind(this));
 		}
 		else {
-			this.chat.addMessage("You can only delete buttons you own");
+			this.warnUser("You can only delete buttons you own");
 		}
 		return;
 	}
@@ -1384,6 +1384,8 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 		if (data.extraPayload) {
 			localStorage.setItem(data.extraPayload.type, JSON.stringify(data.extraPayload));
 		}
+		if (data.user === "SERVER" && data.message && !self.isChatVisible() && self.messageDom)
+			self.displayMessage(String(data.message), 6000);
 		self.chat.addMessage(data.user, data.message, data.userid, data.id);
 	});
 
@@ -1393,6 +1395,8 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 		var target = data.target || "A player";
 		var reason = data.reason || "No reason given";
 		var message = "BAN: " + moderator + " banned " + target + " for " + self.formatBanDuration(data.minutes) + ". Reason: " + reason;
+		if (!self.isChatVisible() && self.messageDom)
+			self.displayMessage(message, 6000);
 		self.chat.addBanMessage(message);
 	});
 
@@ -1454,6 +1458,21 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 DrawTogether.prototype.sendMessage = function sendMessage(message) {
 	// Send a chat message
 	this.network.socket.emit("chatmessage", message);
+};
+
+DrawTogether.prototype.isChatVisible = function isChatVisible() {
+	if (!this.chatContainer || !this.chatContainer.getClientRects) return false;
+	return this.chatContainer.getClientRects().length > 0 &&
+		window.getComputedStyle(this.chatContainer).visibility !== "hidden";
+};
+
+DrawTogether.prototype.warnUser = function warnUser(message, chatUser) {
+	if (!message) return;
+	message = String(message);
+	if (this.messageDom && !this.isChatVisible())
+		this.displayMessage(message, 6000);
+	if (this.chat)
+		this.chat.addMessage(chatUser || "SERVER", message, undefined, undefined, true);
 };
 
 DrawTogether.prototype.displayMessage = function displayMessage(message, time) {
@@ -1559,11 +1578,11 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 	this.network.loadRoom(room + number, specific, override, function (err, drawings, clickableAreas) {
 		this.changingRoom = false;
 		if (err && err.indexOf("Too many users") !== -1) {
-			this.chat.addMessage("Room '" + room + number + "' is full! Trying " + room + ((number || 0) + 1));
+			this.warnUser("Room '" + room + number + "' is full! Trying " + room + ((number || 0) + 1));
 			this.changeRoom(room, (number || 0) + 1, x, y);
 			return;
 		} else if (err) {
-			this.chat.addMessage("Failed to load room '" + room + "'. Server error: " + err + ". Trying again in 5 seconds.");
+			this.warnUser("Failed to load room '" + room + "'. Server error: " + err + ". Trying again in 5 seconds.");
 			setTimeout(this.changeRoom.bind(this, room, number, x, y, specific, override), 5000);
 		} else {
 			this.setRoom(room + number);
@@ -1606,7 +1625,7 @@ DrawTogether.prototype.joinGame = function joinGame() {
 	ga("send", "event", "modeselector", "publicgame");
 	this.network.joinGame(this.controls.byName.name.input.value == "Uberlord", function (err, room, drawings) {
 		if (err && err.indexOf("Too many users") !== -1) {
-			this.chat.addMessage("Couldn't join gameroom, too many users.");
+			this.warnUser("Couldn't join gameroom, too many users.");
 			this.gui.prompt("With whom would you like to play?", ["Join strangers", "Create private room", "Cancel"], function (whom) {
 				if (whom == "Cancel") this.openModeSelector();
 				else if (whom == "Join strangers") this.joinGame();
@@ -1614,7 +1633,7 @@ DrawTogether.prototype.joinGame = function joinGame() {
 			}.bind(this));
 			return;
 		} else if (err) {
-			this.chat.addMessage("Failed to join game. Trying again in 5 seconds. Error: " + err);
+			this.warnUser("Failed to join game. Trying again in 5 seconds. Error: " + err);
 			setTimeout(this.joinGame.bind(this), 5000);
 		} else {
 			this.setRoom(room);
@@ -1674,7 +1693,7 @@ DrawTogether.prototype.changeName = function changeName(name) {
 
 	this.network.socket.emit("changename", name, function (err, realname) {
 		if (err) {
-			this.chat.addMessage("SERVER", err);
+			this.warnUser(err);
 			return;
 		}
 
@@ -2582,7 +2601,7 @@ DrawTogether.prototype.kickban = function kickban(playerid) {
 						this.lastBanSnapshot;
 
 						this.network.socket.emit("kickban", [playerid, minutes, type, reason], function (data) {
-							this.chat.addMessage("SERVER", data.error || data.success);
+							this.warnUser(data.error || data.success);
 							if (data.success) {
 								this.takeSnapshotTimeout = setTimeout(function () {
 									ctx.drawImage(this.paint.background.canvas, 0, canvasHeight, canvasWidth, canvasHeight);
@@ -2797,7 +2816,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 			if (!(this.reputation >= this.BIG_BRUSH_MIN_REP) &&
 				((event.drawing.size > 20 && typeof event.drawing.text == "undefined") || event.drawing.size > 20)) {
 				if (Date.now() - this.lastBrushSizeWarning > 5000) {
-					this.chat.addMessage("Brush sizes above 20 and text sizes above 20 require an account with " + this.BIG_BRUSH_MIN_REP + " reputation! Registering is free and easy. You don't even need to confirm your email!");
+					this.warnUser("Brush sizes above 20 and text sizes above 20 require an account with " + this.BIG_BRUSH_MIN_REP + " reputation! Registering is free and easy. You don't even need to confirm your email!");
 					this.lastBrushSizeWarning = Date.now();
 				}
 
@@ -2819,7 +2838,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 			// If we are logged out we aren't allowed to draw zoomed out
 			if (this.reputation < this.ZOOMED_OUT_MIN_REP && this.paint.public.zoom < 1) {
 				if (Date.now() - this.lastZoomWarning > 5000) {
-					this.chat.addMessage("Drawing while zoomed out this far is only allowed if you have more than " + this.ZOOMED_OUT_MIN_REP + " reputation.");
+					this.warnUser("Drawing while zoomed out this far is only allowed if you have more than " + this.ZOOMED_OUT_MIN_REP + " reputation.");
 				}
 				this.lastZoomWarning = Date.now();
 
@@ -3994,7 +4013,7 @@ DrawTogether.prototype.handlePaintUserPathPoint = function handlePaintUserPathPo
 
 		if (!(this.reputation >= this.BIG_BRUSH_MIN_REP) && this.lastPathSize > 20) {
 			if (Date.now() - this.lastBrushSizeWarning > 5000) {
-				this.chat.addMessage("Brush sizes above 20 and text sizes above 20 require an account with " + this.BIG_BRUSH_MIN_REP + " reputation! Registering is free and easy. You don't even need to confirm your email!");
+				this.warnUser("Brush sizes above 20 and text sizes above 20 require an account with " + this.BIG_BRUSH_MIN_REP + " reputation! Registering is free and easy. You don't even need to confirm your email!");
 				this.lastBrushSizeWarning = Date.now();
 			}
 
@@ -4016,7 +4035,7 @@ DrawTogether.prototype.handlePaintUserPathPoint = function handlePaintUserPathPo
 		// If we are logged out we aren't allowed to draw zoomed out
 		if (this.reputation < this.ZOOMED_OUT_MIN_REP && this.paint.public.zoom < 1) {
 			if (Date.now() - this.lastZoomWarning > 5000) {
-				this.chat.addMessage("Drawing while zoomed out this far is only allowed if you have more than " + this.ZOOMED_OUT_MIN_REP + " reputation.");
+				this.warnUser("Drawing while zoomed out this far is only allowed if you have more than " + this.ZOOMED_OUT_MIN_REP + " reputation.");
 				this.lastZoomWarning = Date.now();
 			}
 
@@ -4045,7 +4064,7 @@ DrawTogether.prototype.handlePaintUserPathPoint = function handlePaintUserPathPo
 			if (typeof timeOut !== 'undefined' && timeOut) {
 				var curr_time = Date.now();
 				if (curr_time - this.lastTimeoutError > this.TIME_BETWEEN_TIMEOUT_WARNINGS) {
-					this.chat.addMessage("The server took longer than " + Math.round(this.SOCKET_TIMEOUT / 1000) + " seconds to respond. You should probably refresh your page.");
+					this.warnUser("The server took longer than " + Math.round(this.SOCKET_TIMEOUT / 1000) + " seconds to respond. You should probably refresh your page.");
 					this.lastTimeoutError = curr_time;
 				}
 			}
@@ -5265,7 +5284,7 @@ DrawTogether.prototype.updateFavoriteDom = function updateFavoriteDom() {
 DrawTogether.prototype.setCoordFavorite = function (newX, newY, x, y, name, element) {
 	this.account.setCoordFavorite(newX, newY, x, y, name, this.current_room, function (err, result) {
 		if (err) {
-			this.chat.addMessage("Changing coordinate of Favorite", "Error: " + err);
+			this.warnUser("Error: " + err, "Changing coordinate of Favorite");
 			return;
 		}
 
@@ -5279,7 +5298,7 @@ DrawTogether.prototype.setCoordFavorite = function (newX, newY, x, y, name, elem
 DrawTogether.prototype.removeFavorite = function (x, y, name, element) {
 	this.account.removeFavorite(x, y, name, this.current_room, function (err, result) {
 		if (err) {
-			this.chat.addMessage("Removing Favorite", "Error: " + err);
+			this.warnUser("Error: " + err, "Removing Favorite");
 			return;
 		}
 		if (result.success) {
@@ -5292,7 +5311,7 @@ DrawTogether.prototype.removeFavorite = function (x, y, name, element) {
 DrawTogether.prototype.setFavoritePublic = function (x, y, name, element, isPublic) {
 	this.account.setFavoritePublic(x, y, name, this.current_room, isPublic, function (err, result) {
 		if (err) {
-			this.chat.addMessage("Changing favorite visibility", "Error: " + err);
+			this.warnUser("Error: " + err, "Changing favorite visibility");
 			return;
 		}
 
@@ -5306,7 +5325,7 @@ DrawTogether.prototype.setFavoritePublic = function (x, y, name, element, isPubl
 DrawTogether.prototype.renameFavorite = function (x, y, name, element) {
 	this.account.renameFavorite(x, y, name, this.current_room, function (err, result) {
 		if (err) {
-			this.chat.addMessage("Renaming Favorite", "Error: " + err);
+			this.warnUser("Error: " + err, "Renaming Favorite");
 			return;
 		}
 
@@ -5320,7 +5339,7 @@ DrawTogether.prototype.renameFavorite = function (x, y, name, element) {
 DrawTogether.prototype.getFavorites = function () {
 	this.account.getFavorites(this.current_room, function (err, result) {
 		if (err) {
-			this.chat.addMessage("Getting Favorites", "Error: " + err);
+			this.warnUser("Error: " + err, "Getting Favorites");
 			return;
 		}
 		if (result) {
@@ -5463,18 +5482,18 @@ DrawTogether.prototype.renderPublicList = function renderPublicList() {
 
 DrawTogether.prototype.createFavorite = function (x, y, name) {
 	if (!this.account.uKey) {
-		this.chat.addMessage("You must login to save or create favorites!");
+		this.warnUser("You must login to save or create favorites!");
 		return;
 	}
 
 	if (!this.memberlevel && this.favList.length >= 5) {
-		this.chat.addMessage("Buy premium to create more than 5 favorite locations.");
+		this.warnUser("Buy premium to create more than 5 favorite locations.");
 		return;
 	}
 
 	this.account.createFavorite(x, y, name, this.current_room, function (err, result) {
 		if (err) {
-			this.chat.addMessage("Favorite", "Error: " + err);
+			this.warnUser("Error: " + err, "Favorite");
 			return;
 		}
 
@@ -5519,7 +5538,7 @@ DrawTogether.prototype.whoDrewInThisArea = function (from, to) {
 					else {
 						this.network.socket.emit("playerfromsocketid", socketid, function (result) {
 							if (result.error) {
-								this.chat.addMessage("Inspect tool", "Error: " + result.error);
+								this.warnUser("Error: " + result.error, "Inspect tool");
 								return;
 							}
 							this.chat.addElementAsMessage(this.createPlayerDrewInAreaDom(result));
@@ -5547,7 +5566,7 @@ DrawTogether.prototype.whoDrewInThisArea = function (from, to) {
 					else {
 						this.network.socket.emit("playerfromsocketid", socketid, function (result) {
 							if (result.error) {
-								this.chat.addMessage("Inspect tool", "Error: " + result.error);
+								this.warnUser("Error: " + result.error, "Inspect tool");
 								return;
 							}
 							this.chat.addElementAsMessage(this.createPlayerDrewInAreaDom(result));
@@ -5591,13 +5610,13 @@ DrawTogether.prototype.whoDrewInThisArea = function (from, to) {
 	}
 
 	if (peopleWhoDrewInTheAreaHash.length === 0) {
-		this.chat.addMessage("Inspect tool", "No recently drawn lines found in this area.");
+		this.warnUser("No recently drawn lines found in this area.", "Inspect tool");
 	}
 };
 
 DrawTogether.prototype.createProtectedRegion = function (from, to) {
 	if (!this.account.uKey) {
-		this.chat.addMessage("You must be logged in to create protected regions.");
+		this.warnUser("You must be logged in to create protected regions.");
 		return;
 	}
 	var regionCount = this.myRegions.length || 0;
@@ -5605,12 +5624,12 @@ DrawTogether.prototype.createProtectedRegion = function (from, to) {
 	if (!this.memberlevel) {
 		if (this.reputation < this.REGION_MIN_REP) {
 
-			this.chat.addMessage("You must have at least " + this.REGION_MIN_REP + " rep!");
+			this.warnUser("You must have at least " + this.REGION_MIN_REP + " rep!");
 			return;
 		}
 		if (typeof this.myRegions !== 'undefined' && typeof this.myRegions.length === 'number') {
 			if (this.myRegions.length > 1) {
-				this.chat.addMessage("Having more than one region is premium only!");
+				this.warnUser("Having more than one region is premium only!");
 				return;
 			}
 		}
@@ -5618,7 +5637,7 @@ DrawTogether.prototype.createProtectedRegion = function (from, to) {
 
 	this.network.socket.emit("createprotectedregion", from, to, function (err, result) {
 		if (err) {
-			this.chat.addMessage("Regions", "Error: " + err);
+			this.warnUser("Error: " + err, "Regions");
 			return;
 		}
 
@@ -5634,7 +5653,7 @@ DrawTogether.prototype.resetProtectedRegions = function () {
 
 	this.network.socket.emit("resetprotectedregions", function (err, result) {
 		if (err) {
-			this.chat.addMessage("Regions", "Reset Error: " + err);
+			this.warnUser("Reset Error: " + err, "Regions");
 			return;
 		}
 		this.getMyProtectedRegions();
@@ -5647,7 +5666,7 @@ DrawTogether.prototype.removeProtectedRegion = function (regionId, element, over
 
 	this.network.socket.emit("removeprotectedregion", regionId, override, function (err, result) {
 		if (err) {
-			this.chat.addMessage("Regions", "Reset Error: " + err);
+			this.warnUser("Reset Error: " + err, "Regions");
 			return;
 		}
 		if (element) {
@@ -5670,7 +5689,7 @@ DrawTogether.prototype.getMyProtectedRegions = function (callback) {
 	}
 	this.network.socket.emit("getmyprotectedregions", function (err, result) {
 		if (err) {
-			this.chat.addMessage("Getting Protected Regions", "Error: " + err);
+			this.warnUser("Error: " + err, "Getting Protected Regions");
 		}
 		if (result) {
 			this.myRegions = result.sort(function sortMyRegionsById(a, b) {
@@ -5689,7 +5708,7 @@ DrawTogether.prototype.getMyProtectedRegions = function (callback) {
 DrawTogether.prototype.addUsersToMyProtectedRegion = function (userIdArr, regionId, callback) {
 	this.network.socket.emit("adduserstomyprotectedregion", userIdArr, regionId, function (err, result) {
 		if (err) {
-			this.chat.addMessage("Adding users to protected region", "Error: " + err);
+			this.warnUser("Error: " + err, "Adding users to protected region");
 			return;
 		}
 		setTimeout(function () {
@@ -5703,7 +5722,7 @@ DrawTogether.prototype.addUsersToMyProtectedRegion = function (userIdArr, region
 DrawTogether.prototype.removeUsersFromMyProtectedRegion = function (userIdArr, regionId, callback) {
 	this.network.socket.emit("removeUsersFromMyProtectedRegion", userIdArr, regionId, function (err, result) {
 		if (err) {
-			this.chat.addMessage("Remove users to protected region", "Error: " + err);
+			this.warnUser("Error: " + err, "Remove users to protected region");
 			return;
 		}
 		setTimeout(function () {
@@ -5717,7 +5736,7 @@ DrawTogether.prototype.removeUsersFromMyProtectedRegion = function (userIdArr, r
 DrawTogether.prototype.setNameOfProtectedRegion = function (newName, regionId, curRegContainer) {
 	this.network.socket.emit("setnameofprotectedregion", newName, regionId, function (err, result) {
 		if (err) {
-			this.chat.addMessage("Set minimum rep", "Error: " + err);
+			this.warnUser("Error: " + err, "Regions");
 			return;
 		}
 		curRegContainer.dataset.name = newName;
@@ -5738,7 +5757,7 @@ DrawTogether.prototype.setNameOfProtectedRegion = function (newName, regionId, c
 DrawTogether.prototype.setMinimumRepInProtectedRegion = function (repAmount, regionId) {
 	this.network.socket.emit("setminimumrepinprotectedregion", repAmount, regionId, function (err, result) {
 		if (err) {
-			this.chat.addMessage("Set minimum rep", "Error: " + err);
+			this.warnUser("Error: " + err, "Regions");
 			return;
 		}
 		setTimeout(function () {
@@ -6364,7 +6383,7 @@ DrawTogether.prototype.createRegionPermissionsWindow = function createRegionPerm
 				var loggedIn = typeof clonedPlayerList[i].userid !== 'undefined';
 
 				if (!loggedIn)
-					this.chat.addMessage("Regions", "User " + clonedPlayerList[i].name + " isn't logged in! Can't add permission.");
+					this.warnUser("User " + clonedPlayerList[i].name + " isn't logged in! Can't add permission.", "Regions");
 
 				var alreadyInPermissions = false;
 
@@ -7736,7 +7755,7 @@ DrawTogether.prototype.createGridInSelection = function createGridInSelection(fr
 				gutter
 			);
 		} else {
-			this.chat.addMessage("Grids wider than 1000 pixels, taller than 200 pixels or with squares wider than 200 pixels require " + this.GRID_MIN_REP + "+ reputation.");
+			this.warnUser("Grids wider than 1000 pixels, taller than 200 pixels or with squares wider than 200 pixels require " + this.GRID_MIN_REP + "+ reputation.");
 		}
 	}.bind(this));
 
@@ -7790,7 +7809,7 @@ DrawTogether.prototype.openGenerateGridWindow = function openGenerateGridWindow(
 				generationSettings.getRangeValue("Gutter")
 			);
 		} else {
-			this.chat.addMessage("Grids with more than 5 squares or squares larger than 200 pixels require " + this.GRID_MIN_REP + "+ reputation.");
+			this.warnUser("Grids with more than 5 squares or squares larger than 200 pixels require " + this.GRID_MIN_REP + "+ reputation.");
 		}
 	}.bind(this));
 
