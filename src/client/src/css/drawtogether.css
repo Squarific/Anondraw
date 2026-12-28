@@ -2117,6 +2117,21 @@ input.paint-texttool {
   .drawtogether-mobile-tab i {
     font-size:1.1em;
   }
+  .drawtogether-mobile-tab-badge {
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-width:1.45em;
+    height:1.45em;
+    padding:0 .38em;
+    border-radius:999px;
+    background:#d9534f;
+    color:#fff;
+    font-size:.72em;
+    font-weight:700;
+    line-height:1;
+    box-sizing:border-box;
+  }
 
   /* Dialogs and QuickSettings */
   .drawtogether-window {
