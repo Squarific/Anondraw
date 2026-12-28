@@ -171,7 +171,7 @@ Chat.prototype.addMessage = function addMessage (user, message, userid, socketid
 
 	// Only play audio if it was a normal message
 	if (!skipSound && user !== message && ( !this.userSettings.getBoolean("Mute chat") || overrideMuteAll ) && !mute){
-		this.playBeep();
+		this.playChime();
 	}
 	if(globalNotification){
 
@@ -415,22 +415,28 @@ Chat.prototype.createEmote = function createEmote (name, url) {
 	return img;
 };
 
-Chat.prototype.playBeep = function playBeep () {
-	this.messageSound.volume = localStorage.getItem("chatBeepVolume") || 1;
+Chat.prototype.getSoundVolume = function getSoundVolume () {
+	var storedVolume = localStorage.getItem("chatChimeVolume");
+	if (storedVolume === null) storedVolume = localStorage.getItem("chatBeepVolume");
+	return storedVolume || 1;
+};
+
+Chat.prototype.playChime = function playChime () {
+	this.messageSound.volume = this.getSoundVolume();
 	this.messageSound.play();
 };
 
-Chat.prototype.playJoinBeep = function playJoinBeep () {
-	if (this.userSettings.getBoolean("Mute chat") || this.userSettings.getBoolean("Mute join/leave beep"))
+Chat.prototype.playJoinChime = function playJoinChime () {
+	if (this.userSettings.getBoolean("Mute chat") || this.userSettings.getBoolean("Mute join/leave chime"))
 		return;
-	this.playBeep();
+	this.playChime();
 };
 
 Chat.prototype.playBanSound = function playBanSound () {
 	if (this.userSettings.getBoolean("Mute chat") || this.userSettings.getBoolean("Mute ban sound"))
 		return;
 
-	this.banSound.volume = localStorage.getItem("chatBeepVolume") || 1;
+	this.banSound.volume = this.getSoundVolume();
 	try {
 		this.banSound.currentTime = 0;
 		var playPromise = this.banSound.play();
