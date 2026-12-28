@@ -443,6 +443,16 @@ the same user, highlights/notifies `@name` mentions, and provides an
 emote picker plus prefix autocomplete. These are local rendering features and
 do not change the real-time chat protocol.
 
+Reputation gifts are handled by `/givereputation` using `uKey` (giver),
+`uKeyTo` (target) or `userid`, and an optional `amount` (1–5). The player
+server checks Premium status server-side: non-premium accounts must have at
+least `UPVOTE_MIN_REP` reputation, may only give to accounts with lower
+reputation, and may only give amount 1; Premium accounts skip those
+threshold/comparison checks and may give any amount from 1 to 5. The database
+transaction locks both user rows before checking duplicates and inserting the
+weighted reputation row, preventing concurrent duplicate gifts while preserving
+the existing special multi-gift accounts.
+
 Friend requests are directed pending rows in `friend_requests`; `/addfriend`
 sends a request unless the other user already has a pending request to the
 caller, in which case it auto-accepts and creates the symmetric `friendlist`

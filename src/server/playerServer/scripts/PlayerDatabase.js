@@ -1028,45 +1028,143 @@ PlayerDatabase.prototype.getReputation = function getReputation(userid, callback
 	});
 };
 
-PlayerDatabase.prototype.giveReputation = function giveReputation(fromId, toId, callback) {
-	this.database.query("SELECT id FROM reputations WHERE from_id = ? AND to_id = ?", [fromId, toId], function (err, rows) {
+PlayerDatabase.prototype.giveReputation = function giveReputation(fromId, toId, amount, callback) {
+	if (typeof amount === "function") {
+		callback = amount;
+		amount = 1;
+	}
+
+	if (!fromId || !toId) {
+		callback("Invalid reputation request.");
+		return;
+	}
+	if (fromId == toId) {
+		callback("You can't give yourself reputation!");
+		return;
+	}
+
+	var parsedAmount = parseInt(amount, 10);
+	if (isNaN(parsedAmount) || parsedAmount < 1) parsedAmount = 1;
+	if (parsedAmount > 5) {
+		callback("You can give at most 5 reputation at a time.");
+		return;
+	}
+
+	var self = this;
+	this.database.getConnection(function (err, connection) {
 		if (err) {
-			callback("Database error (#1) trying to give reputation.");
-			console.log("[GIVEREPUTATION] Database error while checking uniqueness: ", err);
+			console.log("[GIVEREPUTATION] Database connection error: ", err);
+			callback("Database error trying to give reputation.");
 			return;
 		}
 
-		if (rows.length > 0 && MULTIPLE_REP_GIVE.indexOf(fromId) == -1) {
-			callback("You already gave reputation!");
-			return;
+		function rollback(message) {
+			connection.rollback(function () {
+				connection.release();
+				callback(message);
+			});
 		}
 
-		this.database.query("SELECT COALESCE(SUM(weight),0) as fromcount FROM reputations WHERE to_id = ?", [fromId], function (err, rows1) {
-			if (err) {
-				callback("Database error (#3) trying to give reputation.");
-				console.log("[GIVEREPUTATION] Database error while getting fromcount: ", err);
-				return;
-			}
-
-			if (rows1[0].fromcount < UPVOTE_MIN_REP) {
-				callback("Not enough reputation, you need at least " + UPVOTE_MIN_REP);
-				return;
-			}
-
-			this.database.query("SELECT COALESCE(SUM(weight),0) as tocount FROM reputations WHERE to_id = ?", [toId], function (err, rows2) {
-				if (rows2[0].tocount >= rows1[0].fromcount) {
-					callback("You can only give reputation to people that have less than you.");
+		function commit(result) {
+			connection.commit(function (err) {
+				if (err) {
+					console.log("[GIVEREPUTATION] Database commit error: ", err);
+					rollback("Database error trying to give reputation.");
 					return;
 				}
 
-				this.database.query("INSERT INTO reputations (from_id, to_id) VALUES (?, ?)", [fromId, toId], function (err, rows) {
-					if (err) console.log("[GIVEREPUTATION] Database error inserting reputation", err);
-					callback(err ? "Database error (#2) trying to give reputation." : null);
-					this.checkReferralRep();
-				}.bind(this));
-			}.bind(this));
-		}.bind(this));
-	}.bind(this));
+				connection.release();
+				callback(null, result);
+				self.checkReferralRep();
+			});
+		}
+
+		connection.beginTransaction(function (err) {
+			if (err) {
+				connection.release();
+				console.log("[GIVEREPUTATION] Database transaction error: ", err);
+				callback("Database error trying to give reputation.");
+				return;
+			}
+
+			connection.query("SELECT id FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE", [fromId, toId], function (err, userRows) {
+				if (err) {
+					console.log("[GIVEREPUTATION] Database error locking users: ", err);
+					rollback("Database error trying to give reputation.");
+					return;
+				}
+				if (!userRows || userRows.length < 2) {
+					rollback("User not found.");
+					return;
+				}
+
+				connection.query("SELECT 1 FROM premium WHERE userid = ? LIMIT 1", [fromId], function (err, premiumRows) {
+					if (err) {
+						console.log("[GIVEREPUTATION] Database error checking premium: ", err);
+						rollback("Database error trying to give reputation.");
+						return;
+					}
+
+					var isPremium = !!(premiumRows && premiumRows.length);
+					if (!isPremium && parsedAmount > 1) {
+						rollback("Only Premium members can give more than 1 reputation at a time.");
+						return;
+					}
+
+					connection.query("SELECT id FROM reputations WHERE from_id = ? AND to_id = ? LIMIT 1", [fromId, toId], function (err, existingRows) {
+						if (err) {
+							console.log("[GIVEREPUTATION] Database error while checking uniqueness: ", err);
+							rollback("Database error trying to give reputation.");
+							return;
+						}
+
+						if (existingRows.length > 0 && MULTIPLE_REP_GIVE.indexOf(fromId) == -1) {
+							rollback("You already gave reputation!");
+							return;
+						}
+
+						connection.query("SELECT COALESCE(SUM(weight),0) as fromcount FROM reputations WHERE to_id = ?", [fromId], function (err, rows1) {
+							if (err) {
+								console.log("[GIVEREPUTATION] Database error while getting fromcount: ", err);
+								rollback("Database error trying to give reputation.");
+								return;
+							}
+
+							var fromCount = Number(rows1[0].fromcount) || 0;
+							if (!isPremium && fromCount < UPVOTE_MIN_REP) {
+								rollback("Not enough reputation, you need at least " + UPVOTE_MIN_REP + ".");
+								return;
+							}
+
+							connection.query("SELECT COALESCE(SUM(weight),0) as tocount FROM reputations WHERE to_id = ?", [toId], function (err, rows2) {
+								if (err) {
+									console.log("[GIVEREPUTATION] Database error while getting tocount: ", err);
+									rollback("Database error trying to give reputation.");
+									return;
+								}
+
+								var toCount = Number(rows2[0].tocount) || 0;
+								if (!isPremium && toCount >= fromCount) {
+									rollback("You can only give reputation to people that have less than you.");
+									return;
+								}
+
+								connection.query("INSERT INTO reputations (from_id, to_id, weight) VALUES (?, ?, ?)", [fromId, toId, parsedAmount], function (err) {
+									if (err) {
+										console.log("[GIVEREPUTATION] Database error inserting reputation", err);
+										rollback("Database error (#2) trying to give reputation.");
+										return;
+									}
+
+									commit({ amount: parsedAmount });
+								});
+							});
+						});
+					});
+				});
+			});
+		});
+	});
 };
 
 /*

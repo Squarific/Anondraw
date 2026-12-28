@@ -53,10 +53,16 @@ Players.prototype.getReputationFromUKey = function getReputationFromUKey(uKey, c
 	}, callback);
 };
 
-Players.prototype.giveReputation = function giveReputation(fromUkey, toUkey, callback) {
+Players.prototype.giveReputation = function giveReputation(fromUkey, toUkey, amount, callback) {
+	if (typeof amount === "function") {
+		callback = amount;
+		amount = 1;
+	}
+
 	this.request("givereputation", {
 		uKey: fromUkey,
-		uKeyTo: toUkey
+		uKeyTo: toUkey,
+		amount: amount || 1
 	}, callback);
 };
 
