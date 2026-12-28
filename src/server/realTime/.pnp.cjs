@@ -31,7 +31,7 @@ const RAW_RUNTIME_STATE =
           ["anondraw", "workspace:."],\
           ["canvas", "npm:3.2.5"],\
           ["imgur", "npm:1.0.2"],\
-          ["rbush", "npm:2.0.2"],\
+          ["rbush", "npm:4.0.1"],\
           ["sat", "npm:0.5.0"],\
           ["socket.io", "npm:4.8.4"]\
         ],\
@@ -165,7 +165,7 @@ const RAW_RUNTIME_STATE =
           ["anondraw", "workspace:."],\
           ["canvas", "npm:3.2.5"],\
           ["imgur", "npm:1.0.2"],\
-          ["rbush", "npm:2.0.2"],\
+          ["rbush", "npm:4.0.1"],\
           ["sat", "npm:0.5.0"],\
           ["socket.io", "npm:4.8.4"]\
         ],\
@@ -1036,20 +1036,20 @@ const RAW_RUNTIME_STATE =
       }]\
     ]],\
     ["quickselect", [\
-      ["npm:1.1.1", {\
-        "packageLocation": "./.yarn/cache/quickselect-npm-1.1.1-dc25e637fd-8890dfe3c4.zip/node_modules/quickselect/",\
+      ["npm:3.0.0", {\
+        "packageLocation": "./.yarn/cache/quickselect-npm-3.0.0-d8a89dd23f-3a0d33b0ec.zip/node_modules/quickselect/",\
         "packageDependencies": [\
-          ["quickselect", "npm:1.1.1"]\
+          ["quickselect", "npm:3.0.0"]\
         ],\
         "linkType": "HARD"\
       }]\
     ]],\
     ["rbush", [\
-      ["npm:2.0.2", {\
-        "packageLocation": "./.yarn/cache/rbush-npm-2.0.2-e537395c77-dfaef8171f.zip/node_modules/rbush/",\
+      ["npm:4.0.1", {\
+        "packageLocation": "./.yarn/cache/rbush-npm-4.0.1-b72f54eee8-1d3c2e2c8b.zip/node_modules/rbush/",\
         "packageDependencies": [\
-          ["quickselect", "npm:1.1.1"],\
-          ["rbush", "npm:2.0.2"]\
+          ["quickselect", "npm:3.0.0"],\
+          ["rbush", "npm:4.0.1"]\
         ],\
         "linkType": "HARD"\
       }]\

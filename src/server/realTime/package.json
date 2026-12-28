@@ -6,7 +6,7 @@
   "dependencies": {
     "canvas": "^3.2.5",
     "imgur": "^1.0.2",
-    "rbush": "^2.0.1",
+    "rbush": "^4.0.1",
     "sat": "^0.5.0",
     "socket.io": "^4.8.4"
   },
