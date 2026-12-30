@@ -2,12 +2,14 @@ const _ = require("lodash");
 const fs = require("fs");
 const path = require("path");
 const childProcess = require("child_process");
-const minify = require("@node-minify/core");
-const uglifyES = require("@node-minify/uglify-es");
-const cleanCSS = require("@node-minify/clean-css");
 const mustache = require("mustache");
 const environment = require("./environment.js")
 // const chokidar = require('chokidar');
+
+// @node-minify v10+ is ESM-only, so load it dynamically from this CommonJS build script.
+let minify;
+let uglifyES;
+let cleanCSS;
 
 function readCommit () {
 	if (process.env.ANONDRAW_COMMIT) return String(process.env.ANONDRAW_COMMIT).trim();
@@ -100,18 +102,36 @@ function buildVendoredPaint () {
 
 var lastBuild = Date.now();
 var building = 0;
-if (process.argv[2] == "repeat") {
-	setInterval(function () {
-		if (Date.now() - lastBuild > 2000) {
-			build();
-		}
-	}, 10000);
 
+async function start() {
+	const [core, uglify, css] = await Promise.all([
+		import("@node-minify/core"),
+		import("@node-minify/uglify-es"),
+		import("@node-minify/clean-css")
+	]);
+	minify = core.minify;
+	uglifyES = uglify.uglifyEs;
+	cleanCSS = css.cleanCss;
+
+	if (process.argv[2] == "repeat") {
+		setInterval(function () {
+			if (Date.now() - lastBuild > 2000) {
+				build().catch(function (err) {
+					console.log("[ERROR] Build failed", err);
+				});
+			}
+		}, 10000);
+	}
+
+	await build();
 }
 
-build();
+start().catch(function (err) {
+	console.log("[ERROR] Build failed", err);
+	process.exitCode = 1;
+});
 
-function build() {
+async function build() {
 	lastBuild = Date.now();
 	if (building !== 0) return console.log("ALREADY BUILDING", building);
 	buildVendoredPaint();
@@ -127,62 +147,61 @@ function build() {
 	});
 	console.log("Build version:", buildInfo.version, buildInfo.commit ? "(commit " + buildInfo.commit + ")" : "(no git commit available)");
 
-	minify({
-		compressor: uglifyES,
-		input: "src/scripts/**/*.js",
-		output: "dist/anondraw.min.js",
-		options: {
-			warnings: true, // pass true to display compressor warnings.
-			mangle: true, // pass false to skip mangling names.
-			compress: true // pass false to skip compressing entirely. Pass an object to specify custom compressor options.
-		},
-		callback: function (err, min) {
-			if (err) {
-				console.log("[ERROR] Rebuilding scripts failed", err);
-				return;
+	return (async function () {
+		const scriptJob = minify({
+			compressor: uglifyES,
+			input: "src/scripts/**/*.js",
+			output: "dist/anondraw.min.js",
+			options: {
+				warnings: true, // pass true to display compressor warnings.
+				mangle: true, // pass false to skip mangling names.
+				compress: true // pass false to skip compressing entirely. Pass an object to specify custom compressor options.
 			}
+		}).then(function () {
 			console.log("Scripts rebuilt.");
+		}).catch(function (err) {
+			console.log("[ERROR] Rebuilding scripts failed", err);
+		}).finally(function () {
 			building--;
-		}
-	});
+		});
 
-	console.log("Submitted script rebuilding job");
+		console.log("Submitted script rebuilding job");
 
-	minify({
-		compressor: cleanCSS,
-		input: "src/css/*.css",
-		output: "dist/anondraw.min.css",
-		callback: function (err, min) {
-			if (err) {
-				console.log("[ERROR] Rebuilding styles failed", err);
-				return;
-			}
+		const styleJob = minify({
+			compressor: cleanCSS,
+			input: "src/css/*.css",
+			output: "dist/anondraw.min.css"
+		}).then(function () {
 			console.log("Styles rebuilt.");
+		}).catch(function (err) {
+			console.log("[ERROR] Rebuilding styles failed", err);
+		}).finally(function () {
 			building--;
-		}
-	});
+		});
 
-	console.log("Submitted style rebuilding job");
+		console.log("Submitted style rebuilding job");
 
-	fs.readdir("src", function (err, files) {
-		if (err) {
-			console.log("[ERROR] Reading directory", err)
-			return
-		}
-
-		for (let i = 0; i < files.length; i++) {
-			let file = path.join("src", files[i]);
-			if (fs.statSync(file).isFile()) {
-				let content = fs.readFileSync(file, { encoding: "utf8" });
-				fs.writeFileSync(
-					path.join("dist", files[i]),
-					mustache.render(content, config));
+		const templateJob = fs.promises.readdir("src").then(function (files) {
+			for (let i = 0; i < files.length; i++) {
+				let file = path.join("src", files[i]);
+				if (fs.statSync(file).isFile()) {
+					let content = fs.readFileSync(file, { encoding: "utf8" });
+					fs.writeFileSync(
+						path.join("dist", files[i]),
+						mustache.render(content, config));
+				}
 			}
-		}
 
-		console.log("Templates rebuilt.");
-		building--;
-	});
+			console.log("Templates rebuilt.");
+		}).catch(function (err) {
+			console.log("[ERROR] Reading directory", err);
+		}).finally(function () {
+			building--;
+		});
 
-	console.log("Submitted templates rebuilding job");
+		console.log("Submitted templates rebuilding job");
+
+		await Promise.all([scriptJob, styleJob, templateJob]);
+		building = 0;
+	})();
 }
