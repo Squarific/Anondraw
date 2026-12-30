@@ -98,7 +98,7 @@ INSERT IGNORE INTO favorites_dedup (owner, x, y, room, name, isPublic)
 SELECT owner, x, y, room, name, isPublic
 FROM favorites
 WHERE owner IS NOT NULL AND x IS NOT NULL AND y IS NOT NULL AND room IS NOT NULL
-ORDER BY isPublic DESC, name ASC;
+ORDER BY isPublic DESC, (name IS NULL OR name = '') ASC, name ASC;
 
 DELETE FROM favorites;
 INSERT INTO favorites (owner, x, y, room, name, isPublic)
