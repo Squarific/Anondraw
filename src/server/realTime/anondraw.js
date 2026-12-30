@@ -37,8 +37,8 @@ var background = new Background(config.service.image.host, undefined, config.ser
 var DrawTogether = require("./scripts/DrawTogether.js");
 var drawTogether = new DrawTogether(background);
 
-var imgur = require("imgur");
-imgur.setCredentials(config.service.realtime.imgur.user, config.service.realtime.imgur.password);
+var createImgurClient = require("./scripts/Imgur.js").createImgurClient;
+var imgur = createImgurClient(config.service.realtime.imgur);
 
 var Protocol = require("./scripts/Network.js");
 var protocol = new Protocol(io, drawTogether, imgur, players, register, saveAndShutdown);

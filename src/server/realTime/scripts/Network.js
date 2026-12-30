@@ -3,7 +3,10 @@ var GameRoom = require("./GameRoom.js");
 var Canvas = require("canvas");
 var SpamGuard = require("../../../common/spamGuard.js");
 
-var rbush = require("rbush");
+// rbush 4 is ESM-only; load it lazily from this CommonJS module.
+var RBushPromise = import("rbush").then(function (module) {
+	return module.default;
+});
 var SAT = require('sat');
 
 var room_regex = /^[a-z0-9_]+$/i;
@@ -454,51 +457,53 @@ Protocol.prototype.getPublicProtectedRegions = function getPublicProtectedRegion
 };
 
 Protocol.prototype.updateProtectedRegions = function updateProtectedRegions (room) {
-	this.players.request('getProtectedRegionsAndPermissions', {
-		room: room
-	}, function (err, data) {
-		if (err) {
-			// We throw because this is a severe error, we don't want to compromise the drawings
-			throw "Can't get protected regions for room " + room + " Err:" + JSON.stringify(err);
-		}
-		var permissions = data.permissions;
-
-		data = data.regions;
-
-		if (typeof data.length !== "number") {
-			throw "Data was not an array";
-		}
-
-		this.protectedRegions[room] = rbush();
-		var maxRegionId = 0;
-		if (permissions.length > 0)
-			maxRegionId = permissions[permissions.length - 1];
-		var minRegionId = 0;
-
-		for (var k = 0; k < data.length; k++) {
-			var base = new SAT.Vector(data[k].minX, data[k].minY);
-
-			var width = data[k].maxX - data[k].minX;
-			var height = data[k].maxY - data[k].minY;
-
-			data[k].satBox = new SAT.Polygon(new SAT.Vector(), [
-				new SAT.Vector(data[k].minX, data[k].minY),
-				new SAT.Vector(data[k].maxX, data[k].minY),
-				new SAT.Vector(data[k].maxX, data[k].maxY),
-				new SAT.Vector(data[k].minX, data[k].maxY),
-			]);
-			for(var f = minRegionId; f < permissions.length; f++){
-				if(permissions[f].regionId == data[k].id){
-					data[k].permissions = data[k].permissions || [];
-					data[k].permissions.push({ id:permissions[f].userId, oldName:permissions[f].last_username});
-					minRegionId = f;
-				}
+	return RBushPromise.then(function (RBush) {
+		this.players.request('getProtectedRegionsAndPermissions', {
+			room: room
+		}, function (err, data) {
+			if (err) {
+				// We throw because this is a severe error, we don't want to compromise the drawings
+				throw "Can't get protected regions for room " + room + " Err:" + JSON.stringify(err);
 			}
-			
-			this.protectedRegions[room].insert(data[k]);
-		}
+			var permissions = data.permissions;
 
-		this.io.to(room).emit("protectedregions", this.getPublicProtectedRegions(room));
+			data = data.regions;
+
+			if (typeof data.length !== "number") {
+				throw "Data was not an array";
+			}
+
+			this.protectedRegions[room] = new RBush();
+			var maxRegionId = 0;
+			if (permissions.length > 0)
+				maxRegionId = permissions[permissions.length - 1];
+			var minRegionId = 0;
+
+			for (var k = 0; k < data.length; k++) {
+				var base = new SAT.Vector(data[k].minX, data[k].minY);
+
+				var width = data[k].maxX - data[k].minX;
+				var height = data[k].maxY - data[k].minY;
+
+				data[k].satBox = new SAT.Polygon(new SAT.Vector(), [
+					new SAT.Vector(data[k].minX, data[k].minY),
+					new SAT.Vector(data[k].maxX, data[k].minY),
+					new SAT.Vector(data[k].maxX, data[k].maxY),
+					new SAT.Vector(data[k].minX, data[k].maxY),
+				]);
+				for(var f = minRegionId; f < permissions.length; f++){
+					if(permissions[f].regionId == data[k].id){
+						data[k].permissions = data[k].permissions || [];
+						data[k].permissions.push({ id:permissions[f].userId, oldName:permissions[f].last_username});
+						minRegionId = f;
+					}
+				}
+
+				this.protectedRegions[room].insert(data[k]);
+			}
+
+			this.io.to(room).emit("protectedregions", this.getPublicProtectedRegions(room));
+		}.bind(this));
 	}.bind(this));
 };
 
@@ -1343,7 +1348,11 @@ Protocol.prototype.bindIO = function bindIO () {
 			socket.lastImgurUpload = Date.now();
 			console.log("Imgur upload request from " + socket.ip + " to album:" + toAlbum);
 
-			protocol.imgur.uploadBase64(base64, album)
+			protocol.imgur.upload({
+				image: base64,
+				type: "base64",
+				album: album
+			})
 			.then(function (json) {
 				console.log("[" + (banAlbum ? "BAN " : "") + "IMAGE UPLOAD] id:" + socket.userid + " ip:" + socket.ip + " " + json.data.link);
 				callback({

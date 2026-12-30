@@ -68,6 +68,10 @@ lessons learned.
   - `service.player.password.kickban`: real-time -> player server moderation
   - `service.player.password.status`: player-server `/status`
   - `service.image.password.draw`: real-time -> image server layer/drawing writes
+  - `service.realtime.imgur`: server-side Imgur upload credentials. Legacy
+    `user`/`password` account login is supported, or modern
+    `clientId`/`clientSecret` and/or `accessToken`/`refreshToken` fields can be
+    supplied instead.
 - These endpoints are internal control-plane APIs. They should not be exposed
   publicly without network filtering or a reverse proxy.
 - `config.js` searches upward from `src/common` for
