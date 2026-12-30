@@ -16,7 +16,7 @@
     "mustache": "^4.2.0"
   },
   "devDependencies": {
-    "nodemon": "3.1.14"
+    "nodemon": "3.1.15"
   },
   "resolutions": {
     "node-gyp": "13.2.0"
