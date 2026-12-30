@@ -126,17 +126,24 @@ TiledCanvas.prototype.drawDrawings = function drawDrawings (drawings, callback) 
         return;
     }
     var todo = drawings.length;
+    var finished = false;
+
+    function done () {
+        if (finished) return;
+        finished = true;
+        callback();
+    }
 
     function lowerAndCheck () {
         todo--;
-        if (todo == 0) callback();
+        if (todo <= 0) done();
     }
 
     for (var k = 0; k < drawings.length; k++) {
         this.drawDrawing(decodeDrawing(drawings[k]), lowerAndCheck);
     }
 
-    if (todo == 0) callback();
+    if (todo == 0) done();
 };
 
 TiledCanvas.prototype.drawDrawing = function drawDrawing (decodedDrawing, callback) {
@@ -755,10 +762,17 @@ TiledCanvas.prototype.execute = function execute (callback) {
 TiledCanvas.prototype.executeNoRedraw = function executeNoRedraw (callback) {
     var todo = 0;
     callback = callback || function () {};
+    var finished = false;
+
+    function done () {
+        if (finished) return;
+        finished = true;
+        callback();
+    }
 
     function lowerAndCheck () {
         todo--;
-        if (todo == 0) callback();
+        if (todo <= 0) done();
     }
 
     // These are split into 2 main loops to ensure callback only gets called once
@@ -775,7 +789,7 @@ TiledCanvas.prototype.executeNoRedraw = function executeNoRedraw (callback) {
     }
 
     this.contextQueue = [];
-    if (todo == 0) callback();
+    if (todo == 0) done();
 };
 
 TiledCanvas.prototype.clearAll = function clearAll () {
@@ -974,29 +988,44 @@ TiledCanvas.prototype.createContext = function createContext () {
 // 
 // callback will be called after all chunks have been saved
 TiledCanvas.prototype.save = function save (saveFunction, callback) {
+    callback = callback || function () {};
     var todo = 0;
+    var finished = false;
+
+    function done () {
+        if (finished) return;
+        finished = true;
+        callback();
+    }
 
     function lowerAndCheck () {
         todo--;
-        if (todo == 0) callback();
+        if (todo <= 0) done();
+    }
+
+    function hasChunk (chunk) {
+        return chunk && chunk != "empty" && chunk.canvas && typeof chunk.canvas.toBuffer === "function";
     }
 
     // Two seperate loops to ensure callback gets called only once
     for (var x in this.chunks) {
         for (var y in this.chunks[x]) {
+            if (!hasChunk(this.chunks[x][y])) continue;
             todo++;
         }
     }
     
     for (var x in this.chunks) {
         for (var y in this.chunks[x]) {
-            this.chunks[x][y].canvas.toBuffer(function (x, y, err, data) {
+            var chunk = this.chunks[x][y];
+            if (!hasChunk(chunk)) continue;
+            chunk.canvas.toBuffer(function (x, y, err, data) {
                 saveFunction(err, data, x, y, lowerAndCheck);
             }.bind(this, x, y));
         }
     }
 
-    if (todo == 0) callback();
+    if (todo == 0) done();
 };
 
 module.exports = TiledCanvas;

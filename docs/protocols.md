@@ -661,6 +661,23 @@ this change.
     sockets/empty rooms; Brightfox validates the real `Authorization` header,
     validates plugin/version inputs and `changetype`, rolls back version rows
     on source write failure, and returns a single plugin object from retrieve.
+- Fifth follow-up bug audit fixes:
+  - Client null-response guards: Account reputation-list callbacks and the
+    messages page error branches no longer dereference `null` JSON payloads.
+  - DrawTogether ignores empty location hashes and missing coordinates instead
+    of requesting an invalid room or moving to `NaN`; image share success
+    handling tolerates a dialog closed while the request was in flight.
+  - `/sharepicture` removes the written PNG if the database insert/update
+    fails; `/createprotectedregion` rejects non-string/duplicate query params
+    before calling `.split` so malformed requests cannot crash the process.
+  - Image-server `TiledCanvas` guarantees draw/execute/save callbacks fire
+    once even when operations complete synchronously, and `save` skips
+    `"empty"` chunk markers instead of dereferencing them.
+  - Paint.js `removeLocalDrawing` returns early when the drawing is absent
+    rather than splicing the last unrelated drawing with `splice(-1, 1)`.
+  - Follow-up Brightfox issue #6 tracks the broken plugin/version update
+    routes (`/versions/update` updates the plugins table and `/plugins/update`
+    reports success when no row matched).
 - There is no protocol version negotiation between services. Deploy schema
   migrations and server changes in compatible order; see
   [database.md](database.md).

@@ -777,16 +777,18 @@ DrawTogether.prototype.gotoHash = function gotoHash() {
 	var urlInfo = location.hash.substr(1, location.hash.length).split(",");
 
 	var room = urlInfo[0];
-	var x = parseInt(urlInfo[1]);
-	var y = parseInt(urlInfo[2]);
+	if (!room) return;
+	var x = parseInt(urlInfo[1], 10);
+	var y = parseInt(urlInfo[2], 10);
 
 	var screenSize = [this.paint.public.canvas.width / this.paint.public.zoom,
 	this.paint.public.canvas.height / this.paint.public.zoom];
 
 	if (room !== this.current_room) {
-		this.changeRoom(room, undefined, x, y, true);
-	} else if ((this.paint.public.leftTopX + screenSize[0] / 2).toFixed() !== x.toFixed() ||
-		(this.paint.public.leftTopY + screenSize[1] / 2).toFixed() !== y.toFixed()) {
+		this.changeRoom(room, undefined, isNaN(x) ? undefined : x, isNaN(y) ? undefined : y, true);
+	} else if (!isNaN(x) && !isNaN(y) &&
+		((this.paint.public.leftTopX + screenSize[0] / 2).toFixed() !== x.toFixed() ||
+		(this.paint.public.leftTopY + screenSize[1] / 2).toFixed() !== y.toFixed())) {
 		this.handleGotoAndCenter(x, y);
 	}
 };
@@ -6244,8 +6246,8 @@ DrawTogether.prototype.exportImage = function (from, to) {
 			}
 
 			status.classList.remove("error");
-			textarea.parentNode.removeChild(textarea);
-			button.parentNode.removeChild(button);
+			if (textarea.parentNode) textarea.parentNode.removeChild(textarea);
+			if (button.parentNode) button.parentNode.removeChild(button);
 			status.appendChild(document.createTextNode("Your image has been posted!"));
 		});
 	}.bind(this));

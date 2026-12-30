@@ -45,7 +45,7 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 			
 			if (!data || !data.list) {
 				messages.classList.add("error");
-				messages.appendChild(document.createTextNode("An unexpected error occured: NO DATA OR DATA CONTAINED NO LIST " + !!data + " " + !!data.list));
+				messages.appendChild(document.createTextNode("An unexpected error occured: NO DATA OR DATA CONTAINED NO LIST " + !!data + " " + !!(data && data.list)));
 				return;
 			}
 			
@@ -147,7 +147,7 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 					
 					if (!data || !data.messages) {
 						messages.classList.add("error");
-						messages.appendChild(document.createTextNode("An unexpected error occured: NO DATA OR DATA CONTAINED NO MESSAGES " + !!data + " " + !!data.messages));
+						messages.appendChild(document.createTextNode("An unexpected error occured: NO DATA OR DATA CONTAINED NO MESSAGES " + !!data + " " + !!(data && data.messages)));
 						return;
 					}
 					
