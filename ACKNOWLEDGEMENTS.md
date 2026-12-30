@@ -41,7 +41,7 @@ Anondraw; they are covered by the repository license.
 
 | Component | Used for | License | Upstream / license link |
 | --- | --- | --- | --- |
-| jQuery 3.7.1 (client CDN) / jQuery 3.8.0 (Paint.js npm dependency) | DOM/plugin support for the color picker and client UI | MIT | <https://jquery.com/> |
+| jQuery 3.7.1 (client CDN) / jQuery 4.1.0 (Paint.js npm dependency) | DOM/plugin support for the color picker and client UI | MIT | <https://jquery.com/> |
 
 ## Server and build dependencies
 
@@ -65,7 +65,6 @@ apply.
 | `cors` | `src/server/brightfoxServer/libs/Brightfox-server` | MIT |
 | `express` | `src/server/brightfoxServer/libs/Brightfox-server` | MIT |
 | `express-validator` | `src/server/brightfoxServer/libs/Brightfox-server` | MIT |
-| `uuid` | `src/server/brightfoxServer/libs/Brightfox-server` | MIT |
 | `lodash` | `src/client` build scripts | MIT |
 | `mustache` | `src/client` build scripts | MIT |
 | `@node-minify/core`, `@node-minify/uglify-es`, `@node-minify/clean-css` | `src/client` build scripts | MIT |
