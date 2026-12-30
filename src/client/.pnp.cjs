@@ -30,7 +30,7 @@ const RAW_RUNTIME_STATE =
         "packageDependencies": [\
           ["@node-minify/clean-css", "npm:11.1.3"],\
           ["@node-minify/core", "npm:11.1.3"],\
-          ["@node-minify/uglify-es", "npm:10.5.0"],\
+          ["@node-minify/terser", "npm:11.1.3"],\
           ["client", "workspace:."],\
           ["lodash", "npm:4.18.1"],\
           ["mustache", "npm:4.2.0"],\
@@ -44,6 +44,57 @@ const RAW_RUNTIME_STATE =
         "packageLocation": "./.yarn/cache/@isaacs-nonrecursive-glob-match-npm-1.1.14-052304d6a0-34808cc656.zip/node_modules/@isaacs/nonrecursive-glob-match/",\
         "packageDependencies": [\
           ["@isaacs/nonrecursive-glob-match", "npm:1.1.14"]\
+        ],\
+        "linkType": "HARD"\
+      }]\
+    ]],\
+    ["@jridgewell/gen-mapping", [\
+      ["npm:0.3.13", {\
+        "packageLocation": "./.yarn/cache/@jridgewell-gen-mapping-npm-0.3.13-9bd96ac800-9a7d65fb13.zip/node_modules/@jridgewell/gen-mapping/",\
+        "packageDependencies": [\
+          ["@jridgewell/gen-mapping", "npm:0.3.13"],\
+          ["@jridgewell/sourcemap-codec", "npm:1.6.0"],\
+          ["@jridgewell/trace-mapping", "npm:0.3.31"]\
+        ],\
+        "linkType": "HARD"\
+      }]\
+    ]],\
+    ["@jridgewell/resolve-uri", [\
+      ["npm:3.1.3", {\
+        "packageLocation": "./.yarn/cache/@jridgewell-resolve-uri-npm-3.1.3-5812bb0649-b1c5b380e4.zip/node_modules/@jridgewell/resolve-uri/",\
+        "packageDependencies": [\
+          ["@jridgewell/resolve-uri", "npm:3.1.3"]\
+        ],\
+        "linkType": "HARD"\
+      }]\
+    ]],\
+    ["@jridgewell/source-map", [\
+      ["npm:0.3.11", {\
+        "packageLocation": "./.yarn/cache/@jridgewell-source-map-npm-0.3.11-4cf013eacf-50a4fdafe0.zip/node_modules/@jridgewell/source-map/",\
+        "packageDependencies": [\
+          ["@jridgewell/gen-mapping", "npm:0.3.13"],\
+          ["@jridgewell/source-map", "npm:0.3.11"],\
+          ["@jridgewell/trace-mapping", "npm:0.3.31"]\
+        ],\
+        "linkType": "HARD"\
+      }]\
+    ]],\
+    ["@jridgewell/sourcemap-codec", [\
+      ["npm:1.6.0", {\
+        "packageLocation": "./.yarn/cache/@jridgewell-sourcemap-codec-npm-1.6.0-ba2e670569-b5be700e45.zip/node_modules/@jridgewell/sourcemap-codec/",\
+        "packageDependencies": [\
+          ["@jridgewell/sourcemap-codec", "npm:1.6.0"]\
+        ],\
+        "linkType": "HARD"\
+      }]\
+    ]],\
+    ["@jridgewell/trace-mapping", [\
+      ["npm:0.3.31", {\
+        "packageLocation": "./.yarn/cache/@jridgewell-trace-mapping-npm-0.3.31-1ae81d75ac-4b30ec8cd5.zip/node_modules/@jridgewell/trace-mapping/",\
+        "packageDependencies": [\
+          ["@jridgewell/resolve-uri", "npm:3.1.3"],\
+          ["@jridgewell/sourcemap-codec", "npm:1.6.0"],\
+          ["@jridgewell/trace-mapping", "npm:0.3.31"]\
         ],\
         "linkType": "HARD"\
       }]\
@@ -69,27 +120,18 @@ const RAW_RUNTIME_STATE =
         "linkType": "HARD"\
       }]\
     ]],\
-    ["@node-minify/uglify-es", [\
-      ["npm:10.5.0", {\
-        "packageLocation": "./.yarn/cache/@node-minify-uglify-es-npm-10.5.0-fc42bc90d8-2d3f10698e.zip/node_modules/@node-minify/uglify-es/",\
+    ["@node-minify/terser", [\
+      ["npm:11.1.3", {\
+        "packageLocation": "./.yarn/cache/@node-minify-terser-npm-11.1.3-bb4ca5e50e-2da3d4905c.zip/node_modules/@node-minify/terser/",\
         "packageDependencies": [\
-          ["@node-minify/uglify-es", "npm:10.5.0"],\
-          ["@node-minify/utils", "npm:10.5.0"],\
-          ["uglify-es", "npm:3.3.9"]\
+          ["@node-minify/terser", "npm:11.1.3"],\
+          ["@node-minify/utils", "npm:11.1.3"],\
+          ["terser", "npm:5.51.4"]\
         ],\
         "linkType": "HARD"\
       }]\
     ]],\
     ["@node-minify/utils", [\
-      ["npm:10.5.0", {\
-        "packageLocation": "./.yarn/cache/@node-minify-utils-npm-10.5.0-094120685f-faa9536e24.zip/node_modules/@node-minify/utils/",\
-        "packageDependencies": [\
-          ["@node-minify/utils", "npm:10.5.0"],\
-          ["fast-glob", "npm:3.3.3"],\
-          ["gzip-size", "npm:7.0.0"]\
-        ],\
-        "linkType": "HARD"\
-      }],\
       ["npm:11.1.3", {\
         "packageLocation": "./.yarn/cache/@node-minify-utils-npm-11.1.3-db63eef116-03b23683ea.zip/node_modules/@node-minify/utils/",\
         "packageDependencies": [\
@@ -135,6 +177,15 @@ const RAW_RUNTIME_STATE =
         "packageLocation": "./.yarn/cache/abbrev-npm-5.0.0-31d7ffe3c8-8e88f5c798.zip/node_modules/abbrev/",\
         "packageDependencies": [\
           ["abbrev", "npm:5.0.0"]\
+        ],\
+        "linkType": "HARD"\
+      }]\
+    ]],\
+    ["acorn", [\
+      ["npm:8.19.2", {\
+        "packageLocation": "./.yarn/cache/acorn-npm-8.19.2-cc08e7d90f-516a1ece96.zip/node_modules/acorn/",\
+        "packageDependencies": [\
+          ["acorn", "npm:8.19.2"]\
         ],\
         "linkType": "HARD"\
       }]\
@@ -188,6 +239,15 @@ const RAW_RUNTIME_STATE =
         "linkType": "HARD"\
       }]\
     ]],\
+    ["buffer-from", [\
+      ["npm:1.1.2", {\
+        "packageLocation": "./.yarn/cache/buffer-from-npm-1.1.2-03d2f20d7e-124fff9d66.zip/node_modules/buffer-from/",\
+        "packageDependencies": [\
+          ["buffer-from", "npm:1.1.2"]\
+        ],\
+        "linkType": "HARD"\
+      }]\
+    ]],\
     ["chokidar", [\
       ["npm:3.6.0", {\
         "packageLocation": "./.yarn/cache/chokidar-npm-3.6.0-3c413a828f-8361dcd013.zip/node_modules/chokidar/",\
@@ -221,7 +281,7 @@ const RAW_RUNTIME_STATE =
         "packageDependencies": [\
           ["@node-minify/clean-css", "npm:11.1.3"],\
           ["@node-minify/core", "npm:11.1.3"],\
-          ["@node-minify/uglify-es", "npm:10.5.0"],\
+          ["@node-minify/terser", "npm:11.1.3"],\
           ["client", "workspace:."],\
           ["lodash", "npm:4.18.1"],\
           ["mustache", "npm:4.2.0"],\
@@ -231,10 +291,10 @@ const RAW_RUNTIME_STATE =
       }]\
     ]],\
     ["commander", [\
-      ["npm:2.13.0", {\
-        "packageLocation": "./.yarn/cache/commander-npm-2.13.0-7c5cee60fd-e344109603.zip/node_modules/commander/",\
+      ["npm:2.20.3", {\
+        "packageLocation": "./.yarn/cache/commander-npm-2.20.3-d8dcbaa39b-74c781a524.zip/node_modules/commander/",\
         "packageDependencies": [\
-          ["commander", "npm:2.13.0"]\
+          ["commander", "npm:2.20.3"]\
         ],\
         "linkType": "HARD"\
       }]\
@@ -258,15 +318,6 @@ const RAW_RUNTIME_STATE =
         "packagePeers": [\
           "@types/supports-color",\
           "supports-color"\
-        ],\
-        "linkType": "HARD"\
-      }]\
-    ]],\
-    ["duplexer", [\
-      ["npm:0.1.2", {\
-        "packageLocation": "./.yarn/cache/duplexer-npm-0.1.2-952c810235-c57bcd4bdf.zip/node_modules/duplexer/",\
-        "packageDependencies": [\
-          ["duplexer", "npm:0.1.2"]\
         ],\
         "linkType": "HARD"\
       }]\
@@ -370,16 +421,6 @@ const RAW_RUNTIME_STATE =
         "packageLocation": "./.yarn/cache/graceful-fs-npm-4.2.12-b83a8a0530-a4e2ccd9fe.zip/node_modules/graceful-fs/",\
         "packageDependencies": [\
           ["graceful-fs", "npm:4.2.12"]\
-        ],\
-        "linkType": "HARD"\
-      }]\
-    ]],\
-    ["gzip-size", [\
-      ["npm:7.0.0", {\
-        "packageLocation": "./.yarn/cache/gzip-size-npm-7.0.0-cc99ecf165-0bf63084d5.zip/node_modules/gzip-size/",\
-        "packageDependencies": [\
-          ["duplexer", "npm:0.1.2"],\
-          ["gzip-size", "npm:7.0.0"]\
         ],\
         "linkType": "HARD"\
       }]\
@@ -664,6 +705,17 @@ const RAW_RUNTIME_STATE =
         "linkType": "HARD"\
       }]\
     ]],\
+    ["source-map-support", [\
+      ["npm:0.5.21", {\
+        "packageLocation": "./.yarn/cache/source-map-support-npm-0.5.21-09ca99e250-9ee09942f4.zip/node_modules/source-map-support/",\
+        "packageDependencies": [\
+          ["buffer-from", "npm:1.1.2"],\
+          ["source-map", "npm:0.6.1"],\
+          ["source-map-support", "npm:0.5.21"]\
+        ],\
+        "linkType": "HARD"\
+      }]\
+    ]],\
     ["supports-color", [\
       ["npm:5.5.0", {\
         "packageLocation": "./.yarn/cache/supports-color-npm-5.5.0-183ac537bc-6ae5ff319b.zip/node_modules/supports-color/",\
@@ -679,6 +731,19 @@ const RAW_RUNTIME_STATE =
         "packageLocation": "./.yarn/cache/tar-npm-8.2.3-6da1e34993-a77d440c82.zip/node_modules/tar/",\
         "packageDependencies": [\
           ["tar", "npm:8.2.3"]\
+        ],\
+        "linkType": "HARD"\
+      }]\
+    ]],\
+    ["terser", [\
+      ["npm:5.51.4", {\
+        "packageLocation": "./.yarn/cache/terser-npm-5.51.4-97eedc3171-eae8fe3d3c.zip/node_modules/terser/",\
+        "packageDependencies": [\
+          ["@jridgewell/source-map", "npm:0.3.11"],\
+          ["acorn", "npm:8.19.2"],\
+          ["commander", "npm:2.20.3"],\
+          ["source-map-support", "npm:0.5.21"],\
+          ["terser", "npm:5.51.4"]\
         ],\
         "linkType": "HARD"\
       }]\
@@ -709,17 +774,6 @@ const RAW_RUNTIME_STATE =
         "packageLocation": "./.yarn/cache/touch-npm-3.1.1-30ecbeb0ee-d2e4d269a4.zip/node_modules/touch/",\
         "packageDependencies": [\
           ["touch", "npm:3.1.1"]\
-        ],\
-        "linkType": "HARD"\
-      }]\
-    ]],\
-    ["uglify-es", [\
-      ["npm:3.3.9", {\
-        "packageLocation": "./.yarn/cache/uglify-es-npm-3.3.9-5d26c337c5-b591de4ea2.zip/node_modules/uglify-es/",\
-        "packageDependencies": [\
-          ["commander", "npm:2.13.0"],\
-          ["source-map", "npm:0.6.1"],\
-          ["uglify-es", "npm:3.3.9"]\
         ],\
         "linkType": "HARD"\
       }]\
