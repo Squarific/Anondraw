@@ -17,7 +17,7 @@ var MAX_USERS_IN_ROOM = 40;
 var MAX_USERS_IN_GAMEROOM = 12;
 
 // Reputation settings
-var KICKBAN_MIN_REP = 50;                 // Reputation required to kickban
+var KICKBAN_MIN_REP = 200;                // Reputation required to kickban
 var REQUIRED_REP_DIFFERENCE = 20;         // Required reputation difference to be allowed to kickban someone
 var MAX_BAN_MINUTES = 10 * 365 * 24 * 60; // Maximum ban duration (10 years)
 

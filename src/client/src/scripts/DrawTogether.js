@@ -206,7 +206,7 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 }
 
 // Hardcoded values who should probably be refactored to the server
-DrawTogether.prototype.KICKBAN_MIN_REP = 50;
+DrawTogether.prototype.KICKBAN_MIN_REP = 200;
 DrawTogether.prototype.KICKBAN_REP_DIFFERENCE = 20;
 DrawTogether.prototype.REGION_MIN_REP = 30;
 DrawTogether.prototype.MODERATE_REGION_MIN_REP = 100;
