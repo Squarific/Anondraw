@@ -34,9 +34,18 @@ const RAW_RUNTIME_STATE =
           ["client", "workspace:."],\
           ["lodash", "npm:4.18.1"],\
           ["mustache", "npm:4.2.0"],\
-          ["nodemon", "npm:3.1.14"]\
+          ["nodemon", "npm:3.1.15"]\
         ],\
         "linkType": "SOFT"\
+      }]\
+    ]],\
+    ["@isaacs/nonrecursive-glob-match", [\
+      ["npm:1.1.14", {\
+        "packageLocation": "./.yarn/cache/@isaacs-nonrecursive-glob-match-npm-1.1.14-052304d6a0-34808cc656.zip/node_modules/@isaacs/nonrecursive-glob-match/",\
+        "packageDependencies": [\
+          ["@isaacs/nonrecursive-glob-match", "npm:1.1.14"]\
+        ],\
+        "linkType": "HARD"\
       }]\
     ]],\
     ["@node-minify/clean-css", [\
@@ -216,7 +225,7 @@ const RAW_RUNTIME_STATE =
           ["client", "workspace:."],\
           ["lodash", "npm:4.18.1"],\
           ["mustache", "npm:4.2.0"],\
-          ["nodemon", "npm:3.1.14"]\
+          ["nodemon", "npm:3.1.15"]\
         ],\
         "linkType": "SOFT"\
       }]\
@@ -238,11 +247,11 @@ const RAW_RUNTIME_STATE =
         ],\
         "linkType": "SOFT"\
       }],\
-      ["virtual:58ccc9ac245a39eeec160ecda6f112d7ef0ddf9c7f8cfea2e2aceaea55ec9940ab3f8b3bf1e3152f49bc6f7b9ed1ecde5638b22c54edf74c709936ced24c14f4#npm:4.4.3", {\
-        "packageLocation": "./.yarn/__virtual__/debug-virtual-d78100f867/0/cache/debug-npm-4.4.3-0105c6123a-d79136ec6c.zip/node_modules/debug/",\
+      ["virtual:c1e1852320e1effd8743013c396092552400bae684a6947323599d9179cb11919087e1dedd84209b7296e56fdf8ee2a9c36f1a0aef1ca0c0f59a77aa535945c3#npm:4.4.3", {\
+        "packageLocation": "./.yarn/__virtual__/debug-virtual-f2e9604fa0/0/cache/debug-npm-4.4.3-0105c6123a-d79136ec6c.zip/node_modules/debug/",\
         "packageDependencies": [\
           ["@types/supports-color", null],\
-          ["debug", "virtual:58ccc9ac245a39eeec160ecda6f112d7ef0ddf9c7f8cfea2e2aceaea55ec9940ab3f8b3bf1e3152f49bc6f7b9ed1ecde5638b22c54edf74c709936ced24c14f4#npm:4.4.3"],\
+          ["debug", "virtual:c1e1852320e1effd8743013c396092552400bae684a6947323599d9179cb11919087e1dedd84209b7296e56fdf8ee2a9c36f1a0aef1ca0c0f59a77aa535945c3#npm:4.4.3"],\
           ["ms", "npm:2.1.3"],\
           ["supports-color", "npm:5.5.0"]\
         ],\
@@ -470,11 +479,12 @@ const RAW_RUNTIME_STATE =
       }]\
     ]],\
     ["minimatch", [\
-      ["npm:10.2.6", {\
-        "packageLocation": "./.yarn/cache/minimatch-npm-10.2.6-fd0d1cf467-4559a83624.zip/node_modules/minimatch/",\
+      ["npm:11.0.30", {\
+        "packageLocation": "./.yarn/cache/minimatch-npm-11.0.30-7a26fd2e47-c461819016.zip/node_modules/minimatch/",\
         "packageDependencies": [\
+          ["@isaacs/nonrecursive-glob-match", "npm:1.1.14"],\
           ["brace-expansion", "npm:5.1.6"],\
-          ["minimatch", "npm:10.2.6"]\
+          ["minimatch", "npm:11.0.30"]\
         ],\
         "linkType": "HARD"\
       }]\
@@ -517,14 +527,14 @@ const RAW_RUNTIME_STATE =
       }]\
     ]],\
     ["nodemon", [\
-      ["npm:3.1.14", {\
-        "packageLocation": "./.yarn/unplugged/nodemon-npm-3.1.14-58ccc9ac24/node_modules/nodemon/",\
+      ["npm:3.1.15", {\
+        "packageLocation": "./.yarn/unplugged/nodemon-npm-3.1.15-c1e1852320/node_modules/nodemon/",\
         "packageDependencies": [\
           ["chokidar", "npm:3.6.0"],\
-          ["debug", "virtual:58ccc9ac245a39eeec160ecda6f112d7ef0ddf9c7f8cfea2e2aceaea55ec9940ab3f8b3bf1e3152f49bc6f7b9ed1ecde5638b22c54edf74c709936ced24c14f4#npm:4.4.3"],\
+          ["debug", "virtual:c1e1852320e1effd8743013c396092552400bae684a6947323599d9179cb11919087e1dedd84209b7296e56fdf8ee2a9c36f1a0aef1ca0c0f59a77aa535945c3#npm:4.4.3"],\
           ["ignore-by-default", "npm:1.0.1"],\
-          ["minimatch", "npm:10.2.6"],\
-          ["nodemon", "npm:3.1.14"],\
+          ["minimatch", "npm:11.0.30"],\
+          ["nodemon", "npm:3.1.15"],\
           ["pstree.remy", "npm:1.1.8"],\
           ["semver", "npm:7.8.6"],\
           ["simple-update-notifier", "npm:2.0.0"],\
