@@ -25,6 +25,8 @@ function Register(server, key, io, port, listenServer) {
 
 	this.listenServer.addListener("request", function (req, res) {
 		var parsedUrl = urlParse.parse(req.url, true);
+		// Socket.IO owns /socket.io requests; only handle the internal closeroom endpoint here.
+		if (parsedUrl.pathname !== "/closeroom" || res.headersSent || res.writableEnded) return;
 
 		res.writeHead(200, {
 			"Access-Control-Allow-Origin": "*",
