@@ -8,7 +8,7 @@ const environment = require("./environment.js")
 
 // @node-minify v10+ is ESM-only, so load it dynamically from this CommonJS build script.
 let minify;
-let uglifyES;
+let terser;
 let cleanCSS;
 
 function readCommit () {
@@ -104,13 +104,13 @@ var lastBuild = Date.now();
 var building = 0;
 
 async function start() {
-	const [core, uglify, css] = await Promise.all([
+	const [core, terserModule, css] = await Promise.all([
 		import("@node-minify/core"),
-		import("@node-minify/uglify-es"),
+		import("@node-minify/terser"),
 		import("@node-minify/clean-css")
 	]);
 	minify = core.minify;
-	uglifyES = uglify.uglifyEs;
+	terser = terserModule.terser;
 	cleanCSS = css.cleanCss;
 
 	if (process.argv[2] == "repeat") {
@@ -149,11 +149,10 @@ async function build() {
 
 	return (async function () {
 		const scriptJob = minify({
-			compressor: uglifyES,
+			compressor: terser,
 			input: "src/scripts/**/*.js",
 			output: "dist/anondraw.min.js",
 			options: {
-				warnings: true, // pass true to display compressor warnings.
 				mangle: true, // pass false to skip mangling names.
 				compress: true // pass false to skip compressing entirely. Pass an object to specify custom compressor options.
 			}

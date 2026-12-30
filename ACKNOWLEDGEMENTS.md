@@ -67,7 +67,7 @@ apply.
 | `express-validator` | `src/server/brightfoxServer/libs/Brightfox-server` | MIT |
 | `lodash` | `src/client` build scripts | MIT |
 | `mustache` | `src/client` build scripts | MIT |
-| `@node-minify/core`, `@node-minify/uglify-es`, `@node-minify/clean-css` | `src/client` build scripts | MIT |
+| `@node-minify/core`, `@node-minify/terser`, `@node-minify/clean-css` | `src/client` build scripts | MIT |
 | `chokidar` | `src/client` build scripts | MIT |
 | `nodemon` | `src/client` development tooling | MIT |
 
