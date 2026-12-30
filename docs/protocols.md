@@ -675,9 +675,15 @@ this change.
     `"empty"` chunk markers instead of dereferencing them.
   - Paint.js `removeLocalDrawing` returns early when the drawing is absent
     rather than splicing the last unrelated drawing with `splice(-1, 1)`.
-  - Follow-up Brightfox issue #6 tracks the broken plugin/version update
-    routes (`/versions/update` updates the plugins table and `/plugins/update`
-    reports success when no row matched).
+- Brightfox issue #6 fixes:
+  - `PUT /plugins/update/:uuid` identifies the plugin from the route param and
+    Bearer JWT, validates `name`/`description` like `/plugins/new`, and returns
+    the generic `Plugin not found or not plugin owner` error when no owned row
+    matches.
+  - Versions are immutable: `/versions/update` returns `405 Method Not
+    Allowed`; changes require creating a new version through `/versions/new`.
+  - Removed the obsolete `versions.source` column/reference. Version source
+    remains stored in `routes/versions/pluginsources` files.
 - There is no protocol version negotiation between services. Deploy schema
   migrations and server changes in compatible order; see
   [database.md](database.md).
