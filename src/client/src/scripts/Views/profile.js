@@ -44,7 +44,6 @@ Anondraw.prototype.createProfileWithData = function createProfileWithData (data,
 
 	var main = layout.appendChild(document.createElement("div"));
 	main.className = "profile-main";
-	this.createProfileDrawings(data, main);
 	this.createProfileFeed(data, main);
 };
 
@@ -844,125 +843,6 @@ Anondraw.prototype.createProfileBio = function createProfileBio (data, container
 		content.appendChild(document.createTextNode(splitBio[k]));
 		if (k < splitBio.length - 1) content.appendChild(document.createElement("br"));
 	}
-};
-
-Anondraw.prototype.createProfileDrawings = function createProfileDrawings (data, container) {
-	var self = this;
-	var section = container.appendChild(document.createElement("section"));
-	section.className = "profile-drawings-section";
-
-	var heading = section.appendChild(document.createElement("h2"));
-	heading.className = "profile-section-heading";
-	heading.textContent = "Recent drawings";
-
-	var grid = section.appendChild(document.createElement("div"));
-	grid.className = "profile-drawings-grid";
-
-	var empty = section.appendChild(document.createElement("p"));
-	empty.className = "profile-drawings-empty";
-	empty.textContent = data.isSelf || this.account.id == data.id
-		? "No drawings shared yet. Share a selection to your feed and it will show up here."
-		: "No drawings shared yet.";
-	empty.style.display = "none";
-
-	var footer = section.appendChild(document.createElement("div"));
-	footer.className = "profile-drawings-footer";
-
-	var loadMore = footer.appendChild(document.createElement("button"));
-	loadMore.type = "button";
-	loadMore.className = "button profile-drawings-load-more";
-	loadMore.appendChild(document.createTextNode("Load more drawings"));
-	loadMore.style.display = "none";
-
-	var status = footer.appendChild(document.createElement("span"));
-	status.className = "profile-drawings-status";
-	status.setAttribute("role", "status");
-	status.setAttribute("aria-live", "polite");
-
-	var limit = 12;
-	var offset = 0;
-	var loading = false;
-	var loadToken = 0;
-	var hasMore = true;
-
-	function setStatus (message, isError) {
-		status.textContent = message || "";
-		status.className = "profile-drawings-status" + (isError ? " error" : "");
-	}
-
-	function createDrawingItem (post) {
-		var item = document.createElement("a");
-		item.className = "profile-drawing";
-		item.href = self.getUserImageUrl(post.image);
-		item.target = "_blank";
-		item.rel = "noopener";
-		var dateText = post.created ? new Date(post.created).toLocaleDateString() : "";
-		var kind = post.story ? (post.story.length > 120 ? post.story.slice(0, 117) + "..." : post.story) : "Drawing";
-		item.title = dateText ? dateText + " - " + kind : kind;
-		item.setAttribute("aria-label", "Open drawing" + (dateText ? " from " + dateText : ""));
-
-		var image = item.appendChild(document.createElement("img"));
-		image.src = self.getUserImageUrl(post.image);
-		image.alt = "Drawing by " + (post.last_username || data.last_username || ("User " + data.id));
-		image.loading = "lazy";
-
-		var meta = item.appendChild(document.createElement("span"));
-		meta.className = "profile-drawing-meta";
-		meta.textContent = dateText || "View drawing";
-		return item;
-	}
-
-	function load (reset) {
-		if (loading && !reset) return;
-		if (reset) {
-			offset = 0;
-			hasMore = true;
-			while (grid.firstChild) grid.removeChild(grid.firstChild);
-			loadMore.style.display = "none";
-			empty.style.display = "none";
-		}
-
-		loading = true;
-		loadMore.disabled = true;
-		setStatus("Loading drawings...", false);
-		var token = ++loadToken;
-		var requestOffset = offset;
-
-		self.account.getFeed({
-			scope: "profile",
-			userid: data.id,
-			offset: requestOffset,
-			limit: limit,
-			imagesOnly: true
-		}, function (err, response) {
-			if (token !== loadToken) return;
-			loading = false;
-			loadMore.disabled = false;
-
-			if (err || !response || response.error) {
-				setStatus(err || (response && response.error) || "Could not load drawings.", true);
-				return;
-			}
-
-			var posts = Array.isArray(response.posts) ? response.posts : [];
-			for (var k = 0; k < posts.length; k++) {
-				if (!posts[k] || !posts[k].image) continue;
-				grid.appendChild(createDrawingItem(posts[k]));
-			}
-
-			offset = requestOffset + posts.length;
-			hasMore = !!response.hasMore;
-			empty.style.display = offset === 0 ? "" : "none";
-			setStatus("", false);
-			loadMore.style.display = hasMore ? "inline-block" : "none";
-		});
-	}
-
-	loadMore.addEventListener("click", function () {
-		load(false);
-	});
-
-	load(true);
 };
 
 Anondraw.prototype.createProfileFeed = function createProfileFeed (data, container) {

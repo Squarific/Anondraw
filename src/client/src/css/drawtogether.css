@@ -1137,6 +1137,108 @@ input.paint-texttool {
   color:#fff;
 }
 
+.drawtogether-recent-drawings-button {
+  color:#ffd166;
+}
+
+.drawtogether-recent-drawings-button:hover {
+  color:#fff;
+}
+
+.recent-drawings-window {
+  width:min(28em, calc(100vw - 2em));
+  max-width:28em;
+}
+
+.recent-drawings-window .recent-drawings-content {
+  margin:0;
+  padding:0.85em;
+  background:#eef2f5;
+  color:#233445;
+  max-height:min(70vh, 34em);
+}
+
+.recent-drawings-summary {
+  margin:0 0 0.35em;
+  color:#233445;
+  font-weight:700;
+}
+
+.recent-drawings-note {
+  margin:0 0 0.75em;
+  color:#556779;
+  font-size:0.85em;
+  line-height:1.35;
+}
+
+.recent-drawings-list {
+  display:flex;
+  flex-direction:column;
+  gap:0.55em;
+}
+
+.recent-drawing-location {
+  display:flex;
+  align-items:center;
+  gap:0.75em;
+  width:100%;
+  padding:0.55em;
+  border:1px solid rgba(35, 52, 69, 0.15);
+  border-radius:0.4em;
+  background:#fff;
+  color:#233445;
+  text-align:left;
+  cursor:pointer;
+  font:inherit;
+}
+
+.recent-drawing-location:hover,
+.recent-drawing-location.active {
+  border-color:#456789;
+  background:#f7fbff;
+  box-shadow:0 0 0 2px rgba(69, 103, 137, 0.16);
+}
+
+.recent-drawing-preview {
+  display:block;
+  flex:0 0 auto;
+  width:6.5em;
+  height:6.5em;
+  border:1px solid rgba(35, 52, 69, 0.15);
+  border-radius:0.3em;
+  background:#fff;
+}
+
+.recent-drawing-location-info {
+  display:flex;
+  flex-direction:column;
+  gap:0.2em;
+  min-width:0;
+}
+
+.recent-drawing-location-title {
+  color:#233445;
+  font-weight:700;
+}
+
+.recent-drawing-location-meta {
+  color:#556779;
+  font-size:0.82em;
+}
+
+.recent-drawing-location-hint {
+  color:#456789;
+  font-size:0.82em;
+  font-weight:700;
+}
+
+@media (max-width: 750px) {
+  .recent-drawing-preview {
+    width:5em;
+    height:5em;
+  }
+}
+
 .drawtogether-ink-container {
   position:relative;
   margin:0.2em;

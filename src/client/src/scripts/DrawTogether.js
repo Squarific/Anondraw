@@ -124,6 +124,14 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.editHistoryTimeout = null;
 	this.editRedoStack = [];
 	this.playerListUpdateFrame = null;
+	this.recentDrawings = new RecentDrawingsStore();
+	this.recentDrawingsWindow = null;
+	this.recentDrawingsContent = null;
+	this.recentDrawingsPanelPlayerId = null;
+	this.recentDrawingsClusters = [];
+	this.recentDrawingActiveClusterIndex = -1;
+	this.recentDrawingsPanelRefreshTimeout = null;
+	this.lastRecentDrawingsTick = 0;
 	this.boundDrawLoop = this.drawLoop.bind(this);
 
 	this.selectionActionBar = null;
@@ -200,6 +208,7 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 			this.closeSettingsWindow();
 			this.closeKeybindingsWindow();
 			this.closeStatusWindow();
+			this.closeRecentDrawingsPanel();
 		}
 	}.bind(this));
 
@@ -480,6 +489,9 @@ DrawTogether.prototype.drawLoop = function drawLoop() {
 		this.userCtx.clearRect(0, 0, this.userCtx.canvas.width, this.userCtx.canvas.height);
 		this.needsClear = false;
 	}
+
+	this.tickRecentDrawings();
+	this.drawRecentDrawingHighlights(this.userCtx);
 
 	for (var k = 0; k < this.playerList.length; k++) {
 		var player = this.playerList[k];
@@ -1315,6 +1327,7 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 			time: Date.now(),
 			amountToKeep: typeof amountToKeep === "number" ? amountToKeep : 0
 		};
+		self.recordRecentPublicDrawings();
 		self.paint.finalizeAll(amountToKeep);
 		self.updateEditHistoryUI();
 		if (self.isStatusWindowOpen()) self.renderStatusWindow();
@@ -1323,6 +1336,7 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 	this.network.on("clear", function () {
 		self.paint.clear();
 		self.resetEditHistory();
+		self.clearRecentDrawings();
 	});
 
 	this.network.on("layers", function (layers) {
@@ -1339,6 +1353,7 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 	this.network.on("drawing", function (data) {
 		var drawing = self.decodeDrawings([data.drawing])[0];
 		self.paint.addPublicDrawing(drawing);
+		self.recordRecentDrawing(data.socketid, drawing, Date.now());
 		self.setPlayerPosition(data.socketid, [drawing.x, drawing.y], Date.now());
 		self.noteOwnEditAdded(data.socketid);
 	});
@@ -1359,11 +1374,14 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 	});
 
 	this.network.on("ep", function (id) {
+		var path = self.paint.paths[id];
 		self.paint.finalizePath(id);
+		if (path) self.recordRecentDrawing(id, path, Date.now());
 	});
 
 	this.network.on("pp", function (id, point) {
 		self.paint.addPathPoint(id, point);
+		if (self.paint.paths[id]) self.recordRecentDrawing(id, self.paint.paths[id], Date.now());
 		self.setPlayerPosition(id, point, Date.now());
 	});
 
@@ -1371,6 +1389,7 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 		for (var id in paths) {
 			paths[id].color = tinycolor(paths[id].color);
 			self.paint.addPath(id, paths[id]);
+			if (self.paint.paths[id]) self.recordRecentDrawing(id, self.paint.paths[id], Date.now());
 		}
 	});
 
@@ -1431,6 +1450,7 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 			}
 		}
 
+		self.removeRecentDrawingsForPlayer(player.id);
 		self.updatePlayerList();
 	});
 
@@ -1450,10 +1470,12 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 
 	this.network.on("undodrawings", function (id, all) {
 		self.handleUndoDrawings(id, all);
+		self.handleRecentDrawingsUndo(id, all);
 	});
 
 	this.network.on("redodrawings", function (id, drawing) {
 		self.handleRedoDrawings(id, drawing);
+		if (drawing) self.recordRecentDrawing(id, drawing, Date.now());
 	});
 
 	this.network.on("reputation", function (player) {
@@ -1785,6 +1807,7 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 				targetX === spawn[0] && targetY === spawn[1];
 			this.paint.changeTool("grab");
 			this.paint.addPublicDrawings(this.decodeDrawings(drawings));
+			this.recordRecentPublicDrawings();
 			this.updateEditHistoryUI();
 			this.chat.addJoinMarker(room + number, this.requestRoomChatHistory.bind(this));
 			this.chat.addMessage("Invite people", "https://www.anondraw.com/#" + room + number);
@@ -2302,6 +2325,7 @@ DrawTogether.prototype.setRoom = function setRoom(room) {
 	this.publicFavoritesError = null;
 	this.roomInput.value = room;
 	this.clearTeleportHistory();
+	this.clearRecentDrawings();
 
 	if (this.publicListContainer) {
 		this.renderPublicList();
@@ -2835,6 +2859,335 @@ DrawTogether.prototype.upvotePlayer = function upvotePlayer(playerid) {
 	}.bind(this));
 };
 
+DrawTogether.prototype.recordRecentDrawing = function recordRecentDrawing(socketId, drawing, time) {
+	if (!this.recentDrawings || socketId === undefined || socketId === null || socketId === "") return;
+	if (!drawing || drawing.erase) return;
+	var now = typeof time === "number" ? time : Date.now();
+	var hadRecent = this.recentDrawings.has(socketId, now);
+	var entry = this.recentDrawings.record(socketId, drawing, now);
+	if (!entry) return;
+	if (!hadRecent) this.schedulePlayerListUpdate();
+	if (this.recentDrawingsPanelPlayerId !== null &&
+	    String(this.recentDrawingsPanelPlayerId) === String(socketId)) {
+		this.scheduleRecentDrawingsPanelRefresh();
+	}
+};
+
+DrawTogether.prototype.recordRecentPublicDrawings = function recordRecentPublicDrawings() {
+	if (!this.recentDrawings || !this.paint || !Array.isArray(this.paint.publicdrawings)) return;
+	var now = Date.now();
+	var changed = false;
+	for (var k = 0; k < this.paint.publicdrawings.length; k++) {
+		var drawing = this.paint.publicdrawings[k];
+		if (!drawing || drawing.erase) continue;
+		var ownerId = RecentDrawings.getOwnerId(drawing);
+		if (!ownerId) continue;
+		var hadRecent = this.recentDrawings.has(ownerId, now);
+		var entry = this.recentDrawings.record(ownerId, drawing, now);
+		if (entry && !hadRecent) changed = true;
+		if (entry && this.recentDrawingsPanelPlayerId !== null &&
+		    String(this.recentDrawingsPanelPlayerId) === String(ownerId)) {
+			this.scheduleRecentDrawingsPanelRefresh();
+		}
+	}
+	if (changed) this.schedulePlayerListUpdate();
+};
+
+DrawTogether.prototype.clearRecentDrawings = function clearRecentDrawings() {
+	if (this.recentDrawings) this.recentDrawings.clear();
+	this.closeRecentDrawingsPanel();
+	this.recentDrawingsClusters = [];
+	this.recentDrawingActiveClusterIndex = -1;
+};
+
+DrawTogether.prototype.removeRecentDrawingsForPlayer = function removeRecentDrawingsForPlayer(socketId) {
+	var hadRecent = false;
+	if (this.recentDrawings) {
+		hadRecent = this.recentDrawings.has(socketId, Date.now());
+		this.recentDrawings.removePlayer(socketId);
+	}
+	if (this.recentDrawingsPanelPlayerId !== null &&
+	    String(this.recentDrawingsPanelPlayerId) === String(socketId)) {
+		this.closeRecentDrawingsPanel();
+	}
+	if (hadRecent) this.schedulePlayerListUpdate();
+};
+
+DrawTogether.prototype.handleRecentDrawingsUndo = function handleRecentDrawingsUndo(socketId, all) {
+	if (!this.recentDrawings) return;
+	this.recentDrawings.removeUndo(socketId, all);
+	if (this.recentDrawingsPanelPlayerId !== null &&
+	    String(this.recentDrawingsPanelPlayerId) === String(socketId)) {
+		this.scheduleRecentDrawingsPanelRefresh();
+	}
+	if (!this.recentDrawings.has(socketId, Date.now())) this.schedulePlayerListUpdate();
+};
+
+DrawTogether.prototype.formatRecentDrawingAge = function formatRecentDrawingAge(time) {
+	var seconds = Math.max(0, Math.floor((Date.now() - (time || 0)) / 1000));
+	if (seconds < 15) return "just now";
+	if (seconds < 60) return seconds + "s ago";
+	var minutes = Math.floor(seconds / 60);
+	if (minutes < 60) return minutes + "m ago";
+	var hours = Math.floor(minutes / 60);
+	return hours + "h ago";
+};
+
+DrawTogether.prototype.closeRecentDrawingsPanel = function closeRecentDrawingsPanel() {
+	if (this.recentDrawingsPanelRefreshTimeout) {
+		clearTimeout(this.recentDrawingsPanelRefreshTimeout);
+		this.recentDrawingsPanelRefreshTimeout = null;
+	}
+	var wasOpen = !!(this.recentDrawingsWindow || this.recentDrawingsPanelPlayerId !== null);
+	if (this.recentDrawingsWindow && this.recentDrawingsWindow.parentNode) {
+		this.recentDrawingsWindow.parentNode.removeChild(this.recentDrawingsWindow);
+	}
+	this.recentDrawingsWindow = null;
+	this.recentDrawingsContent = null;
+	this.recentDrawingsPanelPlayerId = null;
+	this.recentDrawingsClusters = [];
+	this.recentDrawingActiveClusterIndex = -1;
+	this.recentDrawingLocationButtons = null;
+	if (wasOpen) this.schedulePlayerListUpdate();
+};
+
+DrawTogether.prototype.toggleRecentDrawingsPanel = function toggleRecentDrawingsPanel(playerId) {
+	if (!this.recentDrawings || !this.recentDrawings.has(playerId, Date.now())) {
+		this.displayMessage("This player hasn't drawn anything recently.");
+		return;
+	}
+	if (this.recentDrawingsPanelPlayerId !== null &&
+	    String(this.recentDrawingsPanelPlayerId) === String(playerId)) {
+		this.closeRecentDrawingsPanel();
+		return;
+	}
+	this.openRecentDrawingsPanel(playerId);
+};
+
+DrawTogether.prototype.openRecentDrawingsPanel = function openRecentDrawingsPanel(playerId) {
+	var player = this.playerFromId(playerId);
+	if (!player) return;
+	this.closeRecentDrawingsPanel();
+	this.recentDrawingsPanelPlayerId = playerId;
+	this.recentDrawingsWindow = this.gui.createWindow({
+		title: "Recent drawings - " + this.getDisplayName(player),
+		onclose: function () {
+			this.closeRecentDrawingsPanel();
+		}.bind(this)
+	});
+	this.recentDrawingsWindow.classList.add("recent-drawings-window");
+	this.recentDrawingsContent = this.recentDrawingsWindow.appendChild(document.createElement("div"));
+	this.recentDrawingsContent.className = "content recent-drawings-content";
+	this.renderRecentDrawingsPanel();
+	this.schedulePlayerListUpdate();
+};
+
+DrawTogether.prototype.scheduleRecentDrawingsPanelRefresh = function scheduleRecentDrawingsPanelRefresh() {
+	if (this.recentDrawingsPanelRefreshTimeout) return;
+	if (!this.recentDrawingsPanelPlayerId) return;
+	this.recentDrawingsPanelRefreshTimeout = setTimeout(function () {
+		this.recentDrawingsPanelRefreshTimeout = null;
+		if (!this.recentDrawingsPanelPlayerId || !this.recentDrawingsWindow) return;
+		this.renderRecentDrawingsPanel();
+	}.bind(this), 300);
+};
+
+DrawTogether.prototype.renderRecentDrawingsPanel = function renderRecentDrawingsPanel() {
+	if (!this.recentDrawingsWindow || !this.recentDrawingsContent) return;
+	var player = this.playerFromId(this.recentDrawingsPanelPlayerId);
+	if (!player) {
+		this.closeRecentDrawingsPanel();
+		return;
+	}
+	var now = Date.now();
+	var entries = this.recentDrawings ? this.recentDrawings.getEntries(player.id, now) : [];
+	if (!entries.length) {
+		this.closeRecentDrawingsPanel();
+		return;
+	}
+
+	var displayName = this.getDisplayName(player);
+	var titleContainer = this.recentDrawingsWindow.children && this.recentDrawingsWindow.children[0];
+	var titleNode = titleContainer && titleContainer.children && titleContainer.children[0];
+	if (titleNode) titleNode.textContent = "Recent drawings - " + displayName;
+
+	var clusters = RecentDrawings.clusterEntries(entries, RecentDrawings.CLUSTER_GAP);
+	this.recentDrawingsClusters = clusters;
+	if (this.recentDrawingActiveClusterIndex >= clusters.length) this.recentDrawingActiveClusterIndex = -1;
+	this.recentDrawingLocationButtons = [];
+
+	var content = this.recentDrawingsContent;
+	while (content.firstChild) content.removeChild(content.firstChild);
+
+	var summary = content.appendChild(document.createElement("p"));
+	summary.className = "recent-drawings-summary";
+	summary.textContent = displayName + " recently drew " + entries.length + " mark" + (entries.length === 1 ? "" : "s") +
+		" in " + clusters.length + " location" + (clusters.length === 1 ? "" : "s") + ".";
+
+	var note = content.appendChild(document.createElement("p"));
+	note.className = "recent-drawings-note";
+	note.textContent = "Highlighted on the canvas. Jumping pans at your current zoom, so far-apart locations are visited one at a time without loading extra chunks.";
+
+	var list = content.appendChild(document.createElement("div"));
+	list.className = "recent-drawings-list";
+
+	for (var k = 0; k < clusters.length; k++) {
+		(function (index, cluster) {
+			var item = list.appendChild(document.createElement("button"));
+			item.type = "button";
+			item.className = "recent-drawing-location" + (index === this.recentDrawingActiveClusterIndex ? " active" : "");
+			item.setAttribute("aria-label", "Jump to recent drawing location " + (index + 1));
+
+			var preview = item.appendChild(document.createElement("canvas"));
+			preview.className = "recent-drawing-preview";
+			preview.width = 128;
+			preview.height = 128;
+			RecentDrawings.renderPreview(preview, this.paint, cluster.entries, cluster.bounds);
+
+			var info = item.appendChild(document.createElement("span"));
+			info.className = "recent-drawing-location-info";
+
+			var heading = info.appendChild(document.createElement("span"));
+			heading.className = "recent-drawing-location-title";
+			heading.textContent = "Location " + (index + 1) + (clusters.length > 1 ? " of " + clusters.length : "");
+
+			var meta = info.appendChild(document.createElement("span"));
+			meta.className = "recent-drawing-location-meta";
+			var center = cluster.center || RecentDrawings.getBoundsCenter(cluster.bounds);
+			meta.textContent = cluster.count + " mark" + (cluster.count === 1 ? "" : "s") + " \u00b7 last " +
+				this.formatRecentDrawingAge(cluster.lastTime) + " \u00b7 (" + Math.round(center[0]) + ", " + Math.round(center[1]) + ")";
+
+			var hint = info.appendChild(document.createElement("span"));
+			hint.className = "recent-drawing-location-hint";
+			hint.textContent = "Jump to this location";
+
+			item.addEventListener("click", function (event) {
+				if (event && typeof event.preventDefault === "function") event.preventDefault();
+				this.jumpToRecentDrawingCluster(index);
+			}.bind(this));
+
+			this.recentDrawingLocationButtons.push(item);
+		}).call(this, k, clusters[k]);
+	}
+};
+
+DrawTogether.prototype.jumpToRecentDrawingCluster = function jumpToRecentDrawingCluster(index) {
+	var cluster = this.recentDrawingsClusters && this.recentDrawingsClusters[index];
+	if (!cluster || !cluster.bounds || !this.paint) return;
+	this.recentDrawingActiveClusterIndex = index;
+	if (this.recentDrawingLocationButtons) {
+		for (var k = 0; k < this.recentDrawingLocationButtons.length; k++) {
+			this.recentDrawingLocationButtons[k].classList.toggle("active", k === index);
+		}
+	}
+	var center = cluster.center || RecentDrawings.getBoundsCenter(cluster.bounds);
+	this.moveQueue.length = 0;
+	this.handleGotoAndCenter(center[0], center[1]);
+};
+
+DrawTogether.prototype.tickRecentDrawings = function tickRecentDrawings() {
+	var now = Date.now();
+	if (now - this.lastRecentDrawingsTick < 5000) return;
+	this.lastRecentDrawingsTick = now;
+	if (!this.recentDrawings) return;
+	var changed = this.recentDrawings.prune(now);
+	if (changed) {
+		this.schedulePlayerListUpdate();
+		if (this.recentDrawingsPanelPlayerId !== null) {
+			var entries = this.recentDrawings.getEntries(this.recentDrawingsPanelPlayerId, now);
+			if (!entries.length) {
+				this.closeRecentDrawingsPanel();
+			} else {
+				this.scheduleRecentDrawingsPanelRefresh();
+			}
+		}
+	}
+	if (this.recentDrawingsPanelPlayerId !== null && !this.playerFromId(this.recentDrawingsPanelPlayerId)) {
+		this.closeRecentDrawingsPanel();
+	}
+};
+
+DrawTogether.prototype.drawRecentDrawingHighlights = function drawRecentDrawingHighlights(context) {
+	if (!context || !this.recentDrawingsWindow || this.recentDrawingsPanelPlayerId === null) return;
+	if (!this.paint || !this.paint.public || !this.recentDrawingsClusters || !this.recentDrawingsClusters.length) return;
+	var view = this.paint.public;
+	var left = context.canvas && typeof context.canvas.leftTopX === "number" ? context.canvas.leftTopX : view.leftTopX;
+	var top = context.canvas && typeof context.canvas.leftTopY === "number" ? context.canvas.leftTopY : view.leftTopY;
+	var zoom = view.zoom;
+	var canvasWidth = context.canvas.width;
+	var canvasHeight = context.canvas.height;
+	var player = this.playerFromId(this.recentDrawingsPanelPlayerId);
+	var displayName = player ? this.getDisplayName(player) : "Player";
+
+	for (var k = 0; k < this.recentDrawingsClusters.length; k++) {
+		var cluster = this.recentDrawingsClusters[k];
+		var bounds = cluster && cluster.bounds;
+		if (!bounds) continue;
+		var x0 = (bounds.minX - left) * zoom - 4;
+		var y0 = (bounds.minY - top) * zoom - 4;
+		var x1 = (bounds.maxX - left) * zoom + 4;
+		var y1 = (bounds.maxY - top) * zoom + 4;
+		if (x1 - x0 < 10) {
+			var midX = (x0 + x1) / 2;
+			x0 = midX - 5;
+			x1 = midX + 5;
+		}
+		if (y1 - y0 < 10) {
+			var midY = (y0 + y1) / 2;
+			y0 = midY - 5;
+			y1 = midY + 5;
+		}
+		if (x1 < 0 || y1 < 0 || x0 > canvasWidth || y0 > canvasHeight) continue;
+		if (x0 < 0) x0 = 0;
+		if (y0 < 0) y0 = 0;
+		if (x1 > canvasWidth) x1 = canvasWidth;
+		if (y1 > canvasHeight) y1 = canvasHeight;
+
+		var active = k === this.recentDrawingActiveClusterIndex;
+		var label = displayName;
+		if (this.recentDrawingsClusters.length > 1) label += " \u00b7 Location " + (k + 1);
+		if (cluster.count > 1) label += " \u00b7 " + cluster.count + " marks";
+
+		context.save();
+		context.font = "12px monospace";
+		var textWidth = context.measureText(label).width;
+		var labelWidth = Math.ceil(textWidth) + 12;
+		var labelHeight = 20;
+		var labelX = Math.max(4, Math.min(canvasWidth - labelWidth - 4, x0));
+		var labelY = y0 - labelHeight - 4;
+		if (labelY < 4) labelY = Math.min(canvasHeight - labelHeight - 4, y1 + 4);
+		if (labelY < 4) labelY = 4;
+
+		this.addCursorOverlayDirtyRect(
+			Math.min(x0 - 4, labelX - 2),
+			Math.min(y0 - 4, labelY - 2),
+			Math.max(x1 + 4, labelX + labelWidth + 2),
+			Math.max(y1 + 4, labelY + labelHeight + 2)
+		);
+
+		context.lineWidth = active ? 3 : 2;
+		context.strokeStyle = "rgba(12, 22, 32, 0.9)";
+		context.setLineDash([]);
+		context.strokeRect(x0, y0, x1 - x0, y1 - y0);
+		context.lineWidth = active ? 2.5 : 1.5;
+		context.strokeStyle = active ? "#ffd166" : "#8ee7ff";
+		if (active) context.setLineDash([]);
+		else context.setLineDash([8, 5]);
+		context.strokeRect(x0, y0, x1 - x0, y1 - y0);
+		context.setLineDash([]);
+
+		context.fillStyle = "rgba(16, 27, 38, 0.9)";
+		context.fillRect(labelX, labelY, labelWidth, labelHeight);
+		context.lineWidth = 1;
+		context.strokeStyle = active ? "#ffd166" : "#8ee7ff";
+		context.strokeRect(labelX + 0.5, labelY + 0.5, labelWidth - 1, labelHeight - 1);
+		context.fillStyle = "#ffffff";
+		context.textBaseline = "middle";
+		context.fillText(label, labelX + 6, labelY + labelHeight / 2 + 0.5);
+		context.restore();
+	}
+};
+
 DrawTogether.prototype.createPlayerProfileLink = function createPlayerProfileLink(player) {
 	return UserProfileLink.create(
 		player.userid,
@@ -2967,6 +3320,20 @@ DrawTogether.prototype.createPlayerDom = function createPlayerDom(player) {
 		}.bind(this, player.userid));
 	}
 
+	var recentButton = null;
+	var recentCount = this.recentDrawings ? this.recentDrawings.getEntries(player.id, Date.now()).length : 0;
+	if (recentCount > 0) {
+		recentButton = document.createElement("span");
+		recentButton.className = "drawtogether-player-button drawtogether-recent-drawings-button fa fa-paint-brush" +
+			(String(this.recentDrawingsPanelPlayerId) === String(player.id) ? " drawtogether-activated" : "");
+		recentButton.title = "Show recent drawings (" + recentCount + ")";
+		recentButton.setAttribute("aria-label", "Show recent drawings by " + this.getDisplayName(player));
+		recentButton.addEventListener("click", function (playerid, event) {
+			if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+			this.toggleRecentDrawingsPanel(playerid);
+		}.bind(this, player.id));
+	}
+
 	if (this.reputation >= this.KICKBAN_MIN_REP) {
 		var kickbanButton = document.createElement("span");
 		kickbanButton.className = "drawtogether-player-button drawtogether-kickban-button fa fa-trash";
@@ -3014,6 +3381,9 @@ DrawTogether.prototype.createPlayerDom = function createPlayerDom(player) {
 
 	if (messageButton)
 		playerDom.appendChild(messageButton);
+
+	if (recentButton)
+		playerDom.appendChild(recentButton);
 
 	playerDom.appendChild(nameText);
 
@@ -3409,8 +3779,10 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	}.bind(this));
 
 	this.paint.addEventListener("enduserpath", function (event) {
+		var localPath = this.paint.localUserPaths[this.paint.localUserPaths.length - 1];
 		this.network.socket.emit("ep", function (id, success) {
 			event.removePath(success, id);
+			if (success && localPath) this.recordRecentDrawing(id, localPath, Date.now());
 			this.lastPathPoint = undefined;
 			this.updateEditHistoryUI();
 		}.bind(this));

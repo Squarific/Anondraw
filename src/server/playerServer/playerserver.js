@@ -500,8 +500,7 @@ var server = https.createServer(options, function (req, res) {
 			userid: parsePositiveInt(parsedUrl.query.userid),
 			viewerId: feedViewer ? feedViewer.id : null,
 			limit: parsedUrl.query.limit,
-			offset: parsedUrl.query.offset,
-			imagesOnly: parsedUrl.query.imagesOnly === "1" || parsedUrl.query.imagesOnly === "true"
+			offset: parsedUrl.query.offset
 		}, function (err, data) {
 			res.end(JSON.stringify({
 				error: err,
