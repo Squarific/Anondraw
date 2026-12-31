@@ -81,11 +81,13 @@ Account.prototype.getContestEntries = function getContestEntries(callback) {
 		this.parseData.bind(this, callback));
 };
 
-Account.prototype.searchUsers = function searchUsers(query, callback) {
-	this.request("/searchusers", {
+Account.prototype.searchUsers = function searchUsers(query, callback, limit) {
+	var params = {
 		uKey: this.uKey,
 		query: query
-	}, this.parseData.bind(this, callback));
+	};
+	if (limit) params.limit = limit;
+	this.request("/searchusers", params, this.parseData.bind(this, callback));
 };
 
 Account.prototype.getAllEntries = function getAllEntries(params, callback) {

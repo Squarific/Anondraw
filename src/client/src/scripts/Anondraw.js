@@ -56,6 +56,14 @@ Anondraw.prototype.createSideMenu = function createSideMenu () {
 			navigo: true
 		},
 		{
+			icon: "search",
+			text: "Search users",
+			shortText: "Search",
+			href: "/search",
+			navigo: true,
+			mobileOverflow: true
+		},
+		{
 			icon: "commenting",
 			text: "Private Messages",
 			shortText: "Messages",
@@ -231,6 +239,11 @@ Anondraw.prototype.createRouter = function createRouter () {
 	.on('/gallery*', function () {
 		this.setContent(this.createPublicFeed());
 		ga('set', 'page', '/gallery');
+		ga('send', 'pageview');
+	}.bind(this))
+	.on('/search*', function () {
+		this.setContent(this.createUserSearchPage());
+		ga('set', 'page', '/search');
 		ga('send', 'pageview');
 	}.bind(this))
 	.on('/profile/:id', function (params) {

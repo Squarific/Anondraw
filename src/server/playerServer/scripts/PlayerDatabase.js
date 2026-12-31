@@ -101,13 +101,50 @@ PlayerDatabase.prototype.getName = function getName(id, callback) {
 	});
 };
 
-PlayerDatabase.prototype.searchUsers = function searchUsers(query, callback) {
-	this.database.query(
-		"SELECT id, last_username FROM users WHERE last_username IS NOT NULL AND LOCATE(?, last_username) > 0 " +
-		"ORDER BY (last_username = ?) DESC, CHAR_LENGTH(last_username) ASC, last_username ASC LIMIT 10",
-		[query, query],
-		callback
-	);
+PlayerDatabase.prototype.searchUsers = function searchUsers(query, limit, callback) {
+	if (typeof limit === "function") {
+		callback = limit;
+		limit = 10;
+	}
+
+	var parsedLimit = parseInt(limit, 10);
+	if (!isFinite(parsedLimit) || parsedLimit < 1) parsedLimit = 10;
+	if (parsedLimit > 50) parsedLimit = 50;
+
+	var sql, args;
+	if (!query) {
+		sql = "SELECT u.id, u.last_username, COALESCE(SUM(r.weight), 0) AS reputation " +
+			"FROM users u LEFT JOIN reputations r ON r.to_id = u.id " +
+			"WHERE u.last_username IS NOT NULL AND u.last_username <> '' " +
+			"GROUP BY u.id, u.last_username " +
+			"ORDER BY reputation DESC, u.last_username ASC LIMIT ?";
+		args = [parsedLimit];
+	} else {
+		sql = "SELECT u.id, u.last_username, COALESCE(SUM(r.weight), 0) AS reputation " +
+			"FROM users u LEFT JOIN reputations r ON r.to_id = u.id " +
+			"WHERE u.last_username IS NOT NULL AND LOCATE(?, u.last_username) > 0 " +
+			"GROUP BY u.id, u.last_username " +
+			"ORDER BY (u.last_username = ?) DESC, reputation DESC, CHAR_LENGTH(u.last_username) ASC, u.last_username ASC LIMIT ?";
+		args = [query, query, parsedLimit];
+	}
+
+	this.database.query(sql, args, function (err, rows) {
+		if (err) {
+			callback(err);
+			return;
+		}
+
+		var users = [];
+		rows = rows || [];
+		for (var k = 0; k < rows.length; k++) {
+			users.push({
+				id: rows[k].id,
+				last_username: rows[k].last_username,
+				reputation: Number(rows[k].reputation) || 0
+			});
+		}
+		callback(null, users);
+	});
 };
 
 PlayerDatabase.prototype.getContestUsers = function getContestUsers(userids, callback) {

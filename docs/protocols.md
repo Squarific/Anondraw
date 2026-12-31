@@ -557,8 +557,11 @@ Important behavior documented in the schema audit:
   `/getContestEntries` hides the voter's own entries and `/vote` rejects votes
   for entries owned by or linked to the voter.
 - Contest teams use a server-side account picker:
-  - `/searchusers?uKey=...&query=...` requires a logged-in session and returns
-    up to 10 matching `{id, last_username}` users.
+  - `/searchusers?query=...` is public and returns up to `limit` users (default
+    10, max 50) as `{id, last_username, reputation}`. An empty or under-2-character
+    query returns the highest-reputation users first (`reputation DESC, username
+    ASC`); longer queries return matching users ordered by exact username match,
+    reputation, then username.
   - `/entercontest` accepts `ownerSocial`, registered teammate arrays
     `memberUserIds`/`memberUserSocials`, and optional external guest arrays
     `names`/`socials`. Missing profile URLs default to
