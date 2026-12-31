@@ -205,3 +205,19 @@ test("schedulePlayerListUpdate coalesces player list DOM rebuilds", function () 
 	assert.equal(updates, 1);
 	assert.equal(dt.playerListUpdateFrame, null);
 });
+
+test("path point denials include spawn-area response objects", function () {
+	const { DrawTogether } = loadDrawTogether();
+	const dt = Object.create(DrawTogether.prototype);
+	assert.equal(dt.isPathPointResponseDenied(true), false);
+	assert.equal(dt.isPathPointResponseDenied({ isAllowed: true }), false);
+	assert.equal(dt.isPathPointResponseDenied(false), true);
+	assert.equal(dt.isPathPointResponseDenied(undefined), true);
+	assert.equal(dt.isPathPointResponseDenied({ isAllowed: false, regionid: 1 }), true);
+	assert.equal(dt.isPathPointResponseDenied({
+		inSpawnArea: true,
+		oldSpawn: false,
+		currentSpawn: false,
+		inNextSpawn: false
+	}), true);
+});

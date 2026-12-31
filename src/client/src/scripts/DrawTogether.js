@@ -4554,6 +4554,14 @@ DrawTogether.prototype.toggleAnimationManager = function toggleAnimationManager(
 	}
 };
 
+DrawTogether.prototype.isPathPointResponseDenied = function isPathPointResponseDenied(success) {
+	if (!success) return true;
+	if (typeof success === "object") {
+		return success.isAllowed === false || success.inSpawnArea === true;
+	}
+	return false;
+};
+
 DrawTogether.prototype.handlePaintUserPathPoint = function handlePaintUserPathPoint(event) {
 	if ((this.current_room.indexOf("game_") === 0 ||
 		this.current_room.indexOf("private_game_") === 0) &&
@@ -4607,7 +4615,7 @@ DrawTogether.prototype.handlePaintUserPathPoint = function handlePaintUserPathPo
 	this.network.socket.emit("pp", event.point, timeoutCallback(function (success, timeOut) {
 
 
-		var denied = !success || (typeof success === "object" ? success.isAllowed === false : !success);
+		var denied = this.isPathPointResponseDenied(success);
 		if (denied) {
 			event.removePathPoint();
 
