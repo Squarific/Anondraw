@@ -554,6 +554,12 @@ lastMessage, lastSend, lastFromSelf}`. The message page uses the one-line
 `lastMessage` preview in the conversation list and moves a conversation to the
 top when sending a new message from it.
 
+The collaboration client checks `/getmessagelist` for unread conversations when
+opening the collab view, after account changes, and when the private-message
+socket receives a new message. If any conversation is unread it shows a
+dismissible warning banner with an **Open messages** action linking to
+`/messages`.
+
 Important behavior documented in the schema audit:
 
 - Feed posts/comments are soft-deleted with a timestamp, kept for moderation,

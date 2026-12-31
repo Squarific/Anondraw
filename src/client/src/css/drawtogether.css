@@ -388,6 +388,70 @@ input.paint-texttool {
   }
 }
 
+.drawtogether-pm-warning {
+  display:none;
+  position:fixed;
+  left:50%;
+  top:3.5em;
+  transform:translateX(-50%);
+  max-width:calc(100% - 1em);
+  box-sizing:border-box;
+  align-items:center;
+  gap:.6em;
+  padding:.55em .75em;
+  background:#1f4e78;
+  color:#fff;
+  border:1px solid #9cc5eb;
+  border-radius:.35em;
+  box-shadow:0 .15em .6em rgba(0, 0, 0, 0.4);
+  font-family:"Noto Sans", sans-serif;
+  font-size:1em;
+  line-height:1.35;
+  z-index:1400;
+}
+
+.drawtogether-pm-warning-text {
+  flex:1 1 auto;
+}
+
+.drawtogether-pm-warning button {
+  cursor:pointer;
+  border:0;
+  border-radius:.25em;
+  padding:.35em .6em;
+  font:inherit;
+}
+
+.drawtogether-pm-warning-open {
+  background:#fff;
+  color:#173a5c;
+  font-weight:700;
+  white-space:nowrap;
+}
+
+.drawtogether-pm-warning-open:hover {
+  background:#dcecff;
+}
+
+.drawtogether-pm-warning-dismiss {
+  background:transparent;
+  color:#fff;
+  font-size:1.25em;
+  line-height:1;
+  padding:.15em .35em;
+}
+
+.drawtogether-pm-warning-dismiss:hover {
+  background:rgba(255, 255, 255, 0.15);
+}
+
+@media (max-width: 750px) {
+  .drawtogether-pm-warning {
+    top:3.25em;
+    font-size:.9em;
+  }
+}
+
 /**
  * View for mode selection
  */

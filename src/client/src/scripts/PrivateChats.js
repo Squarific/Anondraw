@@ -2,6 +2,8 @@ function PrivateChats (container, server, account, messages) {
 	this.container = container;
 	this.account = account;
 	this.messages = messages;
+	this.onNewMessage = null;
+	this.onAccountChange = null;
 	
 	this.gui = new Gui(this.container);
 	this.socket = io(server, { transports: ['websocket'] });
@@ -39,6 +41,7 @@ PrivateChats.prototype.bindSocketListeners = function bindSocketListeners () {
 		}
 	
 		this.addMessage(fromId, true, sendDate, message);
+		if (typeof this.onNewMessage === "function") this.onNewMessage(fromId, message);
 
 		if (typeof Notification !== "undefined") {
 			if (Notification.permission !== "granted")
@@ -55,7 +58,29 @@ PrivateChats.prototype.bindSocketListeners = function bindSocketListeners () {
 	this.socket.emit("listen", this.account.uKey);
 	this.account.addEventListener("change", function () {
 		this.socket.emit("listen", this.account.uKey);
+		if (typeof this.onAccountChange === "function") this.onAccountChange();
 	}.bind(this));
+};
+
+PrivateChats.prototype.getUnreadCount = function getUnreadCount (callback) {
+	if (typeof callback !== "function") callback = function () {};
+	if (!this.account || !this.account.uKey) {
+		callback(null, 0);
+		return;
+	}
+
+	this.messages.getMessageList(function (err, data) {
+		if (err || !data || !Array.isArray(data.list)) {
+			callback(err || "Could not check unread private messages.", 0);
+			return;
+		}
+
+		var count = 0;
+		for (var k = 0; k < data.list.length; k++) {
+			if (!data.list[k].isRead) count++;
+		}
+		callback(null, count);
+	});
 };
 
 /*

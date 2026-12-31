@@ -147,6 +147,7 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 
 	// Initialize the dom elements
 	this.initDom();
+	this.setupPrivateMessageWarning();
 	if (window.AnonMods) {
 		window.AnonMods.init(this, { sourceBase: this.settings.brightfoxServer + "/sources/" });
 	}
@@ -1905,6 +1906,88 @@ DrawTogether.prototype.evaluateClientVersion = function evaluateClientVersion() 
 	this.showVersionWarning(current, latest);
 };
 
+DrawTogether.prototype.setupPrivateMessageWarning = function setupPrivateMessageWarning () {
+	if (!this.pms) return;
+	var self = this;
+	this.pms.onNewMessage = function () {
+		self.privateMessageWarningDismissedCount = -1;
+		self.refreshPrivateMessageWarning(true);
+	};
+	this.pms.onAccountChange = function () {
+		self.refreshPrivateMessageWarning();
+	};
+	this.refreshPrivateMessageWarning();
+};
+
+DrawTogether.prototype.createPrivateMessageWarning = function createPrivateMessageWarning () {
+	this.privateMessageWarningDismissedCount = -1;
+	this.privateMessageUnreadCount = 0;
+	this.privateMessageWarningRequestId = 0;
+
+	var warning = this.container.appendChild(document.createElement("div"));
+	warning.className = "drawtogether-pm-warning";
+	warning.setAttribute("role", "status");
+	warning.setAttribute("aria-live", "polite");
+	warning.style.display = "none";
+
+	var text = warning.appendChild(document.createElement("span"));
+	text.className = "drawtogether-pm-warning-text";
+	text.textContent = "You have unread private messages.";
+
+	var openButton = warning.appendChild(document.createElement("button"));
+	openButton.type = "button";
+	openButton.className = "drawtogether-pm-warning-open";
+	openButton.textContent = "Open messages";
+	openButton.addEventListener("click", function () {
+		if (this.router) this.router.navigate("/messages");
+		else window.location.href = "/messages";
+	}.bind(this));
+
+	var dismissButton = warning.appendChild(document.createElement("button"));
+	dismissButton.type = "button";
+	dismissButton.className = "drawtogether-pm-warning-dismiss";
+	dismissButton.textContent = "\u00d7";
+	dismissButton.title = "Dismiss";
+	dismissButton.setAttribute("aria-label", "Dismiss unread private message warning");
+	dismissButton.addEventListener("click", function () {
+		this.privateMessageWarningDismissedCount = this.privateMessageUnreadCount || 1;
+		warning.style.display = "none";
+	}.bind(this));
+
+	this.privateMessageWarning = warning;
+	this.privateMessageWarningText = text;
+};
+
+DrawTogether.prototype.refreshPrivateMessageWarning = function refreshPrivateMessageWarning (forceShow) {
+	if (!this.privateMessageWarning || !this.pms || typeof this.pms.getUnreadCount !== "function") return;
+	var self = this;
+	var requestId = (this.privateMessageWarningRequestId || 0) + 1;
+	this.privateMessageWarningRequestId = requestId;
+
+	this.pms.getUnreadCount(function (err, count) {
+		if (requestId !== self.privateMessageWarningRequestId) return;
+		count = (!err && count > 0) ? count : 0;
+		self.privateMessageUnreadCount = count;
+
+		if (!count) {
+			self.privateMessageWarning.style.display = "none";
+			return;
+		}
+		if (!forceShow && self.privateMessageWarningDismissedCount === count) {
+			self.privateMessageWarning.style.display = "none";
+			return;
+		}
+		if (self.privateMessageWarningDismissedCount !== count) {
+			self.privateMessageWarningDismissedCount = -1;
+		}
+
+		self.privateMessageWarningText.textContent = count === 1
+			? "You have an unread private message."
+			: "You have unread private messages from " + count + " conversations.";
+		self.privateMessageWarning.style.display = "flex";
+	});
+};
+
 DrawTogether.prototype.createVersionWarning = function createVersionWarning() {
 	var warning = this.container.appendChild(document.createElement("div"));
 	warning.className = "drawtogether-version-warning";
@@ -2427,6 +2510,7 @@ DrawTogether.prototype.initDom = function initDom() {
 	this.createControls();
 	this.createMessage();
 	this.createVersionWarning();
+	this.createPrivateMessageWarning();
 	this.createMobileTabs();
 
 	this.createShareWindow();

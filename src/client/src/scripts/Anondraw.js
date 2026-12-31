@@ -136,6 +136,7 @@ Anondraw.prototype.createRouter = function createRouter () {
 		if (this.collab.network.socket) this.collab.network.socket.emit("uKey", this.account.uKey);
 		this.collab.paint.resize();
 		this.collab.chat.scrollChat();
+		if (typeof this.collab.refreshPrivateMessageWarning === "function") this.collab.refreshPrivateMessageWarning();
 	}.bind(this))
 	.on('/messages/:id/:username', function (params) {
 		this.setContent(this.createMessagePage(params));
