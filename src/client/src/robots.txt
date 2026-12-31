@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /messages
+Disallow: /messages/
+Disallow: /settings
+Disallow: /logout
+Disallow: /forgot
+Disallow: /reset
+
+Sitemap: https://www.anondraw.com/sitemap.xml

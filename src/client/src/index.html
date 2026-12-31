@@ -12,26 +12,92 @@
 		<meta name="color-scheme" content="light">
 		<meta name="theme-color" content="#456789">
 		<meta name="description" content="{{ description }}">
+		<meta name="robots" content="index, follow">
 		<meta name="referrer" content="strict-origin-when-cross-origin">
 		<title>AnonDraw - Draw online on an infinite paint canvas</title>
+		<link rel="canonical" href="{{ &url }}" />
 
 		<meta property="fb:admins" content="{{ facebookAdmin }}" />
 		<meta property="og:type" content="website" />
+		<meta property="og:locale" content="en_US" />
 		<meta property="og:site_name" content="{{ name }}" />
 		<meta property="og:title" content="AnonDraw - Draw online on an infinite paint canvas" />
 		<meta property="og:description" content="{{ description }}" />
 		<meta property="og:url" content="{{ &url }}" />
-		<meta property="og:image" content="https://www.anondraw.com/images/promotional/logo-modern.png?v={{ version }}" />
+		<meta property="og:image" content="https://www.anondraw.com/images/promotional/logo-modern.png" />
+		<meta property="og:image:width" content="580" />
+		<meta property="og:image:height" content="580" />
+		<meta property="og:image:alt" content="{{ name }} logo - free multiplayer drawing canvas" />
+
+		<meta name="twitter:card" content="summary" />
+		<meta name="twitter:title" content="AnonDraw - Draw online on an infinite paint canvas" />
+		<meta name="twitter:description" content="{{ description }}" />
+		<meta name="twitter:image" content="https://www.anondraw.com/images/promotional/logo-modern.png" />
+		<meta name="twitter:image:alt" content="{{ name }} logo - free multiplayer drawing canvas" />
 
 		<link rel="icon" type="image/x-icon" href="favicon.ico?v={{ version }}">
 		<link rel="preconnect" href="https://fonts.googleapis.com">
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 		<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;700&amp;display=swap" rel="stylesheet">
 		<link rel="stylesheet" href="anondraw.min.css?v={{ version }}">
+		<script type="application/ld+json">
+		{
+			"@context": "https://schema.org",
+			"@graph": [
+				{
+					"@type": "WebSite",
+					"@id": "{{ &url }}#website",
+					"url": "{{ &url }}",
+					"name": "{{ name }}",
+					"description": "{{ description }}",
+					"inLanguage": "en",
+					"publisher": { "@id": "{{ &url }}#organization" }
+				},
+				{
+					"@type": "Organization",
+					"@id": "{{ &url }}#organization",
+					"name": "{{ name }}",
+					"url": "{{ &url }}",
+					"logo": {
+						"@type": "ImageObject",
+						"url": "https://www.anondraw.com/images/promotional/logo-modern.png",
+						"width": 580,
+						"height": 580
+					}
+				},
+				{
+					"@type": "WebApplication",
+					"@id": "{{ &url }}#app",
+					"name": "{{ name }}",
+					"url": "{{ &url }}",
+					"description": "{{ description }}",
+					"applicationCategory": "DesignApplication",
+					"operatingSystem": "Any modern web browser",
+					"browserRequirements": "Requires JavaScript",
+					"offers": {
+						"@type": "Offer",
+						"price": "0",
+						"priceCurrency": "USD"
+					},
+					"isPartOf": { "@id": "{{ &url }}#website" }
+				}
+			]
+		}
+		</script>
 	</head>
 	<body>
 		<noscript>
-			<p class="noscript-message">Anondraw needs JavaScript to draw and chat. Please enable JavaScript in your browser.</p>
+			<div class="noscript-message">
+				<h1>AnonDraw - draw online on an infinite paint canvas</h1>
+				<p>Anondraw is a free multiplayer paint pad where you can draw online and collaborate with friends or strangers in public and private rooms. Sketch together in real time, play a drawing game, or share your art with the community.</p>
+				<p>Anondraw needs JavaScript to draw and chat. Please enable JavaScript in your browser.</p>
+				<ul>
+					<li><a href="/collab">Open the shared drawing canvas</a></li>
+					<li><a href="/gallery">Browse the public drawing gallery</a></li>
+					<li><a href="/faq">Read the Anondraw FAQ</a></li>
+					<li><a href="/register">Create a free account</a></li>
+				</ul>
+			</div>
 		</noscript>
 		<div id="fullscreen"></div>
 		<script src="https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>

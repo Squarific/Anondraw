@@ -373,6 +373,9 @@ Anondraw.prototype.createNotFoundPage = function createNotFoundPage () {
 };
 
 Anondraw.prototype.setContent = function setContent (domNode) {
+	if (typeof Seo !== "undefined" && typeof location !== "undefined") {
+		Seo.setPath(location.pathname);
+	}
 	while (this.sideMenu.content.firstChild)
 		this.sideMenu.content.removeChild(this.sideMenu.content.firstChild);
 	

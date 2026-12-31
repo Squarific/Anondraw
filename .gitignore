@@ -33,6 +33,7 @@ server/imageServer/images/main
 **/dist/**/*.json
 **/dist/**/*.js
 **/dist/**/*.css
+**/dist/robots.txt
 
 # Database mysql
 data/mysql/*

@@ -32,6 +32,9 @@ Anondraw.prototype.createProfile = function createProfile (userid, content) {
 	Setup the profile dom with the profile data
 */
 Anondraw.prototype.createProfileWithData = function createProfileWithData (data, container) {
+	if (typeof Seo !== "undefined" && typeof location !== "undefined") {
+		Seo.setProfile(location.pathname, data);
+	}
 	this.createProfileHero(data, container);
 	this.createProfileActions(data, container);
 

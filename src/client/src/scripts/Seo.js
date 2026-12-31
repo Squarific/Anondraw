@@ -1,0 +1,235 @@
+var Seo = {
+	SITE_URL: "https://www.anondraw.com",
+	SITE_NAME: "AnonDraw",
+	DEFAULT_TITLE: "AnonDraw - Draw online on an infinite paint canvas",
+	DEFAULT_DESCRIPTION: "Draw online with friends or strangers on a free multiplayer paint pad. Join a public or private canvas, sketch together in real time, and share your art.",
+	MAX_DESCRIPTION_LENGTH: 160,
+
+	normalizePath: function (path) {
+		path = String(path || "/");
+		path = path.replace(/^[a-z][a-z0-9+.-]*:\/\/[^\/]*/i, "");
+		path = path.split("#")[0].split("?")[0];
+		path = path.replace(/\/+/g, "/");
+		if (path.charAt(0) !== "/") path = "/" + path;
+		if (path.length > 1) path = path.replace(/\/+$/, "");
+		return path || "/";
+	},
+
+	absoluteUrl: function (path) {
+		return this.SITE_URL + this.normalizePath(path);
+	},
+
+	normalizeDescription: function (description) {
+		var text = String(description || "").replace(/\s+/g, " ").trim();
+		var max = this.MAX_DESCRIPTION_LENGTH;
+		if (text.length <= max) return text;
+		text = text.slice(0, max - 3).replace(/\s+\S*$/, "");
+		return text.replace(/[,.;:!?-]+$/, "") + "...";
+	},
+
+	getRouteMeta: function (path) {
+		path = this.normalizePath(path);
+		var meta = {
+			path: path,
+			title: this.DEFAULT_TITLE,
+			description: this.DEFAULT_DESCRIPTION,
+			robots: "index, follow",
+			type: "website",
+			canonical: this.absoluteUrl(path)
+		};
+
+		function setMeta (target, title, description) {
+			target.title = title;
+			target.description = description;
+		}
+
+		if (path === "/") {
+			return meta;
+		}
+
+		if (path === "/collab" || path.indexOf("/collab/") === 0) {
+			setMeta(meta, "Collaborative Drawing Canvas - Draw Online with Friends | AnonDraw", "Jump into AnonDraw's free multiplayer drawing canvas. Sketch with friends in a private room or add your art to the shared public paint pad in real time.");
+			return meta;
+		}
+
+		if (path === "/gallery") {
+			setMeta(meta, "Public Drawing Gallery - Community Art | AnonDraw", "Browse the AnonDraw public gallery to see drawings, paintings and creative artwork made by the online drawing community.");
+			return meta;
+		}
+
+		if (path === "/feed") {
+			setMeta(meta, "Community Feed - Latest Drawings & Updates | AnonDraw", "See the latest drawings, artwork and updates shared by the AnonDraw community on the public feed.");
+			return meta;
+		}
+
+		if (path === "/faq") {
+			setMeta(meta, "Drawing Online FAQ - How AnonDraw Works | AnonDraw", "Answers to common questions about AnonDraw: how to draw online, multiplayer rooms, drawing games, ink, reputation and more.");
+			return meta;
+		}
+
+		if (path === "/contest") {
+			setMeta(meta, "Drawing Contest - Winners & Entries | AnonDraw", "View AnonDraw drawing contest winners, entries and announcements. Join the monthly online art contest and show off your creativity.");
+			return meta;
+		}
+
+		if (path === "/vote") {
+			setMeta(meta, "Vote on Drawing Contest Entries | AnonDraw", "Vote on AnonDraw drawing contest entries and help choose the best community artwork.");
+			return meta;
+		}
+
+		var allEntries = path.match(/^\/allentries\/(\d+)\/(\d+)$/);
+		if (allEntries) {
+			setMeta(meta, "Drawing Contest Entries - " + allEntries[1] + "/" + allEntries[2] + " | AnonDraw", "View all entries for the AnonDraw drawing contest and browse artwork from community artists.");
+			return meta;
+		}
+
+		if (path === "/search") {
+			setMeta(meta, "Search Players - Find Artists | AnonDraw", "Search AnonDraw players by username and browse artists ranked by reputation.");
+			return meta;
+		}
+
+		if (path === "/profile") {
+			setMeta(meta, "My Profile | AnonDraw", "Manage your AnonDraw profile, drawings and account settings.");
+			meta.robots = "noindex, follow";
+			return meta;
+		}
+
+		var profile = path.match(/^\/profile\/[^/]+$/);
+		if (profile) {
+			setMeta(meta, "Artist Profile | AnonDraw", "View drawings, activity and friends of an AnonDraw artist on their profile page.");
+			return meta;
+		}
+
+		if (path === "/login") {
+			setMeta(meta, "Log in | AnonDraw", "Log in to your AnonDraw account to access your profile, friends, messages and drawing canvas.");
+			meta.robots = "noindex, follow";
+			return meta;
+		}
+
+		if (path === "/register") {
+			setMeta(meta, "Sign up - Create a Free Account | AnonDraw", "Create a free AnonDraw account to save your drawings, build a portfolio and draw with friends.");
+			meta.robots = "noindex, follow";
+			return meta;
+		}
+
+		if (path === "/forgot") {
+			setMeta(meta, "Forgot Password | AnonDraw", "Recover access to your AnonDraw account.");
+			meta.robots = "noindex, follow";
+			return meta;
+		}
+
+		if (path === "/messages" || path.indexOf("/messages/") === 0) {
+			setMeta(meta, "Private Messages | AnonDraw", "Private messages on AnonDraw.");
+			meta.robots = "noindex, nofollow";
+			return meta;
+		}
+
+		if (path === "/reset" || path === "/logout" || path === "/settings" || path === "/new") {
+			setMeta(meta, "Account | AnonDraw", "Manage your AnonDraw account.");
+			meta.robots = "noindex, nofollow";
+			return meta;
+		}
+
+		// Unknown client-side paths render the not-found page.
+		meta.title = "Page Not Found | AnonDraw";
+		meta.description = "The page you requested does not exist on AnonDraw. Return to the home page to start drawing online.";
+		meta.robots = "noindex, follow";
+		meta.canonical = null;
+		return meta;
+	},
+
+	setProfile: function (path, profile) {
+		if (!profile) return this.setPath(path);
+		var name = profile.last_username || ("User " + profile.id);
+		var bio = profile.bio ? String(profile.bio).replace(/\s+/g, " ").trim() : "";
+		var description = bio
+			? name + " on AnonDraw: " + bio
+			: "View drawings, activity and friends of " + name + " on AnonDraw, the free multiplayer drawing canvas.";
+		return this.setPath(path, {
+			title: name + " - Artist Profile | " + this.SITE_NAME,
+			description: description
+		});
+	},
+
+	setPath: function (path, options) {
+		var meta = this.getRouteMeta(path);
+		if (options) {
+			if (options.title) meta.title = options.title;
+			if (options.description) meta.description = options.description;
+			if (options.robots) meta.robots = options.robots;
+			if (options.type) meta.type = options.type;
+		}
+		meta.description = this.normalizeDescription(meta.description);
+		if (typeof document !== "undefined" && document) {
+			this.apply(document, meta);
+		}
+		return meta;
+	},
+
+	getHead: function (doc) {
+		if (doc.head) return doc.head;
+		if (typeof doc.getElementsByTagName === "function") {
+			return doc.getElementsByTagName("head")[0] || null;
+		}
+		return null;
+	},
+
+	findElement: function (head, tagName, attrName, attrValue) {
+		if (!head) return null;
+		var elements = [];
+		if (typeof head.querySelectorAll === "function") {
+			elements = Array.prototype.slice.call(head.querySelectorAll(tagName));
+		} else if (head.children) {
+			elements = Array.prototype.slice.call(head.children);
+		} else if (head.childNodes) {
+			elements = Array.prototype.slice.call(head.childNodes);
+		}
+		for (var i = 0; i < elements.length; i++) {
+			var element = elements[i];
+			if (!element || !element.tagName || String(element.tagName).toLowerCase() !== tagName.toLowerCase()) continue;
+			var value = typeof element.getAttribute === "function" ? element.getAttribute(attrName) : null;
+			if (value === attrValue) return element;
+		}
+		return null;
+	},
+
+	setHeadTag: function (doc, tagName, attrName, attrValue, contentAttr, content) {
+		var head = this.getHead(doc);
+		if (!head || typeof doc.createElement !== "function") return null;
+		var element = this.findElement(head, tagName, attrName, attrValue);
+		if (!element) {
+			element = doc.createElement(tagName);
+			element.setAttribute(attrName, attrValue);
+			head.appendChild(element);
+		}
+		element.setAttribute(contentAttr, content);
+		return element;
+	},
+
+	apply: function (doc, meta) {
+		if (!doc || !meta) return;
+		doc.title = meta.title;
+		this.setHeadTag(doc, "meta", "name", "description", "content", meta.description);
+		this.setHeadTag(doc, "meta", "name", "robots", "content", meta.robots);
+		this.setHeadTag(doc, "meta", "property", "og:title", "content", meta.title);
+		this.setHeadTag(doc, "meta", "property", "og:description", "content", meta.description);
+		this.setHeadTag(doc, "meta", "property", "og:type", "content", meta.type || "website");
+		this.setHeadTag(doc, "meta", "property", "og:url", "content", meta.canonical || this.absoluteUrl(meta.path));
+		this.setHeadTag(doc, "meta", "name", "twitter:title", "content", meta.title);
+		this.setHeadTag(doc, "meta", "name", "twitter:description", "content", meta.description);
+
+		var head = this.getHead(doc);
+		if (!head) return;
+		var canonical = this.findElement(head, "link", "rel", "canonical");
+		if (meta.canonical) {
+			if (!canonical && typeof doc.createElement === "function") {
+				canonical = doc.createElement("link");
+				canonical.setAttribute("rel", "canonical");
+				head.appendChild(canonical);
+			}
+			if (canonical) canonical.setAttribute("href", meta.canonical);
+		} else if (canonical && canonical.parentNode) {
+			canonical.parentNode.removeChild(canonical);
+		}
+	}
+};

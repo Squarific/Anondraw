@@ -19,6 +19,9 @@ checks:
   tracking, cursor overlay clearing, and player-list update coalescing.
 - `recent-drawings.test.js`: recent-drawing bounds/clustering/store tracking,
   preview rendering, user-list action, canvas highlights and zoom-safe jumps.
+- `seo.test.js`: route metadata, canonical/robots handling, structured data and
+  social tags in `index.html`, `robots.txt`/`sitemap.xml`, and router/profile
+  metadata integration.
 - `profile-links.test.js`: profile links in the user list, private chat windows
   and message conversation headers.
 - `undo-history.test.js`: undo-history finalization guesses from the room save

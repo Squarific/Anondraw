@@ -30,6 +30,17 @@ body {
   background: #fff8e1;
   color: #333;
 }
+.noscript-message h1 {
+  margin-top: 0;
+  font-size: 1.5em;
+}
+.noscript-message ul {
+  margin-bottom: 0;
+}
+.noscript-message a {
+  color: #245a85;
+  text-decoration: underline;
+}
 
 .furjbqy {
   display: none !important;

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+	<url>
+		<loc>https://www.anondraw.com/</loc>
+		<lastmod>{{ buildInfo.builtAt }}</lastmod>
+	</url>
+	<url>
+		<loc>https://www.anondraw.com/collab</loc>
+		<lastmod>{{ buildInfo.builtAt }}</lastmod>
+	</url>
+	<url>
+		<loc>https://www.anondraw.com/gallery</loc>
+		<lastmod>{{ buildInfo.builtAt }}</lastmod>
+	</url>
+	<url>
+		<loc>https://www.anondraw.com/feed</loc>
+		<lastmod>{{ buildInfo.builtAt }}</lastmod>
+	</url>
+	<url>
+		<loc>https://www.anondraw.com/faq</loc>
+		<lastmod>{{ buildInfo.builtAt }}</lastmod>
+	</url>
+	<url>
+		<loc>https://www.anondraw.com/contest</loc>
+		<lastmod>{{ buildInfo.builtAt }}</lastmod>
+	</url>
+</urlset>
