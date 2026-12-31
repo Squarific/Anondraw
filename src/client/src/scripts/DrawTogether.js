@@ -22,6 +22,8 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.isDrawing = false;
 	this.moveQueue = [];
 	this.cursorIcons = {};
+	this.cursorTextWidthCache = {};
+	this.cursorOverlayDirtyRects = [];
 	this.lastCursorWorld = null;
 	this.localCursorActive = false;
 	this.lastCursorSent = 0;
@@ -465,21 +467,26 @@ DrawTogether.prototype.drawingTypes = ["line", "brush", "block"];
 DrawTogether.prototype.drawingTypesByName = { "line": 0, "brush": 1, "block": 2 };
 
 DrawTogether.prototype.drawLoop = function drawLoop() {
-	// Draw all user interactions of the last 2 seconds
+	// Clear only the areas occupied by the previous frame's cursor overlays.
+	if (this.cursorOverlayDirtyRects && this.cursorOverlayDirtyRects.length) {
+		var dirtyRects = this.cursorOverlayDirtyRects;
+		for (var rectIndex = 0; rectIndex < dirtyRects.length; rectIndex++) {
+			var dirtyRect = dirtyRects[rectIndex];
+			this.userCtx.clearRect(dirtyRect[0], dirtyRect[1], dirtyRect[2] - dirtyRect[0], dirtyRect[3] - dirtyRect[1]);
+		}
+		dirtyRects.length = 0;
+	}
 	if (this.needsClear) {
 		this.userCtx.clearRect(0, 0, this.userCtx.canvas.width, this.userCtx.canvas.height);
-		this.needsClear = false
+		this.needsClear = false;
 	}
-
 
 	for (var k = 0; k < this.playerList.length; k++) {
 		var player = this.playerList[k];
 		if (player.cursor && Date.now() - player.cursor.time < this.CURSOR_TIMEOUT) {
 			this.drawPlayerCursor(player, player.cursor);
-			this.needsClear = true;
 		} else if (player.lastPosition && Date.now() - player.lastPosition.time < 6000) {
 			this.drawPlayerInteraction(this.getDisplayName(player), player.lastPosition.pos);
-			this.needsClear = true;
 		}
 	}
 
@@ -948,15 +955,39 @@ DrawTogether.prototype.getMaxViewScorePlayer = function getMaxViewScorePlayer() 
 	return maxId;
 };
 
+DrawTogether.prototype.addCursorOverlayDirtyRect = function addCursorOverlayDirtyRect(minX, minY, maxX, maxY) {
+	var pad = 2;
+	var rect = [
+		Math.floor(minX) - pad,
+		Math.floor(minY) - pad,
+		Math.ceil(maxX) + pad,
+		Math.ceil(maxY) + pad
+	];
+	if (!this.cursorOverlayDirtyRects) this.cursorOverlayDirtyRects = [];
+	this.cursorOverlayDirtyRects.push(rect);
+};
+
 DrawTogether.prototype.drawPlayerInteraction = function drawPlayerInteraction(name, position) {
-	this.userCtx.font = "12px monospace";
-	this.userCtx.lineWidth = 3;
+	var ctx = this.userCtx;
+	var x = (position[0] - ctx.canvas.leftTopX) * this.paint.public.zoom;
+	var y = (position[1] - ctx.canvas.leftTopY) * this.paint.public.zoom - 40;
+	ctx.font = "12px monospace";
+	ctx.lineWidth = 3;
 
-	this.userCtx.strokeStyle = 'black';
-	this.userCtx.strokeText(name, (position[0] - this.userCtx.canvas.leftTopX) * this.paint.public.zoom, (position[1] - this.userCtx.canvas.leftTopY) * this.paint.public.zoom - 40);
+	ctx.strokeStyle = 'black';
+	ctx.strokeText(name, x, y);
 
-	this.userCtx.fillStyle = 'white';
-	this.userCtx.fillText(name, (position[0] - this.userCtx.canvas.leftTopX) * this.paint.public.zoom, (position[1] - this.userCtx.canvas.leftTopY) * this.paint.public.zoom - 40);
+	ctx.fillStyle = 'white';
+	ctx.fillText(name, x, y);
+
+	var cacheKey = "\u0000interaction:" + name;
+	var textWidth = this.cursorTextWidthCache[cacheKey];
+	if (typeof textWidth !== "number") {
+		textWidth = ctx.measureText(name).width;
+		if (Object.keys(this.cursorTextWidthCache).length >= 256) this.cursorTextWidthCache = {};
+		this.cursorTextWidthCache[cacheKey] = textWidth;
+	}
+	this.addCursorOverlayDirtyRect(x - 2, y - 16, x + textWidth + 2, y + 6);
 };
 
 DrawTogether.prototype.getCursorToolLabel = function getCursorToolLabel(tool) {
@@ -1038,10 +1069,18 @@ DrawTogether.prototype.drawPlayerCursor = function drawPlayerCursor(player, curs
 	var color = cursor.color || "#000000";
 	var size = cursor.size || 1;
 	var tool = cursor.tool || "brush";
+	var dirtyMinX = x - 2;
+	var dirtyMinY = y - 2;
+	var dirtyMaxX = x + 15;
+	var dirtyMaxY = y + 20;
 
 	ctx.save();
 	if (["brush", "eraser", "blend", "spray", "line", "curve", "block", "fill"].indexOf(tool) !== -1) {
 		var radius = Math.max(1, size * zoom / 2);
+		dirtyMinX = Math.min(dirtyMinX, x - radius - 2);
+		dirtyMinY = Math.min(dirtyMinY, y - radius - 2);
+		dirtyMaxX = Math.max(dirtyMaxX, x + radius + 2);
+		dirtyMaxY = Math.max(dirtyMaxY, y + radius + 2);
 		ctx.beginPath();
 		ctx.arc(x, y, radius, 0, 2 * Math.PI, false);
 		ctx.globalAlpha = 0.22;
@@ -1080,7 +1119,12 @@ DrawTogether.prototype.drawPlayerCursor = function drawPlayerCursor(player, curs
 	var text = name + " \u00b7 " + toolLabel + " " + Math.round(size);
 	ctx.font = "12px monospace";
 	ctx.textBaseline = "middle";
-	var textWidth = ctx.measureText(text).width;
+	var textWidth = this.cursorTextWidthCache[text];
+	if (typeof textWidth !== "number") {
+		textWidth = ctx.measureText(text).width;
+		if (Object.keys(this.cursorTextWidthCache).length >= 256) this.cursorTextWidthCache = {};
+		this.cursorTextWidthCache[text] = textWidth;
+	}
 	var icon = this.getCursorIcon(tool);
 	var iconSize = 16;
 	var pad = 5;
@@ -1115,7 +1159,12 @@ DrawTogether.prototype.drawPlayerCursor = function drawPlayerCursor(player, curs
 	}
 	ctx.fillStyle = "#ffffff";
 	ctx.fillText(text, textX, labelY + labelHeight / 2 + 1);
+	if (labelX - 1 < dirtyMinX) dirtyMinX = labelX - 1;
+	if (labelY - 1 < dirtyMinY) dirtyMinY = labelY - 1;
+	if (labelX + labelWidth + 1 > dirtyMaxX) dirtyMaxX = labelX + labelWidth + 1;
+	if (labelY + labelHeight + 1 > dirtyMaxY) dirtyMaxY = labelY + labelHeight + 1;
 	ctx.restore();
+	this.addCursorOverlayDirtyRect(dirtyMinX, dirtyMinY, dirtyMaxX, dirtyMaxY);
 };
 
 DrawTogether.prototype.flushCursorUpdate = function flushCursorUpdate() {

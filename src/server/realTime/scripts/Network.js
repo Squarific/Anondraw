@@ -530,6 +530,7 @@ Protocol.prototype.updateProtectedRegions = function updateProtectedRegions (roo
 				maxRegionId = permissions[permissions.length - 1];
 			var minRegionId = 0;
 
+			this.protectedRegions[room].isEmpty = data.length === 0;
 			for (var k = 0; k < data.length; k++) {
 				var base = new SAT.Vector(data[k].minX, data[k].minY);
 
@@ -794,6 +795,13 @@ Protocol.prototype.isInSpawnRegion = function isInSpawnRegion (satObjects) {
 		currentSpawn: BOOL		// In the current spawn
 	}
 */
+Protocol.prototype.roomNeedsRegionCheck = function roomNeedsRegionCheck (room) {
+	if (!room) return false;
+	if (room.indexOf("main") === 0) return true;
+	var regions = this.protectedRegions[room];
+	return !!(regions && !regions.isEmpty);
+};
+
 Protocol.prototype.isInsideProtectedRegion = function isInsideProtectedRegion (reputation, user, satObjects, room) {
 	if (!this.protectedRegions[room]) return {isAllowed: true};
 	
@@ -1926,29 +1934,34 @@ Protocol.prototype.bindIO = function bindIO () {
 					drawingBounds = { minX: textMinX, minY: textMinY, maxX: textMaxX, maxY: textMaxY };
 				}
 			}
-			var objects;
-			if (drawing.type === 'fill') {
-				objects = [protocol.satObjectFromRect(drawing.x, drawing.y, drawing.x1 - drawing.x + 1, drawing.y1 - drawing.y + 1)];
-			} else if (drawing.type === 'move') {
-				objects = [protocol.satObjectFromRect(drawing.x, drawing.y, drawing.width, drawing.height)];
-				if (drawing.mode === 'move') {
-					objects.push(protocol.satObjectFromRect(drawing.cutX, drawing.cutY, drawing.cutWidth, drawing.cutHeight));
+			var needsRegionCheck = protocol.roomNeedsRegionCheck(socket.room);
+			var objects = null;
+			if (needsRegionCheck) {
+				if (drawing.type === 'fill') {
+					objects = [protocol.satObjectFromRect(drawing.x, drawing.y, drawing.x1 - drawing.x + 1, drawing.y1 - drawing.y + 1)];
+				} else if (drawing.type === 'move') {
+					objects = [protocol.satObjectFromRect(drawing.x, drawing.y, drawing.width, drawing.height)];
+					if (drawing.mode === 'move') {
+						objects.push(protocol.satObjectFromRect(drawing.cutX, drawing.cutY, drawing.cutWidth, drawing.cutHeight));
+					}
+				} else if (drawing.type === 'image') {
+					objects = [protocol.satObjectFromRect(drawing.x, drawing.y, drawing.width, drawing.height)];
+				} else if (drawingBounds) {
+					objects = [protocol.satObjectFromRect(drawingBounds.minX, drawingBounds.minY,
+						Math.max(1, drawingBounds.maxX - drawingBounds.minX + 1),
+						Math.max(1, drawingBounds.maxY - drawingBounds.minY + 1))];
+				} else {
+					objects = protocol.satObjectsFromBrush(
+						[drawing.x, drawing.y],
+						[drawing.x1 || drawing.x, drawing.y1 || drawing.y],
+						drawing.size
+					);
 				}
-			} else if (drawing.type === 'image') {
-				objects = [protocol.satObjectFromRect(drawing.x, drawing.y, drawing.width, drawing.height)];
-			} else if (drawingBounds) {
-				objects = [protocol.satObjectFromRect(drawingBounds.minX, drawingBounds.minY,
-					Math.max(1, drawingBounds.maxX - drawingBounds.minX + 1),
-					Math.max(1, drawingBounds.maxY - drawingBounds.minY + 1))];
-			} else {
-				objects = protocol.satObjectsFromBrush(
-					[drawing.x, drawing.y],
-					[drawing.x1 || drawing.x, drawing.y1 || drawing.y],
-					drawing.size
-				);
 			}
 
-			var regionData = protocol.isInsideProtectedRegion(socket.reputation, socket.userid, objects, socket.room);
+			var regionData = needsRegionCheck
+				? protocol.isInsideProtectedRegion(socket.reputation, socket.userid, objects, socket.room)
+				: {isAllowed: true};
 			
 			if (regionData.inSpawnArea) {
 				if (regionData.oldSpawn) {
@@ -2127,9 +2140,11 @@ Protocol.prototype.bindIO = function bindIO () {
 				}
 			}
 
-			var objects = protocol.satObjectsFromBrush(cleanPoint, socket.lastPathPoint || cleanPoint, socket.lastPathSize);
-
-			var regionData = protocol.isInsideProtectedRegion(socket.reputation, socket.userid, objects, socket.room);
+			var regionData = {isAllowed: true};
+			if (protocol.roomNeedsRegionCheck(socket.room)) {
+				var objects = protocol.satObjectsFromBrush(cleanPoint, socket.lastPathPoint || cleanPoint, socket.lastPathSize);
+				regionData = protocol.isInsideProtectedRegion(socket.reputation, socket.userid, objects, socket.room);
+			}
 
 			if (regionData.inSpawnArea) {
 				if (regionData.oldSpawn) {
