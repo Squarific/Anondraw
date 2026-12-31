@@ -75,7 +75,7 @@ function loadNetwork() {
 	sandbox.global = sandbox;
 	vm.createContext(sandbox);
 	vm.runInContext(source, sandbox, { filename: networkPath });
-	return { Protocol: sandbox.module.exports, SAT: SAT, stats: stats };
+	return { Protocol: sandbox.module.exports, SAT: SAT, stats: stats, sandbox: sandbox };
 }
 
 test("roomNeedsRegionCheck skips unrestricted non-main rooms", function () {
@@ -114,4 +114,14 @@ test("isInSpawnRegion caches spawn boxes for objects inside spawn areas", functi
 
 	protocol.isInSpawnRegion([insideFirstSpawn]);
 	assert.equal(stats.polygons, polygonsAfterFirst, "spawn boxes should be reused");
+});
+
+test("normalizeChatMessage accepts longer chat messages up to 1024 characters", function () {
+	const { sandbox } = loadNetwork();
+	const max = 1024;
+	const atLimit = sandbox.normalizeChatMessage("a".repeat(max), max);
+	assert.equal(atLimit.error, undefined);
+	assert.equal(atLimit.text.length, max);
+	assert.equal(sandbox.normalizeChatMessage("a".repeat(max + 1), max).error, "too_long");
+	assert.equal(sandbox.normalizeChatMessage("a".repeat(max * 4 + 1), max).error, "too_long");
 });

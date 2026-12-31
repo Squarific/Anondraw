@@ -421,7 +421,7 @@ and leaving the room can still finalize or clear edits earlier.
 
 - Text payloads must be strings. Control characters and zero-width characters
   are removed, whitespace is collapsed and trimmed, empty messages are ignored,
-  and messages longer than 256 characters are rejected with a throttled notice.
+  and messages longer than 1024 characters are rejected with a throttled notice.
 - Chat commands (`/me`, `/help`, `/shortcuts`, privileged commands) must match
   the command name exactly and count against the same rate budget as regular
   messages. `/me` requires a non-empty action. Privileged chat commands and

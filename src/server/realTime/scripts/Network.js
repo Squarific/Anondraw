@@ -48,7 +48,7 @@ var IMAGE_IMPORT_MIN_REP = 25;
 var CURSOR_TOOLS = ["brush", "pressure", "eraser", "blend", "spray", "fill", "line", "curve", "block", "text", "picker", "zoom", "grab", "select", "move", "copy", "importimage", "stamp_ok", "stamp_up", "stamp_down", "stamp_smile"];
 
 // Chat anti-spam settings
-var CHAT_MAX_LENGTH = 256;
+var CHAT_MAX_LENGTH = 1024;
 var CHAT_HISTORY_LIMIT = 100;
 var CHAT_HISTORY_DEFAULT_PAGE_SIZE = 50;
 var MAX_CHAT_ANIMATION_LENGTH = 8192;

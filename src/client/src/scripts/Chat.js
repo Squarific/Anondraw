@@ -25,7 +25,7 @@ function Chat (container, onmessage, userSettings, emotesHash) {
 			this.closeEmotePicker();
 		}
 	}.bind(this));
-	this.input.maxLength = 255;
+	this.input.maxLength = 1024;
 	this.input.setAttribute("data-snap-ignore", "true");
 
 	this.emotePickerButton = this.inputContainerDom.appendChild(document.createElement("button"));
