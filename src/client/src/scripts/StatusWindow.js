@@ -250,13 +250,14 @@ DrawTogether.prototype.requestRoomStatus = function requestRoomStatus(forceServe
 
 DrawTogether.prototype.getStatusSnapshot = function getStatusSnapshot() {
 	var now = Date.now();
-	var buildSettings = (this.settings && this.settings.buildInfo) || window.clientBuildInfo || {};
-	var build = {
-		version: buildSettings.version ? String(buildSettings.version) : "",
-		commit: buildSettings.commit ? String(buildSettings.commit) : "",
-		builtAt: buildSettings.builtAt ? String(buildSettings.builtAt) : "",
-		clientVersion: this.CLIENT_VERSION
-	};
+	var build = typeof this.getClientVersionInfo === "function"
+		? this.getClientVersionInfo()
+		: {
+			version: "",
+			commit: "",
+			builtAt: "",
+			clientVersion: this.CLIENT_VERSION
+		};
 
 	var socket = this.network && this.network.socket ? this.network.socket : null;
 	var connected = !!(socket && socket.connected);
@@ -400,6 +401,26 @@ DrawTogether.prototype.getStatusSnapshot = function getStatusSnapshot() {
 		amountToKeep: this.lastFinalize.amountToKeep
 	} : null;
 
+	var players = [];
+	if (Array.isArray(this.playerList)) {
+		for (var pIndex = 0; pIndex < this.playerList.length; pIndex++) {
+			var listedPlayer = this.playerList[pIndex];
+			if (!listedPlayer) continue;
+			var listedName = typeof this.getDisplayName === "function"
+				? this.getDisplayName(listedPlayer)
+				: (listedPlayer.name || "Unknown");
+			var listedVersion = typeof this.formatClientVersion === "function"
+				? this.formatClientVersion(listedPlayer.clientversion, true)
+				: "Not reported";
+			players.push({
+				id: listedPlayer.id ? String(listedPlayer.id) : "",
+				name: listedName || "Unknown",
+				isSelf: !!(socket && listedPlayer.id && socket.id && String(listedPlayer.id) === String(socket.id)),
+				version: listedVersion
+			});
+		}
+	}
+
 	return {
 		generatedAt: now,
 		build: build,
@@ -412,7 +433,8 @@ DrawTogether.prototype.getStatusSnapshot = function getStatusSnapshot() {
 			serverUrl: socket && socket.io && socket.io.uri ? String(socket.io.uri) : "",
 			transport: transport,
 			room: this.current_room ? String(this.current_room) : "",
-			onlinePlayers: Array.isArray(this.playerList) ? this.playerList.length : 0
+			onlinePlayers: Array.isArray(this.playerList) ? this.playerList.length : 0,
+			players: players
 		},
 		account: {
 			loggedIn: loggedIn,
@@ -642,6 +664,21 @@ DrawTogether.prototype.renderStatusWindow = function renderStatusWindow() {
 		{ label: "Online players", value: statusFormatCount(connection.onlinePlayers) }
 	]);
 
+	var playersSection = this.addStatusSection(sections, "Players in room");
+	if (!connection.players.length) {
+		this.addStatusNote(playersSection, "No players are listed in this room.");
+	} else {
+		var playerRows = [];
+		for (var pIndex = 0; pIndex < connection.players.length; pIndex++) {
+			var listedPlayer = connection.players[pIndex];
+			playerRows.push({
+				label: listedPlayer.name + (listedPlayer.isSelf ? " (you)" : ""),
+				value: listedPlayer.version
+			});
+		}
+		this.addStatusRows(playersSection, playerRows);
+	}
+
 	// Session/account and player status
 	var sessionSection = this.addStatusSection(sections, "Session & player");
 	var account = snapshot.account;
@@ -838,6 +875,14 @@ DrawTogether.prototype.buildStatusSummaryText = function buildStatusSummaryText(
 		" | transport " + (connection.transport || "unknown"));
 	lines.push("Room: " + (connection.room || "none") +
 		" | online players " + connection.onlinePlayers);
+	if (connection.players.length) {
+		var playerDescriptions = [];
+		for (var pIndex = 0; pIndex < connection.players.length; pIndex++) {
+			var listedPlayer = connection.players[pIndex];
+			playerDescriptions.push(listedPlayer.name + (listedPlayer.isSelf ? " (you)" : "") + " = " + listedPlayer.version);
+		}
+		lines.push("Players: " + playerDescriptions.join("; "));
+	}
 	lines.push("Session: " + (account.loggedIn ? "logged in" : "guest") +
 		" | account id " + (account.loggedIn ? (account.id || "loading") : "n/a") +
 		" | display name " + (account.displayName || "-") +

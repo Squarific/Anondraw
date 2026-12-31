@@ -75,6 +75,37 @@ var CHAT_SPAM_RULES = {
 	}
 };
 
+function normalizeClientVersion (value) {
+	if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+	function cleanString (field, maxLength) {
+		if (typeof field !== "string" || field.length > maxLength * 4) return "";
+		return field
+			.replace(/[\u0000-\u001F\u007F]/g, "")
+			.replace(/[^A-Za-z0-9._+-]/g, "")
+			.slice(0, maxLength);
+	}
+	var version = cleanString(value.version, 80);
+	var commit = cleanString(value.commit, 64);
+	var builtAt = "";
+	if (typeof value.builtAt === "string" && value.builtAt.length <= 64) {
+		var parsedBuiltAt = Date.parse(value.builtAt);
+		if (!isNaN(parsedBuiltAt)) builtAt = new Date(parsedBuiltAt).toISOString();
+	}
+	var clientVersion = "";
+	if (typeof value.clientVersion === "number" && isFinite(value.clientVersion)) {
+		clientVersion = String(Math.trunc(value.clientVersion));
+	} else if (typeof value.clientVersion === "string") {
+		clientVersion = cleanString(value.clientVersion, 32);
+	}
+	if (!version && !commit && !builtAt && !clientVersion) return null;
+	return {
+		version: version,
+		commit: commit,
+		builtAt: builtAt,
+		clientVersion: clientVersion
+	};
+}
+
 function normalizeChatMessage (value, maxLength) {
 	if (typeof value !== "string") return { error: "invalid" };
 	if (value.length > maxLength * 4) return { error: "too_long" };
@@ -1030,6 +1061,7 @@ Protocol.prototype.getUserList = function getUserList (room) {
 			drawing: !!socket.isDrawing,
 			afk: !!socket.afk,
 			gamescore: socket.gamescore,
+			clientversion: socket.clientversion || null,
 			cursor: socket.cursor || null
 		});
 	}.bind(this));
@@ -1605,6 +1637,16 @@ Protocol.prototype.bindIO = function bindIO () {
 			afk = !!afk;
 			if (!!socket.afk === afk) return;
 			socket.afk = afk;
+			if (socket.room) {
+				protocol.io.to(socket.room).emit("playerlist", protocol.getUserList(socket.room));
+			}
+		});
+
+		socket.on("clientversion", function (data) {
+			var version = normalizeClientVersion(data);
+			if (!version) return;
+			if (JSON.stringify(socket.clientversion || null) === JSON.stringify(version)) return;
+			socket.clientversion = version;
 			if (socket.room) {
 				protocol.io.to(socket.room).emit("playerlist", protocol.getUserList(socket.room));
 			}
@@ -2243,6 +2285,7 @@ Protocol.prototype.bindIO = function bindIO () {
 						drawing: !!socket.isDrawing,
 						afk: !!socket.afk,
 						gamescore: socket.gamescore,
+						clientversion: socket.clientversion || null,
 						cursor: socket.cursor || null
 					});
 

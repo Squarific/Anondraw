@@ -1194,6 +1194,7 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 			self.network.socket.emit("uKey", self.account.uKey);
 
 		self.network.socket.emit("setafk", !!self.isAfk);
+		self.sendClientVersion();
 		self.resetEditHistory();
 		if (self.isStatusWindowOpen()) self.refreshStatusWindow(true);
 	});
@@ -1796,6 +1797,62 @@ DrawTogether.prototype.changeNameDelayed = function () {
 DrawTogether.prototype.getDisplayName = function getDisplayName(player) {
 	if (!player) return "";
 	return player.name + (player.afk ? " [AFK]" : "");
+};
+
+DrawTogether.prototype.getClientVersionInfo = function getClientVersionInfo() {
+	var buildSettings = (this.settings && this.settings.buildInfo) || window.clientBuildInfo || {};
+	return {
+		version: buildSettings.version ? String(buildSettings.version) : "",
+		commit: buildSettings.commit ? String(buildSettings.commit) : "",
+		builtAt: buildSettings.builtAt ? String(buildSettings.builtAt) : "",
+		clientVersion: this.CLIENT_VERSION
+	};
+};
+
+DrawTogether.prototype.sendClientVersion = function sendClientVersion() {
+	if (!this.network || !this.network.socket || !this.network.socket.connected) return;
+	this.network.socket.emit("clientversion", this.getClientVersionInfo());
+};
+
+DrawTogether.prototype.normalizeClientVersion = function normalizeClientVersion(data) {
+	if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+	function clean(value, maxLength) {
+		if (typeof value !== "string" || value.length > maxLength * 4) return "";
+		return value.replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, maxLength);
+	}
+	var version = clean(data.version, 80);
+	var commit = clean(data.commit, 64);
+	var builtAt = clean(data.builtAt, 64);
+	var clientVersion = "";
+	if (typeof data.clientVersion === "number" && isFinite(data.clientVersion)) {
+		clientVersion = String(Math.trunc(data.clientVersion));
+	} else if (typeof data.clientVersion === "string") {
+		clientVersion = clean(data.clientVersion, 32);
+	}
+	if (!version && !commit && !builtAt && !clientVersion) return null;
+	return {
+		version: version,
+		commit: commit,
+		builtAt: builtAt,
+		clientVersion: clientVersion
+	};
+};
+
+DrawTogether.prototype.formatClientVersion = function formatClientVersion(clientversion, detailed) {
+	var info = this.normalizeClientVersion(clientversion);
+	if (!info) return "Not reported";
+	var parts = [];
+	if (detailed) {
+		if (info.version) parts.push("Build " + info.version);
+		if (info.commit) parts.push("Commit " + info.commit);
+		if (info.builtAt) parts.push("Built " + info.builtAt);
+		if (info.clientVersion) parts.push("Client feature " + info.clientVersion);
+	} else {
+		if (info.version) parts.push(info.version);
+		else if (info.commit) parts.push(info.commit);
+		if (info.clientVersion) parts.push("feature " + info.clientVersion);
+	}
+	return parts.length ? parts.join(" · ") : "Not reported";
 };
 
 DrawTogether.prototype.setAfk = function setAfk(afk) {
@@ -2476,6 +2533,10 @@ DrawTogether.prototype.upvotePlayer = function upvotePlayer(playerid) {
 DrawTogether.prototype.createPlayerChatDom = function createPlayerChatDom(player, appendedText) {
 	var playerDom = document.createElement("div");
 	playerDom.className = "drawtogether-player";
+	var clientVersion = this.formatClientVersion(player.clientversion, true);
+	if (clientVersion !== "Not reported") {
+		playerDom.title = "Client version: " + clientVersion;
+	}
 
 	if (this.reputation >= this.KICKBAN_MIN_REP) {
 		var kickbanButton = document.createElement("span");
@@ -2554,6 +2615,10 @@ DrawTogether.prototype.createPlayerLeftDom = function createPlayerLeftDom(player
 DrawTogether.prototype.createPlayerDom = function createPlayerDom(player) {
 	var playerDom = document.createElement("div");
 	playerDom.className = "drawtogether-player " + (player.currentPlayer ? "currentplayer" : "");
+	var clientVersion = this.formatClientVersion(player.clientversion, true);
+	if (clientVersion !== "Not reported") {
+		playerDom.title = "Client version: " + clientVersion;
+	}
 
 	playerDom.addEventListener("click", function (playerid, event) {
 		this.moveQueue.length = 0;

@@ -167,11 +167,19 @@ Important connection flow:
    `socket.broadcast.to(room)`, so a client only receives broadcasts for its
    current room.
 
+Clients send `clientversion({version, commit, builtAt, clientVersion})` on
+connect so other players in the room can inspect their build. The realtime
+server validates and truncates the fields, stores them on the socket, includes
+the sanitized object as `clientversion` in `playerlist` and `join` payloads, and
+broadcasts `playerlist` when it changes. Older clients that do not send it are
+listed with `clientversion: null`.
+
 Event groups handled by `Network.js`:
 
-- Room/state: `changeroom`, `uKey`, `changename`, `setafk`, `isMyOldIpBanned`,
-  `uploadimage`, `getmyprotectedregions`, `playerfromsocketid`, `undo`, `redo`,
-  `drawingstatus`, `cursor`, `roomstatus` (read-only current-room save status)
+- Room/state: `changeroom`, `uKey`, `changename`, `setafk`, `clientversion`,
+  `isMyOldIpBanned`, `uploadimage`, `getmyprotectedregions`,
+  `playerfromsocketid`, `undo`, `redo`, `drawingstatus`, `cursor`, `roomstatus`
+  (read-only current-room save status)
 - Drawing/live collaboration: `drawing`, `sp`, `pp`, `ep`, `layerid`,
   `addlayer`; the server emits `finalize` to the room
 - Chat/moderation: `chatmessage`, `chatanimation`, `upvote`, `kickban`,
