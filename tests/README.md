@@ -25,6 +25,9 @@ checks:
   keep window and `roomstatus` snapshots.
 - `network.test.js`: protected-region fast paths and cached spawn SAT checks.
 - `background.test.js`: chunked/backpressured streaming JSON serialization.
+- `discord-activity.test.js`: Discord activity announcement filtering,
+  hysteresis, cooldown deferral, retry/persistence, and webhook payload/error
+  handling.
 
 These unit tests complement, rather than replace, the local verification steps
 in `AGENTS.md` (`docker compose config`, client builds, and targeted runtime/API

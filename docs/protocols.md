@@ -628,7 +628,44 @@ Authentication uses a JWT issued by the player server:
 - **Deployment invariant:** those two key files must contain the same secret
   in production. Rotating one without the other breaks plugin writes.
 
-## 8. Protocol audit notes and follow-ups
+## 8. Player server -> Discord activity webhook
+
+The player server can optionally announce when public drawing activity goes
+from empty to active. It is disabled by default: the tracked example config
+sets `discord.activity.enabled` to `false` and leaves `webhookUrl` empty. When
+enabled, it posts only to `discord.activity.webhookUrl`; that URL is a secret
+credential and must never be committed or logged.
+
+Every `discord.activity.pollIntervalMs` (default `60000` ms) it reads the load
+balancer's `GET /getrooms` response and counts players in public drawing rooms.
+Rooms starting with `private_` and game rooms starting with `game_` (including
+`private_game_`) are excluded. A minimum of `minActivePlayers` (default `1`)
+active players is required.
+
+State transitions use hysteresis:
+- inactive -> active after `confirmPolls` (default `2`) consecutive polls at or
+  above the threshold;
+- active -> inactive after `confirmPolls` consecutive polls below it.
+
+A confirmed inactive -> active transition sets a pending announcement. The
+player server sends one Discord webhook message after `minCooldownMs` (default
+`21600000`, 6 hours) has elapsed since the previous announcement. If activity
+ends before the cooldown expires, the pending announcement is dropped. If a new
+wave is still active when cooldown expires, the pending message is sent then.
+There are no repeat announcements while activity stays continuously active.
+The message links to `siteUrl`, and the webhook payload sets
+`allowed_mentions: { parse: [] }` so user config cannot trigger mentions.
+
+On first start, before a state row exists, the current activity level is stored
+as a baseline without sending a message. State (active, pending and
+`last_announced_at`) is persisted in the singleton
+`discord_activity_state` row (`id = 1`) so restarts respect hysteresis,
+cooldown and pending announcements. Webhook failures leave the announcement
+pending and it is retried on the next poll. Load-balancer/webhook HTTP requests
+time out after 10 seconds; failures are logged without the webhook URL and do
+not crash the player server.
+
+## 9. Protocol audit notes and follow-ups
 
 The following were observed while documenting the protocols. They are kept
 here so future changes have context; only the safe fixes noted below are in

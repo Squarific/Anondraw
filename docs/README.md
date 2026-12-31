@@ -15,7 +15,7 @@ tiles live on the image server's filesystem instead of in MySQL.
 | Service | Compose service | Source | Default local address | Responsibility |
 | --- | --- | --- | --- | --- |
 | Client | `client-nginx-only` | `src/client` | `http://localhost:4300` | Browser UI, canvas, Socket.IO client, account/feed views |
-| Player/account server | `playerserver` | `src/server/playerServer` | `https://localhost:4552` (API), `https://localhost:2552` (private-message Socket.IO) | Accounts, sessions, profiles, feed, friends, regions metadata, favorites, clickable areas, private messages |
+| Player/account server | `playerserver` | `src/server/playerServer` | `https://localhost:4552` (API), `https://localhost:2552` (private-message Socket.IO) | Accounts, sessions, profiles, feed, friends, regions metadata, favorites, clickable areas, private messages, optional Discord activity announcements |
 | Real-time server | `realtime` | `src/server/realTime` | `https://localhost:2556` | Collaborative drawing rooms, live chat, Socket.IO protocol, room authorization |
 | Image server | `imageserver` | `src/server/imageServer` | `https://localhost:5552` | PNG tiles/chunks, saved drawings, room layers, random drawing lookups |
 | Load balancer | `loadbalancer` | `src/server/loadBalancer` | `https://localhost:3552` | Tracks real-time servers/rooms and routes clients to a server |
@@ -75,6 +75,11 @@ lessons learned.
     `user`/`password` account login is supported, or modern
     `clientId`/`clientSecret` and/or `accessToken`/`refreshToken` fields can be
     supplied instead.
+  - `discord.activity.webhookUrl`: optional outbound Discord webhook credential
+    for public activity announcements. Keep it only in non-default,
+    gitignored config; the tracked example leaves it empty and disables the
+    feature. The player server posts to it without logging the URL (see
+    [protocols.md](protocols.md)).
 - These endpoints are internal control-plane APIs. They should not be exposed
   publicly without network filtering or a reverse proxy.
 - `config.js` searches upward from `src/common` for

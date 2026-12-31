@@ -71,6 +71,7 @@ var PlayerDatabase = require("./scripts/PlayerDatabase.js");
 var MessageDatabase = require("./scripts/MessageDatabase.js");
 var ContestManager = require("./scripts/ContestManager.js");
 var Sessions = require("./scripts/Sessions.js");
+var DiscordActivity = require("./scripts/DiscordActivity.js");
 var SpamGuard = require("../../common/spamGuard.js");
 var emoteValidation = require("../../common/customEmote.js");
 
@@ -82,7 +83,32 @@ var contestManager = new ContestManager(database);
 contestManager.start(60 * 1000);
 var sessions = new Sessions();
 
+var discordActivity = null;
+var discordActivityConfig = config.discord && config.discord.activity;
+if (discordActivityConfig && discordActivityConfig.enabled) {
+	if (!discordActivityConfig.webhookUrl) {
+		console.log("[DISCORD ACTIVITY] Enabled but webhookUrl is missing; skipping.");
+	} else {
+		discordActivity = new DiscordActivity({
+			database: database,
+			webhookUrl: discordActivityConfig.webhookUrl,
+			siteUrl: discordActivityConfig.siteUrl,
+			minActivePlayers: discordActivityConfig.minActivePlayers,
+			pollIntervalMs: discordActivityConfig.pollIntervalMs,
+			confirmPolls: discordActivityConfig.confirmPolls,
+			minCooldownMs: discordActivityConfig.minCooldownMs,
+			loadBalancer: {
+				host: config.service.loadbalancer.host,
+				port: config.service.loadbalancer.port,
+				rejectUnauthorized: config.insecure
+			}
+		});
+		discordActivity.start();
+	}
+}
+
 function flushSessionsOnExit() {
+	if (discordActivity) discordActivity.stop();
 	sessions.flush();
 	process.exit(0);
 }
