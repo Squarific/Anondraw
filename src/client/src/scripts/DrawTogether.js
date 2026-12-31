@@ -138,6 +138,9 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 
 	// Initialize the dom elements
 	this.initDom();
+	if (window.AnonMods) {
+		window.AnonMods.init(this, { sourceBase: this.settings.brightfoxServer + "/sources/" });
+	}
 	this.updateInk();
 
 	// Ask the player what to do or connect to the server

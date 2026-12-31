@@ -37,6 +37,11 @@ CREATE TABLE IF NOT EXISTS `plugins` (
     name VARCHAR(255) NOT NULL,
     description TEXT NOT NULL,
 
+    kind VARCHAR(16) NOT NULL DEFAULT 'mod',
+    category VARCHAR(64) NOT NULL DEFAULT 'general',
+    tags VARCHAR(512) NOT NULL DEFAULT '',
+    dependencies TEXT NULL,
+
     verified BOOLEAN DEFAULT FALSE NOT NULL,
 
     creation datetime DEFAULT CURRENT_TIMESTAMP NOT NULL,

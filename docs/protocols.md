@@ -518,6 +518,16 @@ Brightfox exposes an Express HTTPS API under `/plugins` and `/versions` plus
 static plugin sources under `/sources`. It uses the same `plugins` and
 `versions` MySQL tables initialized by `data/start/siteplugins.sql`.
 
+Plugin rows carry store-browsing metadata in addition to name/description:
+`kind` (`mod` or `modpack`), `category`, comma-separated `tags`, and
+`dependencies` (a JSON array of `{uuid, version?}` entries; required mods for a
+mod, included mods for a modpack). `/plugins/list`, `/plugins/retrieve/:uuid`
+and `/plugins/my-plugins` return these fields (legacy rows fall back to
+`mod`/`general`/empty metadata). `/plugins/new` and `PUT /plugins/update/:uuid`
+accept the metadata fields optionally. The browser mod runtime installs
+verified sources through `/sources/<uuid>v<version>.js`, resolves required
+dependencies, and stores installed mod enable/disable state locally.
+
 Authentication uses a JWT issued by the player server:
 
 - Player server `GET /getJWT?uKey=...` signs `{uuid: <user uuid>}` as HS256

@@ -1,0 +1,522 @@
+[
+  {
+    "key": "brush-presets",
+    "name": "Brush Presets",
+    "file": "brush-presets.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "drawing",
+    "tags": ["brushes", "presets", "drawing"],
+    "dependencies": []
+  },
+  {
+    "key": "quick-color-picker",
+    "name": "Quick Color Picker",
+    "file": "quick-color-picker.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "drawing",
+    "tags": ["color", "palette", "drawing"],
+    "dependencies": []
+  },
+  {
+    "key": "chat-message-recall",
+    "name": "Chat Message Recall",
+    "file": "chat-message-recall.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "chat",
+    "tags": ["chat", "history", "input"],
+    "dependencies": []
+  },
+  {
+    "key": "ui-accent-theme",
+    "name": "UI Accent Theme",
+    "file": "ui-accent-theme.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "ui",
+    "tags": ["theme", "colors", "ui"],
+    "dependencies": []
+  },
+  {
+    "key": "chat-appearance",
+    "name": "Chat Appearance",
+    "file": "chat-appearance.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "chat",
+    "tags": ["chat", "font", "theme"],
+    "dependencies": []
+  },
+  {
+    "key": "ellipse-generator",
+    "name": "Ellipse Generator",
+    "file": "ellipse-generator.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "generators",
+    "tags": ["ellipse", "shapes", "generator"],
+    "dependencies": []
+  },
+  {
+    "key": "zoom-slider",
+    "name": "Zoom Slider",
+    "file": "zoom-slider.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "ui",
+    "tags": ["zoom", "slider", "navigation"],
+    "dependencies": []
+  },
+  {
+    "key": "color-swatches",
+    "name": "Color Swatches",
+    "file": "color-swatches.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "drawing",
+    "tags": ["color", "swatches", "palette"],
+    "dependencies": []
+  },
+  {
+    "key": "chat-clear-tools",
+    "name": "Chat Clear Tools",
+    "file": "chat-clear-tools.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "chat",
+    "tags": ["chat", "clear", "command"],
+    "dependencies": []
+  },
+  {
+    "key": "location-bookmarks",
+    "name": "Location Bookmarks",
+    "file": "location-bookmarks.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "navigation",
+    "tags": ["bookmarks", "location", "teleport"],
+    "dependencies": []
+  },
+  {
+    "key": "text-snippets",
+    "name": "Text Snippets",
+    "file": "text-snippets.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "drawing",
+    "tags": ["text", "symbols", "presets"],
+    "dependencies": []
+  },
+  {
+    "key": "brush-opacity",
+    "name": "Brush Opacity Slider",
+    "file": "brush-opacity.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "drawing",
+    "tags": ["brush", "opacity", "alpha"],
+    "dependencies": []
+  },
+  {
+    "key": "spawn-countdown",
+    "name": "Spawn Countdown",
+    "file": "spawn-countdown.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "utility",
+    "tags": ["spawn", "timer", "location"],
+    "dependencies": []
+  },
+  {
+    "key": "gradient-generator",
+    "name": "Gradient Generator",
+    "file": "gradient-generator.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "generators",
+    "tags": ["gradient", "colors", "generator"],
+    "dependencies": []
+  },
+  {
+    "key": "afk-toggle",
+    "name": "AFK Toggle",
+    "file": "afk-toggle.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "chat",
+    "tags": ["afk", "status", "chat"],
+    "dependencies": []
+  },
+  {
+    "key": "canvas-color-adjustments",
+    "name": "Canvas Color Adjustments",
+    "file": "canvas-color-adjustments.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "ui",
+    "tags": ["canvas", "filter", "preview"],
+    "dependencies": []
+  },
+  {
+    "key": "reference-image-overlay",
+    "name": "Reference Image Overlay",
+    "file": "reference-image-overlay.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "drawing",
+    "tags": ["reference", "overlay", "image"],
+    "dependencies": []
+  },
+  {
+    "key": "chat-reputation-filter",
+    "name": "Chat Reputation Filter",
+    "file": "chat-reputation-filter.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "chat",
+    "tags": ["chat", "filter", "reputation"],
+    "dependencies": []
+  },
+  {
+    "key": "color-mixer",
+    "name": "Color Mixer",
+    "file": "color-mixer.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "drawing",
+    "tags": ["color", "mixer", "palette"],
+    "dependencies": []
+  },
+  {
+    "key": "chat-keyword-highlight",
+    "name": "Chat Keyword Highlight",
+    "file": "chat-keyword-highlight.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "chat",
+    "tags": ["chat", "highlight", "keywords"],
+    "dependencies": []
+  },
+  {
+    "key": "online-count-title",
+    "name": "Online Count In Title",
+    "file": "online-count-title.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "ui",
+    "tags": ["title", "online", "status"],
+    "dependencies": []
+  },
+  {
+    "key": "redo-history",
+    "name": "Redo History Shortcuts",
+    "file": "redo-history.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "drawing",
+    "tags": ["undo", "redo", "history"],
+    "dependencies": []
+  },
+  {
+    "key": "bucket-fill-tools",
+    "name": "Bucket Fill Tool",
+    "file": "bucket-fill-tools.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "drawing",
+    "tags": ["bucket", "fill", "tool"],
+    "dependencies": []
+  },
+  {
+    "key": "laser-temp-pen",
+    "name": "Laser Temp Pen",
+    "file": "laser-temp-pen.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "drawing",
+    "tags": ["laser", "temp", "preview"],
+    "dependencies": []
+  },
+  {
+    "key": "secondary-color-sizes",
+    "name": "Secondary Color & Sizes",
+    "file": "secondary-color-sizes.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "drawing",
+    "tags": ["color", "size", "slots"],
+    "dependencies": []
+  },
+  {
+    "key": "brush-spacing-oscillation",
+    "name": "Brush Variation",
+    "file": "brush-spacing-oscillation.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "drawing",
+    "tags": ["brush", "variation", "jitter"],
+    "dependencies": []
+  },
+  {
+    "key": "brushfx-modes",
+    "name": "BrushFX Modes",
+    "file": "brushfx-modes.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "drawing",
+    "tags": ["brush", "patterns", "brushfx"],
+    "dependencies": []
+  },
+  {
+    "key": "brush-blend-modes",
+    "name": "Brush Color Blend Modes",
+    "file": "brush-blend-modes.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "drawing",
+    "tags": ["brush", "color", "blend"],
+    "dependencies": []
+  },
+  {
+    "key": "text-font-tools",
+    "name": "Text Font & Character Tools",
+    "file": "text-font-tools.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "drawing",
+    "tags": ["text", "font", "characters"],
+    "dependencies": []
+  },
+  {
+    "key": "text-art-print",
+    "name": "Text Art Printer",
+    "file": "text-art-print.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "generators",
+    "tags": ["text", "print", "multiline"],
+    "dependencies": []
+  },
+  {
+    "key": "perspective-helper",
+    "name": "Perspective Helper",
+    "file": "perspective-helper.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "generators",
+    "tags": ["perspective", "vanishing", "guide"],
+    "dependencies": []
+  },
+  {
+    "key": "symmetry-tool",
+    "name": "Symmetry Tool",
+    "file": "symmetry-tool.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "generators",
+    "tags": ["symmetry", "mirror", "quadrant"],
+    "dependencies": []
+  },
+  {
+    "key": "grid-snap-guides",
+    "name": "Grid Snap & Guides",
+    "file": "grid-snap-guides.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "generators",
+    "tags": ["grid", "snap", "guides"],
+    "dependencies": []
+  },
+  {
+    "key": "measure-golden-ratio",
+    "name": "Measure & Golden Ratio Guides",
+    "file": "measure-golden-ratio.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "generators",
+    "tags": ["measure", "golden", "guide"],
+    "dependencies": []
+  },
+  {
+    "key": "image-printer-trace",
+    "name": "Image Printer & Tracer",
+    "file": "image-printer-trace.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "generators",
+    "tags": ["image", "printer", "trace"],
+    "dependencies": []
+  },
+  {
+    "key": "emote-manager",
+    "name": "Custom Emote Manager",
+    "file": "emote-manager.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "chat",
+    "tags": ["emotes", "custom", "chat"],
+    "dependencies": []
+  },
+  {
+    "key": "offline-layer",
+    "name": "Offline Layer",
+    "file": "offline-layer.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "layers",
+    "tags": ["layers", "offline", "local"],
+    "dependencies": []
+  },
+  {
+    "key": "offline-layer-tools",
+    "name": "Offline Layer Tools",
+    "file": "offline-layer-tools.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "layers",
+    "tags": ["layers", "offline", "select", "move"],
+    "dependencies": ["offline-layer"]
+  },
+  {
+    "key": "offline-animation-timeline",
+    "name": "Offline Animation Timeline",
+    "file": "offline-animation-timeline.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "layers",
+    "tags": ["layers", "offline", "animation", "timeline"],
+    "dependencies": ["offline-layer"]
+  },
+  {
+    "key": "forcetop-layer",
+    "name": "ForceTop Layer",
+    "file": "forcetop-layer.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "layers",
+    "tags": ["layers", "forcetop", "local"],
+    "dependencies": []
+  },
+  {
+    "key": "layer-dock-extras",
+    "name": "Layer Dock Extras",
+    "file": "layer-dock-extras.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "layers",
+    "tags": ["layers", "visibility", "shortcuts"],
+    "dependencies": []
+  },
+  {
+    "key": "chat-command-extras",
+    "name": "Chat Command Extras",
+    "file": "chat-command-extras.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "chat",
+    "tags": ["chat", "commands", "utility"],
+    "dependencies": []
+  },
+  {
+    "key": "chat-links-embeds",
+    "name": "Chat Links & Embeds",
+    "file": "chat-links-embeds.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "chat",
+    "tags": ["chat", "youtube", "spotify", "embed"],
+    "dependencies": []
+  },
+  {
+    "key": "chat-notifications-sounds",
+    "name": "Chat Notification Sounds",
+    "file": "chat-notifications-sounds.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "chat",
+    "tags": ["chat", "sound", "notifications"],
+    "dependencies": []
+  },
+  {
+    "key": "profile-tools",
+    "name": "Profile Tools",
+    "file": "profile-tools.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "social",
+    "tags": ["profile", "player", "actions"],
+    "dependencies": []
+  },
+  {
+    "key": "player-list-extras",
+    "name": "Player List Extras",
+    "file": "player-list-extras.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "social",
+    "tags": ["player-list", "crown", "ui"],
+    "dependencies": []
+  },
+  {
+    "key": "skymap",
+    "name": "SkyMap Activity Map",
+    "file": "skymap.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "navigation",
+    "tags": ["skymap", "map", "players", "favorites", "regions"],
+    "dependencies": []
+  },
+  {
+    "key": "player-pip",
+    "name": "Player PiP Viewport",
+    "file": "player-pip.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "navigation",
+    "tags": ["pip", "player", "viewport", "preview"],
+    "dependencies": []
+  },
+  {
+    "key": "private-buttons",
+    "name": "Private Canvas Buttons",
+    "file": "private-buttons.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "canvas",
+    "tags": ["buttons", "clickable", "private", "local"],
+    "dependencies": []
+  },
+  {
+    "key": "story-builder",
+    "name": "Story Builder",
+    "file": "story-builder.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "canvas",
+    "tags": ["story", "frames", "animation", "buttons"],
+    "dependencies": ["private-buttons"]
+  },
+  {
+    "key": "layout-modes",
+    "name": "Layout Modes",
+    "file": "layout-modes.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "ui",
+    "tags": ["layout", "chat", "toolbar", "transparent"],
+    "dependencies": []
+  },
+  {
+    "key": "backup-center",
+    "name": "Backup Center",
+    "file": "backup-center.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "utility",
+    "tags": ["backup", "export", "import", "settings"],
+    "dependencies": []
+  }
+]
