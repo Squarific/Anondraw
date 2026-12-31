@@ -32,59 +32,129 @@ Anondraw.prototype.createProfile = function createProfile (userid, content) {
 	Setup the profile dom with the profile data
 */
 Anondraw.prototype.createProfileWithData = function createProfileWithData (data, container) {
-	this.createProfileHeaderImage(data, container);
-	this.createProfilePicture(data, container);
+	this.createProfileHero(data, container);
+	this.createProfileActions(data, container);
 
-	var contentContainer = container.appendChild(document.createElement("div"));
-	contentContainer.className = "contentcontainer";
+	var layout = container.appendChild(document.createElement("div"));
+	layout.className = "profile-layout";
 
-	this.createProfileColumn(data, contentContainer);
-	this.createProfileFeed(data, contentContainer);
+	var sidebar = layout.appendChild(document.createElement("div"));
+	sidebar.className = "profile-sidebar";
+	this.createProfileColumn(data, sidebar);
+
+	var main = layout.appendChild(document.createElement("div"));
+	main.className = "profile-main";
+	this.createProfileFeed(data, main);
 };
 
-Anondraw.prototype.createProfileHeaderImage = function createProfileHeaderImage (data, container) {
-	var img = container.appendChild(document.createElement("img"));
+Anondraw.prototype.formatProfileNumber = function formatProfileNumber (value) {
+	var number = Number(value);
+	if (!isFinite(number)) return "0";
+	return number.toLocaleString();
+};
 
-	if (!data.headerImage) {
-		img.src = "images/profile/header.png";
-	} else {
-		img.src = this.getUserImageUrl(data.headerImage);
+Anondraw.prototype.formatProfileDate = function formatProfileDate (value, includeDay) {
+	if (!value) return "Unknown";
+	var date = new Date(value);
+	if (isNaN(date.getTime())) return "Unknown";
+	return date.toLocaleDateString(undefined, includeDay
+		? { year: "numeric", month: "short", day: "numeric" }
+		: { year: "numeric", month: "short" });
+};
+
+Anondraw.prototype.formatProfileLastSeen = function formatProfileLastSeen (value) {
+	if (!value) return { text: "Last seen unknown", title: "", recent: false };
+	var date = new Date(value);
+	if (isNaN(date.getTime())) return { text: "Last seen unknown", title: "", recent: false };
+	var full = date.toLocaleString();
+	var minutes = Math.floor(Math.max(0, Date.now() - date.getTime()) / 60000);
+	var text;
+	if (minutes < 1) text = "Last seen just now";
+	else if (minutes < 60) text = "Last seen " + minutes + "m ago";
+	else if (minutes < 24 * 60) text = "Last seen " + Math.floor(minutes / 60) + "h ago";
+	else if (minutes < 30 * 24 * 60) text = "Last seen " + Math.floor(minutes / (24 * 60)) + "d ago";
+	else text = "Last seen " + this.formatProfileDate(value, true);
+	return { text: text, title: "Last online: " + full, recent: minutes <= 10 };
+};
+
+Anondraw.prototype.createProfileHero = function createProfileHero (data, container) {
+	var displayName = data.last_username || ("User " + data.id);
+	var hero = container.appendChild(document.createElement("div"));
+	hero.className = "profile-hero";
+
+	var cover = hero.appendChild(document.createElement("div"));
+	cover.className = "profile-cover";
+
+	var header = cover.appendChild(document.createElement("img"));
+	header.src = data.headerImage ? this.getUserImageUrl(data.headerImage) : "images/profile/header.png";
+	header.alt = displayName + " header";
+	header.className = "profile-cover-image";
+
+	var identity = hero.appendChild(document.createElement("div"));
+	identity.className = "profile-identity";
+
+	var avatarWrap = identity.appendChild(document.createElement("div"));
+	avatarWrap.className = "profile-avatar-wrap";
+
+	var avatar = avatarWrap.appendChild(document.createElement("img"));
+	avatar.src = data.profileImage ? this.getUserImageUrl(data.profileImage) : "images/profile/profile.png";
+	avatar.alt = displayName + " profile picture";
+	avatar.className = "profile-avatar";
+
+	var details = identity.appendChild(document.createElement("div"));
+	details.className = "profile-details";
+
+	var nameRow = details.appendChild(document.createElement("div"));
+	nameRow.className = "profile-name-row";
+
+	var name = nameRow.appendChild(document.createElement("h1"));
+	name.textContent = displayName;
+
+	var lastSeen = this.formatProfileLastSeen(data.last_online);
+	var presence = nameRow.appendChild(document.createElement("span"));
+	presence.className = "profile-presence" + (lastSeen.recent ? " recent" : "");
+	presence.textContent = lastSeen.text;
+	if (lastSeen.title) presence.title = lastSeen.title;
+
+	var meta = details.appendChild(document.createElement("div"));
+	meta.className = "profile-meta";
+
+	function addStat (label, value, valueClass, title) {
+		var stat = meta.appendChild(document.createElement("div"));
+		stat.className = "profile-stat";
+		if (title) stat.title = title;
+		var statLabel = stat.appendChild(document.createElement("span"));
+		statLabel.className = "profile-stat-label";
+		statLabel.textContent = label;
+		var statValue = stat.appendChild(document.createElement("span"));
+		statValue.className = "profile-stat-value" + (valueClass ? " " + valueClass : "");
+		statValue.textContent = value;
 	}
 
-	img.alt = data.last_username + " header";
-	img.className = "header";
+	addStat("Reputation", this.formatProfileNumber(data.reputation) + " R", "profile-reputation-value");
+	addStat("Friends", this.formatProfileNumber(data.friendCount || 0), "friend-count-value");
+	addStat("Joined", data.registered ? this.formatProfileDate(data.registered, false) : "Since the beginning",
+		"profile-joined-value", data.registered ? new Date(data.registered).toLocaleString() : "");
 };
 
-Anondraw.prototype.createProfilePicture = function createProfilePicture (data, container) {
-	var profilePicContainer = container.appendChild(document.createElement("div"));
-	profilePicContainer.className = "profilepiccontainer";
+Anondraw.prototype.createProfileActions = function createProfileActions (data, container) {
+	var actions = container.appendChild(document.createElement("div"));
+	actions.className = "profile-actions";
 
 	if (data.isSelf || this.account.id == data.id) {
-		this.createProfileEditButton(data, profilePicContainer);
+		var edit = actions.appendChild(document.createElement("button"));
+		edit.type = "button";
+		edit.className = "button profile-edit-button";
+		var icon = edit.appendChild(document.createElement("span"));
+		icon.className = "fa fa-pencil";
+		icon.setAttribute("aria-hidden", "true");
+		edit.appendChild(document.createTextNode(" Edit profile"));
+		edit.addEventListener("click", this.openProfileEditWindow.bind(this, data));
+		return;
 	}
 
-	var img = profilePicContainer.appendChild(document.createElement("img"));
-
-	if (!data.profileImage) {
-		img.src = "images/profile/profile.png";
-	} else {
-		img.src = this.getUserImageUrl(data.profileImage);
-	}
-
-	img.alt = data.last_username + " profile picture";
-	img.className = "profilepic";
-
-	var username = profilePicContainer.appendChild(document.createElement("h1"));
-	username.appendChild(document.createTextNode(data.last_username));
-};
-
-Anondraw.prototype.createProfileEditButton = function createProfileEditButton (data, container) {
-	var edit = container.appendChild(document.createElement("button"));
-	edit.type = "button";
-	edit.className = "edit fa fa-pencil";
-	edit.setAttribute("aria-label", "Edit profile");
-	edit.title = "Edit profile";
-	edit.addEventListener("click", this.openProfileEditWindow.bind(this, data));
+	this.createSendMessage(data, actions);
+	this.createProfileFriendAction(data, actions);
 };
 
 Anondraw.prototype.openProfileEditWindow = function openProfileEditWindow (data) {
@@ -361,15 +431,9 @@ Anondraw.prototype.createProfileHeaderInput = function createProfileHeaderInput 
 };
 
 Anondraw.prototype.createProfileColumn = function createProfileColumn (data, container) {
-	var column = container.appendChild(document.createElement("div"));
-	column.className = "column";
-
-	this.createProfileBio(data, column);
-	this.createProfileFriendRequests(data, column);
-	this.createProfileFriends(data, column);
-	this.createProfileFriendAction(data, column);
-	this.createSendMessage(data, column);
-	this.createGeneralInfo(data, column);
+	this.createProfileBio(data, container);
+	this.createProfileFriendRequests(data, container);
+	this.createProfileFriends(data, container);
 };
 
 Anondraw.prototype.createProfileFriendRequests = function createProfileFriendRequests (data, container) {
@@ -713,8 +777,10 @@ Anondraw.prototype.createProfileFriendAction = function createProfileFriendActio
 };
 
 Anondraw.prototype.createSendMessage = function createSendMessage (data, container) {
+	if (data.isSelf || this.account.id == data.id) return;
+
 	var a = container.appendChild(document.createElement("a"));
-	a.className = "button sendmessage";
+	a.className = "button sendmessage profile-send-button";
 	a.appendChild(document.createTextNode("Send Message"));
 	a.href = "messages/" + encodeURIComponent(data.id) + "/" + encodeURIComponent(data.last_username || ("User " + data.id));
 	a.setAttribute("data-navigo", "");
@@ -758,22 +824,36 @@ Anondraw.prototype.createGeneralInfo = function createGeneralInfo (data, contain
 
 Anondraw.prototype.createProfileBio = function createProfileBio (data, container) {
 	var bio = container.appendChild(document.createElement("div"));
-	bio.className = "bio";
+	bio.className = "bio profile-card";
 
 	var h2 = bio.appendChild(document.createElement("h2"));
-	h2.appendChild(document.createTextNode("Bio"));
+	h2.textContent = "About";
 
-	if (!data.bio) return;
+	if (!data.bio) {
+		var empty = bio.appendChild(document.createElement("p"));
+		empty.className = "profile-bio-empty";
+		empty.textContent = data.isSelf ? "No bio yet. Use Edit profile to tell people about yourself." : "No bio yet.";
+		return;
+	}
 
+	var content = bio.appendChild(document.createElement("div"));
+	content.className = "profile-bio-text";
 	var splitBio = data.bio.split("\n");
 	for (var k = 0; k < splitBio.length; k++) {
-		bio.appendChild(document.createTextNode(splitBio[k]));
-		bio.appendChild(document.createElement("br"));
+		content.appendChild(document.createTextNode(splitBio[k]));
+		if (k < splitBio.length - 1) content.appendChild(document.createElement("br"));
 	}
 };
 
 Anondraw.prototype.createProfileFeed = function createProfileFeed (data, container) {
-	var feed = container.appendChild(document.createElement("div"));
+	var section = container.appendChild(document.createElement("div"));
+	section.className = "profile-feed-section";
+
+	var heading = section.appendChild(document.createElement("h2"));
+	heading.className = "profile-section-heading";
+	heading.textContent = "Recent posts";
+
+	var feed = section.appendChild(document.createElement("div"));
 	feed.className = "feed";
 
 	this.createFeedList(feed, {
