@@ -23,6 +23,7 @@ function Anondraw (container, settings) {
 	
 	this.createSideMenu();
 	this.createRouter();
+	this.privateChats.router = this.router;
 }
 
 Anondraw.prototype.view = {};

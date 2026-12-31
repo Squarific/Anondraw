@@ -2813,6 +2813,15 @@ DrawTogether.prototype.upvotePlayer = function upvotePlayer(playerid) {
 	}.bind(this));
 };
 
+DrawTogether.prototype.createPlayerProfileLink = function createPlayerProfileLink(player) {
+	return UserProfileLink.create(
+		player.userid,
+		this.getDisplayName(player),
+		this.router,
+		"drawtogether-player-button drawtogether-profile-button fa fa-user"
+	);
+};
+
 DrawTogether.prototype.createPlayerChatDom = function createPlayerChatDom(player, appendedText) {
 	var playerDom = document.createElement("div");
 	playerDom.className = "drawtogether-player";
@@ -2840,18 +2849,7 @@ DrawTogether.prototype.createPlayerChatDom = function createPlayerChatDom(player
 	var messageButton = null;
 	var profileButton = null;
 	if (player.userid) {
-		var profileUrl = "/profile/" + encodeURIComponent(player.userid);
-		profileButton = document.createElement("a");
-		profileButton.className = "drawtogether-player-button drawtogether-profile-button fa fa-user";
-		profileButton.href = profileUrl;
-		profileButton.title = "Open profile";
-		profileButton.setAttribute("aria-label", "Open profile for " + this.getDisplayName(player));
-		profileButton.addEventListener("click", function (url, event) {
-			if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-			if (!this.router) return;
-			event.preventDefault();
-			this.router.navigate(url);
-		}.bind(this, profileUrl));
+		profileButton = this.createPlayerProfileLink(player);
 
 		messageButton = document.createElement("span");
 		messageButton.className = "drawtogether-player-button drawtogether-upvote-button fa fa-envelope";
@@ -2934,8 +2932,12 @@ DrawTogether.prototype.createPlayerDom = function createPlayerDom(player) {
 		this.upvotePlayer(playerid);
 	}.bind(this, player.id));
 
+	var messageButton = null;
+	var profileButton = null;
 	if (player.userid) {
-		var messageButton = document.createElement("span");
+		profileButton = this.createPlayerProfileLink(player);
+
+		messageButton = document.createElement("span");
 		messageButton.className = "drawtogether-player-button fa fa-envelope";
 
 		messageButton.addEventListener("click", function (userid, event) {
@@ -2984,6 +2986,9 @@ DrawTogether.prototype.createPlayerDom = function createPlayerDom(player) {
 	}
 
 	playerDom.appendChild(upvoteButton);
+
+	if (profileButton)
+		playerDom.appendChild(profileButton);
 
 	if (messageButton)
 		playerDom.appendChild(messageButton);

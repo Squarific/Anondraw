@@ -147,6 +147,16 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 				lastSelected = conversation;
 				
 				while (conversationContainer.firstChild) conversationContainer.removeChild(conversationContainer.firstChild);
+				var conversationHeader = conversationContainer.appendChild(document.createElement("div"));
+				conversationHeader.className = "conversation-header";
+				var profileLink = UserProfileLink.create(
+					partner,
+					partnerName || ("User " + partner),
+					this.router,
+					"conversation-profile-link fa fa-user"
+				);
+				profileLink.appendChild(document.createTextNode(" " + (partnerName || ("User " + partner))));
+				conversationHeader.appendChild(profileLink);
 				var messageContainer = conversationContainer.appendChild(document.createElement("div"));
 				messageContainer.className = "messageContainer";
 				messageContainer.setAttribute("role", "log");

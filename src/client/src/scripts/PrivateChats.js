@@ -4,6 +4,7 @@ function PrivateChats (container, server, account, messages) {
 	this.messages = messages;
 	this.onNewMessage = null;
 	this.onAccountChange = null;
+	this.router = null;
 	
 	this.gui = new Gui(this.container);
 	this.socket = io(server, { transports: ['websocket'] });
@@ -94,7 +95,17 @@ PrivateChats.prototype.createChatWindow = function createChatWindow (userId, nam
 		return;
 	}
 	
-	this.windows[userId] = this.gui.createWindow({ title: "Chat with " + (name ? name : userId)});
+	var win = this.windows[userId] = this.gui.createWindow({ title: "Chat with " + (name ? name : userId)});
+	var titleContainer = win.children && win.children[0];
+	if (titleContainer) {
+		win.profileLink = UserProfileLink.create(
+			userId,
+			name || ("User " + userId),
+			this.router,
+			"pm-profile-link fa fa-user"
+		);
+		titleContainer.appendChild(win.profileLink);
+	}
 	
 	this.setupChatWindow(userId);
 	
@@ -107,6 +118,7 @@ PrivateChats.prototype.createChatWindow = function createChatWindow (userId, nam
 			if (!titleNode) return;
 			while (titleNode.firstChild) titleNode.removeChild(titleNode.firstChild);
 			titleNode.appendChild(document.createTextNode("Chat with " + data.name));
+			if (win.profileLink) win.profileLink.setAttribute("aria-label", "Open profile for " + data.name);
 		}.bind(this));
 };
 

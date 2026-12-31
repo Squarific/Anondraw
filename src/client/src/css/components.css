@@ -393,6 +393,22 @@
 	width:200%;
 }
 
+.conversation-header {
+	display:flex;
+	align-items:center;
+	margin-bottom:0.75em;
+}
+
+.conversation-profile-link {
+	color:#eef2f5;
+	font-weight:700;
+	text-decoration:none;
+}
+
+.conversation-profile-link:hover {
+	text-decoration:underline;
+}
+
 .conversationContainer:empty {
 	width:0;
 	padding:0;
@@ -476,6 +492,19 @@
     margin: .5em;
     border-radius: .2em;
     background-color: white;
+}
+
+.titlecontainer .pm-profile-link {
+	display:block;
+	float:right;
+	padding:0 0.9em;
+	color:#fff;
+	text-decoration:none;
+	cursor:pointer;
+}
+
+.titlecontainer .pm-profile-link:hover {
+	background:#5c7f9f;
 }
 
 .gallery {
