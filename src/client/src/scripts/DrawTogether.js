@@ -2491,7 +2491,21 @@ DrawTogether.prototype.createPlayerChatDom = function createPlayerChatDom(player
 	}.bind(this, player.id));
 
 	var messageButton = null;
+	var profileButton = null;
 	if (player.userid) {
+		var profileUrl = "/profile/" + encodeURIComponent(player.userid);
+		profileButton = document.createElement("a");
+		profileButton.className = "drawtogether-player-button drawtogether-profile-button fa fa-user";
+		profileButton.href = profileUrl;
+		profileButton.title = "Open profile";
+		profileButton.setAttribute("aria-label", "Open profile for " + this.getDisplayName(player));
+		profileButton.addEventListener("click", function (url, event) {
+			if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+			if (!this.router) return;
+			event.preventDefault();
+			this.router.navigate(url);
+		}.bind(this, profileUrl));
+
 		messageButton = document.createElement("span");
 		messageButton.className = "drawtogether-player-button drawtogether-upvote-button fa fa-envelope";
 
@@ -2515,6 +2529,7 @@ DrawTogether.prototype.createPlayerChatDom = function createPlayerChatDom(player
 	nameText.appendChild(document.createTextNode(this.getDisplayName(player) + rep + score + appendedText))
 
 	playerDom.appendChild(upvoteButton);
+	if (profileButton) playerDom.appendChild(profileButton);
 	if (messageButton) playerDom.appendChild(messageButton);
 	playerDom.appendChild(nameText);
 

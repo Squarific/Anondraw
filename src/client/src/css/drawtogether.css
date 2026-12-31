@@ -975,6 +975,12 @@ input.paint-texttool {
   margin-right:.2em;
   cursor:pointer;
   color:white;
+  text-decoration:none;
+}
+
+.chat-message a.drawtogether-player-button {
+  color:white;
+  text-decoration:none;
 }
 
 .drawtogether-player-button img {
