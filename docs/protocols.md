@@ -540,6 +540,12 @@ records the socket for that account (an invalid/expired `uKey` is ignored).
 After a successful `/sendmessage`, the server emits
 `message(fromId, toId, send, message)` to the recipient's listening sockets.
 
+`/getmessagelist` returns one entry per conversation ordered by the most recent
+message (`send DESC, id DESC`), including `{partner, last_username, isRead,
+lastMessage, lastSend, lastFromSelf}`. The message page uses the one-line
+`lastMessage` preview in the conversation list and moves a conversation to the
+top when sending a new message from it.
+
 Important behavior documented in the schema audit:
 
 - Feed posts/comments are soft-deleted with a timestamp, kept for moderation,
