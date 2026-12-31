@@ -324,6 +324,70 @@ input.paint-texttool {
   color:rgba(255, 255, 255, 0.2);
 }
 
+.drawtogether-version-warning {
+  display:none;
+  position:fixed;
+  left:50%;
+  bottom:1em;
+  transform:translateX(-50%);
+  max-width:calc(100% - 1em);
+  box-sizing:border-box;
+  align-items:center;
+  gap:.6em;
+  padding:.55em .75em;
+  background:#7a4109;
+  color:#fff;
+  border:1px solid #f0c36d;
+  border-radius:.35em;
+  box-shadow:0 .15em .6em rgba(0, 0, 0, 0.4);
+  font-family:"Noto Sans", sans-serif;
+  font-size:1em;
+  line-height:1.35;
+  z-index:1500;
+}
+
+.drawtogether-version-warning-text {
+  flex:1 1 auto;
+}
+
+.drawtogether-version-warning button {
+  cursor:pointer;
+  border:0;
+  border-radius:.25em;
+  padding:.35em .6em;
+  font:inherit;
+}
+
+.drawtogether-version-warning-refresh {
+  background:#fff;
+  color:#5b3205;
+  font-weight:700;
+  white-space:nowrap;
+}
+
+.drawtogether-version-warning-refresh:hover {
+  background:#ffe9c2;
+}
+
+.drawtogether-version-warning-dismiss {
+  background:transparent;
+  color:#fff;
+  font-size:1.25em;
+  line-height:1;
+  padding:.15em .35em;
+}
+
+.drawtogether-version-warning-dismiss:hover {
+  background:rgba(255, 255, 255, 0.15);
+}
+
+@media (max-width: 750px) {
+  .drawtogether-version-warning {
+    bottom:4.25em;
+    font-size:.9em;
+  }
+}
+
 /**
  * View for mode selection
  */

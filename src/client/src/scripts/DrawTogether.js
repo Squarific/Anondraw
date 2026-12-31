@@ -107,6 +107,13 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.statusPreviousFocus = null;
 	this.lastFinalize = null;
 
+	this.lastClientUpdateCheck = 0;
+	this.clientUpdateCheckPending = false;
+	this.latestClientVersion = "";
+	this.clientUpdateWarningDismissedVersion = "";
+	this.clientVersionWarning = null;
+	this.clientVersionWarningText = null;
+
 	this.editHistoryWindow = null;
 	this.editHistoryContainer = null;
 	this.editHistoryButton = null;
@@ -202,10 +209,16 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 		document.addEventListener(activityEvents[k], recordUserActivity, true);
 	}
 	window.addEventListener("focus", recordUserActivity);
+	window.addEventListener("focus", this.checkForClientUpdate.bind(this));
 	document.addEventListener("visibilitychange", function () {
-		if (!document.hidden) recordUserActivity();
-	});
+		if (!document.hidden) {
+			recordUserActivity();
+			this.checkForClientUpdate();
+		}
+	}.bind(this));
 	setInterval(this.checkAfk.bind(this), this.AFK_CHECK_INTERVAL);
+	this.checkForClientUpdate();
+	setInterval(this.checkForClientUpdate.bind(this), this.CLIENT_UPDATE_CHECK_INTERVAL);
 }
 
 // Hardcoded values who should probably be refactored to the server
@@ -246,6 +259,8 @@ DrawTogether.prototype.BIG_BRUSH_MIN_REP = 5;
 DrawTogether.prototype.GRID_MIN_REP = 5;
 DrawTogether.prototype.ZOOMED_OUT_MIN_REP = 2;
 DrawTogether.prototype.CLIENT_VERSION = 14;
+DrawTogether.prototype.CLIENT_UPDATE_CHECK_INTERVAL = 5 * 60 * 1000;
+DrawTogether.prototype.CLIENT_UPDATE_MIN_CHECK_INTERVAL = 5 * 60 * 1000;
 DrawTogether.prototype.ONBOARDING_STORAGE_KEY = "anondraw-onboarding-version";
 DrawTogether.prototype.ONBOARDING_VERSION = 1;
 DrawTogether.prototype.simpleModeHiddenPaintControls = [
@@ -1828,6 +1843,99 @@ DrawTogether.prototype.sendClientVersion = function sendClientVersion() {
 	this.network.socket.emit("clientversion", this.getClientVersionInfo());
 };
 
+DrawTogether.prototype.getLatestClientVersionUrl = function getLatestClientVersionUrl() {
+	try {
+		return new URL("manifest.json", window.location.href).toString();
+	} catch (e) {
+		return "manifest.json";
+	}
+};
+
+DrawTogether.prototype.checkForClientUpdate = function checkForClientUpdate() {
+	if (typeof fetch !== "function") return;
+	var now = Date.now();
+	if (now - (this.lastClientUpdateCheck || 0) < this.CLIENT_UPDATE_MIN_CHECK_INTERVAL) return;
+	if (this.clientUpdateCheckPending) return;
+	this.lastClientUpdateCheck = now;
+	this.clientUpdateCheckPending = true;
+
+	fetch(this.getLatestClientVersionUrl(), { cache: "no-store" })
+		.then(function (response) {
+			if (!response || !response.ok) throw new Error("HTTP " + (response && response.status));
+			return response.json();
+		})
+		.then(function (data) {
+			this.clientUpdateCheckPending = false;
+			if (!data || typeof data.version !== "string" || !data.version) return;
+			this.latestClientVersion = data.version;
+			this.evaluateClientVersion();
+		}.bind(this))
+		.catch(function () {
+			this.clientUpdateCheckPending = false;
+		}.bind(this));
+};
+
+DrawTogether.prototype.evaluateClientVersion = function evaluateClientVersion() {
+	var current = this.getClientVersionInfo().version;
+	var latest = this.latestClientVersion;
+	if (!this.clientVersionWarning) return;
+	if (!current || !latest || current === latest) {
+		this.clientVersionWarning.style.display = "none";
+		return;
+	}
+	this.showVersionWarning(current, latest);
+};
+
+DrawTogether.prototype.createVersionWarning = function createVersionWarning() {
+	var warning = this.container.appendChild(document.createElement("div"));
+	warning.className = "drawtogether-version-warning";
+	warning.setAttribute("role", "status");
+	warning.setAttribute("aria-live", "polite");
+	warning.style.display = "none";
+
+	var text = warning.appendChild(document.createElement("span"));
+	text.className = "drawtogether-version-warning-text";
+	text.textContent = "A newer version of Anondraw is available. Refreshing the page is recommended.";
+
+	var refreshButton = warning.appendChild(document.createElement("button"));
+	refreshButton.type = "button";
+	refreshButton.className = "drawtogether-version-warning-refresh";
+	refreshButton.textContent = "Refresh page";
+	refreshButton.addEventListener("click", function () {
+		window.location.reload();
+	});
+
+	var dismissButton = warning.appendChild(document.createElement("button"));
+	dismissButton.type = "button";
+	dismissButton.className = "drawtogether-version-warning-dismiss";
+	dismissButton.textContent = "×";
+	dismissButton.title = "Dismiss";
+	dismissButton.setAttribute("aria-label", "Dismiss update warning");
+	dismissButton.addEventListener("click", function () {
+		var latest = this.latestClientVersion || "";
+		this.clientUpdateWarningDismissedVersion = latest;
+		warning.style.display = "none";
+		try {
+			sessionStorage.setItem("anondraw-dismissed-client-update", latest);
+		} catch (e) {}
+	}.bind(this));
+
+	try {
+		this.clientUpdateWarningDismissedVersion = sessionStorage.getItem("anondraw-dismissed-client-update") || "";
+	} catch (e) {}
+
+	this.clientVersionWarning = warning;
+	this.clientVersionWarningText = text;
+};
+
+DrawTogether.prototype.showVersionWarning = function showVersionWarning(current, latest) {
+	if (!this.clientVersionWarning) this.createVersionWarning();
+	if (!this.clientVersionWarning) return;
+	if (this.clientUpdateWarningDismissedVersion === latest) return;
+	this.clientVersionWarning.title = "Your version: " + current + " · Latest version: " + latest;
+	this.clientVersionWarning.style.display = "flex";
+};
+
 DrawTogether.prototype.normalizeClientVersion = function normalizeClientVersion(data) {
 	if (!data || typeof data !== "object" || Array.isArray(data)) return null;
 	function clean(value, maxLength) {
@@ -2291,6 +2399,7 @@ DrawTogether.prototype.initDom = function initDom() {
 	this.setupCursorSharing();
 	this.createControls();
 	this.createMessage();
+	this.createVersionWarning();
 	this.createMobileTabs();
 
 	this.createShareWindow();
