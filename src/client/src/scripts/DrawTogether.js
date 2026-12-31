@@ -1216,6 +1216,23 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 		if (self.isStatusWindowOpen()) self.refreshStatusWindow(true);
 	});
 
+	if (!this.accountAuthChangeBound) {
+		this.accountAuthChangeBound = true;
+		this.account.addEventListener("change", function () {
+			if (self.network && self.network.socket && self.network.socket.connected) {
+				self.network.socket.emit("uKey", self.account.uKey || "");
+			}
+		});
+	}
+
+	this.network.on("invalidsession", function () {
+		if (self.accountRefreshPending) return;
+		self.accountRefreshPending = true;
+		self.account.checkLogin(function () {
+			self.accountRefreshPending = false;
+		});
+	});
+
 	this.network.on("disconnect", function () {
 		self.isDrawing = false;
 		self.resetEditHistory();

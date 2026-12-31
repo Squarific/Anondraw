@@ -81,6 +81,13 @@ var messageDatabase = new MessageDatabase(database);
 var contestManager = new ContestManager(database);
 contestManager.start(60 * 1000);
 var sessions = new Sessions();
+
+function flushSessionsOnExit() {
+	sessions.flush();
+	process.exit(0);
+}
+process.once("SIGTERM", flushSessionsOnExit);
+process.once("SIGINT", flushSessionsOnExit);
 var messageSpamGuard = new SpamGuard({
 	rules: {
 		account: {

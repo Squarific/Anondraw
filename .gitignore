@@ -9,6 +9,10 @@ node_modules
 *_password.js
 *_private.sql
 
+# Player server session store (contains session keys)
+.sessions.json
+.sessions.json.tmp
+
 # Private files
 private/
 **/dist/*.xml

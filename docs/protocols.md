@@ -78,8 +78,11 @@ GET /<method>?<querystring.stringify(query)>
 ```
 
 The `uKey` values are opaque session keys issued by the player server's
-`/login`, `/register` or `/reset` endpoints. They are stored in player-server
-memory (`Sessions.js`) and expire after 30 minutes of inactivity.
+`/login`, `/register` or `/reset` endpoints. They are held in `Sessions.js`
+and persisted to the player server's `.sessions.json` file (mode `0600`,
+ignored by git) so active logins survive player-server restarts when the
+service directory is retained; sessions still expire after 30 minutes of
+inactivity.
 
 ### Moderation
 
@@ -169,7 +172,11 @@ Important connection flow:
 2. Client sends `uKey` with its account session key. The server verifies it via
    the player server, fetches reputation and member level, then emits
    `setreputation`, `setmemberlevel` and updated `playerlist`/`reputation`
-   events.
+   events. If the player server reports that the session is missing or
+   expired, the realtime server emits `invalidsession`; the client runs
+   `checkLogin` (which re-logs in when stored credentials are available) and
+   re-emits the refreshed `uKey`, or clears realtime authentication on logout.
+   Account `change` events also re-emit `uKey` on the current realtime socket.
 3. Client sends `changeroom(room, callback)`. The server validates the room
    name, capacity, permissions for `user_<ownerId>` rooms, asks the load
    balancer `/isourroom`, loads room state, and replies through the callback
@@ -193,6 +200,7 @@ Event groups handled by `Network.js`:
 
 - Room/state: `changeroom`, `uKey`, `changename`, `setafk`, `clientversion`,
   `isMyOldIpBanned`, `uploadimage`, `getmyprotectedregions`,
+  `invalidsession` (server->client when a socket's `uKey` is no longer valid),
   `playerfromsocketid`, `undo`, `redo`, `drawingstatus`, `cursor`, `roomstatus`
   (read-only current-room save status)
 - Drawing/live collaboration: `drawing`, `sp`, `pp`, `ep`, `layerid`,

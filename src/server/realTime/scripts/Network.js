@@ -127,6 +127,24 @@ function isChatCommand (message, command) {
 	return message === command || message.indexOf(command + " ") === 0;
 }
 
+function isInvalidSessionResponse (err, data) {
+	var message = (data && (data.error || data.err)) || err;
+	return message === "No such session" ||
+		message === "User not logged in!" ||
+		message === "You are not logged in!";
+}
+
+function reportAuthFailure (socket, uKey, label, err, data) {
+	if (isInvalidSessionResponse(err, data)) {
+		if (socket.invalidSessionNotifiedFor === uKey) return;
+		socket.invalidSessionNotifiedFor = uKey;
+		console.log("[AUTH] Session expired or missing for", socket.id, socket.name || "");
+		socket.emit("invalidsession");
+		return;
+	}
+	console.log(label, err, data);
+}
+
 var CHAT_PUBLIC_COMMANDS = [
 	"/help - Show this help",
 	"/me [text] - Emote",
@@ -1452,6 +1470,7 @@ Protocol.prototype.bindIO = function bindIO () {
 			delete socket.userid;
 			delete socket.memberlevel;
 			socket.uKey = undefined;
+			socket.invalidSessionNotifiedFor = undefined;
 			socket.reputation = 0;
 			socket.role = "user";
 			socket.permissions = {};
@@ -1470,7 +1489,7 @@ Protocol.prototype.bindIO = function bindIO () {
 			protocol.players.getReputationFromUKey(uKey, function (err, data) {
 				if (socket.uKey !== uKey) return;
 				if (err || !data || data.err || data.error) {
-					console.log("GET REP ERROR:", err, data);
+					reportAuthFailure(socket, uKey, "GET REP ERROR:", err, data);
 					return;
 				}
 
@@ -1491,7 +1510,7 @@ Protocol.prototype.bindIO = function bindIO () {
 			}, function (err, data) {
 				if (socket.uKey !== uKey) return;
 				if (err || !data || data.err || data.error) {
-					console.log("Error getting member level", err, data);
+					reportAuthFailure(socket, uKey, "Error getting member level", err, data);
 					return;
 				}
 
