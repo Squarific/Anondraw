@@ -12,7 +12,25 @@ MessageDatabase.prototype.addMessage = function addMessage (userId, to, message,
 };
 
 MessageDatabase.prototype.getMessageList = function getMessageList (userId, callback) {
-	this.database.query("SELECT partner, last_username, CAST(MIN(isRead) AS UNSIGNED) as isRead FROM ((SELECT toId as partner, 1 as isRead FROM messages WHERE fromId = ? ORDER BY send DESC) UNION ALL (SELECT fromId as partner, isRead FROM messages WHERE toId = ? ORDER BY send DESC)) as partners JOIN users ON partners.partner = users.id GROUP BY partner, last_username", [userId, userId], function (err, rows, fields) {
+	var query =
+		"SELECT p.partner, u.last_username, p.isRead, lm.message AS lastMessage, lm.send AS lastSend, " +
+		"CASE WHEN lm.fromId = ? THEN 1 ELSE 0 END AS lastFromSelf " +
+		"FROM (" +
+			"SELECT partner, CAST(MIN(isRead) AS UNSIGNED) AS isRead FROM (" +
+				"SELECT toId AS partner, 1 AS isRead FROM messages WHERE fromId = ? " +
+				"UNION ALL " +
+				"SELECT fromId AS partner, isRead FROM messages WHERE toId = ?" +
+			") AS allMessages GROUP BY partner" +
+		") AS p " +
+		"JOIN users u ON u.id = p.partner " +
+		"JOIN messages lm ON lm.id = (" +
+			"SELECT m.id FROM messages m " +
+			"WHERE (m.fromId = ? AND m.toId = p.partner) OR (m.fromId = p.partner AND m.toId = ?) " +
+			"ORDER BY m.send DESC, m.id DESC LIMIT 1" +
+		") " +
+		"ORDER BY lm.send DESC, lm.id DESC";
+
+	this.database.query(query, [userId, userId, userId, userId, userId], function (err, rows, fields) {
 		callback(err, rows);
 	});
 };

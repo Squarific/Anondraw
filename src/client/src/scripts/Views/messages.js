@@ -87,6 +87,51 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 			conversationContainer.className = "conversationContainer";
 			
 			var lastSelected;
+
+			function normalizePreview (message) {
+				return String(message || "").replace(/\s+/g, " ").trim();
+			}
+
+			function setConversationPreview (conversation, text, isEmpty) {
+				var preview = conversation.querySelector(".conversation-preview");
+				if (!preview) return;
+				preview.textContent = text;
+				preview.classList.toggle("empty", !!isEmpty);
+			}
+
+			function updateConversationAfterSend (conversation, partnerName, text) {
+				var previewText = normalizePreview(text);
+				setConversationPreview(conversation, "You: " + previewText, false);
+				conversation.classList.remove("unread");
+				if (conversations.firstChild !== conversation) {
+					conversations.insertBefore(conversation, conversations.firstChild);
+				}
+				conversation.setAttribute("aria-label", partnerName + ": " + previewText);
+			}
+
+			function createConversationItem (item) {
+				var conversation = document.createElement("button");
+				conversation.type = "button";
+				conversation.className = "conversation-item";
+				conversation.setAttribute("aria-pressed", "false");
+
+				var name = conversation.appendChild(document.createElement("span"));
+				name.className = "conversation-name";
+				name.textContent = item.last_username || ("User " + item.partner);
+
+				var preview = conversation.appendChild(document.createElement("span"));
+				preview.className = "conversation-preview";
+				var previewText = normalizePreview(item.lastMessage);
+				if (previewText) {
+					preview.textContent = (item.lastFromSelf ? "You: " : "") + previewText;
+				} else {
+					preview.textContent = "No messages yet";
+					preview.classList.add("empty");
+				}
+
+				return conversation;
+			}
+
 			function showConversation (partner, conversation, partnerName) {
 				if (lastSelected) {
 					lastSelected.classList.remove("selected");
@@ -95,7 +140,10 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 				conversation.classList.add("selected");
 				conversation.setAttribute("aria-pressed", "true");
 				conversation.classList.remove("unread");
-				if (partnerName) conversation.setAttribute("aria-label", partnerName);
+				if (partnerName) {
+					var previewLabel = conversation.querySelector(".conversation-preview");
+					conversation.setAttribute("aria-label", partnerName + (previewLabel ? ": " + previewLabel.textContent : ""));
+				}
 				lastSelected = conversation;
 				
 				while (conversationContainer.firstChild) conversationContainer.removeChild(conversationContainer.firstChild);
@@ -132,6 +180,7 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 						message.className = "message";
 						message.appendChild(document.createTextNode(text));
 						messageContainer.scrollTop = messageContainer.scrollHeight - messageContainer.getBoundingClientRect().height;
+						updateConversationAfterSend(conversation, partnerName || partner, text);
 					});
 				}.bind(this));
 				
@@ -171,15 +220,17 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 			}
 			
 			for (var k = 0; k < data.list.length; k++) {
-				var conversation = conversations.appendChild(document.createElement("button"));
-				conversation.type = "button";
-				conversation.className = "conversation-item";
-				conversation.setAttribute("aria-pressed", "false");
-				conversation.appendChild(document.createTextNode(data.list[k].last_username));
-				var unread = !data.list[k].isRead;
-				conversation.addEventListener("click", showConversation.bind(this, data.list[k].partner, conversation, data.list[k].last_username));
-				if (unread) conversation.classList.add("unread");
-				conversation.setAttribute("aria-label", data.list[k].last_username + (unread ? " (unread)" : ""));
+				var item = data.list[k];
+				var conversation = conversations.appendChild(createConversationItem(item));
+				var unread = !item.isRead;
+				conversation.addEventListener("click", showConversation.bind(this, item.partner, conversation, item.last_username));
+				if (unread) {
+					conversation.classList.add("unread");
+					conversation.setAttribute("aria-label", (item.last_username || ("User " + item.partner)) + " (unread)");
+				} else {
+					var previewLabel = conversation.querySelector(".conversation-preview");
+					conversation.setAttribute("aria-label", (item.last_username || ("User " + item.partner)) + (previewLabel ? ": " + previewLabel.textContent : ""));
+				}
 				if (k == target) showConversation.call(this, data.list[target].partner, conversation, data.list[target].last_username);
 			}
 		}.bind(this));
