@@ -619,6 +619,24 @@ accept the metadata fields optionally. The browser mod runtime installs
 verified sources through `/sources/<uuid>v<version>.js`, resolves required
 dependencies, and stores installed mod enable/disable state locally.
 
+`/plugins/list`, `/plugins/retrieve/:uuid` and `/plugins/my-plugins` include
+`upvotes` (total count) and `upvoted` (whether the requesting account upvoted
+it), plus an optional `image` URL (`/plugin-images/<filename>`) for the mod or
+modpack cover image. The public list/retrieve routes accept an optional
+`Authorization: Bearer <JWT>` header for `upvoted`; anonymous requests receive
+`upvoted: false`. `POST /plugins/upvote/:uuid` with JSON `{ "bearer": "<JWT>" }`
+toggles the caller's upvote on a verified plugin (one row per account/plugin in
+`plugin_upvotes`) and returns `{ upvoted, upvotes }`. Owners cannot upvote their
+own mods; unauthenticated requests receive 401 and unknown/unverified plugins
+receive 404.
+
+`POST /plugins/new` and `PUT /plugins/update/:uuid` accept an optional `image`
+data URL (`data:image/png|jpeg|gif;base64,...`, max 4 MB and 4096×4096). Brightfox
+validates the signature/dimensions, stores the file under `routes/plugin-images/`
+with a generated filename, ignores the field when omitted, and removes the old
+file when replaced or when `image` is `null`/empty. Images are served statically
+under `/plugin-images/<filename>` and rendered on store cards and detail dialogs.
+
 Authentication uses a JWT issued by the player server:
 
 - Player server `GET /getJWT?uKey=...` signs `{uuid: <user uuid>}` as HS256

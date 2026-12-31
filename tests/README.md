@@ -23,6 +23,10 @@ checks:
   and message conversation headers.
 - `undo-history.test.js`: undo-history finalization guesses from the room save
   keep window and `roomstatus` snapshots.
+- `plugin-upvotes.test.js`: Brightfox mod upvote button/network requests and
+  the toggle route's one-vote-per-account/owner validation behavior.
+- `plugin-images.test.js`: mod/modpack image validation for PNG/JPEG/GIF and
+  public image URL construction.
 - `network.test.js`: protected-region fast paths and cached spawn SAT checks.
 - `background.test.js`: chunked/backpressured streaming JSON serialization.
 - `discord-activity.test.js`: Discord activity announcement filtering,

@@ -10,8 +10,8 @@ code and, where added by this audit, by natural primary/unique keys.
 | Source | Used for |
 | --- | --- |
 | `data/start/database.sql` | Main fresh-database initialization (accounts, social, feed, favorites, regions, messages, moderation, contest automation and seeded historical contest winners) |
-| `data/start/siteplugins.sql` | Brightfox `plugins` and `versions` tables in the same database |
-| `data/migrations/*.sql` | Incremental changes for existing databases; apply in filename order. The current set covers favorite visibility, region creation/modification metadata and history, feed features, contest automation and linked members, schema constraints, friend requests, user roles and premium custom emotes, plugin-store metadata for mods/modpacks, persisted room chat history, Discord activity notifier state, and removal of the obsolete Brightfox `versions.source` column |
+| `data/start/siteplugins.sql` | Brightfox `plugins`, `versions` and `plugin_upvotes` tables in the same database |
+| `data/migrations/*.sql` | Incremental changes for existing databases; apply in filename order. The current set covers favorite visibility, region creation/modification metadata and history, feed features, contest automation and linked members, schema constraints, friend requests, user roles and premium custom emotes, plugin-store metadata, custom images and upvotes for mods/modpacks, persisted room chat history, Discord activity notifier state, and removal of the obsolete Brightfox `versions.source` column |
 
 Docker's MySQL entrypoint runs `data/start/*.sql` only when initializing an
 empty data directory. It does **not** run `data/migrations/`. The Brightfox
@@ -88,7 +88,8 @@ database are in `data/start/database.sql`).
 
 | Table | Key columns | Purpose / notes |
 | --- | --- | --- |
-| `plugins` | `uuid` PK; indexes `name`, `useruuid`, `verified`, `creation`, `updatedatetime` | User-created plugins with verification flag and store metadata: `kind` (`mod`/`modpack`), `category`, comma-separated `tags`, and JSON `dependencies` (required mods for a mod, included mods for a modpack). UUIDs are BINARY(16) and converted with `UUID_TO_BIN`/`BIN_TO_UUID`. |
+| `plugins` | `uuid` PK; indexes `name`, `useruuid`, `verified`, `creation`, `updatedatetime` | User-created plugins with verification flag and store metadata: `kind` (`mod`/`modpack`), `category`, comma-separated `tags`, JSON `dependencies` (required mods for a mod, included mods for a modpack), and optional `image` filename served from Brightfox's `routes/plugin-images/` directory. UUIDs are BINARY(16) and converted with `UUID_TO_BIN`/`BIN_TO_UUID`. |
+| `plugin_upvotes` | PK `(pluginuuid, useruuid)`; `useruuid`, `created` indexes | Per-account upvotes for verified plugin-store entries. The primary key allows one upvote per account and plugin and makes toggling atomic; counts are derived with a `COUNT(*)` subquery in plugin list/detail/submission queries. |
 | `versions` | unique `(pluginuuid, major, minor, patch)`; `pluginuuid`, `verified`, `creation`, `updatedatetime`, `(major, minor, patch)` indexes | Plugin versions with release notes and verification metadata. Source is stored as files under `src/server/brightfoxServer/libs/Brightfox-server/routes/versions/pluginsources`, not in MySQL. |
 
 ## Schema audit and changes in migration `20261226_schema_constraints.sql`
