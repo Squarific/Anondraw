@@ -1425,7 +1425,14 @@ var server = https.createServer(options, function (req, res) {
 					res.end(JSON.stringify({ error: roleErr }));
 					return;
 				}
-				res.end(JSON.stringify({ memberlevel: memberlevel, userid: user.id, role: role || "user" }));
+				playerDatabase.getName(user.id, function (nameErr, lastUsername) {
+					res.end(JSON.stringify({
+						memberlevel: memberlevel,
+						userid: user.id,
+						role: role || "user",
+						last_username: nameErr ? null : (lastUsername || null)
+					}));
+				});
 			});
 		});
 

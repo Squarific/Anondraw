@@ -1471,7 +1471,7 @@ Protocol.prototype.bindIO = function bindIO () {
 			});
 		});
 
-		socket.on("uKey", function (uKey) {
+		socket.on("uKey", function (uKey, nameIsAutomatic) {
 			var previousUKey = socket.uKey;
 			if (uKey && previousUKey === uKey && socket.userid) return;
 
@@ -1492,7 +1492,6 @@ Protocol.prototype.bindIO = function bindIO () {
 			}
 
 			socket.uKey = uKey;
-			protocol.players.setName(socket.uKey, socket.name);
 
 			protocol.players.getReputationFromUKey(uKey, function (err, data) {
 				if (socket.uKey !== uKey) return;
@@ -1521,6 +1520,25 @@ Protocol.prototype.bindIO = function bindIO () {
 					reportAuthFailure(socket, uKey, "Error getting member level", err, data);
 					return;
 				}
+
+				var accountName = typeof data.last_username === "string" ? data.last_username.trim() : "";
+				if (nameIsAutomatic === true && accountName && accountName !== socket.name) {
+					var previousName = socket.name;
+					socket.name = accountName;
+					if (socket.room) {
+						protocol.io.to(socket.room).emit("playernamechange", {
+							id: socket.id,
+							oldname: previousName,
+							newname: socket.name
+						});
+						protocol.sendChatMessage(socket.room, {
+							user: "SERVER",
+							message: previousName + " changed name to " + socket.name
+						});
+					}
+				}
+				socket.emit("accountname", socket.name);
+				protocol.players.setName(socket.uKey, socket.name);
 
 				socket.memberlevel = data.memberlevel;
 				socket.userid = data.userid;

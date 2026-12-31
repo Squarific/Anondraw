@@ -169,10 +169,15 @@ The server-side handler is `src/server/realTime/scripts/Network.js`.
 Important connection flow:
 
 1. Client connects; server sends initial `setink`.
-2. Client sends `uKey` with its account session key. The server verifies it via
-   the player server, fetches reputation and member level, then emits
-   `setreputation`, `setmemberlevel` and updated `playerlist`/`reputation`
-   events. If the player server reports that the session is missing or
+2. Client sends `uKey` with its account session key and an optional
+   `nameIsAutomatic` flag. The server verifies it via the player server, fetches
+   reputation and member level, then emits `setreputation`, `setmemberlevel`,
+   `accountname` and updated `playerlist`/`reputation` events. If
+   `nameIsAutomatic` is true and the account already has a saved
+   `last_username`, the server replaces the temporary guest name with the
+   account username, broadcasts `playernamechange` (and a room chat notice when
+   in a room), and sends `accountname` so the client updates its input and local
+   username. If the player server reports that the session is missing or
    expired, the realtime server emits `invalidsession`; the client runs
    `checkLogin` (which re-logs in when stored credentials are available) and
    re-emits the refreshed `uKey`, or clears realtime authentication on logout.
@@ -199,6 +204,7 @@ listed with `clientversion: null`.
 Event groups handled by `Network.js`:
 
 - Room/state: `changeroom`, `uKey`, `changename`, `setafk`, `clientversion`,
+  `accountname` (server->client with the authenticated username),
   `isMyOldIpBanned`, `uploadimage`, `getmyprotectedregions`,
   `invalidsession` (server->client when a socket's `uKey` is no longer valid),
   `playerfromsocketid`, `undo`, `redo`, `drawingstatus`, `cursor`, `roomstatus`
@@ -218,7 +224,9 @@ Event groups handled by `Network.js`:
 
 The real-time server loads `premium.level` through the player server's
 `/getmemberlevel` endpoint after a socket sends `uKey`, stores it on
-`socket.memberlevel`, and emits `setmemberlevel` to the client.
+`socket.memberlevel`, and emits `setmemberlevel` to the client. That endpoint
+also returns `last_username` so the realtime server can apply the saved account
+username when the client reports an automatic guest name.
 
 - Client-only convenience gates (the affected action shows a message and opens
   the Premium window): jumping to a random drawing, opening the tile map,
@@ -470,8 +478,8 @@ The client calls the account server over HTTPS with query parameters and
 `/declinefriendrequest`, `/cancelfriendrequest`, `/getfriendrequests`,
 `/friendlist`, `/getfavorites`, `/createfavorite`, `/getregionhistory`, plus the custom emote
 endpoints below). `/login`, `/register` and `/checklogin` include the account
-`role` (`user` or `admin`), and `/getmemberlevel` includes role plus premium
-level for the real-time server. Feed post/comment bodies are sent as the
+`role` (`user` or `admin`), and `/getmemberlevel` includes role, premium level
+and `last_username` for the real-time server. Feed post/comment bodies are sent as the
 request body for create/edit operations; the server
 enforces the length limits in `playerserver.js`.
 

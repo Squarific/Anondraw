@@ -1258,7 +1258,7 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 			self.changeName(localStorage.getItem("drawtogether-name"));
 
 		if (self.account.uKey)
-			self.network.socket.emit("uKey", self.account.uKey);
+			self.network.socket.emit("uKey", self.account.uKey, self.isAutomaticName());
 
 		self.network.socket.emit("setafk", !!self.isAfk);
 		self.sendClientVersion();
@@ -1270,10 +1270,15 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 		this.accountAuthChangeBound = true;
 		this.account.addEventListener("change", function () {
 			if (self.network && self.network.socket && self.network.socket.connected) {
-				self.network.socket.emit("uKey", self.account.uKey || "");
+				self.network.socket.emit("uKey", self.account.uKey || "", self.isAutomaticName());
 			}
 		});
 	}
+
+	this.network.on("accountname", function (name) {
+		if (!name) return;
+		self.applyAccountName(name);
+	});
 
 	this.network.on("invalidsession", function () {
 		if (self.accountRefreshPending) return;
@@ -1869,8 +1874,14 @@ DrawTogether.prototype.removeLoading = function () {
 	delete this.loading;
 };
 
+DrawTogether.prototype.isAutomaticName = function isAutomaticName() {
+	if (!localStorage.getItem("drawtogether-name")) return true;
+	return localStorage.getItem("drawtogether-name-automatic") === "1";
+};
+
 DrawTogether.prototype.changeName = function changeName(name) {
 	// Try to change the name
+	var userRequested = typeof name === "undefined";
 	if (!name) {
 		name = this.controls.byName.name.input.value;
 		this.controls.byName.name.input.focus();
@@ -1883,6 +1894,7 @@ DrawTogether.prototype.changeName = function changeName(name) {
 		}
 
 		localStorage.setItem("drawtogether-name", realname);
+		if (userRequested) localStorage.removeItem("drawtogether-name-automatic");
 		if (this.chat) this.chat.setOwnName(realname);
 	}.bind(this));
 };
@@ -2256,6 +2268,16 @@ DrawTogether.prototype.setName = function setName(name) {
 	if (this.chat) this.chat.setOwnName(name);
 	this.chat.addMessage("SERVER", "Name set to '" + name + "'");
 	localStorage.setItem("drawtogether-name", name);
+	localStorage.setItem("drawtogether-name-automatic", "1");
+};
+
+DrawTogether.prototype.applyAccountName = function applyAccountName(name) {
+	localStorage.setItem("drawtogether-name", name);
+	localStorage.removeItem("drawtogether-name-automatic");
+	if (this.controls && this.controls.byName && this.controls.byName.name) {
+		this.controls.byName.name.input.value = name;
+	}
+	if (this.chat) this.chat.setOwnName(name);
 };
 
 // After joining a room, make sure everything reflects
@@ -7921,7 +7943,7 @@ DrawTogether.prototype.createAccountWindow = function createAccountWindow() {
 					}
 
 					this.createAccountWindow();
-					this.network.socket.emit("uKey", this.account.uKey);
+					this.network.socket.emit("uKey", this.account.uKey, this.isAutomaticName());
 				}.bind(this));
 			}.bind(this));
 
@@ -8381,7 +8403,7 @@ DrawTogether.prototype.formLogin = function formLogin() {
 			return;
 		}
 
-		this.network.socket.emit("uKey", this.account.uKey);
+		this.network.socket.emit("uKey", this.account.uKey, this.isAutomaticName());
 		this.createAccountWindow();
 		this.getFavorites();
 	}.bind(this));
@@ -8405,7 +8427,7 @@ DrawTogether.prototype.formRegister = function formRegister() {
 
 		goog_report_register();
 		ga("send", "event", "conversion", "register");
-		this.network.socket.emit("uKey", this.account.uKey);
+		this.network.socket.emit("uKey", this.account.uKey, this.isAutomaticName());
 		this.createAccountWindow();
 		this.getFavorites();
 	}.bind(this));
