@@ -73,6 +73,28 @@ Players.prototype.setName = function setName(uKey, name, callback) {
 	}, callback);
 };
 
+Players.prototype.saveRoomChatMessage = function saveRoomChatMessage(room, entry, callback) {
+	this.request("savechatmessage", {
+		kickbancode: kickbancode,
+		room: room,
+		type: entry.type,
+		user: entry.user,
+		message: entry.message,
+		userid: entry.userid == null ? "" : entry.userid,
+		id: entry.id == null ? "" : entry.id,
+		timestamp: entry.timestamp
+	}, callback);
+};
+
+Players.prototype.getRoomChatHistory = function getRoomChatHistory(room, limit, before, callback) {
+	this.request("getroomchathistory", {
+		kickbancode: kickbancode,
+		room: room,
+		limit: limit,
+		before: before || 0
+	}, callback);
+};
+
 Players.prototype.request = function request(method, urlArguments, callback) {
 	if (typeof callback !== "function") callback = function () { };
 

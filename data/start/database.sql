@@ -306,6 +306,20 @@ CREATE TABLE IF NOT EXISTS messages (
 	INDEX(send)
 );
 
+CREATE TABLE IF NOT EXISTS room_chat_messages (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    room VARCHAR(255) NOT NULL,
+    type VARCHAR(16) NOT NULL DEFAULT 'chat',
+    username VARCHAR(255) NOT NULL,
+    message TEXT NOT NULL,
+    userid INT UNSIGNED NULL,
+    socketid VARCHAR(64) NULL,
+    created BIGINT UNSIGNED NOT NULL,
+    PRIMARY KEY (id),
+    INDEX (room, created, id),
+    INDEX (created)
+);
+
 CREATE TABLE IF NOT EXISTS usermods (
 	title VARCHAR(255) UNIQUE,
 	description TEXT,

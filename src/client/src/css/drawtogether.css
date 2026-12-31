@@ -3451,6 +3451,47 @@ input.paint-texttool {
   background:rgba(108,152,125,.2);
   border-left:.22em solid #6c987d;
 }
+.drawtogether-chat-container .chat-history-loader {
+  margin:.8em;
+  text-align:center;
+}
+.drawtogether-chat-container .chat-history-loader button {
+  padding:.45em .8em;
+  border:0;
+  border-radius:.25em;
+  background:#233445;
+  color:#fff;
+  font:inherit;
+  font-size:1.05em;
+  cursor:pointer;
+}
+.drawtogether-chat-container .chat-history-loader button:hover:not(:disabled) {
+  background:#2f455b;
+}
+.drawtogether-chat-container .chat-history-loader button:disabled {
+  background:#4b5c6d;
+  cursor:default;
+  opacity:.85;
+}
+.drawtogether-chat-container .chat-join-marker {
+  display:flex;
+  align-items:center;
+  gap:.6em;
+  margin:.9em .8em;
+  color:#52677b;
+  font-size:1.05em;
+  font-weight:700;
+  letter-spacing:.04em;
+  text-transform:uppercase;
+}
+.drawtogether-chat-container .chat-join-marker::before,
+.drawtogether-chat-container .chat-join-marker::after {
+  content:"";
+  flex:1;
+  height:1px;
+  background:#52677b;
+  opacity:.45;
+}
 .chat-message-time {
   float:right;
   margin-left:.4em;

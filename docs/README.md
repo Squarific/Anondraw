@@ -51,7 +51,10 @@ lessons learned.
   - `images/<id>.png` for profile/header/feed images served by the player server
 - **Real-time memory** owns active room state (connected sockets, undo/redo
   stacks, in-memory drawings, game rooms). Active rooms are periodically saved
-  through the image server; in-memory state is not durable across restarts.
+  through the image server; room chat broadcasts are written through the player
+  server to MySQL (`room_chat_messages`) and paged back on demand, so chat
+  history survives restarts, while the remaining in-memory room state is not
+  durable.
 - **Load balancer memory** owns the current list of registered real-time
   servers and their per-room player counts. Registration expires after 140
   seconds without an update.
