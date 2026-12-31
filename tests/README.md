@@ -17,6 +17,8 @@ checks:
   is regenerated from `src/client/vendor/paintjs/Paint.js` and its depends.
 - `draw-together.test.js`: client version formatting, cursor text/dirty-rect
   tracking, cursor overlay clearing, and player-list update coalescing.
+- `undo-history.test.js`: undo-history finalization guesses from the room save
+  keep window and `roomstatus` snapshots.
 - `network.test.js`: protected-region fast paths and cached spawn SAT checks.
 - `background.test.js`: chunked/backpressured streaming JSON serialization.
 

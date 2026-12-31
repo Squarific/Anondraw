@@ -2475,6 +2475,27 @@ input.paint-texttool {
   line-height: 1.35;
 }
 
+.edit-history-forecast {
+  margin: 0;
+  padding: 0.45em 0.5em;
+  border: 1px solid #c7d3df;
+  border-radius: 0.2em;
+  background: #f4f7fa;
+  color: #334455;
+  font-size: 0.8em;
+  line-height: 1.35;
+}
+
+.edit-history-forecast-title {
+  margin-bottom: 0.15em;
+  color: #233445;
+  font-weight: 700;
+}
+
+.edit-history-forecast-line + .edit-history-forecast-line {
+  margin-top: 0.15em;
+}
+
 .edit-history-actions {
   display: flex;
   gap: 0.4em;
@@ -2578,6 +2599,19 @@ input.paint-texttool {
   color: #444;
   font-size: 0.82em;
   overflow-wrap: anywhere;
+}
+
+.edit-history-row-forecast {
+  margin-top: 0.1em;
+  color: #566674;
+  font-size: 0.76em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.edit-history-row-forecast.risk {
+  color: #8a3a1a;
+  font-weight: 700;
 }
 
 .edit-history-next-badge {

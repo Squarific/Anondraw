@@ -5,7 +5,24 @@
 	- undoable edits are the user's own drawings in paint.publicdrawings;
 	- the redo stack is updated from existing undodrawings/redodrawings events;
 	- no server protocol or persistence behavior is changed.
+
+	The history panel also shows a best-effort guess of when edits are likely to
+	be finalized (issue #439) using the read-only roomstatus snapshot and the
+	normal save keep window.
 */
+
+function editHistoryFormatCount(value) {
+	if (typeof value !== "number" || !isFinite(value)) return "0";
+	var rounded = Math.max(0, Math.round(value));
+	return String(rounded).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+function editHistoryJoinList(items) {
+	if (!items || !items.length) return "";
+	if (items.length === 1) return items[0];
+	if (items.length === 2) return items[0] + " and " + items[1];
+	return items.slice(0, -1).join(", ") + ", and " + items[items.length - 1];
+}
 
 DrawTogether.prototype.getEditSocketId = function getEditSocketId() {
 	var socket = this.network && this.network.socket ? this.network.socket : null;
@@ -32,6 +49,227 @@ DrawTogether.prototype.isUndoableEdit = function isUndoableEdit(drawing) {
 DrawTogether.prototype.isEditHistoryConnected = function isEditHistoryConnected() {
 	var socket = this.network && this.network.socket ? this.network.socket : null;
 	return !!(socket && socket.connected && this.current_room);
+};
+
+DrawTogether.prototype.getEditHistoryStatusThresholds = function getEditHistoryStatusThresholds(raw) {
+	var serverThresholds = raw && raw.thresholds && typeof raw.thresholds === "object" ? raw.thresholds : {};
+	function readThreshold(value, fallback, allowZero) {
+		if (typeof value !== "number" || !isFinite(value) || value < 0) return fallback;
+		if (!allowZero && value === 0) return fallback;
+		return value;
+	}
+	return {
+		cacheLength: readThreshold(serverThresholds.cacheLength, 4000, false),
+		partsPerDrawing: readThreshold(serverThresholds.partsPerDrawing, 10, false),
+		cacheIgnore: readThreshold(serverThresholds.cacheIgnore, 200, true),
+		retryWaitMs: readThreshold(serverThresholds.retryWaitMs, 20000, true)
+	};
+};
+
+DrawTogether.prototype.clearEditHistoryRoomStatus = function clearEditHistoryRoomStatus() {
+	this.editHistoryRoomStatus = null;
+	this.editHistoryRoomStatusAt = 0;
+	this.editHistoryRoomStatusError = null;
+	this.editHistoryRoomStatusPending = false;
+	this.editHistoryRoomStatusRequestId = (this.editHistoryRoomStatusRequestId || 0) + 1;
+	if (this.editHistoryRoomStatusTimeout) {
+		clearTimeout(this.editHistoryRoomStatusTimeout);
+		this.editHistoryRoomStatusTimeout = null;
+	}
+};
+
+DrawTogether.prototype.stopEditHistoryStatusPolling = function stopEditHistoryStatusPolling() {
+	if (this.editHistoryStatusPollTimer) {
+		clearInterval(this.editHistoryStatusPollTimer);
+		this.editHistoryStatusPollTimer = null;
+	}
+};
+
+DrawTogether.prototype.startEditHistoryStatusPolling = function startEditHistoryStatusPolling() {
+	this.stopEditHistoryStatusPolling();
+	this.requestEditHistoryRoomStatus(true);
+	this.editHistoryStatusPollTimer = setInterval(function () {
+		if (!this.editHistoryWindow || !this.editHistoryWindow.classList.contains("show")) return;
+		if (typeof document !== "undefined" && document.hidden) return;
+		this.requestEditHistoryRoomStatus(true);
+	}.bind(this), 2000);
+};
+
+DrawTogether.prototype.requestEditHistoryRoomStatus = function requestEditHistoryRoomStatus(force) {
+	if (!this.editHistoryWindow || !this.editHistoryWindow.classList.contains("show")) return;
+	if (typeof document !== "undefined" && document.hidden) return;
+
+	var socket = this.network && this.network.socket ? this.network.socket : null;
+	if (!socket || !socket.connected || !this.current_room) {
+		this.clearEditHistoryRoomStatus();
+		this.editHistoryRoomStatusError = this.current_room
+			? "Not connected to the realtime server."
+			: "Not in a room yet.";
+		this.updateEditHistoryUI();
+		return;
+	}
+
+	if (this.editHistoryRoomStatusPending && !force) return;
+	if (this.editHistoryRoomStatusPending) this.clearEditHistoryRoomStatus();
+
+	var requestId = (this.editHistoryRoomStatusRequestId || 0) + 1;
+	this.editHistoryRoomStatusRequestId = requestId;
+	this.editHistoryRoomStatusPending = true;
+	var self = this;
+	this.editHistoryRoomStatusTimeout = setTimeout(function () {
+		if (self.editHistoryRoomStatusRequestId !== requestId) return;
+		self.editHistoryRoomStatusPending = false;
+		self.editHistoryRoomStatusTimeout = null;
+		self.editHistoryRoomStatus = null;
+		self.editHistoryRoomStatusError = "Timed out waiting for room status.";
+		if (self.editHistoryWindow && self.editHistoryWindow.classList.contains("show")) {
+			self.updateEditHistoryUI();
+		}
+	}, 3000);
+
+	socket.emit("roomstatus", function (data) {
+		if (self.editHistoryRoomStatusRequestId !== requestId) return;
+		self.editHistoryRoomStatusPending = false;
+		if (self.editHistoryRoomStatusTimeout) {
+			clearTimeout(self.editHistoryRoomStatusTimeout);
+			self.editHistoryRoomStatusTimeout = null;
+		}
+		if (!data || data.error) {
+			self.editHistoryRoomStatus = null;
+			self.editHistoryRoomStatusError = (data && data.error)
+				? String(data.error)
+				: "Server returned no room status.";
+		} else {
+			self.editHistoryRoomStatus = data;
+			self.editHistoryRoomStatusAt = Date.now();
+			self.editHistoryRoomStatusError = null;
+		}
+		if (self.editHistoryWindow && self.editHistoryWindow.classList.contains("show")) {
+			self.updateEditHistoryUI();
+		}
+	});
+};
+
+DrawTogether.prototype.getEditHistoryFinalizationGuess = function getEditHistoryFinalizationGuess(undoable) {
+	undoable = Array.isArray(undoable) ? undoable : [];
+	var raw = this.editHistoryRoomStatus || null;
+	var thresholds = this.getEditHistoryStatusThresholds(raw);
+	var keep = thresholds.cacheIgnore;
+	var publicDrawings = this.paint && Array.isArray(this.paint.publicdrawings) ? this.paint.publicdrawings : [];
+	var pending = publicDrawings.length;
+	var room = this.current_room || (raw && raw.room) || "";
+	var isGameRoom = !!((raw && raw.isGameRoom) ||
+		room.indexOf("game_") === 0 || room.indexOf("private_game_") === 0);
+	var connected = this.isEditHistoryConnected();
+	var now = Date.now();
+	var rows = [];
+	var atRiskCount = 0;
+	var oldestRemaining = null;
+
+	for (var k = 0; k < undoable.length; k++) {
+		var drawing = undoable[k];
+		var hint = {
+			available: false,
+			likelyNextSave: false,
+			drawingsUntilAtRisk: null,
+			text: ""
+		};
+
+		if (isGameRoom) {
+			hint.available = true;
+			hint.text = "Game rooms are not auto-finalized";
+		} else if (connected) {
+			var drawingIndex = publicDrawings.indexOf(drawing);
+			if (drawingIndex !== -1) {
+				var newerDrawings = pending - 1 - drawingIndex;
+				if (newerDrawings >= keep) {
+					hint.available = true;
+					hint.likelyNextSave = true;
+					hint.drawingsUntilAtRisk = 0;
+					hint.text = "Likely finalized on the next room save";
+					atRiskCount++;
+				} else {
+					var remaining = Math.max(1, keep - newerDrawings);
+					hint.available = true;
+					hint.drawingsUntilAtRisk = remaining;
+					hint.text = "Likely undoable for about " + editHistoryFormatCount(remaining) +
+						" more room drawing" + (remaining === 1 ? "" : "s");
+					if (oldestRemaining === null || remaining < oldestRemaining) oldestRemaining = remaining;
+				}
+			}
+		}
+
+		rows.push(hint);
+	}
+
+	var summary = [];
+	if (!connected) {
+		summary.push(this.editHistoryRoomStatusError
+			? "Finalization guess unavailable: " + this.editHistoryRoomStatusError
+			: "Connect to a room to guess when edits will stop being undoable.");
+	} else if (isGameRoom) {
+		summary.push("Game rooms are not saved by the room cache; edits stay undoable until you leave or reconnect.");
+	} else if (raw) {
+		var elapsed = Math.max(0, now - (this.editHistoryRoomStatusAt || now));
+		var cooldown = Math.max(0, (typeof raw.cooldownRemainingMs === "number" && isFinite(raw.cooldownRemainingMs)
+			? raw.cooldownRemainingMs
+			: 0) - elapsed);
+		if (raw.sending) {
+			summary.push("A room save is in progress; edits already sent to the image server are no longer undoable.");
+		} else if (raw.ignoreCache) {
+			summary.push("A forced room sync is pending; it may finalize nearly all pending drawings.");
+		} else {
+			var partsLeft = typeof raw.remainingParts === "number" && isFinite(raw.remainingParts)
+				? Math.max(0, raw.remainingParts)
+				: null;
+			var partsOk = typeof raw.partsOk === "boolean"
+				? raw.partsOk
+				: (partsLeft === null ? true : partsLeft <= 0);
+			var drawingsLeft = Math.max(0, keep + 1 - pending);
+			var countOk = pending > keep;
+			if ((partsOk || raw.ignoreCache) && (countOk || raw.ignoreCache) && cooldown <= 0) {
+				summary.push("The room can save on the next added drawing.");
+			} else {
+				var needs = [];
+				if (!partsOk && partsLeft !== null) {
+					needs.push(editHistoryFormatCount(partsLeft) + " more part" + (partsLeft === 1 ? "" : "s"));
+				}
+				if (!countOk) {
+					needs.push(editHistoryFormatCount(drawingsLeft) + " more room drawing" + (drawingsLeft === 1 ? "" : "s"));
+				}
+				if (cooldown > 0) {
+					needs.push(Math.ceil(cooldown / 1000) + "s cooldown");
+				}
+				summary.push("Next room save likely after " + editHistoryJoinList(needs) + ".");
+			}
+		}
+	} else if (this.editHistoryRoomStatusError) {
+		summary.push("Save timing unavailable: " + this.editHistoryRoomStatusError +
+			"; guesses use the newest " + editHistoryFormatCount(keep) + " drawing keep limit.");
+	} else {
+		summary.push("Checking the room save queue; guesses use the newest " +
+			editHistoryFormatCount(keep) + " drawing keep limit.");
+	}
+
+	if (connected && !isGameRoom && undoable.length) {
+		if (atRiskCount > 0) {
+			summary.push("Normal saves: " + editHistoryFormatCount(atRiskCount) + " of your " +
+				editHistoryFormatCount(undoable.length) + " undoable edit" +
+				(undoable.length === 1 ? "" : "s") + " likely finalize in the next batch.");
+		} else if (oldestRemaining !== null) {
+			summary.push("Normal saves: none of your edits are in the next finalize batch; oldest is likely safe for about " +
+				editHistoryFormatCount(oldestRemaining) + " more room drawing" +
+				(oldestRemaining === 1 ? "" : "s") + ".");
+		}
+	}
+
+	return {
+		rows: rows,
+		summary: summary,
+		thresholds: thresholds,
+		pendingDrawings: pending,
+		keepDrawings: keep
+	};
 };
 
 DrawTogether.prototype.getUndoableEdits = function getUndoableEdits() {
@@ -204,12 +442,15 @@ DrawTogether.prototype.openEditHistoryWindow = function openEditHistoryWindow() 
 	if (this.framesWindow) this.framesWindow.classList.remove("show");
 	this.editHistoryWindow.classList.add("show");
 	if (this.editHistoryButton) this.editHistoryButton.setAttribute("aria-expanded", "true");
+	this.startEditHistoryStatusPolling();
 	this.updateEditHistoryUI();
 };
 
 DrawTogether.prototype.closeEditHistoryWindow = function closeEditHistoryWindow() {
 	if (this.editHistoryWindow) this.editHistoryWindow.classList.remove("show");
 	if (this.editHistoryButton) this.editHistoryButton.setAttribute("aria-expanded", "false");
+	this.stopEditHistoryStatusPolling();
+	this.clearEditHistoryRoomStatus();
 };
 
 DrawTogether.prototype.updateEditHistoryUI = function updateEditHistoryUI() {
@@ -290,6 +531,21 @@ DrawTogether.prototype.renderEditHistoryWindow = function renderEditHistoryWindo
 	note.className = "edit-history-note";
 	note.textContent = "Only your own unfinalized edits in this room can be undone. Other players' edits and finalized drawings are unaffected. History resets when you leave the room or reconnect.";
 
+	var forecast = this.getEditHistoryFinalizationGuess(undoable);
+	if (forecast && forecast.summary && forecast.summary.length) {
+		var forecastBox = container.appendChild(document.createElement("div"));
+		forecastBox.className = "edit-history-forecast";
+		forecastBox.setAttribute("role", "note");
+		var forecastTitle = forecastBox.appendChild(document.createElement("div"));
+		forecastTitle.className = "edit-history-forecast-title";
+		forecastTitle.textContent = "Finalization guess";
+		for (var f = 0; f < forecast.summary.length; f++) {
+			var forecastLine = forecastBox.appendChild(document.createElement("div"));
+			forecastLine.className = "edit-history-forecast-line";
+			forecastLine.textContent = forecast.summary[f];
+		}
+	}
+
 	var actions = container.appendChild(document.createElement("div"));
 	actions.className = "edit-history-actions";
 	var undoButton = actions.appendChild(document.createElement("button"));
@@ -322,8 +578,8 @@ DrawTogether.prototype.renderEditHistoryWindow = function renderEditHistoryWindo
 		feedback.textContent = typeLabel + "ing " + remaining + " of " + total + " edit" + (total === 1 ? "" : "s") + "...";
 	}
 
-	this.appendEditHistorySection(container, "undo", undoable, connected, busy);
-	this.appendEditHistorySection(container, "redo", redoable, connected, busy);
+	this.appendEditHistorySection(container, "undo", undoable, connected, busy, forecast);
+	this.appendEditHistorySection(container, "redo", redoable, connected, busy, null);
 
 	if (windowWasFocused) {
 		var focusTarget = !undoButton.disabled ? undoButton : (!redoButton.disabled ? redoButton : closeButton);
@@ -333,7 +589,7 @@ DrawTogether.prototype.renderEditHistoryWindow = function renderEditHistoryWindo
 	}
 };
 
-DrawTogether.prototype.appendEditHistorySection = function appendEditHistorySection(parent, kind, items, connected, busy) {
+DrawTogether.prototype.appendEditHistorySection = function appendEditHistorySection(parent, kind, items, connected, busy, forecast) {
 	var section = parent.appendChild(document.createElement("div"));
 	section.className = "edit-history-section edit-history-" + kind + "-section";
 	var heading = section.appendChild(document.createElement("div"));
@@ -352,11 +608,12 @@ DrawTogether.prototype.appendEditHistorySection = function appendEditHistorySect
 	var list = section.appendChild(document.createElement("div"));
 	list.className = "edit-history-list";
 	for (var k = 0; k < items.length; k++) {
-		list.appendChild(this.buildEditHistoryRow(kind, items[k], k, connected, busy));
+		var forecastHint = kind === "undo" && forecast && forecast.rows ? forecast.rows[k] : null;
+		list.appendChild(this.buildEditHistoryRow(kind, items[k], k, connected, busy, forecastHint));
 	}
 };
 
-DrawTogether.prototype.buildEditHistoryRow = function buildEditHistoryRow(kind, drawing, index, connected, busy) {
+DrawTogether.prototype.buildEditHistoryRow = function buildEditHistoryRow(kind, drawing, index, connected, busy, forecastHint) {
 	var row = document.createElement("button");
 	row.type = "button";
 	row.className = "edit-history-row edit-history-" + kind + "-row" + (index === 0 ? " next" : "");
@@ -383,6 +640,12 @@ DrawTogether.prototype.buildEditHistoryRow = function buildEditHistoryRow(kind, 
 	meta.className = "edit-history-row-meta";
 	meta.textContent = layer + (details ? " · " + details : "");
 
+	if (forecastHint && forecastHint.text) {
+		var forecastLabel = main.appendChild(document.createElement("span"));
+		forecastLabel.className = "edit-history-row-forecast" + (forecastHint.likelyNextSave ? " risk" : "");
+		forecastLabel.textContent = forecastHint.text;
+	}
+
 	if (index === 0) {
 		var badge = row.appendChild(document.createElement("span"));
 		badge.className = "edit-history-next-badge";
@@ -399,6 +662,9 @@ DrawTogether.prototype.buildEditHistoryRow = function buildEditHistoryRow(kind, 
 		accessibleLabel = index === 0
 			? "Redo next edit: " + action + " on " + layer
 			: "Redo " + action + " on " + layer + " and " + index + " earlier undone edit" + (index === 1 ? "" : "s");
+	}
+	if (forecastHint && forecastHint.text) {
+		accessibleLabel += ". " + forecastHint.text;
 	}
 	row.title = accessibleLabel;
 	row.setAttribute("aria-label", accessibleLabel);
@@ -528,5 +794,6 @@ DrawTogether.prototype.pruneEditRedoStack = function pruneEditRedoStack() {
 DrawTogether.prototype.resetEditHistory = function resetEditHistory() {
 	this.cancelEditHistoryOperation();
 	this.editRedoStack = [];
+	if (typeof this.clearEditHistoryRoomStatus === "function") this.clearEditHistoryRoomStatus();
 	this.updateEditHistoryUI();
 };

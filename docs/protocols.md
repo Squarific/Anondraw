@@ -384,8 +384,9 @@ cursor tool names.
 `roomstatus(callback)` returns a read-only snapshot of the calling socket's
 current room save buffer (no account/session fields or secrets). It never
 mutates room state, triggers a save, or changes layer/drawing data. The client
-status window polls it about once per second only while the window is open and
-visible. Response shape:
+status window polls it about once per second only while that window is open and
+visible; the undo history panel also polls it about every 2 seconds while open
+to estimate when pending edits are likely to be finalized. Response shape:
 
 ```
 {
@@ -408,7 +409,10 @@ checks. Game rooms (`game_`, `private_game_`) are excluded from room-cache
 saves; ordinary public and `private_` rooms use this buffer. When the socket
 is not in a room the callback receives `{error: "You are not in a room."}`. If
 the server has no pending room entry it reports zero pending drawings/parts and
-no mutation occurs.
+no mutation occurs. The undo history panel uses the newest-`cacheIgnore`
+retained-drawing window to show a best-effort finalization guess for each own
+undoable edit and the estimated next save eligibility; forced syncs, shutdowns
+and leaving the room can still finalize or clear edits earlier.
 
 ### Chat anti-spam and validation
 
