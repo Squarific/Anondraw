@@ -331,8 +331,10 @@ formatting fields to the existing `drawing` event:
   world-space dots: `[x, y, radius]`. `radius` is bounded to `0..1000`.
 - `type: "stamp"` carries an integer `x`/`y` position, `size`, `color`, and a
   `stamp` glyph id restricted to `ok`, `up`, `down` or `smile`. The client and
-  image server render the matching emoji glyph; the image server Docker image
-  installs `fonts-noto-color-emoji`.
+  image server render the matching colored emoji from bundled Twemoji PNG
+  images (embedded in `Paint.js` and `TiledCanvas.js`) so saved tiles keep the
+  same green/yellow emoji colors instead of falling back to a monochrome font
+  glyph in the drawing color.
 - `type: "text"` may include:
   - `rotation` in degrees (normalized to `(-180, 180]`, default `0`);
   - `fontFamily` enum `"sans-serif"`, `"serif"` or `"monospace"` (omitted
@@ -348,7 +350,10 @@ formatting fields to the existing `drawing` event:
   their existing rendering.
 
 All of these drawings accept the normal optional `clip`, `layer` and undo/redo
-fields. The real-time server derives bounds from the dabs/glyph rather than
+fields. Drawing colors are serialized by the client's legacy TinyColor v1.1
+`toHex8()` as opaque/alpha-first `AARRGGBB`; the image server explicitly decodes
+that legacy wire order before rendering tiles (TinyColor2 1.6 otherwise expects
+`RRGGBBAA`). The real-time server derives bounds from the dabs/glyph rather than
 trusting client-supplied boxes. Deploy the image server and real-time server before
 client changes that emit these drawing types, text rotation or text formatting
 fields: older image servers ignore unknown types and text fields when

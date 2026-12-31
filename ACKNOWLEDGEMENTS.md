@@ -25,6 +25,7 @@ These libraries are embedded or bundled into the browser client under
 | CCapture.js (including bundled Whammy, gif.js, Tar and related save helpers) | Animation/video capture and export | MIT (main library; bundled helpers are MIT upstream) | <https://github.com/spite/ccapture.js>, <https://github.com/antimatter15/whammy>, <https://github.com/jnordberg/gif.js> |
 | node-timeout-callback wrapper | Socket callback timeout handling | MIT | <https://github.com/jakubknejzlik/node-timeout-callback> |
 | Brightfox plugin client/store | Plugin store and plugin execution UI | Part of this repository (see `src/server/brightfoxServer/package.json`, ISC for the server project) | <https://github.com/Squarific/Anondraw> |
+| Twemoji 14.0.2 stamp PNGs (✅ 👍 👎 🙂, embedded in Paint.js and image-server TiledCanvas) | Consistent color emoji stamp rendering in client and saved room tiles | CC-BY 4.0 | <https://github.com/twitter/twemoji>, <https://creativecommons.org/licenses/by/4.0/> |
 
 The project also includes small local polyfills and helper scripts written for
 Anondraw; they are covered by the repository license.

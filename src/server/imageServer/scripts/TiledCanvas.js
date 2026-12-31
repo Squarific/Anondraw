@@ -10,6 +10,17 @@ var STAMP_GLYPHS = {
     down: "\uD83D\uDC4E",
     smile: "\uD83D\uDE42"
 };
+
+// Bundled Twemoji PNGs keep stamp rendering identical across client and image server.
+var STAMP_IMAGE_DATA = {
+    ok: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAMAAABiM0N1AAAARVBMVEVHcEx3slV3slV3slV3slV3slX///93slWAt2D3+vSRwHXM4r+72aqz1J/u9eqIvGrm8d+qz5WZxYDd7NXV58rE3bWiyor8Z4cFAAAABnRSTlMAYO8gz79WeQLOAAABcUlEQVR4Xu3YWY6DQAwEUEjA7pV1uf9RR1lGcjqtFGr3SPOROsCD+imEm1vanhXp2+aRa8fKdNe7c2F1Ljep4wrpmqblKmmbvg7UN1wpfwZ9IbO4GtDoicgGNTRausdroZWemXVQpN9MCMLFnlFBG9WBDuFsCshYAR0KaEteCEO4mDXlkBkEFLkc2oWzcjm0yGJjAimKFUMhKVYKORJxCmgSTuBySBabGECniymgVTg7l0NROIMph+Sa0cIAUhQDECiGILxmGHLekvUGrBmGjseTrcNrlofSBtaBYgCKRLlvqE/WDEMrCQmsGYaklF8zDO0k4z/MNIBGSqR8MQxxeJeGzJphiOOrtJr8mmGI51dpkqwD0EfpQzEA8WLzzsAISuPy0gIhLOXXDEM8Tu/FTAnEZsoVwxCWPBdCbDzhNcNQukIHKyAhbayCOIhiKohne3MGx1qITQxh/n+/ol+o2pGl2tmn1iGq2mms3rGu2vnwB/HSjdEb7tSVAAAAAElFTkSuQmCC",
+    up: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAMAAABiM0N1AAAAk1BMVEVHcEz/217/217/217/217/217/217/217/217/217/217/217ulUf/217/217ulUfulUf/217ulUf/217ulUf3uFP4v1X7zFnwnEnzqU78zVnulUfvm0nwn0rulUfulUf/217ulUf7ylj3uFP0r1Dzq07+1138zlr5wVXwnkrvmUjxokvyp036xVf1tFH4vFT90lstgPVGAAAAIHRSTlMAcGDfIBCfQL+Az6/v7zAQMFDfj4CAUN+fcO9Qv99gcEnxpdkAAAIGSURBVHherZbZkpswEEUFFiC8zTj7nsu6eJ3//7oA5VQUpLbVJZ1HHk5JfbtbCIokzlUaSeFLssNM7iuKcCf1FCn8JQ8lggwl2oQSQYYSRaFEKpQIwUSJh2gNjcxDBJ29x6ghUI0yaOz8Z9Y//hQa7z1EK4TpbIlA6cehQttAYxWqi1Sg8LEJlBnWXm2to/I7cTYj+SuERqk8etYWBzijIvnwjeWQSsqzBo9dbC/0ChRlPRQ6V9yxmGQKkrpYUhLDmMRrcDxFpw2RcRiKyyw461TW/RDjMadR07RkdEYzk4yeY0snZzxjFOUoqkFj7A2KbroZVb6qhPPNMKdEHvYzISLSP/alSXUcRR/dRW/Hgmb74i5C/8DzKoKITt8kQ9TOV2sqkwugGKLbqBneQCDdRc0ouoAidhedRxFIcp7IfrOuqdvIXVRNpaZSaPaMhpzXkdnatynNn5w+uhY03zkinEjPb0GIeMM2fBWUiF7+dbXk1kGxRO3k6WFFEiL2rj1wRRXd1/4n6s9Nd+DXyP4oSP/U5o8/RJg+2r7yROjspu0vwRS1VlH9Sejs4Vika/k/7fJ3Hs+ZDlRa+1pnA/7rb/4b8VubFonIZUUO5gI+dguRyNIVHjKYQ9JP102ESZY+Wf/FcNaYd+YXYWW/Zu7a7Yuwk9D5tRbTO30+3IvVnxaaD//O8wc9hoFwgKeolwAAAABJRU5ErkJggg==",
+    down: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAMAAABiM0N1AAAAk1BMVEVHcEz/217/217/217/217/217/217/217/217/217/217/217/217ulUf/217ulUfulUf/217ulUfulUf/2178zVn3uFP7zFnwnEnwn0r0r1Dvm0nulUfulUf4v1XulUf/217ulUf7ylj3uFP0r1Dzq07+1138zlr5wVX90lvyp03wnkrvmUj6xVf1tFH4vFTxoktMaP/BAAAAIHRSTlMAcN9gIBCfQL+Az6/v7zAQMFDfgI/vgN+f34C/YFBQcOXmsP8AAAIOSURBVHherdcJctsgGIZhJCGBZMeN031H++Yl9z9dIZMpoeKrYOA9wDMYmN+IbGJFKkDTc2309P4dQeUHgRo0o6lH4JwqAZPOtgfrmlghcK0C1uVNL/IXsDW4VTqdaU8S6nPTScROs1rPdpWXkRkOE3s1EmqFJRM67EKjhPp9SOx3kVJjgahx6g5QV8tujdkgONgi3HCpLXW/vKHRCtUPPzyhWTp26RFCeIu61qxT0ncvaFDOZL8U1Pc+dmLbtPTjOexi68qwFenOYXuko6GnprqPgke6R+s3AOFJi/rtBd1q3E8PaFbAMjX/dle/+CuA0Ojv0VDoT+7QIqFZ2Br7bkj8IAEr3aFeQlcIZe7QXULrjCAKIDho+3abXCf3uUdTjXr+SAMgMGyZ38jGTxLmNLIvU7OtVZv3yR2qZSMceZ/Ja7n/P7/u2jaCqFSV06TFue+22qIBOkfyt8xhrPVQKoiOFv+FrrVqeVuL3kh5Vu2cv5k+xZTo8LKw1OgFbWMplJpuNZybHiK28kr4dZSOXTp6OQUlqLO7whPJ4LgLwcuEAQBec16+lrGXKHHNPLmKeIU/TA7+gH2qcD8Af5qk3gCaBQEQxd8/Ov9zSwIgYwp8CICSWMfGwEQOvEkkIAM6BUBVwPnjUZLHgkgkiMeCklgQjQQdSCSIRoJKElSiXyxh5aleT6CUlbxIqDPwB3JugUWb8lrzAAAAAElFTkSuQmCC",
+    smile: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAMAAABiM0N1AAAAVFBMVEVHcEz/zE3/zE3/zE3/zE3/zE3/zE3/zE3/zE3/zE3/zE3/zE3/zE3/zE2ziSdwTQVmRQDPojX1xEifeB2MZxPsu0ODXg55VgrZqjrGmTCWbxjisz+dUJF3AAAADXRSTlMA36/PgFCPIJ/vQL9g4e8akwAAAbpJREFUeF7tmNluwyAQRcGJWWxfvGfr//9nrTQuSsCYTEftS4+Ul4l0NQx4NpFAN6qWeCBr1WhBoDQSAdKU4i20stjAqny/qgJJiirPG4NdTIZXR4sM7HHPnQMyOSSdKi2ysWXiWHiLzeMZvIlJ6DAoGRAwe/Ghx6kEkZe70xZE7PN7OoDMIQgQlWPiYNTDGQSQ3kCFH7LmpzCP9eeuO/fItRePCIU63Z0+146vKCm8MLTdnXbIswPqLhRcmeseuDw7YOMfx2kVOu3YPWX07rtvEvbwBciE0Jy2e2RwZ0SPoEXDI9QIBY5gQ4kaoF+/p/axpj1IH20AhE8kxAsRP1ovROCvhf6FJFiQogYLtVBgQYkGLDRCgwUteKItNwp/2/bYoG/bjfJfIppsbzMizLflr62+zSJg7Bam62tiu07dwogAGy/ZwLwm59FdFj6WnxtPvhbFS7ZGIm2HOIRo39aEh9tgREiRarTGfB1Uydavb0OZ+KswO83o4M7PMmc37HXaR8S5uGmtZZO7IM6Rq2FnHSH4hxr6mMU4+NGV+Idawzyu8y8Q6CsN/iULfe3DtYjiX43xL+vY1oefIwTWrJDpq5sAAAAASUVORK5CYII="
+};
+var stampImages = {};
+var stampImageWaiting = {};
+var stampImageFailed = {};
 var TEXT_FONT_STACKS = {
     "sans-serif": "Verdana, Geneva, sans-serif",
     "serif": "serif",
@@ -63,6 +74,19 @@ function applyClip (context, clip) {
 
 function normalizeColor (value) {
     try {
+        if (typeof value === "string") {
+            var match = /^([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$/.exec(value.trim());
+            if (match) {
+                // Client tinycolor v1.1 sends toHex8() as AARRGGBB (alpha first),
+                // while tinycolor2 1.6 parses bare 8-digit hex as RRGGBBAA.
+                return tinycolor({
+                    r: parseInt(match[2], 16),
+                    g: parseInt(match[3], 16),
+                    b: parseInt(match[4], 16),
+                    a: parseInt(match[1], 16) / 255
+                });
+            }
+        }
         var color = tinycolor(value);
         if (color && typeof color.isValid === "function" && !color.isValid()) {
             return tinycolor("#000000");
@@ -97,6 +121,38 @@ function getPressurePointWidth (path, point) {
 
 var Canvas = require("canvas");
 
+function loadStampImage (stamp, callback) {
+    if (!STAMP_IMAGE_DATA[stamp]) {
+        callback(new Error("Unknown stamp"));
+        return;
+    }
+    if (stampImages[stamp]) {
+        callback(null, stampImages[stamp]);
+        return;
+    }
+    if (stampImageFailed[stamp]) {
+        callback(new Error("Stamp image failed to load"));
+        return;
+    }
+    if (stampImageWaiting[stamp]) {
+        stampImageWaiting[stamp].push(callback);
+        return;
+    }
+    stampImageWaiting[stamp] = [callback];
+    var base64 = STAMP_IMAGE_DATA[stamp].slice(STAMP_IMAGE_DATA[stamp].indexOf(",") + 1);
+    Canvas.loadImage(Buffer.from(base64, "base64")).then(function (image) {
+        stampImages[stamp] = image;
+        var waiting = stampImageWaiting[stamp] || [];
+        delete stampImageWaiting[stamp];
+        for (var k = 0; k < waiting.length; k++) waiting[k](null, image);
+    }).catch(function (err) {
+        stampImageFailed[stamp] = true;
+        var waiting = stampImageWaiting[stamp] || [];
+        delete stampImageWaiting[stamp];
+        for (var k = 0; k < waiting.length; k++) waiting[k](err);
+    });
+}
+
 function TiledCanvas (canvas, settings) {
     this.canvas = canvas;
 
@@ -125,6 +181,31 @@ TiledCanvas.prototype.drawDrawings = function drawDrawings (drawings, callback) 
         callback();
         return;
     }
+
+    var missingStamps = [];
+    for (var sd = 0; sd < drawings.length; sd++) {
+        var stampDrawing = drawings[sd];
+        if (!stampDrawing || stampDrawing.type !== "stamp") continue;
+        var stampKey = stampDrawing.stamp;
+        if (!STAMP_IMAGE_DATA[stampKey] || stampImages[stampKey] || stampImageFailed[stampKey]) continue;
+        if (missingStamps.indexOf(stampKey) === -1) missingStamps.push(stampKey);
+    }
+    if (missingStamps.length > 0) {
+        var self = this;
+        var stampsRemaining = missingStamps.length;
+        var stampsHandled = false;
+        var stampDone = function () {
+            if (stampsHandled) return;
+            stampsRemaining--;
+            if (stampsRemaining <= 0) {
+                stampsHandled = true;
+                self.drawDrawings(drawings, callback);
+            }
+        };
+        for (var sm = 0; sm < missingStamps.length; sm++) loadStampImage(missingStamps[sm], stampDone);
+        return;
+    }
+
     var todo = drawings.length;
     var finished = false;
 
@@ -174,7 +255,7 @@ TiledCanvas.prototype.drawFunctions = {
         applyClip(context, drawing.clip);
         context.beginPath();
         context.arc(drawing.x, drawing.y, drawing.size, 0, 2 * Math.PI, true);
-        context.fillStyle = drawing.color;
+        context.fillStyle = drawing.color.toRgbString();
         context.fill();
         context.restore();
 
@@ -675,13 +756,18 @@ TiledCanvas.prototype.drawFunctions = {
         }
         var fontSize = Math.max(8, Number(drawing.size) * 4 || 20);
         var color = drawing.color && typeof drawing.color.toRgbString === "function" ? drawing.color.toRgbString() : (drawing.color || "#000000");
+        var image = stampImages[drawing.stamp];
         ctx.save();
         applyClip(ctx, drawing.clip);
-        ctx.font = fontSize + 'px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillStyle = color;
-        ctx.fillText(glyph, drawing.x, drawing.y);
+        if (image) {
+            ctx.drawImage(image, drawing.x - fontSize / 2, drawing.y - fontSize / 2, fontSize, fontSize);
+        } else {
+            ctx.font = fontSize + 'px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillStyle = color;
+            ctx.fillText(glyph, drawing.x, drawing.y);
+        }
         ctx.restore();
         var radius = fontSize * 0.6;
         tiledCanvas.drawingRegion(drawing.x - radius, drawing.y - radius, drawing.x + radius, drawing.y + radius, 0);
