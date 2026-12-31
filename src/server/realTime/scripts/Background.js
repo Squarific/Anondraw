@@ -72,6 +72,63 @@ Background.prototype.requestLayers = function (method, room, payload, callback) 
 	req.end();
 };
 
+// Serialize an array to JSON in bounded batches so large room saves do not
+// block the real-time event loop with one long JSON.stringify call.
+function writeJsonArrayToStream (stream, items, onError) {
+	var index = 0;
+	var total = items.length;
+	var failed = false;
+
+	function fail(err) {
+		if (failed) return;
+		failed = true;
+		if (typeof onError === "function") onError(err);
+	}
+
+	function writeNext() {
+		if (failed) return;
+		if (stream.destroyed) {
+			fail(new Error("Stream closed"));
+			return;
+		}
+
+		var start = Date.now();
+		if (total === 0) {
+			stream.end("[]");
+			return;
+		}
+		if (index === 0) stream.write("[");
+
+		while (index < total) {
+			if (stream.destroyed) {
+				fail(new Error("Stream closed"));
+				return;
+			}
+			var json;
+			try {
+				json = JSON.stringify(items[index]);
+			} catch (e) {
+				fail(e);
+				return;
+			}
+			if (json === undefined) json = "null";
+			var chunk = (index === 0 ? "" : ",") + json;
+			index++;
+			if (!stream.write(chunk)) {
+				stream.once("drain", writeNext);
+				return;
+			}
+			if ((index & 31) === 0 && Date.now() - start >= 4) {
+				setImmediate(writeNext);
+				return;
+			}
+		}
+		stream.end("]");
+	}
+
+	writeNext();
+}
+
 Background.prototype.sendDrawings = function (room, drawings, callback) {
 	callback = (typeof callback === "function") ? callback : function () {};
 	var finished = false;
@@ -117,8 +174,12 @@ Background.prototype.sendDrawings = function (room, drawings, callback) {
 		done(e);
 	});
 
-	req.write(JSON.stringify(drawings));
-	req.end();
+	var drawingList = Array.isArray(drawings) ? drawings : [];
+	writeJsonArrayToStream(req, drawingList, function (err) {
+		done(err);
+	});
 };
+
+Background.writeJsonArrayToStream = writeJsonArrayToStream;
 
 module.exports = Background;

@@ -673,24 +673,39 @@ Protocol.prototype.getProtectedRegionsOwnedBy = function getProtectedRegionsOwne
 //  var maxX = 311111 + 10000 + (3840 / 2) + 260 * 3840;
 //  var maxY = 338360 + 10000 + (2160 / 2);
 
-Protocol.prototype.isInsideSpawnArea = function isInsideSpawnArea (satObject) {
-	var minX = 299191;
-	var minY = 327280;
-	var maxX = 1321431;
-	var maxY = 349440;
-	
-	var satBox = new SAT.Polygon(new SAT.Vector(), [
-		new SAT.Vector(minX, minY),
-		new SAT.Vector(maxX, minY),
-		new SAT.Vector(maxX, maxY),
-		new SAT.Vector(minX, maxY),
-	]);
-	
+Protocol.prototype.getSpawnSatBox = function getSpawnSatBox (key, minX, minY, maxX, maxY) {
+	this._spawnSatBoxes = this._spawnSatBoxes || {};
+	var satBox = this._spawnSatBoxes[key];
+	if (!satBox) {
+		satBox = new SAT.Polygon(new SAT.Vector(), [
+			new SAT.Vector(minX, minY),
+			new SAT.Vector(maxX, minY),
+			new SAT.Vector(maxX, maxY),
+			new SAT.Vector(minX, maxY),
+		]);
+		this._spawnSatBoxes[key] = satBox;
+	}
+	return satBox;
+};
+
+Protocol.prototype.testSatAgainstBox = function testSatAgainstBox (satObject, bounds, key, minX, minY, maxX, maxY) {
+	if (!bounds) bounds = this.getRegionSearchFromSat(satObject);
+	if (bounds.maxX < minX || bounds.minX > maxX ||
+	    bounds.maxY < minY || bounds.minY > maxY) return false;
+	var satBox = this.getSpawnSatBox(key, minX, minY, maxX, maxY);
 	if (satObject.r) {
 		return SAT.testPolygonCircle(satBox, satObject);
 	} else {
 		return SAT.testPolygonPolygon(satBox, satObject);
 	}
+};
+
+Protocol.prototype.isInsideSpawnArea = function isInsideSpawnArea (satObject, bounds) {
+	var minX = 299191;
+	var minY = 327280;
+	var maxX = 1321431;
+	var maxY = 349440;
+	return this.testSatAgainstBox(satObject, bounds, "area", minX, minY, maxX, maxY);
 };
 
 //  var minX = 311111 - (3840 / 2);
@@ -698,7 +713,7 @@ Protocol.prototype.isInsideSpawnArea = function isInsideSpawnArea (satObject) {
 //  var maxX = 311111 + (3840 / 2) + (weeks - 1) * 3840;
 //  var maxY = 338360 + (2160 / 2);
 
-Protocol.prototype.isInsideOldSpawn = function isInsideOldSpawn (satObject) {
+Protocol.prototype.isInsideOldSpawn = function isInsideOldSpawn (satObject, bounds) {
 	var weeks = Math.floor((Date.now() - 1508155169891) / (2 * 7 * 24 * 60 * 60 * 1000));
 	if (weeks == 0) return false;
 	
@@ -706,63 +721,27 @@ Protocol.prototype.isInsideOldSpawn = function isInsideOldSpawn (satObject) {
 	var minY = 337280;
 	var maxX = minX + weeks * 3840;
 	var maxY = 339440;
-	
-	var satBox = new SAT.Polygon(new SAT.Vector(), [
-		new SAT.Vector(minX, minY),
-		new SAT.Vector(maxX, minY),
-		new SAT.Vector(maxX, maxY),
-		new SAT.Vector(minX, maxY),
-	]);
-	
-	if (satObject.r) {
-		return SAT.testPolygonCircle(satBox, satObject);
-	} else {
-		return SAT.testPolygonPolygon(satBox, satObject);
-	}
+	return this.testSatAgainstBox(satObject, bounds, "old:" + weeks, minX, minY, maxX, maxY);
 };
 
-Protocol.prototype.isInsideNextSpawn = function isInsideOldSpawn (satObject) {
+Protocol.prototype.isInsideNextSpawn = function isInsideOldSpawn (satObject, bounds) {
 	var weeks = Math.floor((Date.now() - 1508155169891) / (2 * 7 * 24 * 60 * 60 * 1000));
 	
 	var minX = 309191 + (weeks + 1) * 3840;
 	var minY = 337280;
 	var maxX = 1321431;
 	var maxY = 339440;
-	
-	var satBox = new SAT.Polygon(new SAT.Vector(), [
-		new SAT.Vector(minX, minY),
-		new SAT.Vector(maxX, minY),
-		new SAT.Vector(maxX, maxY),
-		new SAT.Vector(minX, maxY),
-	]);
-	
-	if (satObject.r) {
-		return SAT.testPolygonCircle(satBox, satObject);
-	} else {
-		return SAT.testPolygonPolygon(satBox, satObject);
-	}
+	return this.testSatAgainstBox(satObject, bounds, "next:" + weeks, minX, minY, maxX, maxY);
 };
 
-Protocol.prototype.isInsideCurrentSpawn = function isInsideCurrentSpawn (satObject) {
+Protocol.prototype.isInsideCurrentSpawn = function isInsideCurrentSpawn (satObject, bounds) {
 	var weeks = Math.floor((Date.now() - 1508155169891) / (2 * 7 * 24 * 60 * 60 * 1000));
 	
 	var minX = 309191 + weeks * 3840;
 	var minY = 337280;
 	var maxX = minX + 3840;
 	var maxY = 339440;
-	
-	var satBox = new SAT.Polygon(new SAT.Vector(), [
-		new SAT.Vector(minX, minY),
-		new SAT.Vector(maxX, minY),
-		new SAT.Vector(maxX, maxY),
-		new SAT.Vector(minX, maxY),
-	]);
-	
-	if (satObject.r) {
-		return SAT.testPolygonCircle(satBox, satObject);
-	} else {
-		return SAT.testPolygonPolygon(satBox, satObject);
-	}
+	return this.testSatAgainstBox(satObject, bounds, "current:" + weeks, minX, minY, maxX, maxY);
 };
 
 Protocol.prototype.isInSpawnRegion = function isInSpawnRegion (satObjects) {
@@ -774,10 +753,12 @@ Protocol.prototype.isInSpawnRegion = function isInSpawnRegion (satObjects) {
 	};
 
 	for (var k = 0; k < satObjects.length; k++) {
-		spawnInfo.inSpawnArea = spawnInfo.inSpawnArea || this.isInsideSpawnArea(satObjects[k]);
-		spawnInfo.oldSpawn = spawnInfo.oldSpawn || this.isInsideOldSpawn(satObjects[k]);
-		spawnInfo.currentSpawn = (k == 0 || spawnInfo.currentSpawn) && this.isInsideCurrentSpawn(satObjects[k]);
-		spawnInfo.inNextSpawn = spawnInfo.inNextSpawn || this.isInsideNextSpawn(satObjects[k]);
+		var bounds = this.getRegionSearchFromSat(satObjects[k]);
+		spawnInfo.inSpawnArea = spawnInfo.inSpawnArea || this.isInsideSpawnArea(satObjects[k], bounds);
+		if (!spawnInfo.inSpawnArea) continue;
+		spawnInfo.oldSpawn = spawnInfo.oldSpawn || this.isInsideOldSpawn(satObjects[k], bounds);
+		spawnInfo.currentSpawn = (k == 0 || spawnInfo.currentSpawn) && this.isInsideCurrentSpawn(satObjects[k], bounds);
+		spawnInfo.inNextSpawn = spawnInfo.inNextSpawn || this.isInsideNextSpawn(satObjects[k], bounds);
 	}
 	
 	return spawnInfo;

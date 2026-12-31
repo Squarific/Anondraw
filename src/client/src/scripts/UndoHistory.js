@@ -476,8 +476,8 @@ DrawTogether.prototype.handleUndoDrawings = function handleUndoDrawings(id, all)
 			if (removed) redoStack.push({ drawing: removed, room: this.current_room });
 			this.finishEditHistoryStep("undo");
 		}
+		this.updateEditHistoryUI();
 	}
-	this.updateEditHistoryUI();
 };
 
 DrawTogether.prototype.handleRedoDrawings = function handleRedoDrawings(id, drawing) {
@@ -488,15 +488,15 @@ DrawTogether.prototype.handleRedoDrawings = function handleRedoDrawings(id, draw
 		var redoStack = this.getEditRedoStack();
 		if (redoStack.length) redoStack.pop();
 		this.finishEditHistoryStep("redo");
+		this.updateEditHistoryUI();
 	}
-	this.updateEditHistoryUI();
 };
 
 DrawTogether.prototype.noteOwnEditAdded = function noteOwnEditAdded(socketId) {
 	if (this.isOwnEditSocketId(socketId)) {
 		this.editRedoStack = [];
+		this.updateEditHistoryUI();
 	}
-	this.updateEditHistoryUI();
 };
 
 DrawTogether.prototype.noteOwnPathStarted = function noteOwnPathStarted() {

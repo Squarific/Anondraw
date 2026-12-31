@@ -121,6 +121,8 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.editHistoryPending = null;
 	this.editHistoryTimeout = null;
 	this.editRedoStack = [];
+	this.playerListUpdateFrame = null;
+	this.boundDrawLoop = this.drawLoop.bind(this);
 
 	this.selectionActionBar = null;
 	this.selectionActionButtons = {};
@@ -182,7 +184,7 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 		this.changeRoom("main");
 	}
 
-	requestAnimationFrame(this.drawLoop.bind(this));
+	requestAnimationFrame(this.boundDrawLoop);
 	this.needsClear = false;
 
 	document.addEventListener("keydown", function (event) {
@@ -487,7 +489,7 @@ DrawTogether.prototype.drawLoop = function drawLoop() {
 	}
 
 	// Recall the drawloop
-	requestAnimationFrame(this.drawLoop.bind(this));
+	requestAnimationFrame(this.boundDrawLoop);
 };
 
 DrawTogether.prototype.paintMoved = function paintMoved(event) {
@@ -1273,7 +1275,7 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 		for (var k = 0; k < self.playerList.length; k++) {
 			if (self.playerList[k].id == data.id) {
 				self.playerList[k].drawing = data.drawing;
-				self.updatePlayerList();
+				self.schedulePlayerListUpdate();
 				return;
 			}
 		}
@@ -1995,6 +1997,14 @@ DrawTogether.prototype.checkAfk = function checkAfk() {
 	if (!this.isAfk && Date.now() - this.lastUserActivity >= this.AFK_TIMEOUT) {
 		this.setAfk(true);
 	}
+};
+
+DrawTogether.prototype.schedulePlayerListUpdate = function schedulePlayerListUpdate() {
+	if (this.playerListUpdateFrame) return;
+	this.playerListUpdateFrame = requestAnimationFrame(function () {
+		this.playerListUpdateFrame = null;
+		this.updatePlayerList();
+	}.bind(this));
 };
 
 DrawTogether.prototype.updatePlayerList = function updatePlayerList() {
