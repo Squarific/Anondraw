@@ -485,7 +485,9 @@ endpoints below). `/login`, `/register` and `/checklogin` include the account
 `role` (`user` or `admin`), and `/getmemberlevel` includes role, premium level
 and `last_username` for the real-time server. Feed post/comment bodies are sent as the
 request body for create/edit operations; the server
-enforces the length limits in `playerserver.js`.
+enforces the length limits in `playerserver.js`. `/getfeed` accepts `scope`,
+`userid`, `offset`, `limit` and optional `imagesOnly=1` to return only image
+posts (used by the profile Recent drawings grid).
 
 ### Premium custom emotes
 

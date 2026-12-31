@@ -187,7 +187,8 @@ Account.prototype.getFeed = function getFeed(options, callback) {
 		scope: options.scope || "public",
 		userid: options.userid || "",
 		offset: options.offset || 0,
-		limit: options.limit || 10
+		limit: options.limit || 10,
+		imagesOnly: options.imagesOnly ? 1 : 0
 	}, this.parseData.bind(this, callback));
 };
 

@@ -471,6 +471,10 @@ PlayerDatabase.prototype.getFeed = function getFeed(options, callback) {
 	var where = ["p.posttype = 'story'", "p.deleted_at IS NULL"];
 	var args = [];
 
+	if (options.imagesOnly) {
+		where.push("p.image IS NOT NULL AND p.image <> ''");
+	}
+
 	if (scope == "profile") {
 		if (!userid) {
 			callback("Profile not found!");

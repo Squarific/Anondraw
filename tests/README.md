@@ -17,6 +17,12 @@ checks:
   is regenerated from `src/client/vendor/paintjs/Paint.js` and its depends.
 - `draw-together.test.js`: client version formatting, cursor text/dirty-rect
   tracking, cursor overlay clearing, and player-list update coalescing.
+- `profile-links.test.js`: profile links in the user list, private chat windows
+  and message conversation headers.
+- `profile-drawings.test.js`: profile Recent drawings grid loading, pagination,
+  empty state and error state.
+- `player-database.test.js`: feed query filtering, including `imagesOnly`
+  profile drawing queries.
 - `undo-history.test.js`: undo-history finalization guesses from the room save
   keep window and `roomstatus` snapshots.
 - `network.test.js`: protected-region fast paths and cached spawn SAT checks.
