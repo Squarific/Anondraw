@@ -1,0 +1,165 @@
+.user-search-page-container {
+	display: flex;
+	flex-direction: column;
+	min-height: 100%;
+}
+
+.user-search-page {
+	width: 70em;
+	max-width: 90%;
+	margin: 3em auto 5em;
+	color: #364350;
+}
+
+.user-search-header h1 {
+	margin: 0 0 0.25em;
+	color: #364350;
+}
+
+.user-search-header p {
+	margin: 0 0 1em;
+	color: #4f5f6f;
+}
+
+.user-search-form {
+	display: flex;
+	gap: 0.5em;
+	margin-bottom: 0.75em;
+}
+
+.user-search-input {
+	flex: 1;
+	min-width: 0;
+	padding: 0.75em 0.9em;
+	border: 1px solid #a5afb9;
+	border-radius: 0.2em;
+	background: #fff;
+	color: #252d35;
+	font: inherit;
+}
+
+.user-search-input:focus {
+	outline: 2px solid #6c987d;
+	outline-offset: 1px;
+}
+
+.user-search-button {
+	border: 0;
+	cursor: pointer;
+	font: inherit;
+	padding: 0.75em 1.2em;
+	border-radius: 0.2em;
+	background: #6c987d;
+	color: #fff;
+}
+
+.user-search-button:hover {
+	background: #89b59a;
+}
+
+.user-search-status {
+	min-height: 1.4em;
+	margin-bottom: 0.5em;
+	color: #4f5f6f;
+}
+
+.user-search-status.error {
+	color: #a33;
+}
+
+.user-search-panel {
+	padding: 1em;
+	border-radius: 0.2em;
+	background: #fff;
+	box-shadow: 1px 1px 10px 0 #a5afb9;
+}
+
+.user-search-results-title {
+	margin: 0 0 0.25em;
+	font-size: 1.25em;
+	color: #364350;
+}
+
+.user-search-results-subtitle {
+	margin: 0 0 0.75em;
+	color: #5b6b7b;
+}
+
+.user-search-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.user-search-item {
+	display: flex;
+	align-items: center;
+	gap: 0.75em;
+	padding: 0.75em 0.5em;
+	border-bottom: 1px solid #e1e7ec;
+}
+
+.user-search-item:last-child {
+	border-bottom: 0;
+}
+
+.user-search-rank {
+	flex: 0 0 2.5em;
+	color: #6b7a89;
+	font-size: 0.9em;
+}
+
+.user-search-avatar {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 2em;
+	width: 2em;
+	height: 2em;
+	border-radius: 50%;
+	background: #364350;
+	color: #eef2f5;
+}
+
+.user-search-name {
+	flex: 1;
+	min-width: 0;
+	color: #2d455d;
+	font-weight: 700;
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+
+.user-search-name:hover {
+	text-decoration: underline;
+}
+
+.user-search-reputation {
+	flex: 0 0 auto;
+	color: #4f5f6f;
+	white-space: nowrap;
+}
+
+@media (max-width: 550px) {
+	.user-search-page {
+		width: calc(100% - 2em);
+		max-width: none;
+		margin-top: 1.5em;
+	}
+
+	.user-search-form {
+		flex-direction: column;
+	}
+
+	.user-search-button {
+		width: 100%;
+	}
+
+	.user-search-item {
+		flex-wrap: wrap;
+	}
+
+	.user-search-name {
+		flex-basis: calc(100% - 8em);
+	}
+}

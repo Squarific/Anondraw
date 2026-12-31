@@ -1540,23 +1540,18 @@ var server = https.createServer(options, function (req, res) {
 	}
 
 	if (parsedUrl.pathname == "/searchusers") {
-		var searchKey = parsedUrl.query.uKey;
-		var searchUser = sessions.getUser("uKey", searchKey);
 		var searchQuery = typeof parsedUrl.query.query == "string" ? parsedUrl.query.query.trim() : "";
-
-		if (!searchUser) {
-			res.end(JSON.stringify({ error: "User not logged in!" }));
-			return;
-		}
+		var searchLimit = parseInt(parsedUrl.query.limit, 10);
+		if (!isFinite(searchLimit) || searchLimit < 1) searchLimit = 10;
+		if (searchLimit > 50) searchLimit = 50;
 
 		if (searchQuery.length < 2) {
-			res.end(JSON.stringify({ error: null, users: [] }));
-			return;
+			searchQuery = "";
+		} else if (searchQuery.length > 64) {
+			searchQuery = searchQuery.slice(0, 64);
 		}
 
-		if (searchQuery.length > 64) searchQuery = searchQuery.slice(0, 64);
-
-		playerDatabase.searchUsers(searchQuery, function (err, rows) {
+		playerDatabase.searchUsers(searchQuery, searchLimit, function (err, rows) {
 			res.end(JSON.stringify({
 				error: err ? "Could not search users." : null,
 				users: rows || []
