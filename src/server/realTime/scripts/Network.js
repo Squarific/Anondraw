@@ -49,6 +49,8 @@ var CURSOR_TOOLS = ["brush", "pressure", "eraser", "blend", "spray", "fill", "li
 
 // Chat anti-spam settings
 var CHAT_MAX_LENGTH = 256;
+var CHAT_HISTORY_LIMIT = 100;
+var CHAT_HISTORY_DEFAULT_PAGE_SIZE = 50;
 var MAX_CHAT_ANIMATION_LENGTH = 8192;
 var CHAT_SPAM_WARNING_INTERVAL = 2000;
 var CHAT_SPAM_RULES = {
@@ -902,13 +904,44 @@ Protocol.prototype.sendAnimationMessage = function sendAnimationMessage (room, d
 	this.io.to(room).emit("chatanimation", data);
 };
 
+Protocol.prototype.recordChatMessage = function recordChatMessage (room, entry) {
+	if (!room || !entry || typeof entry.message !== "string") return;
+	if (this.players && typeof this.players.saveRoomChatMessage === "function") {
+		this.players.saveRoomChatMessage(room, entry, function (err) {
+			if (err) console.log("[CHATHISTORY][SAVE ERROR]", room, err);
+		});
+	}
+};
+
 Protocol.prototype.sendChatMessage = function sendChatMessage (room, data) {
+	data = data || {};
+	if (typeof data.timestamp !== "number" || !isFinite(data.timestamp)) {
+		data.timestamp = Date.now();
+	}
 	console.log("[CHAT][" + room + "] " + data.user + ": " + data.message);
+	this.recordChatMessage(room, {
+		type: "chat",
+		user: data.user,
+		message: data.message,
+		userid: data.userid,
+		id: data.id,
+		timestamp: data.timestamp
+	});
 	this.io.to(room).emit("chatmessage", data);
 };
 
 Protocol.prototype.sendEmote = function sendEmote (room, data) {
+	data = data || {};
+	if (typeof data.timestamp !== "number" || !isFinite(data.timestamp)) {
+		data.timestamp = Date.now();
+	}
 	console.log("[EMOTE][" + room + "] " + data.user + " " + data.message);
+	this.recordChatMessage(room, {
+		type: "emote",
+		user: data.user,
+		message: data.message,
+		timestamp: data.timestamp
+	});
 	this.io.to(room).emit("emote", data);
 };
 
@@ -1349,6 +1382,38 @@ Protocol.prototype.bindIO = function bindIO () {
 				message: chatText,
 				userid: socket.userid,
 				id: socket.id
+			});
+		});
+
+		socket.on("getchathistory", function (options, callback) {
+			callback = (typeof callback === "function") ? callback : function () {};
+			if (!socket.room) {
+				callback("You are not in a room.");
+				return;
+			}
+
+			options = options || {};
+			var room = socket.room;
+			var limit = parseInt(options.limit, 10);
+			if (!isFinite(limit) || limit < 1) limit = CHAT_HISTORY_DEFAULT_PAGE_SIZE;
+			if (limit > CHAT_HISTORY_LIMIT) limit = CHAT_HISTORY_LIMIT;
+			var before = parseInt(options.before, 10);
+			if (!isFinite(before) || before < 1) before = 0;
+
+			if (!protocol.players || typeof protocol.players.getRoomChatHistory !== "function") {
+				callback("Chat history is unavailable.");
+				return;
+			}
+
+			protocol.players.getRoomChatHistory(room, limit, before, function (err, data) {
+				if (err || !data || data.error) {
+					callback(err || (data && data.error) || "Could not load room chat history.");
+					return;
+				}
+				callback(null, {
+					messages: Array.isArray(data.messages) ? data.messages : [],
+					hasMore: !!data.hasMore
+				});
 			});
 		});
 

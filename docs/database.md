@@ -11,7 +11,7 @@ code and, where added by this audit, by natural primary/unique keys.
 | --- | --- |
 | `data/start/database.sql` | Main fresh-database initialization (accounts, social, feed, favorites, regions, messages, moderation, contest automation and seeded historical contest winners) |
 | `data/start/siteplugins.sql` | Brightfox `plugins` and `versions` tables in the same database |
-| `data/migrations/*.sql` | Incremental changes for existing databases; apply in filename order. The current set covers favorite visibility, region creation/modification metadata and history, feed features, contest automation and linked members, schema constraints, friend requests, user roles and premium custom emotes, plugin-store metadata for mods/modpacks, and removal of the obsolete Brightfox `versions.source` column |
+| `data/migrations/*.sql` | Incremental changes for existing databases; apply in filename order. The current set covers favorite visibility, region creation/modification metadata and history, feed features, contest automation and linked members, schema constraints, friend requests, user roles and premium custom emotes, plugin-store metadata for mods/modpacks, persisted room chat history, and removal of the obsolete Brightfox `versions.source` column |
 
 Docker's MySQL entrypoint runs `data/start/*.sql` only when initializing an
 empty data directory. It does **not** run `data/migrations/`. The Brightfox
@@ -31,6 +31,7 @@ fresh initialization copy is the one under this repository's `data/start/`.
 | `friendlist` | PK `(from_id, to_id)` | Symmetric friendships are stored as two directed rows. The player server inserts/removes both directions. The PK plus reverse index `(to_id, from_id)` replaces unbounded duplicate rows. Existing friendship rows remain accepted friends when friend requests are introduced. |
 | `friend_requests` | PK `(from_id, to_id)`; `(to_id, created)` index | Directed pending friend requests with a creation timestamp. Sending creates a request; accepting creates both `friendlist` rows and removes both request directions in one transaction; declining/canceling deletes the directed request; crossing requests auto-accept. Unfriending removes the friendship and any pending request between the two users. |
 | `messages` | PK `id`; `(fromId, toId, send, id)` and `(toId, fromId, send, id)` indexes; `send` index | Private messages. `isRead` is `BIT NOT NULL DEFAULT 0`; `id` is now the real primary key instead of a non-unique index. |
+| `room_chat_messages` | PK `id`; `(room, created, id)` and `created` indexes | Persisted room chat/emote broadcasts for lazy backscroll history: room, type (`chat`/`emote`), sender display name, message text, optional account id and socket id, and `created` as epoch milliseconds. Written by the player server on behalf of the real-time server; paged history reads return up to 100 chronological messages before an optional `id` cursor and survive real-time restarts. |
 | `forgotkeys` | `code` unique | Password-reset codes with `active` flag and creation time. |
 | `ipbans` | index on `(ip, enddate)`; `banned_by` index | IP ban records used by `/isbanned` and `/kickban`. Multiple ban records per IP are allowed. |
 | `accountbans` | index on `(userid, enddate)` | Account ban records; active ban check compares `enddate > now`. |

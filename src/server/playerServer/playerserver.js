@@ -96,6 +96,7 @@ var messageSpamGuard = new SpamGuard({
 var forgot = {};
 var MAX_STORY_LENGTH = 4096;
 var MAX_COMMENT_LENGTH = 2000;
+var MAX_ROOM_CHAT_MESSAGE_LENGTH = 4096;
 var MAX_SMALL_BODY = 64 * 1024;
 var MAX_EMOTE_BODY = 4 * 1024 * 1024;
 
@@ -1559,6 +1560,94 @@ var server = https.createServer(options, function (req, res) {
 			res.end(JSON.stringify({
 				error: err ? "Could not search users." : null,
 				users: rows || []
+			}));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/savechatmessage") {
+		if (parsedUrl.query.kickbancode !== kickbancode) {
+			res.end(JSON.stringify({ error: "Unauthorized room chat request." }));
+			return;
+		}
+
+		var chatRoom = parsedUrl.query.room;
+		var chatType = parsedUrl.query.type;
+		var chatUser = parsedUrl.query.user;
+		var chatMessage = parsedUrl.query.message;
+		var chatUserId = null;
+		var chatSocketId = null;
+		var chatTimestamp = parseInt(parsedUrl.query.timestamp, 10);
+
+		if (typeof chatRoom !== "string" || !chatRoom || chatRoom.length > 255 || !/^[a-z0-9_]+$/i.test(chatRoom)) {
+			res.end(JSON.stringify({ error: "Invalid room name." }));
+			return;
+		}
+		if (chatType !== "chat" && chatType !== "emote") {
+			res.end(JSON.stringify({ error: "Invalid room chat type." }));
+			return;
+		}
+		if (typeof chatUser !== "string" || !chatUser || chatUser.length > 255) {
+			res.end(JSON.stringify({ error: "Invalid room chat user." }));
+			return;
+		}
+		if (typeof chatMessage !== "string" || !chatMessage || chatMessage.length > MAX_ROOM_CHAT_MESSAGE_LENGTH) {
+			res.end(JSON.stringify({ error: "Invalid room chat message." }));
+			return;
+		}
+		if (parsedUrl.query.userid !== undefined && parsedUrl.query.userid !== "") {
+			chatUserId = parsePositiveInt(String(parsedUrl.query.userid));
+			if (!chatUserId) {
+				res.end(JSON.stringify({ error: "Invalid room chat user id." }));
+				return;
+			}
+		}
+		if (parsedUrl.query.id !== undefined && parsedUrl.query.id !== "") {
+			if (typeof parsedUrl.query.id !== "string" || parsedUrl.query.id.length > 64) {
+				res.end(JSON.stringify({ error: "Invalid room chat socket id." }));
+				return;
+			}
+			chatSocketId = parsedUrl.query.id;
+		}
+		if (!isFinite(chatTimestamp) || chatTimestamp <= 0) chatTimestamp = Date.now();
+
+		playerDatabase.saveRoomChatMessage({
+			room: chatRoom,
+			type: chatType,
+			user: chatUser,
+			message: chatMessage,
+			userid: chatUserId,
+			id: chatSocketId,
+			timestamp: chatTimestamp
+		}, function (err) {
+			res.end(JSON.stringify({ error: err || null }));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/getroomchathistory") {
+		if (parsedUrl.query.kickbancode !== kickbancode) {
+			res.end(JSON.stringify({ error: "Unauthorized room chat request." }));
+			return;
+		}
+
+		var historyRoom = parsedUrl.query.room;
+		if (typeof historyRoom !== "string" || !historyRoom || historyRoom.length > 255 || !/^[a-z0-9_]+$/i.test(historyRoom)) {
+			res.end(JSON.stringify({ error: "Invalid room name." }));
+			return;
+		}
+
+		var historyLimit = parseInt(parsedUrl.query.limit, 10);
+		if (!isFinite(historyLimit) || historyLimit < 1) historyLimit = 100;
+		if (historyLimit > 100) historyLimit = 100;
+		var historyBefore = parseInt(parsedUrl.query.before, 10);
+		if (!isFinite(historyBefore) || historyBefore < 1) historyBefore = 0;
+
+		playerDatabase.getRoomChatHistory(historyRoom, historyLimit, historyBefore, function (err, data) {
+			res.end(JSON.stringify({
+				error: err || null,
+				messages: (data && data.messages) || [],
+				hasMore: !!(data && data.hasMore)
 			}));
 		});
 		return;

@@ -107,6 +107,18 @@ memory (`Sessions.js`) and expire after 30 minutes of inactivity.
 | `/createclickablearea` | `uKey`, `room`, `x`, `y`, `width`, `height`, `url` | Enforces the free-account area limit and inserts a row. |
 | `/deleteClickableArea` | `uKey`, `room`, `areaId` | Deletes only an area owned by the logged-in user. |
 
+### Room chat history
+
+Room chat history is persisted in MySQL table `room_chat_messages`. The
+real-time server writes broadcast chat/emote entries asynchronously and reads
+history pages on demand when a client scrolls back. These internal endpoints
+use the shared `kickbancode` (`service.player.password.kickban`) query secret.
+
+| Method | Parameters | Response / effect |
+| --- | --- | --- |
+| `/savechatmessage` | `kickbancode`, `room`, `type` (`chat` or `emote`), `user`, `message`, optional `userid`, `id` (socket id), `timestamp` (ms epoch) | Validates the room/user/message fields and inserts a `room_chat_messages` row. Returns `{error:null}` on success. |
+| `/getroomchathistory` | `kickbancode`, `room`, optional `before` (oldest loaded `historyId` to page before), optional `limit` (1-100, default 100) | Returns `{error, messages:[{historyId,type,user,message,userid?,id?,timestamp}], hasMore}` in chronological order (oldest first). |
+
 ### Protected regions
 
 These endpoints are used by real-time room authorization and region editing.
@@ -160,9 +172,12 @@ Important connection flow:
    events.
 3. Client sends `changeroom(room, callback)`. The server validates the room
    name, capacity, permissions for `user_<ownerId>` rooms, asks the load
-   balancer `/isourroom`, loads room state and replies through the callback
-   with saved drawings; it then emits room events such as `layers`, `paths`,
-   `protectedregions`, `playerlist` and `clickableareas`.
+   balancer `/isourroom`, loads room state, and replies through the callback
+   with saved drawings; it also emits room events such as `layers`, `paths`,
+   `protectedregions`, `playerlist` and `clickableareas`. The client shows a
+   "You joined here" marker and loads earlier room chat lazily through
+   `getchathistory` when the user scrolls back or clicks "Load earlier
+   messages".
 4. Room-scoped events are emitted through `io.to(room)` or
    `socket.broadcast.to(room)`, so a client only receives broadcasts for its
    current room.
@@ -182,8 +197,8 @@ Event groups handled by `Network.js`:
   (read-only current-room save status)
 - Drawing/live collaboration: `drawing`, `sp`, `pp`, `ep`, `layerid`,
   `addlayer`; the server emits `finalize` to the room
-- Chat/moderation: `chatmessage`, `chatanimation`, `upvote`, `kickban`,
-  `setpermission`; the server emits `emote` and `setreputation`
+- Chat/moderation: `chatmessage`, `chatanimation`, `getchathistory`, `upvote`,
+  `kickban`, `setpermission`; the server emits `emote` and `setreputation`
 - Protected regions: `createprotectedregion`, `resetprotectedregions`,
   `removeprotectedregion`, `setnameofprotectedregion`,
   `adduserstomyprotectedregion`, `removeUsersFromMyProtectedRegion`,
@@ -403,6 +418,34 @@ no mutation occurs.
   `informClient` (at most roughly once every 2 seconds).
 - Limits are per real-time process and in-memory only, matching existing
   socket/IP state; cross-process aggregation would require shared storage.
+
+### Room chat history
+
+Room chat history is persisted in MySQL (`room_chat_messages`). Every broadcast
+`chatmessage` and `emote` payload includes a server `timestamp` and is written
+asynchronously through the player server's `/savechatmessage` endpoint; direct
+notices, command output, game-room system messages and `chatanimation` payloads
+are not stored. The client does not receive history automatically on join:
+messages sent after joining appear below a clear "You joined here" divider.
+
+History is loaded lazily in pages of 50 through the acknowledged
+`getchathistory` client event:
+
+```
+socket.emit("getchathistory", { before: <oldest loaded historyId or 0>, limit: 50 },
+  (error, { messages, hasMore }) => { ... })
+```
+
+The server scopes the query to the socket's current room and returns entries in
+chronological order (oldest first), each shaped as
+`{ historyId, type: "chat" | "emote", user, message, userid?, id?, timestamp }`.
+The client prepends earlier pages above the divider with a
+"Load earlier messages" button and automatic loading when the user scrolls to
+the top. Historical entries keep their original timestamps and are rendered
+without sounds, mention/global notifications or unread counts; already visible
+entries are de-duplicated by server timestamp/user/message. History survives
+real-time restarts and is shared across real-time server processes through
+MySQL.
 
 ## 6. Browser -> player/account server
 

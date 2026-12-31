@@ -1445,7 +1445,7 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 		}
 		if (data.user === "SERVER" && data.message && !self.isChatVisible() && self.messageDom)
 			self.displayMessage(String(data.message), 6000);
-		self.chat.addMessage(data.user, data.message, data.userid, data.id);
+		self.chat.addMessage(data.user, data.message, data.userid, data.id, undefined, data.timestamp);
 	});
 
 	this.network.on("banmessage", function (data) {
@@ -1466,7 +1466,7 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 
 	this.network.on("emote", function (data) {
 		var data = data || {};
-		self.chat.addMessage(data.user + " " + data.message);
+		self.chat.addMessage(data.user + " " + data.message, undefined, undefined, undefined, undefined, data.timestamp);
 	});
 
 	this.network.on("setmemberlevel", function (level) {
@@ -1519,6 +1519,18 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 DrawTogether.prototype.sendMessage = function sendMessage(message) {
 	// Send a chat message
 	this.network.socket.emit("chatmessage", message);
+};
+
+DrawTogether.prototype.requestRoomChatHistory = function requestRoomChatHistory (before, limit, callback) {
+	callback = typeof callback === "function" ? callback : function () {};
+	if (!this.network || !this.network.socket || !this.network.socket.connected) {
+		callback({ error: "Not connected to the real-time server." });
+		return;
+	}
+	this.network.socket.emit("getchathistory", {
+		before: before || 0,
+		limit: limit || 50
+	}, callback);
 };
 
 DrawTogether.prototype.isChatVisible = function isChatVisible() {
@@ -1685,6 +1697,7 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 			this.paint.changeTool("grab");
 			this.paint.addPublicDrawings(this.decodeDrawings(drawings));
 			this.updateEditHistoryUI();
+			this.chat.addJoinMarker(room + number, this.requestRoomChatHistory.bind(this));
 			this.chat.addMessage("Invite people", "https://www.anondraw.com/#" + room + number);
 
 			if (this.account.uKey) {
@@ -1730,6 +1743,7 @@ DrawTogether.prototype.joinGame = function joinGame() {
 			this.updateLayersWindow();
 			this.paint.drawDrawings("public", this.decodeDrawings(drawings));
 			this.updateEditHistoryUI();
+			this.chat.addJoinMarker(room, this.requestRoomChatHistory.bind(this));
 			this.chat.addMessage("Welcome to anondraw, enjoy your game!");
 			this.chat.addMessage("Invite friends:", "https://www.anondraw.com/#" + room);
 

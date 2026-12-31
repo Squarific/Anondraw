@@ -2442,4 +2442,66 @@ PlayerDatabase.prototype.setCustomEmoteStatus = function setCustomEmoteStatus(ow
 	);
 };
 
+PlayerDatabase.prototype.saveRoomChatMessage = function saveRoomChatMessage(entry, callback) {
+	this.database.query(
+		"INSERT INTO room_chat_messages (room, type, username, message, userid, socketid, created) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		[entry.room, entry.type, entry.user, entry.message, entry.userid == null ? null : entry.userid, entry.id == null ? null : entry.id, entry.timestamp],
+		function (err) {
+			if (err) {
+				console.log("SAVE ROOM CHAT MESSAGE DB ERROR", err, entry.room);
+				callback("Could not save room chat message.");
+				return;
+			}
+
+			callback(null);
+		}
+	);
+};
+
+PlayerDatabase.prototype.getRoomChatHistory = function getRoomChatHistory(room, limit, before, callback) {
+	var parsedLimit = parseInt(limit, 10);
+	if (!isFinite(parsedLimit) || parsedLimit < 1) parsedLimit = 100;
+	if (parsedLimit > 100) parsedLimit = 100;
+	var parsedBefore = parseInt(before, 10);
+	if (!isFinite(parsedBefore) || parsedBefore < 1) parsedBefore = 0;
+
+	var query = "SELECT id, type, username, message, userid, socketid, created FROM room_chat_messages WHERE room = ?";
+	var args = [room];
+	if (parsedBefore > 0) {
+		query += " AND id < ?";
+		args.push(parsedBefore);
+	}
+	query += " ORDER BY created DESC, id DESC LIMIT ?";
+	args.push(parsedLimit + 1);
+
+	this.database.query(query, args, function (err, rows) {
+		if (err) {
+			console.log("GET ROOM CHAT HISTORY DB ERROR", err, room);
+			callback("Could not load room chat history.");
+			return;
+		}
+
+		rows = rows || [];
+		var hasMore = rows.length > parsedLimit;
+		if (hasMore) rows = rows.slice(0, parsedLimit);
+
+		var history = [];
+		for (var k = rows.length - 1; k >= 0; k--) {
+			var row = rows[k];
+			var entry = {
+				historyId: Number(row.id),
+				type: row.type,
+				user: row.username,
+				message: row.message,
+				timestamp: Number(row.created)
+			};
+			if (row.userid != null) entry.userid = row.userid;
+			if (row.socketid != null) entry.id = row.socketid;
+			history.push(entry);
+		}
+
+		callback(null, { messages: history, hasMore: hasMore });
+	});
+};
+
 module.exports = PlayerDatabase;

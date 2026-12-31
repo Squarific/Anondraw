@@ -57,6 +57,24 @@ function Chat (container, onmessage, userSettings, emotesHash) {
 	this.emotesHash = this.builtinEmotesHash;
 	this.ownName = localStorage.getItem("drawtogether-name") || "";
 	this.lastMessageMeta = null;
+	this.seenMessageKeys = Object.create(null);
+	this.seenMessageKeyOrder = [];
+	this.historyRoom = null;
+	this.historyHasMore = false;
+	this.historyLoading = false;
+	this.historyLoader = null;
+	this.historyLoaderButton = null;
+	this.historyMarker = null;
+	this.historyAnchor = null;
+	this.oldestHistoryId = null;
+	this.onLoadHistory = null;
+	this.historyProgrammaticScroll = false;
+
+	this.messagesDom.addEventListener("scroll", function () {
+		if (this.historyProgrammaticScroll) return;
+		if (this.messagesDom.scrollHeight <= this.messagesDom.clientHeight + 20) return;
+		if (this.messagesDom.scrollTop <= 20) this.loadOlderHistory();
+	}.bind(this));
 
 	this.createEmotePicker(container);
 	document.addEventListener("click", function (event) {
@@ -79,6 +97,8 @@ function Chat (container, onmessage, userSettings, emotesHash) {
 		this.visibilityChange = "webkitvisibilitychange";
 	}
 }
+
+Chat.prototype.HISTORY_PAGE_SIZE = 50;
 
 Chat.prototype.string2Color = function string2Color (str) {
     var h = 2348;
@@ -363,17 +383,35 @@ Chat.prototype.encodeMentions = function encodeMentions (message) {
 	});
 };
 
-Chat.prototype.addMessage = function addMessage (user, message, userid, socketid, skipSound) {
-	var messageDom = this.messagesDom.appendChild(document.createElement("div"));
+Chat.prototype.addMessage = function addMessage (user, message, userid, socketid, skipSound, timestamp, isHistory, insertBeforeNode) {
+	var hasUser = typeof message !== "undefined";
+	if (typeof timestamp === "number" && isFinite(timestamp)) {
+		var messageKey = timestamp + "\u0000" + user + "\u0000" + (hasUser ? message : user);
+		if (this.seenMessageKeys[messageKey]) return;
+		this.seenMessageKeys[messageKey] = true;
+		this.seenMessageKeyOrder.push(messageKey);
+		if (this.seenMessageKeyOrder.length > 1000) {
+			delete this.seenMessageKeys[this.seenMessageKeyOrder.shift()];
+		}
+	}
+
+	var messageDom = document.createElement("div");
 	messageDom.classList.add("chat-message");
+	if (insertBeforeNode && insertBeforeNode.parentNode === this.messagesDom) {
+		this.messagesDom.insertBefore(messageDom, insertBeforeNode);
+	} else {
+		this.messagesDom.appendChild(messageDom);
+	}
 
 	var now = new Date();
+	if (typeof timestamp === "number" && isFinite(timestamp)) {
+		now = new Date(timestamp);
+	}
 	var time = ("0" + now.getHours()).slice(-2) + ":"
 	     + ("0" + now.getMinutes()).slice(-2) + ":"
 	     + ("0" + now.getSeconds()).slice(-2);
 	var shortTime = time.slice(0, 5);
 	var nowMs = now.getTime();
-	var hasUser = typeof message !== "undefined";
 	var isUserMessage = hasUser && user !== "SERVER" && user !== "CLIENT" && user !== "GAME";
 	var isGrouped = isUserMessage && this.lastMessageMeta &&
 		this.lastMessageMeta.user === user &&
@@ -470,7 +508,7 @@ Chat.prototype.addMessage = function addMessage (user, message, userid, socketid
 		}
 	}
 
-	this.addMessageToDom(messageDom, message);
+	this.addMessageToDom(messageDom, message, !!(isHistory || insertBeforeNode));
 	var timeSpan = messageDom.appendChild(document.createElement("span"));
 	timeSpan.className = "chat-message-time";
 	timeSpan.textContent = shortTime;
@@ -488,8 +526,8 @@ Chat.prototype.addMessage = function addMessage (user, message, userid, socketid
 	if (!skipSound && user !== message && ( !this.userSettings.getBoolean("Mute chat") || overrideMuteAll ) && !mute){
 		this.playChime();
 	}
-	if (mentioned && typeof this.onMention === "function") this.onMention(user, message);
-	if (globalNotification && typeof Notification !== "undefined") {
+	if (mentioned && !isHistory && typeof this.onMention === "function") this.onMention(user, message);
+	if (globalNotification && !isHistory && typeof Notification !== "undefined") {
 		if (Notification.permission !== "granted")
 			Notification.requestPermission();
 		else if (document[this.hidden]) {
@@ -500,7 +538,130 @@ Chat.prototype.addMessage = function addMessage (user, message, userid, socketid
 		}
 	}
 
-	if (typeof this.onMessageAdded === "function") this.onMessageAdded();
+	if (!isHistory && typeof this.onMessageAdded === "function") this.onMessageAdded();
+	return messageDom;
+};
+
+Chat.prototype.addHistoryMessage = function addHistoryMessage (user, message, userid, socketid, timestamp, insertBeforeNode) {
+	return this.addMessage(user, message, userid, socketid, true, timestamp, true, insertBeforeNode);
+};
+
+Chat.prototype.addJoinMarker = function addJoinMarker (room, loadHistory) {
+	if (this.historyLoader) {
+		this.historyLoader.style.display = "none";
+	}
+	if (this.historyLoaderButton) {
+		this.historyLoaderButton.disabled = true;
+	}
+
+	this.historyRoom = room;
+	this.onLoadHistory = typeof loadHistory === "function" ? loadHistory : null;
+	this.historyHasMore = true;
+	this.historyLoading = false;
+	this.oldestHistoryId = null;
+
+	var loader = document.createElement("div");
+	loader.className = "chat-history-loader";
+	var button = document.createElement("button");
+	button.type = "button";
+	button.className = "chat-history-load-button";
+	button.textContent = "Load earlier messages";
+	button.addEventListener("click", this.loadOlderHistory.bind(this));
+	loader.appendChild(button);
+	this.messagesDom.appendChild(loader);
+
+	var marker = document.createElement("div");
+	marker.className = "chat-join-marker";
+	marker.setAttribute("role", "separator");
+	marker.appendChild(document.createTextNode("You joined here"));
+	this.messagesDom.appendChild(marker);
+
+	this.historyLoader = loader;
+	this.historyLoaderButton = button;
+	this.historyMarker = marker;
+	this.historyAnchor = marker;
+	this.scrollChat();
+};
+
+Chat.prototype.loadOlderHistory = function loadOlderHistory () {
+	if (this.historyLoading || !this.historyHasMore || !this.historyRoom || typeof this.onLoadHistory !== "function") return;
+
+	this.historyLoading = true;
+	var self = this;
+	var room = this.historyRoom;
+	var loader = this.historyLoader;
+	var button = this.historyLoaderButton;
+	var pageSize = this.HISTORY_PAGE_SIZE;
+
+	if (loader) loader.classList.add("loading");
+	if (button) {
+		button.disabled = true;
+		button.textContent = "Loading earlier messages...";
+	}
+
+	this.onLoadHistory(this.oldestHistoryId, pageSize, function (err, data) {
+		if (self.historyRoom !== room) return;
+		self.historyLoading = false;
+		if (loader) loader.classList.remove("loading");
+		if (button) button.disabled = false;
+
+		if (err || !data || data.error) {
+			if (button) button.textContent = "Could not load earlier messages - retry";
+			return;
+		}
+
+		var messages = Array.isArray(data.messages) ? data.messages : [];
+		var hasMore = !!data.hasMore;
+
+		if (messages.length) {
+			var oldTop = self.messagesDom.scrollTop;
+			var previousMeta = self.lastMessageMeta;
+			self.lastMessageMeta = null;
+			var firstInserted = null;
+			var oldestId = null;
+
+			for (var k = 0; k < messages.length; k++) {
+				var entry = messages[k];
+				if (!entry || typeof entry.message !== "string") continue;
+
+				var node;
+				if (entry.type === "emote") {
+					node = self.addHistoryMessage(entry.user + " " + entry.message, undefined, undefined, undefined, entry.timestamp, self.historyAnchor);
+				} else {
+					node = self.addHistoryMessage(entry.user, entry.message, entry.userid, entry.id, entry.timestamp, self.historyAnchor);
+				}
+				if (node && !firstInserted) firstInserted = node;
+				if (entry.historyId != null) {
+					var historyId = Number(entry.historyId);
+					if (isFinite(historyId) && (oldestId === null || historyId < oldestId)) {
+						oldestId = historyId;
+					}
+				}
+			}
+
+			self.lastMessageMeta = previousMeta;
+			if (firstInserted) self.historyAnchor = firstInserted;
+			if (oldestId !== null) self.oldestHistoryId = oldestId;
+
+			self.historyProgrammaticScroll = true;
+			self.messagesDom.scrollTop = oldTop;
+			setTimeout(function () {
+				self.historyProgrammaticScroll = false;
+			}, 100);
+		}
+
+		self.historyHasMore = hasMore;
+		if (button) {
+			if (hasMore) {
+				button.textContent = "Load earlier messages";
+			} else if (messages.length || self.historyAnchor !== self.historyMarker) {
+				button.textContent = "No earlier messages";
+				button.disabled = true;
+			} else if (loader) {
+				loader.style.display = "none";
+			}
+		}
+	});
 };
 
 Chat.prototype.scrollChat = function scrollChat() {
@@ -523,7 +684,7 @@ Chat.prototype.addElementAsMessage = function addElementAsMessage (elem, classNa
 	}
 };
 
-Chat.prototype.addMessageToDom = function addMessageToDom (messageDom, message) {
+Chat.prototype.addMessageToDom = function addMessageToDom (messageDom, message, skipScroll) {
 	message = this.encodeMentions(message);
 	//message = message.replace(this.coordinateRegex, " $2,$3 "); // removes spaces from between coordinates so it can be split below
 	var messages = message.split(" ");
@@ -546,12 +707,12 @@ Chat.prototype.addMessageToDom = function addMessageToDom (messageDom, message) 
 		}
 	}
 
-	this.addMessageList(messageDom, messages);
+	this.addMessageList(messageDom, messages, skipScroll);
 };
 
 // messages = ["a", "space", "splitted", "array", "with", "urls:", {url: "http://wwww.google.com"}]
 // Replaces emotes with image
-Chat.prototype.addMessageList = function addMessageList (messageDom, messages) {
+Chat.prototype.addMessageList = function addMessageList (messageDom, messages, skipScroll) {
 	var max_scroll = Math.floor(this.messagesDom.scrollHeight - this.messagesDom.getBoundingClientRect().height);
 	var old_scroll = Math.ceil(this.messagesDom.scrollTop);
 	
@@ -589,7 +750,7 @@ Chat.prototype.addMessageList = function addMessageList (messageDom, messages) {
 		messageDom.appendChild(document.createTextNode(messages[k] + " "));
 	}
 
-	if (max_scroll - messageDom.getBoundingClientRect().height * 2 <= old_scroll ) {//scrolled all the way down minus new message * 2 to account for margins
+	if (!skipScroll && max_scroll - messageDom.getBoundingClientRect().height * 2 <= old_scroll ) {//scrolled all the way down minus new message * 2 to account for margins
 		this.scrollChat();
 	}
 };
