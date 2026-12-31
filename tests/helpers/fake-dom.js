@@ -44,8 +44,9 @@ class FakeClassList {
 }
 
 class FakeElement {
-	constructor(tagName) {
+	constructor(tagName, ownerDocument) {
 		this.tagName = String(tagName).toUpperCase();
+		this.ownerDocument = ownerDocument || null;
 		this.childNodes = [];
 		this.parentNode = null;
 		this.listeners = {};
@@ -57,6 +58,12 @@ class FakeElement {
 		this.value = "";
 		this.scrollTop = 0;
 		this.scrollHeight = 0;
+		this.clientHeight = 0;
+		this.clientWidth = 0;
+		this.disabled = false;
+		this.type = "";
+		this.title = "";
+		this.hidden = false;
 	}
 	get children() {
 		return this.childNodes.filter(function (node) { return typeof node.tagName === "string"; });
@@ -80,7 +87,37 @@ class FakeElement {
 			this.appendChild(new FakeText(value));
 		}
 	}
+	set innerHTML(value) {
+		this.childNodes = [];
+		const html = String(value || "");
+		const anchorPattern = /<a\s+([^>]*)>([\s\S]*?)<\/a>/gi;
+		let lastIndex = 0;
+		let match;
+		while ((match = anchorPattern.exec(html))) {
+			if (match.index > lastIndex) {
+				this.appendChild(new FakeText(html.slice(lastIndex, match.index).replace(/<[^>]*>/g, "")));
+			}
+			const anchor = new FakeElement("a", this.ownerDocument);
+			const attrs = match[1] || "";
+			const attrPattern = /([a-zA-Z0-9_-]+)\s*=\s*"([^"]*)"/g;
+			let attrMatch;
+			while ((attrMatch = attrPattern.exec(attrs))) {
+				anchor.setAttribute(attrMatch[1], attrMatch[2]);
+			}
+			anchor.appendChild(new FakeText(match[2].replace(/<[^>]*>/g, "")));
+			this.appendChild(anchor);
+			lastIndex = anchorPattern.lastIndex;
+		}
+		if (lastIndex < html.length) {
+			this.appendChild(new FakeText(html.slice(lastIndex).replace(/<[^>]*>/g, "")));
+		}
+	}
 	appendChild(child) {
+		if (child && child.tagName === "DOCUMENT-FRAGMENT") {
+			const moved = child.childNodes.slice();
+			for (const node of moved) this.appendChild(node);
+			return child;
+		}
 		if (child.parentNode && typeof child.parentNode.removeChild === "function") {
 			child.parentNode.removeChild(child);
 		}
@@ -94,6 +131,21 @@ class FakeElement {
 		child.parentNode = null;
 		return child;
 	}
+	insertBefore(child, referenceNode) {
+		if (child.parentNode && typeof child.parentNode.removeChild === "function") {
+			child.parentNode.removeChild(child);
+		}
+		const index = this.childNodes.indexOf(referenceNode);
+		if (index === -1) return this.appendChild(child);
+		child.parentNode = this;
+		this.childNodes.splice(index, 0, child);
+		return child;
+	}
+	remove() {
+		if (this.parentNode && typeof this.parentNode.removeChild === "function") {
+			this.parentNode.removeChild(this);
+		}
+	}
 	setAttribute(name, value) {
 		this.attributes[name] = String(value);
 		if (name === "class") this.className = value;
@@ -104,34 +156,88 @@ class FakeElement {
 		if (name in this.attributes) return this.attributes[name];
 		return null;
 	}
+	removeAttribute(name) {
+		delete this.attributes[name];
+	}
 	addEventListener(type, listener) {
 		if (!this.listeners[type]) this.listeners[type] = [];
 		this.listeners[type].push(listener);
+	}
+	removeEventListener(type, listener) {
+		const listeners = this.listeners[type];
+		if (!listeners) return;
+		const index = listeners.indexOf(listener);
+		if (index !== -1) listeners.splice(index, 1);
 	}
 	dispatchEvent(type, event) {
 		const listeners = this.listeners[type] || [];
 		for (const listener of listeners) listener.call(this, event);
 	}
-	querySelector(selector) {
-		for (const child of this.children) {
-			if (selector.charAt(0) === "." && child.classList.contains(selector.slice(1))) return child;
-			if (selector.charAt(0) !== "." && child.tagName === selector.toUpperCase()) return child;
-			const nested = child.querySelector(selector);
-			if (nested) return nested;
-		}
-		return null;
+	matches(selector) {
+		return String(selector || "").split(",").some(function (part) {
+			part = part.trim();
+			if (!part) return false;
+			if (part.charAt(0) === ".") return this.classList.contains(part.slice(1));
+			if (part.charAt(0) === "#") return this.id === part.slice(1);
+			const attrMatch = /^([a-zA-Z0-9_-]+)?\[([a-zA-Z0-9_-]+)\]$/.exec(part);
+			if (attrMatch) {
+				if (attrMatch[1] && this.tagName !== attrMatch[1].toUpperCase()) return false;
+				return this.getAttribute(attrMatch[2]) !== null;
+			}
+			return this.tagName === part.toUpperCase();
+		}, this);
 	}
-	focus() {}
+	querySelectorAll(selector) {
+		const results = [];
+		const self = this;
+		function walk(node) {
+			for (const child of node.children || []) {
+				if (typeof child.matches === "function" && child.matches(selector)) results.push(child);
+				walk(child);
+			}
+		}
+		walk(self);
+		return results;
+	}
+	querySelector(selector) {
+		return this.querySelectorAll(selector)[0] || null;
+	}
+	focus() {
+		if (this.ownerDocument) this.ownerDocument.activeElement = this;
+		this.dispatchEvent("focus", { target: this });
+	}
 	getBoundingClientRect() {
 		return { width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0 };
 	}
 }
 
 function createDocument() {
-	return {
-		createElement: function (tagName) { return new FakeElement(tagName); },
-		createTextNode: function (text) { return new FakeText(text); }
+	const listeners = {};
+	const doc = {
+		activeElement: null,
+		body: null,
+		createElement: function (tagName) { return new FakeElement(tagName, doc); },
+		createTextNode: function (text) { return new FakeText(text); },
+		createDocumentFragment: function () { return new FakeElement("document-fragment", doc); },
+		querySelector: function (selector) { return doc.body.querySelector(selector); },
+		addEventListener: function (type, listener) {
+			if (!listeners[type]) listeners[type] = [];
+			listeners[type].push(listener);
+		},
+		removeEventListener: function (type, listener) {
+			const entries = listeners[type];
+			if (!entries) return;
+			const index = entries.indexOf(listener);
+			if (index !== -1) entries.splice(index, 1);
+		},
+		dispatchDocumentEvent: function (type, event) {
+			const entries = listeners[type] || [];
+			for (const listener of entries.slice()) listener.call(doc, event);
+		}
 	};
+	doc.body = new FakeElement("body", doc);
+	doc.activeElement = doc.body;
+	return doc;
 }
 
 function createEvent(overrides) {

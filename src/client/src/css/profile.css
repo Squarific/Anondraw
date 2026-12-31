@@ -8,20 +8,20 @@
 	width:78em;
 	max-width:calc(100% - 2em);
 	margin:2em auto 5em;
-	color:#364350;
+	color:var(--ui-dark);
 }
 
 .profile.error {
 	padding:1.5em;
 	border-radius:0.4em;
-	background:#556779;
+	background:var(--ui-panel);
 	color:#fff;
 }
 
 .profile-hero {
 	overflow:hidden;
 	border-radius:0.5em;
-	background:#364350;
+	background:var(--ui-dark);
 	box-shadow:0 0.2em 1em rgba(0, 0, 0, 0.2);
 }
 
@@ -42,7 +42,7 @@
 	align-items:flex-end;
 	gap:1.25em;
 	padding:0 1.5em 1.25em;
-	background:linear-gradient(to bottom, rgba(54, 67, 80, 0.95), #364350);
+	background:linear-gradient(to bottom, rgba(54, 67, 80, 0.95), var(--ui-dark));
 }
 
 .profile-avatar-wrap {
@@ -55,7 +55,7 @@
 	width:9em;
 	height:9em;
 	object-fit:cover;
-	border:0.25em solid #eef2f5;
+	border:0.25em solid var(--ui-light-ink);
 	border-radius:50%;
 	background:#dbe3ea url("images/transparent.png");
 	box-shadow:0 0.2em 0.8em rgba(0, 0, 0, 0.35);
@@ -123,7 +123,7 @@
 	padding:0.45em 0.7em;
 	border-radius:0.3em;
 	background:rgba(255, 255, 255, 0.08);
-	color:#eef2f5;
+	color:var(--ui-light-ink);
 }
 
 .profile-stat-label {
@@ -159,16 +159,16 @@
 }
 
 .profile .profile-edit-button {
-	background:#6c987d;
+	background:var(--ui-success);
 	color:#fff;
 }
 
 .profile .profile-edit-button:hover {
-	background:#89b59a;
+	background:var(--ui-success-bright);
 }
 
 .profile .button.profile-send-button {
-	background:#456789;
+	background:var(--ui-brand);
 	color:#fff;
 }
 
@@ -190,11 +190,11 @@
 }
 
 .profile .friend-action-buttons .button.friendbutton {
-	background:#6c987d;
+	background:var(--ui-success);
 }
 
 .profile .friend-action-buttons .button.friendbutton:hover {
-	background:#89b59a;
+	background:var(--ui-success-bright);
 }
 
 .profile .button.sendmessage.frienddeclinebutton {
@@ -247,7 +247,7 @@
 	margin-bottom:1em;
 	border-radius:0.4em;
 	background:#fff;
-	color:#364350;
+	color:var(--ui-dark);
 	box-shadow:0 0.15em 0.7em rgba(54, 67, 80, 0.15);
 }
 
@@ -255,7 +255,7 @@
 .profile-section-heading {
 	margin:0 0 0.6em;
 	font-size:1.15em;
-	color:#364350;
+	color:var(--ui-dark);
 }
 
 .profile-bio-text {
@@ -275,7 +275,7 @@
 
 .profile .feed {
 	margin:0;
-	color:#eef2f5;
+	color:var(--ui-light-ink);
 }
 
 .profile .friend-requests-status,
@@ -313,7 +313,7 @@
 
 .friend-request-name,
 .profile-friend-name {
-	color:#456789;
+	color:var(--ui-brand);
 	font-weight:700;
 	text-decoration:none;
 	overflow-wrap:anywhere;
@@ -337,7 +337,7 @@
 	padding:0.35em 0.55em !important;
 	border:0;
 	border-radius:0.3em;
-	background:#456789;
+	background:var(--ui-brand);
 	color:#fff;
 	font-size:0.8em;
 	font-weight:700;
@@ -345,7 +345,7 @@
 }
 
 .friend-request-action:hover {
-	background:#233445;
+	background:var(--ui-ink);
 }
 
 .friend-request-action:disabled {
@@ -355,7 +355,7 @@
 
 .friend-request-empty,
 .profile-friends-empty {
-	color:#556779;
+	color:var(--ui-panel);
 }
 
 .profile-friend-remove {
@@ -381,11 +381,11 @@
 
 /* Edit profile window */
 .editwindow .button {
-	background:#6c987d;
+	background:var(--ui-success);
 }
 
 .editwindow .button:hover {
-	background:#89b59a;
+	background:var(--ui-success-bright);
 }
 
 .editwindow textarea {
@@ -422,7 +422,7 @@
 	display:block;
 	padding:1em;
 	margin-bottom:1em;
-	background:#6c987d;
+	background:var(--ui-success);
 	color:white;
 }
 

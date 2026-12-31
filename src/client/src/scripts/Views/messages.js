@@ -1,51 +1,78 @@
 Anondraw.prototype.createMessagePage = function createMessagePage (params) {
+	var self = this;
 	var container = document.createElement("div");
 	
 	container.appendChild(this.createTopBar());
 	
 	var messages = container.appendChild(document.createElement("div"));
 	messages.className = "card messagecard";
-	messages.style.padding = "2em";
-	messages.style.cursor = "wait";
-	messages.appendChild(document.createTextNode("Loading..."));
 	
-	this.account.isLoggedIn(function (err, loggedIn) {
+	function clearMessages () {
 		while (messages.firstChild) messages.removeChild(messages.firstChild);
-		
-		if (err) {
-			messages.classList.add("error");
-			messages.appendChild(document.createTextNode(err));
-			messages.style.cursor = "";
-			console.log(err);
-			return;
+		messages.className = "card messagecard";
+		messages.setAttribute("aria-busy", "false");
+	}
+
+	function showError (message, retry) {
+		clearMessages();
+		var error = messages.appendChild(document.createElement("div"));
+		error.className = "error-state";
+		error.setAttribute("role", "alert");
+		var text = error.appendChild(document.createElement("p"));
+		text.textContent = message || "Something went wrong. Please try again.";
+		if (typeof retry === "function") {
+			var actions = error.appendChild(document.createElement("div"));
+			actions.className = "state-actions";
+			var retryButton = actions.appendChild(document.createElement("button"));
+			retryButton.type = "button";
+			retryButton.className = "button";
+			retryButton.textContent = "Try again";
+			retryButton.addEventListener("click", retry);
 		}
-		
-		if (!loggedIn) {
-			messages.classList.add("error");
-			messages.appendChild(document.createTextNode("You need to be logged in to access your messages! "));
-			var a = messages.appendChild(document.createElement("a"));
-			a.href = "/login";
-			a.appendChild(document.createTextNode("Click here to login"));
-			a.setAttribute("data-navigo", "");
-			console.log(err);
-			messages.style.cursor = "";
-			this.router.updatePageLinks();
-			return;
-		}
-		
-		this.messages.getMessageList(function (err, data) {
-			while (messages.firstChild) messages.removeChild(messages.firstChild);
-			
+	}
+
+	function checkLogin () {
+		messages.setAttribute("aria-busy", "true");
+		var loading = messages.appendChild(document.createElement("span"));
+		loading.className = "loading-state";
+		loading.textContent = "Loading messages...";
+
+		self.account.isLoggedIn(function (err, loggedIn) {
+			clearMessages();
 			if (err) {
-				messages.classList.add("error");
-				messages.appendChild(document.createTextNode(err));
-				console.log(err);
+				showError(err, checkLogin);
 				return;
 			}
-			
-			if (!data || !data.list) {
-				messages.classList.add("error");
-				messages.appendChild(document.createTextNode("An unexpected error occured: NO DATA OR DATA CONTAINED NO LIST " + !!data + " " + !!(data && data.list)));
+			if (!loggedIn) {
+				var notice = messages.appendChild(document.createElement("div"));
+				notice.className = "error-state";
+				var noticeText = notice.appendChild(document.createElement("p"));
+				noticeText.appendChild(document.createTextNode("You need to be logged in to access your messages. "));
+				var loginLink = noticeText.appendChild(document.createElement("a"));
+				loginLink.href = "/login";
+				loginLink.appendChild(document.createTextNode("Log in"));
+				loginLink.setAttribute("data-navigo", "");
+				if (self.router && typeof self.router.updatePageLinks === "function") self.router.updatePageLinks();
+				return;
+			}
+			loadConversations();
+		});
+	}
+
+	function loadConversations () {
+		messages.setAttribute("aria-busy", "true");
+		var loading = messages.appendChild(document.createElement("span"));
+		loading.className = "loading-state";
+		loading.textContent = "Loading messages...";
+
+		self.messages.getMessageList(function (err, data) {
+			clearMessages();
+			if (err) {
+				showError(err, loadConversations);
+				return;
+			}
+			if (!data || !Array.isArray(data.list)) {
+				showError("Could not load your conversations. Please try again.", loadConversations);
 				return;
 			}
 			
@@ -53,7 +80,6 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 			/* Add the conversation of the params if they aren't in the list yet */
 			if (params) {
 				var found = false;
-			
 				for (var k = 0; k < data.list.length; k++) {
 					if (data.list[k].partner == params.id) {
 						found = true;
@@ -74,9 +100,6 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 					});
 				}
 			}
-			
-			messages.style.padding = "";
-			messages.style.cursor = "";
 			
 			var conversations = messages.appendChild(document.createElement("div"));
 			conversations.className = "conversations";
@@ -132,6 +155,25 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 				return conversation;
 			}
 
+			function formatMessageTime (value) {
+				var date = new Date(value);
+				if (isNaN(date.getTime())) return "";
+				return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+			}
+
+			function appendMessage (messageContainer, text, fromPartner, sendDate) {
+				var message = messageContainer.appendChild(document.createElement("div"));
+				message.className = "message" + (fromPartner ? " fromPartner" : "");
+				var content = message.appendChild(document.createElement("span"));
+				content.className = "message-text";
+				content.appendChild(document.createTextNode(text));
+				var time = message.appendChild(document.createElement("span"));
+				time.className = "message-time";
+				time.textContent = formatMessageTime(sendDate);
+				if (sendDate) message.title = new Date(sendDate).toLocaleString();
+				return message;
+			}
+
 			function showConversation (partner, conversation, partnerName) {
 				if (lastSelected) {
 					lastSelected.classList.remove("selected");
@@ -152,7 +194,7 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 				var profileLink = UserProfileLink.create(
 					partner,
 					partnerName || ("User " + partner),
-					this.router,
+					self.router,
 					"conversation-profile-link fa fa-user"
 				);
 				profileLink.appendChild(document.createTextNode(" " + (partnerName || ("User " + partner))));
@@ -163,77 +205,108 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 				messageContainer.setAttribute("aria-live", "polite");
 				messageContainer.setAttribute("aria-label", "Messages with " + (partnerName || partner));
 				
-				var messageInput = conversationContainer.appendChild(document.createElement("input"));
+				var inputRow = conversationContainer.appendChild(document.createElement("div"));
+				inputRow.className = "conversation-input-row";
+				var messageInput = inputRow.appendChild(document.createElement("input"));
 				messageInput.type = "text";
 				messageInput.placeholder = "Type a message...";
 				messageInput.setAttribute("aria-label", "Message");
 				messageInput.setAttribute("enterkeyhint", "send");
-				messageInput.focus();
 				messageInput.maxLength = 1024;
-				messageInput.addEventListener("keydown", function (event) {
-					if (event.keyCode != 13) return;
+				var sendButton = inputRow.appendChild(document.createElement("button"));
+				sendButton.type = "button";
+				sendButton.className = "conversation-send-button";
+				sendButton.textContent = "Send";
+				messageInput.focus();
+
+				function sendCurrentMessage () {
 					var text = messageInput.value.trim();
 					if (!text) return;
 					messageInput.value = "";
-					this.messages.sendMessage(partner, text, function (err, data) {
+					sendButton.disabled = true;
+					self.messages.sendMessage(partner, text, function (err) {
+						sendButton.disabled = false;
 						if (err) {
 							if (!messageInput.value) messageInput.value = text;
-							var message = messageContainer.appendChild(document.createElement("div"));
-							message.className = "message error";
-							message.appendChild(document.createTextNode("Could not send message: " + err));
-							console.log(err);
+							appendMessage(messageContainer, "Could not send message: " + err, false, Date.now()).classList.add("error");
 							messageContainer.scrollTop = messageContainer.scrollHeight - messageContainer.getBoundingClientRect().height;
 							return;
 						}
 
-						var message = messageContainer.appendChild(document.createElement("div"));
-						message.className = "message";
-						message.appendChild(document.createTextNode(text));
+						appendMessage(messageContainer, text, false, Date.now());
 						messageContainer.scrollTop = messageContainer.scrollHeight - messageContainer.getBoundingClientRect().height;
 						updateConversationAfterSend(conversation, partnerName || partner, text);
 					});
-				}.bind(this));
-				
-				this.messages.getMessages(partner, undefined, function (err, data) {
-					while (messageContainer.firstChild) messageContainer.removeChild(messageContainer.firstChild);
-					
-					if (err) {
-						messageContainer.classList.add("error");
-						messageContainer.appendChild(document.createTextNode(err));
-						console.log(err);
-						return;
-					}
-					
-					if (!data || !data.messages) {
-						messages.classList.add("error");
-						messages.appendChild(document.createTextNode("An unexpected error occured: NO DATA OR DATA CONTAINED NO MESSAGES " + !!data + " " + !!(data && data.messages)));
-						return;
-					}
-					
-					for (var k = 0; k < data.messages.length; k++) {
-						var message = messageContainer.appendChild(document.createElement("div"));
-						message.classList.add("message");
-						
-						if (data.messages[k].fromId == partner) message.classList.add("fromPartner");
-						
-						message.appendChild(document.createTextNode(data.messages[k].message));
-						message.title = (new Date(data.messages[k].send)).toLocaleString();
-					}
-					
-					messageContainer.scrollTop = messageContainer.scrollHeight - messageContainer.getBoundingClientRect().height;
+				}
+
+				messageInput.addEventListener("keydown", function (event) {
+					if (event.keyCode != 13) return;
+					event.preventDefault();
+					sendCurrentMessage();
 				});
+				sendButton.addEventListener("click", sendCurrentMessage);
+
+				function loadConversationMessages () {
+					while (messageContainer.firstChild) messageContainer.removeChild(messageContainer.firstChild);
+					var loading = messageContainer.appendChild(document.createElement("div"));
+					loading.className = "empty-state";
+					loading.textContent = "Loading conversation...";
+
+					self.messages.getMessages(partner, undefined, function (err, data) {
+						while (messageContainer.firstChild) messageContainer.removeChild(messageContainer.firstChild);
+						if (err) {
+							var error = messageContainer.appendChild(document.createElement("div"));
+							error.className = "error-state";
+							error.setAttribute("role", "alert");
+							var errorText = error.appendChild(document.createElement("p"));
+							errorText.textContent = err;
+							var actions = error.appendChild(document.createElement("div"));
+							actions.className = "state-actions";
+							var retry = actions.appendChild(document.createElement("button"));
+							retry.type = "button";
+							retry.className = "button";
+							retry.textContent = "Try again";
+							retry.addEventListener("click", loadConversationMessages);
+							return;
+						}
+						
+						if (!data || !Array.isArray(data.messages)) {
+							var invalid = messageContainer.appendChild(document.createElement("div"));
+							invalid.className = "error-state";
+							invalid.setAttribute("role", "alert");
+							invalid.textContent = "Could not load this conversation. Please try again.";
+							return;
+						}
+
+						if (!data.messages.length) {
+							var empty = messageContainer.appendChild(document.createElement("div"));
+							empty.className = "empty-state";
+							empty.textContent = "No messages yet. Say hello!";
+							return;
+						}
+						
+						for (var k = 0; k < data.messages.length; k++) {
+							appendMessage(messageContainer, data.messages[k].message, data.messages[k].fromId == partner, data.messages[k].send);
+						}
+						
+						messageContainer.scrollTop = messageContainer.scrollHeight - messageContainer.getBoundingClientRect().height;
+					});
+				}
+
+				loadConversationMessages();
 			}
 			
 			if (data.list.length == 0) {
-				conversations.style.padding = "2em";
-				conversations.appendChild(document.createTextNode("You have had no conversations yet!"));
+				var emptyConversations = conversations.appendChild(document.createElement("div"));
+				emptyConversations.className = "empty-state";
+				emptyConversations.textContent = "No conversations yet. Start a chat from the collab player list or a profile.";
 			}
 			
 			for (var k = 0; k < data.list.length; k++) {
 				var item = data.list[k];
 				var conversation = conversations.appendChild(createConversationItem(item));
 				var unread = !item.isRead;
-				conversation.addEventListener("click", showConversation.bind(this, item.partner, conversation, item.last_username));
+				conversation.addEventListener("click", showConversation.bind(self, item.partner, conversation, item.last_username));
 				if (unread) {
 					conversation.classList.add("unread");
 					conversation.setAttribute("aria-label", (item.last_username || ("User " + item.partner)) + " (unread)");
@@ -241,10 +314,11 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 					var previewLabel = conversation.querySelector(".conversation-preview");
 					conversation.setAttribute("aria-label", (item.last_username || ("User " + item.partner)) + (previewLabel ? ": " + previewLabel.textContent : ""));
 				}
-				if (k == target) showConversation.call(this, data.list[target].partner, conversation, data.list[target].last_username);
+				if (k == target) showConversation.call(self, data.list[target].partner, conversation, data.list[target].last_username);
 			}
-		}.bind(this));
-	}.bind(this));
-	
+		});
+	}
+
+	checkLogin();
 	return container;
-}
+};

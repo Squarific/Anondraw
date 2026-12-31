@@ -1,6 +1,9 @@
 function Chat (container, onmessage, userSettings, emotesHash) {
 	this.messagesDom = container.appendChild(document.createElement("div"));
 	this.messagesDom.classList.add("messagecontainer");
+	this.messagesDom.setAttribute("role", "log");
+	this.messagesDom.setAttribute("aria-label", "Room chat");
+	this.messagesDom.setAttribute("aria-live", "polite");
 
 	this.userSettings = userSettings;
 
@@ -13,8 +16,9 @@ function Chat (container, onmessage, userSettings, emotesHash) {
 	this.input.setAttribute("aria-label", "Chat message");
 	this.lastSentAt = 0;
 	this.lastWarningAt = 0;
-	this.input.addEventListener("keypress", function (event) {
-		if (event.keyCode == 13) {
+	this.input.addEventListener("keydown", function (event) {
+		if (event.keyCode == 13 || event.key === "Enter") {
+			event.preventDefault();
 			this.sendChat();
 		}
 	}.bind(this));
@@ -40,9 +44,11 @@ function Chat (container, onmessage, userSettings, emotesHash) {
 		this.toggleEmotePicker();
 	}.bind(this));
 
-	var sendButton = this.inputContainerDom.appendChild(document.createElement("div"));
-	sendButton.classList.add("button-small");
+	var sendButton = this.inputContainerDom.appendChild(document.createElement("button"));
+	sendButton.type = "button";
+	sendButton.classList.add("button-small", "drawtogheter-chat-send");
 	sendButton.setAttribute("data-snap-ignore", "true");
+	sendButton.setAttribute("aria-label", "Send chat message");
 	sendButton.appendChild(document.createTextNode("Send"));
 	sendButton.addEventListener("click", this.sendChat.bind(this));
 
@@ -71,10 +77,22 @@ function Chat (container, onmessage, userSettings, emotesHash) {
 	this.historyProgrammaticScroll = false;
 
 	this.messagesDom.addEventListener("scroll", function () {
+		if (this.jumpButton && this.isChatNearBottom()) this.hideJumpToLatest();
 		if (this.historyProgrammaticScroll) return;
 		if (this.messagesDom.scrollHeight <= this.messagesDom.clientHeight + 20) return;
 		if (this.messagesDom.scrollTop <= 20) this.loadOlderHistory();
 	}.bind(this));
+
+	var jumpButton = container.appendChild(document.createElement("button"));
+	jumpButton.type = "button";
+	jumpButton.className = "chat-jump-latest";
+	jumpButton.textContent = "New messages \u2193";
+	jumpButton.style.display = "none";
+	jumpButton.addEventListener("click", function () {
+		this.scrollChat();
+		this.hideJumpToLatest();
+	}.bind(this));
+	this.jumpButton = jumpButton;
 
 	this.createEmotePicker(container);
 	document.addEventListener("click", function (event) {
@@ -201,11 +219,48 @@ Chat.prototype.createEmotePicker = function createEmotePicker (container) {
 	search.addEventListener("input", function () {
 		this.renderEmotePicker(search.value);
 	}.bind(this));
+	search.addEventListener("keydown", function (event) {
+		var key = event.keyCode;
+		if (key === 27 || event.key === "Escape") {
+			event.preventDefault();
+			this.closeEmotePicker();
+			this.input.focus();
+		} else if (key === 40 || event.key === "ArrowDown") {
+			var first = this.getEmoteOptionButtons()[0];
+			if (first) {
+				event.preventDefault();
+				first.focus();
+			}
+		}
+	}.bind(this));
 
 	var list = picker.appendChild(document.createElement("div"));
 	list.className = "chat-emote-list";
 	list.setAttribute("role", "listbox");
 	list.setAttribute("aria-label", "Emotes");
+	list.addEventListener("keydown", function (event) {
+		var key = event.keyCode;
+		var options = this.getEmoteOptionButtons();
+		if (!options.length) return;
+		var index = options.indexOf(event.target);
+		if (key === 27 || event.key === "Escape") {
+			event.preventDefault();
+			this.closeEmotePicker();
+			this.input.focus();
+		} else if (key === 40 || event.key === "ArrowDown") {
+			event.preventDefault();
+			options[(index + 1) % options.length].focus();
+		} else if (key === 38 || event.key === "ArrowUp") {
+			event.preventDefault();
+			options[(index - 1 + options.length) % options.length].focus();
+		} else if (key === 36 || event.key === "Home") {
+			event.preventDefault();
+			options[0].focus();
+		} else if (key === 35 || event.key === "End") {
+			event.preventDefault();
+			options[options.length - 1].focus();
+		}
+	}.bind(this));
 
 	this.emotePickerDom = picker;
 	this.emoteSearchInput = search;
@@ -216,6 +271,31 @@ Chat.prototype.createEmotePicker = function createEmotePicker (container) {
 
 Chat.prototype.isEmotePickerOpen = function isEmotePickerOpen () {
 	return !!(this.emotePickerDom && this.emotePickerDom.style.display !== "none");
+};
+
+Chat.prototype.getEmoteOptionButtons = function getEmoteOptionButtons () {
+	var buttons = [];
+	var children = this.emotePickerList && this.emotePickerList.children;
+	if (!children) return buttons;
+	for (var k = 0; k < children.length; k++) {
+		if (children[k] && String(children[k].tagName).toUpperCase() === "BUTTON") buttons.push(children[k]);
+	}
+	return buttons;
+};
+
+Chat.prototype.isChatNearBottom = function isChatNearBottom () {
+	var viewportHeight = typeof this.messagesDom.clientHeight === "number" ?
+		this.messagesDom.clientHeight :
+		(this.messagesDom.getBoundingClientRect ? this.messagesDom.getBoundingClientRect().height : 0);
+	return this.messagesDom.scrollHeight - this.messagesDom.scrollTop - viewportHeight <= 40;
+};
+
+Chat.prototype.showJumpToLatest = function showJumpToLatest () {
+	if (this.jumpButton) this.jumpButton.style.display = "";
+};
+
+Chat.prototype.hideJumpToLatest = function hideJumpToLatest () {
+	if (this.jumpButton) this.jumpButton.style.display = "none";
 };
 
 Chat.prototype.openEmotePicker = function openEmotePicker () {
@@ -266,6 +346,13 @@ Chat.prototype.renderEmotePickerEntries = function renderEmotePickerEntries (ent
 			button.title = entry.name + (entry.custom ? " (custom)" : "");
 			button.setAttribute("role", "option");
 			button.setAttribute("aria-label", entry.name);
+			button.setAttribute("aria-selected", "false");
+			button.addEventListener("focus", function (focusedButton) {
+				var options = self.getEmoteOptionButtons();
+				for (var o = 0; o < options.length; o++) {
+					options[o].setAttribute("aria-selected", options[o] === focusedButton ? "true" : "false");
+				}
+			}.bind(null, button));
 			var img = button.appendChild(document.createElement("img"));
 			img.src = entry.url;
 			img.alt = entry.name;
@@ -509,6 +596,9 @@ Chat.prototype.addMessage = function addMessage (user, message, userid, socketid
 	}
 
 	this.addMessageToDom(messageDom, message, !!(isHistory || insertBeforeNode));
+	if (!isHistory && !insertBeforeNode && this.jumpButton && !this.isChatNearBottom()) {
+		this.showJumpToLatest();
+	}
 	var timeSpan = messageDom.appendChild(document.createElement("span"));
 	timeSpan.className = "chat-message-time";
 	timeSpan.textContent = shortTime;
@@ -532,7 +622,7 @@ Chat.prototype.addMessage = function addMessage (user, message, userid, socketid
 			Notification.requestPermission();
 		else if (document[this.hidden]) {
 			new Notification(user + ":", {
-				icon: 'http://www.anondraw.com/favicon.ico',
+				icon: 'https://www.anondraw.com/favicon.ico',
 				body: message
 			});
 		}
@@ -666,6 +756,7 @@ Chat.prototype.loadOlderHistory = function loadOlderHistory () {
 
 Chat.prototype.scrollChat = function scrollChat() {
 	this.messagesDom.scrollTop = this.messagesDom.scrollHeight - this.messagesDom.getBoundingClientRect().height;
+	this.hideJumpToLatest();
 };
 
 Chat.prototype.addElementAsMessage = function addElementAsMessage (elem, className) {

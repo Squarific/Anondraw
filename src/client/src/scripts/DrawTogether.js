@@ -3197,27 +3197,39 @@ DrawTogether.prototype.createPlayerProfileLink = function createPlayerProfileLin
 	);
 };
 
+DrawTogether.prototype.createPlayerActionButton = function createPlayerActionButton (classes, label, title) {
+	var button = document.createElement("button");
+	button.type = "button";
+	button.className = "drawtogether-player-button " + classes;
+	button.title = title || label;
+	button.setAttribute("aria-label", label);
+	return button;
+};
+
 DrawTogether.prototype.createPlayerChatDom = function createPlayerChatDom(player, appendedText) {
 	var playerDom = document.createElement("div");
 	playerDom.className = "drawtogether-player";
+	var displayName = this.getDisplayName(player);
 	var clientVersion = this.formatClientVersion(player.clientversion, true);
 	if (clientVersion !== "Not reported") {
 		playerDom.title = "Client version: " + clientVersion;
 	}
 
 	if (this.reputation >= this.KICKBAN_MIN_REP) {
-		var kickbanButton = document.createElement("span");
-		kickbanButton.className = "drawtogether-player-button drawtogether-kickban-button fa fa-trash";
+		var kickbanButton = this.createPlayerActionButton("drawtogether-kickban-button fa fa-trash", "Kick or ban " + displayName, "Kick or ban " + displayName);
 
-		kickbanButton.addEventListener("click", this.kickban.bind(this, player.id));
+		kickbanButton.addEventListener("click", function (playerid, event) {
+			if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+			this.kickban(playerid);
+		}.bind(this, player.id));
 
 		playerDom.appendChild(kickbanButton);
 	}
 
-	var upvoteButton = document.createElement("span");
-	upvoteButton.className = "drawtogether-player-button drawtogether-upvote-button fa fa-caret-up";
+	var upvoteButton = this.createPlayerActionButton("drawtogether-upvote-button fa fa-caret-up", "Upvote " + displayName, "Give reputation to " + displayName);
 
 	upvoteButton.addEventListener("click", function (playerid, event) {
+		if (event && typeof event.stopPropagation === "function") event.stopPropagation();
 		this.upvotePlayer(playerid);
 	}.bind(this, player.id));
 
@@ -3225,11 +3237,12 @@ DrawTogether.prototype.createPlayerChatDom = function createPlayerChatDom(player
 	var profileButton = null;
 	if (player.userid) {
 		profileButton = this.createPlayerProfileLink(player);
+		profileButton.title = "Open " + displayName + "'s profile";
 
-		messageButton = document.createElement("span");
-		messageButton.className = "drawtogether-player-button drawtogether-upvote-button fa fa-envelope";
+		messageButton = this.createPlayerActionButton("drawtogether-upvote-button fa fa-envelope", "Send private message to " + displayName, "Send private message to " + displayName);
 
 		messageButton.addEventListener("click", function (userid, event) {
+			if (event && typeof event.stopPropagation === "function") event.stopPropagation();
 			this.pms.createChatWindow(userid, player.name);
 		}.bind(this, player.userid));
 	}
@@ -3271,6 +3284,7 @@ DrawTogether.prototype.createPlayerLeftDom = function createPlayerLeftDom(player
 DrawTogether.prototype.createPlayerDom = function createPlayerDom(player) {
 	var playerDom = document.createElement("div");
 	playerDom.className = "drawtogether-player " + (player.currentPlayer ? "currentplayer" : "");
+	var displayName = this.getDisplayName(player);
 	var clientVersion = this.formatClientVersion(player.clientversion, true);
 	if (clientVersion !== "Not reported") {
 		playerDom.title = "Client version: " + clientVersion;
@@ -3281,14 +3295,20 @@ DrawTogether.prototype.createPlayerDom = function createPlayerDom(player) {
 		this.moveScreenTo(playerid);
 	}.bind(this, player.id));
 
-	var followButton = playerDom.appendChild(document.createElement("span"));
-	followButton.className = "drawtogether-player-button drawtogether-follow-button";
-	if (player.id == this._forceFollow) followButton.classList.add("drawtogether-activated");
+	var followActive = player.id == this._forceFollow;
+	var followLabel = (followActive ? "Stop following " : "Follow ") + displayName;
+	var followButton = playerDom.appendChild(this.createPlayerActionButton(
+		"drawtogether-follow-button" + (followActive ? " drawtogether-activated" : ""),
+		followLabel,
+		followLabel
+	));
 
 	var img = followButton.appendChild(document.createElement("img"));
 	img.src = "images/icons/eye.png";
+	img.alt = "";
 
 	followButton.addEventListener("click", function (playerid, event) {
+		if (event && typeof event.stopPropagation === "function") event.stopPropagation();
 		this.moveQueue.length = 0;
 
 		if (this._forceFollow == playerid) {
@@ -3300,10 +3320,10 @@ DrawTogether.prototype.createPlayerDom = function createPlayerDom(player) {
 		this.updatePlayerList();
 	}.bind(this, player.id));
 
-	var upvoteButton = document.createElement("span");
-	upvoteButton.className = "drawtogether-player-button drawtogether-upvote-button fa fa-caret-up";
+	var upvoteButton = this.createPlayerActionButton("drawtogether-upvote-button fa fa-caret-up", "Upvote " + displayName, "Give reputation to " + displayName);
 
 	upvoteButton.addEventListener("click", function (playerid, event) {
+		if (event && typeof event.stopPropagation === "function") event.stopPropagation();
 		this.upvotePlayer(playerid);
 	}.bind(this, player.id));
 
@@ -3311,11 +3331,12 @@ DrawTogether.prototype.createPlayerDom = function createPlayerDom(player) {
 	var profileButton = null;
 	if (player.userid) {
 		profileButton = this.createPlayerProfileLink(player);
+		profileButton.title = "Open " + displayName + "'s profile";
 
-		messageButton = document.createElement("span");
-		messageButton.className = "drawtogether-player-button fa fa-envelope";
+		messageButton = this.createPlayerActionButton("fa fa-envelope", "Send private message to " + displayName, "Send private message to " + displayName);
 
 		messageButton.addEventListener("click", function (userid, event) {
+			if (event && typeof event.stopPropagation === "function") event.stopPropagation();
 			this.pms.createChatWindow(userid, player.name);
 		}.bind(this, player.userid));
 	}
@@ -3323,11 +3344,12 @@ DrawTogether.prototype.createPlayerDom = function createPlayerDom(player) {
 	var recentButton = null;
 	var recentCount = this.recentDrawings ? this.recentDrawings.getEntries(player.id, Date.now()).length : 0;
 	if (recentCount > 0) {
-		recentButton = document.createElement("span");
-		recentButton.className = "drawtogether-player-button drawtogether-recent-drawings-button fa fa-paint-brush" +
-			(String(this.recentDrawingsPanelPlayerId) === String(player.id) ? " drawtogether-activated" : "");
-		recentButton.title = "Show recent drawings (" + recentCount + ")";
-		recentButton.setAttribute("aria-label", "Show recent drawings by " + this.getDisplayName(player));
+		recentButton = this.createPlayerActionButton(
+			"drawtogether-recent-drawings-button fa fa-paint-brush" +
+				(String(this.recentDrawingsPanelPlayerId) === String(player.id) ? " drawtogether-activated" : ""),
+			"Show recent drawings by " + displayName,
+			"Show recent drawings (" + recentCount + ")"
+		);
 		recentButton.addEventListener("click", function (playerid, event) {
 			if (event && typeof event.stopPropagation === "function") event.stopPropagation();
 			this.toggleRecentDrawingsPanel(playerid);
@@ -3335,10 +3357,12 @@ DrawTogether.prototype.createPlayerDom = function createPlayerDom(player) {
 	}
 
 	if (this.reputation >= this.KICKBAN_MIN_REP) {
-		var kickbanButton = document.createElement("span");
-		kickbanButton.className = "drawtogether-player-button drawtogether-kickban-button fa fa-trash";
+		var kickbanButton = this.createPlayerActionButton("drawtogether-kickban-button fa fa-trash", "Kick or ban " + displayName, "Kick or ban " + displayName);
 
-		kickbanButton.addEventListener("click", this.kickban.bind(this, player.id));
+		kickbanButton.addEventListener("click", function (playerid, event) {
+			if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+			this.kickban(playerid);
+		}.bind(this, player.id));
 
 		playerDom.appendChild(kickbanButton);
 	}

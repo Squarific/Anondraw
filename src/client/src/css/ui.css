@@ -1,4 +1,25 @@
-/* Shared UI polish: keyboard focus, skip link and reduced motion */
+/* Shared UI polish: design tokens, keyboard focus, skip link and reduced motion */
+
+:root {
+	--ui-brand: #456789;
+	--ui-brand-strong: #2f4e6b;
+	--ui-dark: #364350;
+	--ui-darkest: #252d35;
+	--ui-panel: #556779;
+	--ui-surface: #f7f9fb;
+	--ui-surface-alt: #e8eef4;
+	--ui-ink: #233445;
+	--ui-ink-muted: #526475;
+	--ui-light-ink: #eef2f5;
+	--ui-border: #b8c6d3;
+	--ui-border-soft: #c7d3dd;
+	--ui-success: #6c987d;
+	--ui-success-bright: #89b59a;
+	--ui-danger: #8a2f2f;
+	--ui-danger-bg: #fbeeee;
+	--ui-danger-border: #e2b8b8;
+	--ui-radius: 0.45em;
+}
 
 .skip-link {
 	position:fixed;
@@ -68,6 +89,199 @@ button.button:disabled,
 	opacity:0.6;
 	cursor:default;
 	pointer-events:none;
+}
+
+.loading-state {
+	display:flex;
+	align-items:center;
+	gap:0.6em;
+	color:var(--ui-ink-muted);
+}
+
+.loading-state::before {
+	content:"";
+	width:1em;
+	height:1em;
+	flex:0 0 auto;
+	border:2px solid var(--ui-border);
+	border-top-color:var(--ui-brand);
+	border-radius:50%;
+	animation:ui-spin 0.8s linear infinite;
+}
+
+@keyframes ui-spin {
+	to { transform:rotate(360deg); }
+}
+
+.empty-state {
+	padding:2em;
+	text-align:center;
+	color:var(--ui-ink-muted);
+}
+
+.error-state {
+	padding:1.2em;
+	border:1px solid var(--ui-danger-border);
+	border-radius:var(--ui-radius);
+	background:var(--ui-danger-bg);
+	color:var(--ui-danger);
+}
+
+.error-state p {
+	margin:0;
+}
+
+.state-actions {
+	display:flex;
+	flex-wrap:wrap;
+	gap:0.5em;
+	margin-top:0.75em;
+}
+
+.status-message {
+	margin:0.75em 0;
+	color:var(--ui-ink-muted);
+}
+
+.status-message.error {
+	background:transparent !important;
+	color:var(--ui-danger);
+	font-weight:600;
+}
+
+.status-message.success {
+	color:var(--ui-success);
+	font-weight:600;
+}
+
+.topbar-actions {
+	display:flex;
+	align-items:center;
+	flex-wrap:wrap;
+	gap:0.25em;
+}
+
+.contest-status-card,
+.profile-status-card {
+	display:block;
+	width:70em;
+	max-width:calc(100% - 2em);
+	margin:2em auto;
+	padding:2em;
+	box-sizing:border-box;
+}
+
+.profile-status-card {
+	margin:3em auto;
+}
+
+.contest-actions {
+	display:flex;
+	flex-wrap:wrap;
+	gap:0.5em;
+	margin-top:1em;
+}
+
+.contest-actions .button {
+	margin:0;
+}
+
+.conversation-input-row,
+.pm-input-row {
+	display:flex;
+	align-items:center;
+	gap:0.4em;
+	margin:0.5em;
+}
+
+.conversationContainer .conversation-input-row input {
+	flex:1;
+	width:auto;
+	min-width:0;
+	margin:0;
+}
+
+.pmcontainer .pm-input-row input {
+	flex:1;
+	width:auto;
+	min-width:0;
+	margin:0;
+}
+
+.conversation-send-button,
+.pm-send-button {
+	border:0;
+	border-radius:0.2em;
+	background:var(--ui-success);
+	color:#fff;
+	padding:0.55em 0.85em;
+	font:inherit;
+	cursor:pointer;
+	flex:0 0 auto;
+}
+
+.conversation-send-button:hover,
+.pm-send-button:hover {
+	background:var(--ui-success-bright);
+}
+
+.conversation-send-button:disabled,
+.pm-send-button:disabled {
+	opacity:0.65;
+	cursor:default;
+}
+
+.message-time {
+	display:block;
+	margin-top:0.2em;
+	font-size:0.72em;
+	opacity:0.75;
+	text-align:right;
+}
+
+.message.fromPartner .message-time {
+	text-align:left;
+}
+
+@media (max-width: 550px) {
+	.conversationContainer .conversation-input-row input {
+		width:auto;
+		margin:0;
+	}
+}
+
+@media (pointer: coarse) {
+	.button,
+	.user-search-button,
+	.user-search-clear,
+	.conversation-send-button,
+	.pm-send-button,
+	.plugin-upvote-button,
+	.plugin-small-button {
+		min-height:2.75em;
+	}
+	.drawtogether-player-button {
+		display:inline-flex;
+		align-items:center;
+		justify-content:center;
+		box-sizing:border-box;
+		min-width:2.75em;
+		min-height:2.75em;
+	}
+	.chat-emote-toggle,
+	.drawtogether-chat-container .inputcontainer .button-small {
+		min-height:2.75rem;
+	}
+	.chat-jump-latest {
+		min-height:2.5em;
+		padding:0.5em 0.8em;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.loading-state::before {
+		animation:none;
+	}
 }
 
 @media (prefers-reduced-motion: reduce) {

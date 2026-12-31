@@ -1,33 +1,51 @@
 Anondraw.prototype.createContestFeed = function createContestFeed () {
+	var self = this;
 	var container = document.createElement("div");
 	
 	container.appendChild(this.createTopBar());
 
 	var content = container.appendChild(document.createElement("div"));
-	var loading = content.appendChild(document.createElement("div"));
-	loading.className = "card";
-	loading.style.padding = "2em";
-	loading.appendChild(document.createTextNode("Loading contest..."));
 
-	this.account.getContest(function (err, data) {
+	function clearContent () {
 		while (content.firstChild) content.removeChild(content.firstChild);
+	}
 
-		if (err || !data) {
-			var errorCard = content.appendChild(document.createElement("div"));
-			errorCard.className = "card";
-			errorCard.style.padding = "2em";
-			errorCard.appendChild(document.createTextNode(err || "Could not load contest."));
-			return;
-		}
+	function load () {
+		clearContent();
+		var loading = content.appendChild(document.createElement("div"));
+		loading.className = "card contest-status-card";
+		loading.setAttribute("role", "status");
+		loading.appendChild(document.createTextNode("Loading contest..."));
 
-		content.appendChild(this.view.contest.createInfo.call(this, data.contest));
+		self.account.getContest(function (err, data) {
+			clearContent();
 
-		var winners = data.winners || [];
-		for (var k = 0; k < winners.length; k++) {
-			content.appendChild(this.view.contest.createWinners.call(this, winners[k]));
-		}
-	}.bind(this));
-	
+			if (err || !data) {
+				var errorCard = content.appendChild(document.createElement("div"));
+				errorCard.className = "card contest-status-card error-state";
+				errorCard.setAttribute("role", "alert");
+				var errorText = errorCard.appendChild(document.createElement("p"));
+				errorText.textContent = err || "Could not load the contest right now.";
+				var actions = errorCard.appendChild(document.createElement("div"));
+				actions.className = "state-actions";
+				var retry = actions.appendChild(document.createElement("button"));
+				retry.type = "button";
+				retry.className = "button";
+				retry.textContent = "Try again";
+				retry.addEventListener("click", load);
+				return;
+			}
+
+			content.appendChild(self.view.contest.createInfo.call(self, data.contest));
+
+			var winners = data.winners || [];
+			for (var k = 0; k < winners.length; k++) {
+				content.appendChild(self.view.contest.createWinners.call(self, winners[k]));
+			}
+		});
+	}
+
+	load();
 	return container;
 };
 
@@ -64,6 +82,7 @@ Anondraw.prototype.view.contest.createTutorial = function createTutorial () {
 	
 		var img = p.appendChild(document.createElement("img"));
 		img.src = "images/contesttutorial/" + steps[k].image;
+		img.alt = "";
 
 		p.appendChild(document.createTextNode(steps[k].text));
 	}
@@ -132,20 +151,26 @@ Anondraw.prototype.view.contest.createInfo = function createContestInfo (contest
 
 	p.appendChild(document.createTextNode(statusText));
 
-	div.appendChild(document.createElement("br"));
-	
-	var joinButton = div.appendChild(document.createElement("a"));
-	joinButton.className = "button trybutton";
-	joinButton.appendChild(document.createTextNode("Go to the collab tool to participate"));
-	joinButton.href = "/collab";
-	joinButton.setAttribute("data-navigo", "");
-	
-	var voteButton = div.appendChild(document.createElement("a"));
-	voteButton.className = "button secondary";
-	voteButton.appendChild(document.createTextNode("Vote for this months entries"));
-	voteButton.href = "/vote";
-	voteButton.setAttribute("data-navigo", "");
-	
+	if (contest.phase === "entry" || contest.phase === "voting") {
+		var actions = div.appendChild(document.createElement("div"));
+		actions.className = "contest-actions";
+
+		if (contest.phase === "entry") {
+			var joinButton = actions.appendChild(document.createElement("a"));
+			joinButton.className = "button trybutton";
+			joinButton.appendChild(document.createTextNode("Enter this month's contest in the collab tool"));
+			joinButton.href = "/collab";
+			joinButton.setAttribute("data-navigo", "");
+		}
+
+		if (contest.phase === "voting") {
+			var voteButton = actions.appendChild(document.createElement("a"));
+			voteButton.className = "button secondary";
+			voteButton.appendChild(document.createTextNode("Vote for this month's entries"));
+			voteButton.href = "/vote";
+			voteButton.setAttribute("data-navigo", "");
+		}
+	}
 	
 	return feature;
 };
@@ -196,9 +221,11 @@ Anondraw.prototype.view.contest.createWinner = function createWinner (place, tea
 	var bigger = container.appendChild(document.createElement("a"));
 	bigger.href = this.getUserImageUrl(team.image);
 	bigger.target = "_blank";
-	
+	bigger.rel = "noopener noreferrer";
+
 	var img = bigger.appendChild(document.createElement("img"));
 	img.src = this.getUserImageUrl(team.image);
+	img.alt = team.name ? team.name + " contest entry" : "Contest entry";
 	img.className = className;
 	
 	var podiumPiece = container.appendChild(document.createElement("div"));

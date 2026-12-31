@@ -228,11 +228,6 @@ Anondraw.prototype.createRouter = function createRouter () {
 			ga('set', 'page', '/logout');
 			ga('send', 'pageview');
 	}.bind(this))
-	.on('/settings*', function () {
-		this.setContent(document.createTextNode("Settings"));
-		ga('set', 'page', '/settings');
-		ga('send', 'pageview');
-	}.bind(this))
 	.on('/faq*', function () {
 		this.setContent(this.createFaqPage());
 		ga('set', 'page', '/faq');
@@ -381,6 +376,13 @@ Anondraw.prototype.setContent = function setContent (domNode) {
 	
 	this.sideMenu.content.appendChild(domNode);
 	this.sideMenu.content.scrollTop = 0;
+	if (typeof this.sideMenu.content.focus === "function") {
+		try {
+			this.sideMenu.content.focus({ preventScroll: true });
+		} catch (e) {
+			try { this.sideMenu.content.focus(); } catch (focusErr) {}
+		}
+	}
 	this.sideMenu.updateActive();
 	this.router.updatePageLinks();
 };

@@ -29,6 +29,13 @@ Anondraw.prototype.createUserSearchPage = function createUserSearchPage () {
 	input.autocomplete = "off";
 	input.maxLength = 64;
 
+	var clearButton = form.appendChild(document.createElement("button"));
+	clearButton.type = "button";
+	clearButton.className = "user-search-clear";
+	clearButton.textContent = "Clear";
+	clearButton.setAttribute("aria-label", "Clear user search");
+	clearButton.style.display = "none";
+
 	var button = form.appendChild(document.createElement("button"));
 	button.type = "submit";
 	button.className = "user-search-button";
@@ -55,6 +62,26 @@ Anondraw.prototype.createUserSearchPage = function createUserSearchPage () {
 	var searchTimer = null;
 	var requestId = 0;
 
+	function getInitialQuery () {
+		try {
+			return new URLSearchParams(window.location.search || "").get("q") || "";
+		} catch (e) {
+			return "";
+		}
+	}
+
+	function syncUrl (query) {
+		if (!window.history || typeof window.history.replaceState !== "function") return;
+		var pathname = (window.location && window.location.pathname) || "/search";
+		var hash = (window.location && window.location.hash) || "";
+		var next = pathname + (query ? "?q=" + encodeURIComponent(query) : "") + hash;
+		try {
+			window.history.replaceState(null, "", next);
+		} catch (e) {
+			// History updates can fail in restricted/sandboxed contexts; search still works.
+		}
+	}
+
 	function setStatus (message, isError) {
 		status.textContent = message || "";
 		status.className = "user-search-status" + (isError ? " error" : "");
@@ -62,6 +89,21 @@ Anondraw.prototype.createUserSearchPage = function createUserSearchPage () {
 
 	function clearList () {
 		while (list.firstChild) list.removeChild(list.firstChild);
+	}
+
+	function renderAvatar (item, user) {
+		var avatar = item.appendChild(document.createElement("span"));
+		avatar.className = "user-search-avatar";
+		if (user.profileImage && typeof self.getUserImageUrl === "function") {
+			var image = avatar.appendChild(document.createElement("img"));
+			image.src = self.getUserImageUrl(user.profileImage);
+			image.alt = "";
+			image.className = "user-search-avatar-image";
+		} else {
+			avatar.setAttribute("aria-hidden", "true");
+			var initial = String(user.last_username || "?").trim().charAt(0).toUpperCase();
+			avatar.appendChild(document.createTextNode(initial || "?"));
+		}
 	}
 
 	function renderUsers (users, query) {
@@ -86,9 +128,7 @@ Anondraw.prototype.createUserSearchPage = function createUserSearchPage () {
 			rank.className = "user-search-rank";
 			rank.textContent = "#" + (k + 1);
 
-			var avatar = item.appendChild(document.createElement("span"));
-			avatar.className = "user-search-avatar fa fa-user";
-			avatar.setAttribute("aria-hidden", "true");
+			renderAvatar(item, user);
 
 			var link = item.appendChild(document.createElement("a"));
 			link.className = "user-search-name";
@@ -109,6 +149,7 @@ Anondraw.prototype.createUserSearchPage = function createUserSearchPage () {
 	function runSearch (immediate) {
 		clearTimeout(searchTimer);
 		var query = input.value.trim();
+		clearButton.style.display = query ? "" : "none";
 		var id = ++requestId;
 
 		if (query.length === 1) {
@@ -149,11 +190,20 @@ Anondraw.prototype.createUserSearchPage = function createUserSearchPage () {
 		}
 	}
 
+	input.value = getInitialQuery();
 	input.addEventListener("input", function () {
+		syncUrl(input.value.trim());
 		runSearch(false);
+	});
+	clearButton.addEventListener("click", function () {
+		input.value = "";
+		syncUrl("");
+		runSearch(true);
+		input.focus();
 	});
 	form.addEventListener("submit", function (event) {
 		event.preventDefault();
+		syncUrl(input.value.trim());
 		runSearch(true);
 	});
 

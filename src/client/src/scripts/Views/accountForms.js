@@ -302,7 +302,7 @@ Anondraw.prototype.createForgotPage = function createForgotPage () {
 			}
 
 			accountForm.classList.remove("disabled");
-			this.setAccountFormStatus(error, "An email has been send, you can now click the link inside of it to reset your password.", false);
+			this.setAccountFormStatus(error, "An email has been sent. Click the link inside it to reset your password.", false);
 			emailInput.parentNode.parentNode.removeChild(emailInput.parentNode);
 			forgotButton.parentNode.removeChild(forgotButton);
 			forgot.parentNode.removeChild(forgot);

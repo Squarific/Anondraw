@@ -41,7 +41,7 @@
 }
 
 .drawtogether-control-container .control-text-input:focus {
-	border-color: #6c987d;
+	border-color: var(--ui-success);
 	outline: none;
 	box-shadow: 0 0 0 2px rgba(108, 152, 125, 0.24);
 }
@@ -57,7 +57,7 @@
 	padding: 0 0.68em;
 	border: 1px solid #c7d4df;
 	border-radius: 0.55em;
-	background: #e8eef4;
+	background: var(--ui-surface-alt);
 	color: #263748;
 	font-size: 0.79rem;
 	font-weight: 700;
@@ -67,8 +67,8 @@
 }
 
 .drawtogether-control-container .control-button:hover {
-	background: #456789;
-	border-color: #456789;
+	background: var(--ui-brand);
+	border-color: var(--ui-brand);
 	color: #ffffff;
 }
 
@@ -77,7 +77,7 @@
 	padding: 0.65em 0.85em;
 	border: 0;
 	border-radius: 0.45em;
-	box-shadow: 0 0.18em 0 #233445;
+	box-shadow: 0 0.18em 0 var(--ui-ink);
 	font: inherit;
 	font-weight: 600;
 	line-height: 1.2;
@@ -85,7 +85,7 @@
 }
 
 .drawtogether-button:hover {
-	background-color: #233445;
+	background-color: var(--ui-ink);
 	transform: translateY(-1px);
 }
 
@@ -99,7 +99,7 @@
 }
 
 .drawtogether-button.drawtogether-close-button:hover {
-	background-color: #364350;
+	background-color: var(--ui-dark);
 }
 
 .drawtogether-button.drawtogether-logout-button {
@@ -141,7 +141,7 @@
 }
 
 .dialog-close-button:focus-visible {
-	outline: 3px solid #89b59a;
+	outline: 3px solid var(--ui-success-bright);
 	outline-offset: 2px;
 }
 
@@ -159,7 +159,7 @@
 .drawtogether-account-formcontainer,
 .drawtogether-keybindings-container,
 .drawtogether-status-container {
-	background: #f7f9fb;
+	background: var(--ui-surface);
 	border-radius: 0.85em;
 	box-shadow: 0 1.2em 3em rgba(8, 14, 20, 0.38);
 }
@@ -248,7 +248,7 @@
 
 .drawtogether-roomwindow input:focus,
 .drawtogether-accountwindow input:focus {
-	border-color: #6c987d;
+	border-color: var(--ui-success);
 	outline: none;
 	box-shadow: 0 0 0 2px rgba(108, 152, 125, 0.22);
 }
@@ -260,7 +260,7 @@
 }
 
 .drawtogether-roomwindow .create-private-room {
-	background-color: #6c987d;
+	background-color: var(--ui-success);
 	box-shadow: 0 0.18em 0 #3f6350;
 }
 
@@ -309,7 +309,7 @@
 /* Floating tool panels (layers, favorites, regions, public list, history) */
 .coords-window {
 	padding: 0.85em;
-	background: #f7f9fb;
+	background: var(--ui-surface);
 	border: 1px solid #cfdae4;
 	border-radius: 0.75em;
 	box-shadow: 0 0.8em 2em rgba(15, 25, 35, 0.28);
@@ -330,11 +330,11 @@
 .coords-window .coords-button {
 	border: 0;
 	border-radius: 0.35em;
-	box-shadow: 0 0.12em 0 #233445;
+	box-shadow: 0 0.12em 0 var(--ui-ink);
 }
 
 .coords-window .coords-button:hover {
-	background-color: #233445;
+	background-color: var(--ui-ink);
 }
 
 .layers-window .layers-header,
@@ -391,12 +391,12 @@ body > .msettings_main {
 .msettings_button {
 	border: 0;
 	border-radius: 0.42em;
-	box-shadow: 0 0.16em 0 #233445;
+	box-shadow: 0 0.16em 0 var(--ui-ink);
 	margin-top: 0.3em;
 }
 
 .msettings_button:hover {
-	background-color: #233445;
+	background-color: var(--ui-ink);
 }
 
 /* Gui windows and prompts */
@@ -407,7 +407,7 @@ body > .msettings_main {
 }
 
 .gui-window .titlecontainer {
-	background: #364350;
+	background: var(--ui-dark);
 	text-align: left;
 	padding-left: 1em;
 	font-weight: 700;
@@ -433,7 +433,7 @@ body > .msettings_main {
 }
 
 .gui-window .content {
-	background: #f7f9fb;
+	background: var(--ui-surface);
 }
 
 .gui-prompt-container {
@@ -444,21 +444,21 @@ body > .msettings_main {
 
 .gui-prompt-content {
 	border-radius: 0.85em;
-	background: #f7f9fb;
+	background: var(--ui-surface);
 	box-shadow: 0 1.2em 3em rgba(8, 14, 20, 0.38);
 }
 
 .gui-prompt-button {
 	border: 0;
 	border-radius: 0.55em;
-	box-shadow: 0 0.18em 0 #233445;
+	box-shadow: 0 0.18em 0 var(--ui-ink);
 	height: auto;
 	min-height: 3.5em;
 	box-sizing: border-box;
 }
 
 .gui-prompt-button:hover {
-	background-color: #233445;
+	background-color: var(--ui-ink);
 }
 
 /* Mode selector */
@@ -469,7 +469,7 @@ body > .msettings_main {
 	padding: 1.5rem;
 	background:
 		radial-gradient(circle at 85% 12%, rgba(137, 181, 154, 0.25), transparent 32%),
-		linear-gradient(135deg, #1b2733 0%, #273747 52%, #456789 100%);
+		linear-gradient(135deg, #1b2733 0%, #273747 52%, var(--ui-brand) 100%);
 	box-sizing: border-box;
 }
 

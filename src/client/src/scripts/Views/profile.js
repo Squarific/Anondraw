@@ -15,16 +15,56 @@ Anondraw.prototype.createProfilePage = function createProfilePage (userid) {
 /*
 	Gets the profile data
 */
-Anondraw.prototype.createProfile = function createProfile (userid, content) {
+Anondraw.prototype.createProfile = function createProfile (userid, content, callback) {
 	this.account.getProfileData(userid, function (err, data) {
 		if (err || !data || data.error || data.err || !data.profile) {
-			content.appendChild(document.createTextNode(err || (data && (data.error || data.err)) || "Profile not found."));
-			content.classList.add("error");
+			var card = content.appendChild(document.createElement("div"));
+			card.className = "card profile-status-card error-state";
+			card.setAttribute("role", "alert");
+			var message = card.appendChild(document.createElement("p"));
+			message.textContent = err || (data && (data.error || data.err)) || "Profile not found.";
+			var actions = card.appendChild(document.createElement("div"));
+			actions.className = "state-actions";
+			var home = actions.appendChild(document.createElement("a"));
+			home.className = "button";
+			home.href = "/";
+			home.textContent = "Go home";
+			home.setAttribute("data-navigo", "");
+			var search = actions.appendChild(document.createElement("a"));
+			search.className = "button secondary";
+			search.href = "/search";
+			search.textContent = "Find people";
+			search.setAttribute("data-navigo", "");
+			if (this.router && typeof this.router.updatePageLinks === "function") this.router.updatePageLinks();
+			if (typeof callback === "function") callback();
 			return;
 		}
 
 		data.profile.id = userid;
 		this.createProfileWithData(data.profile, content);
+		if (typeof callback === "function") callback();
+	}.bind(this));
+};
+
+Anondraw.prototype.refreshProfileView = function refreshProfileView (userid) {
+	var content = null;
+	if (this.sideMenu && this.sideMenu.content && typeof this.sideMenu.content.querySelector === "function") {
+		content = this.sideMenu.content.querySelector(".profile");
+	} else if (typeof document.querySelector === "function") {
+		content = document.querySelector(".profile");
+	}
+	if (!content) {
+		if (this.router && typeof this.router.navigate === "function") {
+			this.router.navigate("/profile/" + encodeURIComponent(userid));
+		}
+		return;
+	}
+	var scrollHost = this.sideMenu && this.sideMenu.content;
+	var scrollTop = scrollHost ? scrollHost.scrollTop : 0;
+	content.classList.remove("error");
+	while (content.firstChild) content.removeChild(content.firstChild);
+	this.createProfile(userid, content, function () {
+		if (scrollHost) scrollHost.scrollTop = scrollTop;
 	}.bind(this));
 };
 
@@ -165,8 +205,8 @@ Anondraw.prototype.openProfileEditWindow = function openProfileEditWindow (data)
 	var content = editWindow.appendChild(document.createElement("div"));
 	content.className = "content editwindow";
 
-	this.createProfilePictureInput(content);
-	this.createProfileHeaderInput(content);
+	this.createProfilePictureInput(content, data.id);
+	this.createProfileHeaderInput(content, data.id);
 	this.createProfileBioInput(data, content);
 };
 
@@ -278,15 +318,13 @@ Anondraw.prototype.createProfileBioInput = function createProfileBioInput (data,
 				status.classList.add("error");
 			} else {
 				status.appendChild(document.createTextNode("Bio updated!"));
-				// Force the page to refresh
-				this.router.navigate("/404");
-				this.router.navigate("/profile");
+				this.refreshProfileView(data.id);
 			}
 		}.bind(this));
 	}.bind(this));
 };
 
-Anondraw.prototype.createProfilePictureInput = function createProfilePictureInput (content) {
+Anondraw.prototype.createProfilePictureInput = function createProfilePictureInput (content, profileId) {
 	var title = content.appendChild(document.createElement("h3"));
 	title.appendChild(document.createTextNode("Change profile picture (cropped to 1:1, 512x512)"));
 
@@ -351,16 +389,13 @@ Anondraw.prototype.createProfilePictureInput = function createProfilePictureInpu
 				}
 
 				status.appendChild(document.createTextNode("Profile picture updated!"));
-
-				// Force the page to refresh
-				this.router.navigate("/404");
-				this.router.navigate("/profile");
+				this.refreshProfileView(profileId != null ? profileId : this.account.id);
 			}.bind(this));
 		}.bind(this));
 	}.bind(this));
 };
 
-Anondraw.prototype.createProfileHeaderInput = function createProfileHeaderInput (content) {
+Anondraw.prototype.createProfileHeaderInput = function createProfileHeaderInput (content, profileId) {
 	var title = content.appendChild(document.createElement("h3"));
 	title.appendChild(document.createTextNode("Change profile header (cropped to 4:1, 1200x300)"));
 
@@ -424,10 +459,7 @@ Anondraw.prototype.createProfileHeaderInput = function createProfileHeaderInput 
 				}
 
 				status.appendChild(document.createTextNode("Header image updated!"));
-
-				// Force the page to refresh
-				this.router.navigate("/404");
-				this.router.navigate("/profile");
+				this.refreshProfileView(profileId != null ? profileId : this.account.id);
 			}.bind(this));
 		}.bind(this));
 	}.bind(this));

@@ -1,3 +1,13 @@
+Anondraw.prototype.confirmAction = function confirmAction (message, actionLabel, callback) {
+	if (this.gui && typeof this.gui.prompt === "function") {
+		this.gui.prompt(message, [actionLabel, "Cancel"], function (answer) {
+			if (answer === actionLabel) callback();
+		});
+		return;
+	}
+	if (typeof window.confirm === "function" && window.confirm(message)) callback();
+};
+
 Anondraw.prototype.appendFeedText = function appendFeedText (container, text) {
 	var lines = String(text || "").split("\n");
 	for (var k = 0; k < lines.length; k++) {
@@ -434,19 +444,19 @@ Anondraw.prototype.createFeedPostDom = function createFeedPostDom (post, onDelet
 		});
 
 		deleteButton.addEventListener("click", function () {
-			if (!window.confirm("Delete this post? It will be hidden for everyone and retained for moderation.")) return;
+			self.confirmAction("Delete this post? It will be hidden for everyone and retained for moderation.", "Delete", function () {
+				deleteButton.disabled = true;
+				setPostStatus("Deleting...", false);
+				self.account.deletePost(post.id, function (err, data) {
+					if (err || !data || data.error) {
+						deleteButton.disabled = false;
+						setPostStatus(err || (data && data.error) || "Could not delete post.", true);
+						return;
+					}
 
-			deleteButton.disabled = true;
-			setPostStatus("Deleting...", false);
-			self.account.deletePost(post.id, function (err, data) {
-				if (err || !data || data.error) {
-					deleteButton.disabled = false;
-					setPostStatus(err || (data && data.error) || "Could not delete post.", true);
-					return;
-				}
-
-				if (article.parentNode) article.parentNode.removeChild(article);
-				if (onDelete) onDelete(post);
+					if (article.parentNode) article.parentNode.removeChild(article);
+					if (onDelete) onDelete(post);
+				});
 			});
 		});
 	}
@@ -708,18 +718,18 @@ Anondraw.prototype.createFeedCommentDom = function createFeedCommentDom (comment
 		});
 
 		deleteButton.addEventListener("click", function () {
-			if (!window.confirm("Delete this comment? It will be hidden for everyone and retained for moderation.")) return;
+			self.confirmAction("Delete this comment? It will be hidden for everyone and retained for moderation.", "Delete", function () {
+				deleteButton.disabled = true;
+				self.account.deleteComment(comment.id, function (err, data) {
+					if (err || !data || data.error) {
+						deleteButton.disabled = false;
+						setCommentStatus(err || (data && data.error) || "Could not delete comment.", true);
+						return;
+					}
 
-			deleteButton.disabled = true;
-			self.account.deleteComment(comment.id, function (err, data) {
-				if (err || !data || data.error) {
-					deleteButton.disabled = false;
-					setCommentStatus(err || (data && data.error) || "Could not delete comment.", true);
-					return;
-				}
-
-				if (commentNode.parentNode) commentNode.parentNode.removeChild(commentNode);
-				if (onDelete) onDelete(comment);
+					if (commentNode.parentNode) commentNode.parentNode.removeChild(commentNode);
+					if (onDelete) onDelete(comment);
+				});
 			});
 		});
 	}

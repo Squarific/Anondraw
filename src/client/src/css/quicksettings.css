@@ -15,7 +15,7 @@ body > .msettings_main {
 }
 
 .msettings_title_bar {
-	background-color: #456789;
+	background-color: var(--ui-brand);
 	user-select: none;
 	-webkit-user-select: none;
 	cursor: move;
@@ -149,8 +149,8 @@ body > .msettings_main {
 .msettings_button {
 	padding: .5em;
   min-width:15em;
-  border-bottom: 0.2em solid #233445;
-  background-color: #456789;
+  border-bottom: 0.2em solid var(--ui-ink);
+  background-color: var(--ui-brand);
   color: #fff;
   cursor: pointer;
   margin:0;
@@ -164,7 +164,7 @@ body > .msettings_main {
 }
 
 .msettings_button:hover {
-  background-color: #233445;
+  background-color: var(--ui-ink);
 }
 
 .msettings_text_input {

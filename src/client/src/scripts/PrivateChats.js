@@ -166,19 +166,29 @@ PrivateChats.prototype.setupMessages = function setupMessages (userId) {
 };
 
 PrivateChats.prototype.setupInput = function setupInput (userId) {
-	var messageInput = this.windows[userId].appendChild(document.createElement("input"));
+	var row = this.windows[userId].appendChild(document.createElement("div"));
+	row.className = "pm-input-row";
+	var messageInput = row.appendChild(document.createElement("input"));
 	messageInput.type = "text";
 	messageInput.placeholder = "Type a message...";
 	messageInput.setAttribute("aria-label", "Message");
 	messageInput.setAttribute("enterkeyhint", "send");
 	messageInput.focus();
 	messageInput.maxLength = 1024;
-	messageInput.addEventListener("keydown", function (event) {
-		if (event.keyCode != 13) return;
+	var sendButton = row.appendChild(document.createElement("button"));
+	sendButton.type = "button";
+	sendButton.className = "pm-send-button";
+	sendButton.textContent = "Send";
+	sendButton.setAttribute("aria-label", "Send private message");
+
+	function sendCurrentMessage () {
+		if (sendButton.disabled) return;
 		var text = messageInput.value.trim();
 		if (!text) return;
 		messageInput.value = "";
+		sendButton.disabled = true;
 		this.messages.sendMessage(userId, text, function (err, data) {
+			sendButton.disabled = false;
 			if (err) {
 				this.addError(userId, "Could not send message: " + err);
 				if (!messageInput.value) messageInput.value = text;
@@ -186,7 +196,14 @@ PrivateChats.prototype.setupInput = function setupInput (userId) {
 			}
 			this.addMessage(userId, false, Date.now(), text);
 		}.bind(this));
+	}
+
+	messageInput.addEventListener("keydown", function (event) {
+		if (event.keyCode != 13) return;
+		event.preventDefault();
+		sendCurrentMessage.call(this);
 	}.bind(this));
+	sendButton.addEventListener("click", sendCurrentMessage.bind(this));
 };
 
 /*
@@ -197,8 +214,14 @@ PrivateChats.prototype.addMessage = function addMessage (userId, partner, sendDa
 	
 	var message = this.windows[userId].messageContainer.appendChild(document.createElement("div"));
 	message.className = "message " + (partner ? "fromPartner" : "");
-	message.appendChild(document.createTextNode(text));
-	message.title = (new Date(sendDate)).toLocaleString();
+	var content = message.appendChild(document.createElement("span"));
+	content.className = "message-text";
+	content.appendChild(document.createTextNode(text));
+	var time = message.appendChild(document.createElement("span"));
+	time.className = "message-time";
+	var sentAt = new Date(sendDate);
+	if (!isNaN(sentAt.getTime())) time.textContent = sentAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+	message.title = sentAt.toLocaleString();
 	
 	// Scroll the new message into view
 	this.windows[userId].messageContainer.scrollTop =

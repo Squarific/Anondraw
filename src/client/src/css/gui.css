@@ -182,7 +182,7 @@
 
 .gui-window .titlecontainer {
   display: block;
-  background-color: #456789;
+  background-color: var(--ui-brand);
   user-select: none;
   -webkit-user-select: none;
   cursor: all-scroll;
@@ -227,7 +227,7 @@
 }
 
 .gui-window h2 {
-  color:#233445;
+  color:var(--ui-ink);
 }
 
 .gui-window .content {
@@ -256,7 +256,7 @@
 }
 
 .premium-content {
-	color:#233445;
+	color:var(--ui-ink);
 }
 
 .premium-hero {
@@ -266,7 +266,7 @@
 	gap:1.2em;
 	padding:1.25em 1.4em;
 	border-radius:.55em;
-	background:linear-gradient(120deg, #233445 0%, #456789 62%, #5d84a6 100%);
+	background:linear-gradient(120deg, var(--ui-ink) 0%, var(--ui-brand) 62%, #5d84a6 100%);
 	color:#fff;
 	box-shadow:0 .25em .75em rgba(35, 52, 69, .22);
 }
@@ -300,7 +300,7 @@
 	padding:.65em 1em;
 	border-radius:.5em;
 	background:#f6c85f;
-	color:#233445;
+	color:var(--ui-ink);
 	box-shadow:0 .2em .5em rgba(0, 0, 0, .18);
 	text-align:center;
 }
@@ -322,7 +322,7 @@
 .premium-section-title {
 	margin:1.2em 0 .55em;
 	font-size:1.15em;
-	color:#233445;
+	color:var(--ui-ink);
 }
 
 .premium-feature-grid {
@@ -391,7 +391,7 @@
 .premium-purchase h3 {
 	margin:0 0 .45em;
 	font-size:1.08em;
-	color:#233445;
+	color:var(--ui-ink);
 }
 
 .premium-purchase p {
@@ -424,7 +424,7 @@
 }
 
 .premium-contact a {
-	color:#456789;
+	color:var(--ui-brand);
 }
 
 .premium-checkout {
@@ -519,8 +519,8 @@
 .gui-prompt-button {
   padding: 1em;
   border: none;
-  border-bottom: 0.2em solid #233445;
-  background-color: #456789;
+  border-bottom: 0.2em solid var(--ui-ink);
+  background-color: var(--ui-brand);
   color: #fff;
   font: inherit;
   text-align:center;
@@ -551,7 +551,7 @@
 }
 
 .gui-prompt-button:hover {
-  background-color: #233445;
+  background-color: var(--ui-ink);
 }
 
 .gui-prompt-option-cancel {

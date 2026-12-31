@@ -15,7 +15,7 @@
 	border-radius: 1.1rem;
 	background:
 		radial-gradient(circle at 88% 8%, rgba(137, 181, 154, 0.28), transparent 34%),
-		linear-gradient(135deg, #1b2733 0%, #2b3a48 52%, #456789 100%);
+		linear-gradient(135deg, #1b2733 0%, #2b3a48 52%, var(--ui-brand) 100%);
 	color: #eef4fa;
 	box-shadow: 0 1.1rem 2.8rem rgba(17, 25, 33, 0.22);
 }
@@ -239,14 +239,14 @@
 	gap: 0.85rem;
 	padding: 1.15rem;
 	border-radius: 0.9rem;
-	background: #364350;
+	background: var(--ui-dark);
 	color: #eef4fa;
 	text-decoration: none;
 	transition: background-color 0.15s ease, transform 0.15s ease;
 }
 
 .home-highlight:hover {
-	background: #456789;
+	background: var(--ui-brand);
 	transform: translateY(-2px);
 }
 
@@ -285,7 +285,7 @@
 	border-radius: 1.1rem;
 	background:
 		radial-gradient(circle at 12% 15%, rgba(137, 181, 154, 0.24), transparent 32%),
-		linear-gradient(120deg, #233445, #456789);
+		linear-gradient(120deg, var(--ui-ink), var(--ui-brand));
 	color: #ffffff;
 	text-align: center;
 }

@@ -30,6 +30,10 @@ checks:
   the toggle route's one-vote-per-account/owner validation behavior.
 - `plugin-images.test.js`: mod/modpack image validation for PNG/JPEG/GIF and
   public image URL construction.
+- `ui-polish.test.js`: top-bar auth state, search URL/avatar behavior, contest
+  and voting states, friendly messages/profile errors, dialog focus/escape,
+  chat/private-message accessibility controls, player-list action buttons,
+  plugin card fallbacks and in-app destructive confirmations.
 - `network.test.js`: protected-region fast paths and cached spawn SAT checks.
 - `background.test.js`: chunked/backpressured streaming JSON serialization.
 - `discord-activity.test.js`: Discord activity announcement filtering,

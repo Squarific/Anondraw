@@ -12,37 +12,47 @@ Anondraw.prototype.createTopBar = function createTopBar () {
 	logo.href = "/";
 	logo.setAttribute("data-navigo", "");
 	
-	var registerButton = topBar.appendChild(document.createElement("a"));
-	registerButton.className = "button signup";
-	registerButton.href = "/register";
-	registerButton.appendChild(document.createTextNode("Sign up"));
-	registerButton.setAttribute("data-navigo", "");
+	var actions = topBar.appendChild(document.createElement("div"));
+	actions.className = "topbar-actions";
 	
-	var loginButton = topBar.appendChild(document.createElement("a"));
-	loginButton.className = "button login";
-	loginButton.href = "/login";
-	loginButton.appendChild(document.createTextNode("Log in"));
-	loginButton.setAttribute("data-navigo", "");
-	
-	var clear = topBar.appendChild(document.createElement("div"));
-	clear.style.clear = "both";
-	
-	this.account.isLoggedIn(function (err, isLoggedIn) {
+	var renderedLoggedIn = null;
+	function renderActions (isLoggedIn) {
+		isLoggedIn = !!isLoggedIn;
+		if (renderedLoggedIn === isLoggedIn) return;
+		renderedLoggedIn = isLoggedIn;
+		while (actions.firstChild) actions.removeChild(actions.firstChild);
+		
 		if (isLoggedIn) {
-			registerButton.parentNode.removeChild(registerButton);
-			loginButton.parentNode.removeChild(loginButton);
-			clear.parentNode.removeChild(clear);
-			
-			var collabButton = topBar.appendChild(document.createElement("a"));
+			var collabButton = actions.appendChild(document.createElement("a"));
 			collabButton.className = "button signup";
 			collabButton.href = "/collab";
 			collabButton.appendChild(document.createTextNode("Open Collab App"));
 			collabButton.setAttribute("data-navigo", "");
+		} else {
+			var registerButton = actions.appendChild(document.createElement("a"));
+			registerButton.className = "button signup";
+			registerButton.href = "/register";
+			registerButton.appendChild(document.createTextNode("Sign up"));
+			registerButton.setAttribute("data-navigo", "");
 			
-			this.router.updatePageLinks();
-			clear = topBar.appendChild(document.createElement("div"));
-			clear.style.clear = "both";
+			var loginButton = actions.appendChild(document.createElement("a"));
+			loginButton.className = "button login";
+			loginButton.href = "/login";
+			loginButton.appendChild(document.createTextNode("Log in"));
+			loginButton.setAttribute("data-navigo", "");
 		}
+		if (this.router && typeof this.router.updatePageLinks === "function") {
+			this.router.updatePageLinks();
+		}
+	}
+	
+	// Render from the locally cached session first so authenticated pages do not
+	// flash Sign up/Log in before the background login check resolves.
+	renderActions.call(this, !!this.account.uKey);
+	
+	this.account.isLoggedIn(function (err, isLoggedIn) {
+		if (err) return;
+		renderActions.call(this, isLoggedIn);
 	}.bind(this));
 	
 	return topBar;

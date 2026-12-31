@@ -2,8 +2,8 @@
     text-align:center;
     padding: .5em;
     border:none;
-    border-bottom: 0.2em solid #233445;
-    background-color: #456789;
+    border-bottom: 0.2em solid var(--ui-ink);
+    background-color: var(--ui-brand);
     color: #fff;
     font:inherit;
     cursor: pointer;
@@ -19,7 +19,7 @@
 }
 
 .pluginstore-button:hover {
-    background-color: #233445;
+    background-color: var(--ui-ink);
 }
 
 .newPluginForm textarea {
@@ -53,7 +53,7 @@
 }
 .gui-window.plugin-store-window .content {
     background: #f4f6f8;
-    color: #233445;
+    color: var(--ui-ink);
 }
 .plugin-store {
     display: flex;
@@ -63,7 +63,7 @@
 .plugin-store h2,
 .plugin-store h3 {
     margin: 0;
-    color: #233445;
+    color: var(--ui-ink);
 }
 .plugin-store h2 {
     font-size: 1.45em;
@@ -82,7 +82,7 @@
     font: inherit;
 }
 .plugin-store-hero {
-    background: linear-gradient(135deg, #456789, #2f4e6b);
+    background: linear-gradient(135deg, var(--ui-brand), #2f4e6b);
     color: white;
     border-radius: 0.45em;
     padding: 1em 1.2em;
@@ -115,10 +115,10 @@
 }
 .plugin-menu-card {
     text-align: left;
-    border: 1px solid #c7d3dd;
-    border-bottom: 3px solid #456789;
+    border: 1px solid var(--ui-border-soft);
+    border-bottom: 3px solid var(--ui-brand);
     background: white;
-    color: #233445;
+    color: var(--ui-ink);
     border-radius: 0.4em;
     padding: 0.8em;
     cursor: pointer;
@@ -141,7 +141,7 @@
     color: #526272;
 }
 .plugin-store-notice {
-    border-left: 4px solid #456789;
+    border-left: 4px solid var(--ui-brand);
     background: #e7edf3;
     padding: 0.65em 0.8em;
     border-radius: 0.25em;
@@ -169,10 +169,10 @@
 .plugin-category-select,
 .plugin-field-input {
     box-sizing: border-box;
-    border: 1px solid #b8c6d3;
+    border: 1px solid var(--ui-border);
     border-radius: 0.3em;
     background: white;
-    color: #233445;
+    color: var(--ui-ink);
     padding: 0.45em 0.6em;
 }
 .plugin-search-input {
@@ -180,22 +180,22 @@
 }
 .plugin-kind-tabs {
     display: flex;
-    border: 1px solid #b8c6d3;
+    border: 1px solid var(--ui-border);
     border-radius: 0.3em;
     overflow: hidden;
 }
 .plugin-kind-tab {
     border: 0;
     background: white;
-    color: #456789;
+    color: var(--ui-brand);
     padding: 0.45em 0.75em;
     cursor: pointer;
 }
 .plugin-kind-tab + .plugin-kind-tab {
-    border-left: 1px solid #b8c6d3;
+    border-left: 1px solid var(--ui-border);
 }
 .plugin-kind-tab.active {
-    background: #456789;
+    background: var(--ui-brand);
     color: white;
 }
 .plugin-result-info {
@@ -209,8 +209,8 @@
 }
 .plugin-card {
     background: white;
-    border: 1px solid #c7d3dd;
-    border-top: 3px solid #456789;
+    border: 1px solid var(--ui-border-soft);
+    border-top: 3px solid var(--ui-brand);
     border-radius: 0.4em;
     padding: 0.75em;
     cursor: pointer;
@@ -225,7 +225,7 @@
     aspect-ratio: 16 / 9;
     object-fit: cover;
     border-radius: 0.25em;
-    background: #e8eef4;
+    background: var(--ui-surface-alt);
 }
 .plugin-card:hover {
     box-shadow: 0 3px 10px rgba(35, 52, 69, 0.16);
@@ -275,7 +275,7 @@
 .plugin-card-name,
 .plugin-installed-name {
     font-weight: 700;
-    color: #233445;
+    color: var(--ui-ink);
     font-size: 1.02em;
 }
 .plugin-card-author,
@@ -295,15 +295,32 @@
     padding-top: 0.25em;
 }
 .plugin-card-open {
-    color: #456789;
+    border: 0;
+    background: transparent;
+    padding: 0;
+    color: var(--ui-brand);
     font-size: 0.82em;
     font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+}
+.plugin-card-image-fallback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #5c6c7c;
+    font-size: 0.82em;
+    background: var(--ui-surface-alt);
+    border: 1px dashed var(--ui-border);
+    box-sizing: border-box;
+    padding: 0.5em;
+    text-align: center;
 }
 .plugin-upvote-button {
-    border: 1px solid #b8c6d3;
+    border: 1px solid var(--ui-border);
     border-radius: 0.3em;
     background: white;
-    color: #456789;
+    color: var(--ui-brand);
     padding: 0.25em 0.55em;
     cursor: pointer;
     font-size: 0.8em;
@@ -314,7 +331,7 @@
     border-color: #7fa4c4;
 }
 .plugin-upvote-button.active {
-    background: #456789;
+    background: var(--ui-brand);
     border-color: #2f4e6b;
     color: white;
 }
@@ -334,12 +351,12 @@
 }
 .plugin-detail-upvote-status {
     font-size: 0.82em;
-    color: #456789;
+    color: var(--ui-brand);
 }
 .plugin-empty {
     grid-column: 1 / -1;
-    background: #e8eef4;
-    border: 1px dashed #b8c6d3;
+    background: var(--ui-surface-alt);
+    border: 1px dashed var(--ui-border);
     border-radius: 0.35em;
     padding: 1.25em;
     text-align: center;
@@ -355,7 +372,7 @@
 }
 .plugin-detail-header {
     background: white;
-    border: 1px solid #c7d3dd;
+    border: 1px solid var(--ui-border-soft);
     border-radius: 0.4em;
     padding: 0.9em 1em;
 }
@@ -375,9 +392,9 @@
     width: 100%;
     max-height: 20em;
     object-fit: cover;
-    border: 1px solid #c7d3dd;
+    border: 1px solid var(--ui-border-soft);
     border-radius: 0.4em;
-    background: #e8eef4;
+    background: var(--ui-surface-alt);
 }
 .plugin-image-preview-row {
     display: flex;
@@ -388,9 +405,9 @@
 .plugin-image-preview {
     max-width: min(100%, 24em);
     max-height: 12em;
-    border: 1px solid #c7d3dd;
+    border: 1px solid var(--ui-border-soft);
     border-radius: 0.3em;
-    background: #e8eef4;
+    background: var(--ui-surface-alt);
     object-fit: contain;
 }
 .plugin-image-input {
@@ -436,7 +453,7 @@
 }
 .plugin-version-row {
     background: white;
-    border: 1px solid #c7d3dd;
+    border: 1px solid var(--ui-border-soft);
     border-radius: 0.35em;
     padding: 0.65em 0.75em;
     display: flex;
@@ -466,12 +483,12 @@
 }
 .plugin-status {
     font-size: 0.82em;
-    color: #456789;
+    color: var(--ui-brand);
 }
 .plugin-small-button {
-    border: 1px solid #b8c6d3;
+    border: 1px solid var(--ui-border);
     background: white;
-    color: #456789;
+    color: var(--ui-brand);
     border-radius: 0.3em;
     padding: 0.35em 0.6em;
     cursor: pointer;
@@ -488,7 +505,7 @@
     background: #f8e9e9;
 }
 .plugin-secondary-button {
-    background: #e8eef4 !important;
+    background: var(--ui-surface-alt) !important;
     color: #34516d !important;
     border-bottom-color: #9fb1c1 !important;
 }
@@ -499,7 +516,7 @@
 }
 .plugin-installed-card {
     background: white;
-    border: 1px solid #c7d3dd;
+    border: 1px solid var(--ui-border-soft);
     border-radius: 0.35em;
     padding: 0.7em 0.8em;
     display: flex;
@@ -578,7 +595,7 @@ textarea.plugin-release-notes {
 .plugin-form-status {
     min-height: 1.2em;
     font-size: 0.86em;
-    color: #456789;
+    color: var(--ui-brand);
 }
 .plugin-store-window button:disabled {
     opacity: 0.6;

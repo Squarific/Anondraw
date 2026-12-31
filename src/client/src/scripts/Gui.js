@@ -202,10 +202,16 @@ Gui.prototype.makeDraggable = function makeDraggable (targetElement, handleEleme
 	}
 */
 Gui.prototype.createWindow = function createWindow (settings) {
+	var previousFocus = document.activeElement;
+	Gui._windowStack = Gui._windowStack || [];
+	var windowStack = Gui._windowStack;
 	var windowContainer = this.container.appendChild(document.createElement("div"));
 	windowContainer.className = "gui-window";
 	windowContainer.setAttribute("role", "dialog");
 	windowContainer.setAttribute("aria-label", settings.title || "window");
+	if (settings.isModal) windowContainer.setAttribute("aria-modal", "true");
+	windowStack.push(windowContainer);
+	var closed = false;
 
 	var titleContainer = windowContainer.appendChild(document.createElement("div"));
 	titleContainer.className = "titlecontainer";
@@ -216,12 +222,58 @@ Gui.prototype.createWindow = function createWindow (settings) {
 	title.className = "title";
 	title.appendChild(document.createTextNode(settings.title || "window"));
 
+	function handleDocumentKeydown (event) {
+		if (windowContainer.hidden) return;
+		if (windowStack[windowStack.length - 1] !== windowContainer) return;
+		if (event.keyCode === 27 || event.key === "Escape") {
+			if (typeof document.querySelector === "function" && document.querySelector(".gui-prompt-container")) return;
+			event.preventDefault();
+			event.stopPropagation();
+			closeWindow();
+			return;
+		}
+		if (settings.isModal && (event.keyCode === 9 || event.key === "Tab") && typeof windowContainer.querySelectorAll === "function") {
+			var focusable = windowContainer.querySelectorAll("button, input, select, textarea, a[href]");
+			if (!focusable.length) return;
+			var first = focusable[0];
+			var last = focusable[focusable.length - 1];
+			if (event.shiftKey && document.activeElement === first) {
+				event.preventDefault();
+				last.focus();
+			} else if (!event.shiftKey && document.activeElement === last) {
+				event.preventDefault();
+				first.focus();
+			}
+		}
+	}
+
 	function closeWindow () {
-		if (windowContainer.parentNode && !settings.isModal)
-			windowContainer.parentNode.removeChild(windowContainer);
+		if (settings.isModal) {
+			if (windowContainer.hidden) return;
+		} else {
+			if (closed) return;
+			closed = true;
+		}
+		if (!settings.isModal) {
+			var stackIndex = windowStack.indexOf(windowContainer);
+			if (stackIndex !== -1) windowStack.splice(stackIndex, 1);
+			if (typeof document.removeEventListener === "function") {
+				document.removeEventListener("keydown", handleDocumentKeydown);
+			}
+			if (windowContainer.parentNode)
+				windowContainer.parentNode.removeChild(windowContainer);
+		}
 
 		if (typeof settings.onclose == "function")
 			settings.onclose(windowContainer);
+
+		if (previousFocus && previousFocus.focus && previousFocus !== document.body && previousFocus.isConnected !== false) {
+			try { previousFocus.focus(); } catch (e) {}
+		}
+	}
+
+	if (typeof document.addEventListener === "function") {
+		document.addEventListener("keydown", handleDocumentKeydown);
 	}
 
 	if (typeof settings.close == "undefined" || settings.close) {
@@ -234,8 +286,9 @@ Gui.prototype.createWindow = function createWindow (settings) {
 		close.addEventListener("click", closeWindow);
 
 		windowContainer.addEventListener("keydown", function (event) {
-			if (event.keyCode === 27) {
+			if (event.keyCode === 27 || event.key === "Escape") {
 				event.stopPropagation();
+				event.preventDefault();
 				closeWindow();
 			}
 		});

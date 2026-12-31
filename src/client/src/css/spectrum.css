@@ -538,7 +538,7 @@ See http://bgrins.github.io/spectrum/themes/ for instructions.
 }
 
 .sp-container .sp-model-option.sp-model-active {
-    background: #456789;
+    background: var(--ui-brand);
     color: #fff;
 }
 

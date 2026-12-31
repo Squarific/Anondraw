@@ -8,7 +8,7 @@
 	width: 70em;
 	max-width: 90%;
 	margin: 3em auto 5em;
-	color: #364350;
+	color: var(--ui-dark);
 }
 
 .feedpage-header {
@@ -22,7 +22,7 @@
 
 .feedpage-header h1 {
 	margin: 0;
-	color: #364350;
+	color: var(--ui-dark);
 }
 
 .feed-tabs {
@@ -36,8 +36,8 @@
 	font: inherit;
 	padding: 0.65em 1.2em;
 	border-radius: 0.2em;
-	background: #364350;
-	color: #eef2f5;
+	background: var(--ui-dark);
+	color: var(--ui-light-ink);
 }
 
 .feed-tab:hover {
@@ -45,7 +45,7 @@
 }
 
 .feed-tab.active {
-	background: #6c987d;
+	background: var(--ui-success);
 }
 
 .feed-tab:disabled {
@@ -60,8 +60,8 @@
 	padding: 1em;
 	margin-bottom: 1em;
 	border-radius: 0.2em;
-	background: #556779;
-	color: #eef2f5;
+	background: var(--ui-panel);
+	color: var(--ui-light-ink);
 	box-shadow: 1px 1px 10px 0 #a5afb9;
 }
 
@@ -72,7 +72,7 @@
 	width: 100%;
 	box-sizing: border-box;
 	padding: 0.6em;
-	border: 1px solid #364350;
+	border: 1px solid var(--ui-dark);
 	border-radius: 0.2em;
 	font: inherit;
 	resize: vertical;
@@ -96,13 +96,13 @@
 	font: inherit;
 	padding: 0.6em 1.2em;
 	border-radius: 0.2em;
-	background: #6c987d;
+	background: var(--ui-success);
 	color: white;
 }
 
 .feed-composer-button:hover,
 .feed-load-more:hover {
-	background: #89b59a;
+	background: var(--ui-success-bright);
 }
 
 .feed-composer-button:disabled,
@@ -120,8 +120,8 @@
 .feed-post {
 	padding: 1em;
 	border-radius: 0.2em;
-	background: #556779;
-	color: #eef2f5;
+	background: var(--ui-panel);
+	color: var(--ui-light-ink);
 	box-shadow: 1px 1px 10px 0 #a5afb9;
 }
 
@@ -205,8 +205,8 @@
 	font-size: 0.9em;
 	padding: 0.45em 0.8em;
 	border-radius: 0.2em;
-	background: #364350;
-	color: #eef2f5;
+	background: var(--ui-dark);
+	color: var(--ui-light-ink);
 	text-decoration: none;
 }
 
@@ -215,7 +215,7 @@
 }
 
 .feed-action.liked {
-	background: #6c987d;
+	background: var(--ui-success);
 }
 
 .feed-action:disabled {
@@ -285,7 +285,7 @@
 .feed-comment {
 	padding: 0.7em;
 	border-radius: 0.2em;
-	background: #364350;
+	background: var(--ui-dark);
 }
 
 .feed-comment-header {
@@ -344,7 +344,7 @@
 	display: block;
 	margin-bottom: 0.5em;
 	font-size: 0.95em;
-	color: #364350;
+	color: var(--ui-dark);
 }
 
 .feedpage .feed-list-footer .feed-status:empty {
@@ -357,7 +357,7 @@
 
 .feed-composer .feed-status {
 	font-size: 0.9em;
-	color: #eef2f5;
+	color: var(--ui-light-ink);
 }
 
 .feed-composer .feed-status.error {
@@ -372,7 +372,7 @@
 .profile .feed .feed-status {
 	display: block;
 	margin-bottom: 0.5em;
-	color: #eef2f5;
+	color: var(--ui-light-ink);
 }
 
 .profile .feed .feed-status:empty {

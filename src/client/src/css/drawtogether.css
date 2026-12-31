@@ -172,7 +172,7 @@ input.paint-texttool {
   padding:.4em .65em;
   border:0;
   border-radius:.35em;
-  background:#456789;
+  background:var(--ui-brand);
   color:#fff;
   box-shadow:0 .15em 0 #1b2733;
   font-size:.9em;
@@ -213,19 +213,19 @@ input.paint-texttool {
 }
 
 .welcome-actions .drawtogether-button {
-  background:#456789;
+  background:var(--ui-brand);
   color:#fff;
   cursor:pointer;
 }
 
 .welcome-actions .welcome-tour-button {
   background:#e4ebf1;
-  color:#233445;
+  color:var(--ui-ink);
   box-shadow:0 .18em 0 #aab8c4;
 }
 
 .welcome-actions .drawtogether-button:hover {
-  background:#233445;
+  background:var(--ui-ink);
   color:#fff;
 }
 
@@ -239,7 +239,7 @@ input.paint-texttool {
 .welcome-details summary {
   cursor:pointer;
   font-weight:700;
-  color:#456789;
+  color:var(--ui-brand);
 }
 
 .welcome-details-body {
@@ -251,7 +251,7 @@ input.paint-texttool {
 }
 
 .welcome-details-body a {
-  color:#456789;
+  color:var(--ui-brand);
 }
 
 .drawtogether-welcome-text-error {
@@ -644,8 +644,8 @@ input.paint-texttool {
 .drawtogether-button {
   text-align:center;
   padding: .5em;
-  border-bottom: 0.2em solid #233445;
-  background-color: #456789;
+  border-bottom: 0.2em solid var(--ui-ink);
+  background-color: var(--ui-brand);
   color: #fff;
   cursor: pointer;
   margin:.3em;
@@ -660,7 +660,7 @@ input.paint-texttool {
 }
 
 .drawtogether-button:hover {
-  background-color: #233445;
+  background-color: var(--ui-ink);
 }
 
 /**
@@ -728,8 +728,8 @@ input.paint-texttool {
   display: inline-block;
   min-width: 3em;
   padding: .35em .6em;
-  background-color: #456789;
-  border-bottom: .2em solid #233445;
+  background-color: var(--ui-brand);
+  border-bottom: .2em solid var(--ui-ink);
   color: #fff;
   text-align: center;
   font-family: monospace;
@@ -738,7 +738,7 @@ input.paint-texttool {
 }
 
 .drawtogether-keybinding-button:hover {
-  background-color: #233445;
+  background-color: var(--ui-ink);
 }
 
 .drawtogether-keybinding-button.listening {
@@ -796,7 +796,7 @@ input.paint-texttool {
   margin: .3em 0;
   padding: .5em .6em;
   border: 0;
-  border-bottom: .2em solid #233445;
+  border-bottom: .2em solid var(--ui-ink);
   box-sizing: border-box;
   font: inherit;
   cursor: pointer;
@@ -842,8 +842,8 @@ input.paint-texttool {
   min-width: 8em;
   padding: .45em .7em;
   border: 0;
-  border-bottom: .2em solid #233445;
-  background: #456789;
+  border-bottom: .2em solid var(--ui-ink);
+  background: var(--ui-brand);
   color: #fff;
   font: inherit;
   cursor: pointer;
@@ -851,7 +851,7 @@ input.paint-texttool {
 }
 
 .drawtogether-status-toolbar .drawtogether-status-action:hover {
-  background: #233445;
+  background: var(--ui-ink);
 }
 
 .drawtogether-status-toolbar .drawtogether-status-close {
@@ -928,7 +928,7 @@ input.paint-texttool {
 .drawtogether-status-save-state {
   padding: .45em .6em;
   background: #f1f4f7;
-  border-left: .25em solid #456789;
+  border-left: .25em solid var(--ui-brand);
   color: #1b2733;
   font-weight: 700;
 }
@@ -1071,7 +1071,7 @@ input.paint-texttool {
   width: 20rem;
   overflow: hidden;
   overflow-y: auto;
-  background: #364350;
+  background: var(--ui-dark);
   font-family: "Noto Sans", sans-serif;
   font-size: .8em;
 }
@@ -1095,7 +1095,7 @@ input.paint-texttool {
   padding-bottom:0.4em;
   padding-top:0.4em;
   margin-bottom:.1em;
-  background:#233445;
+  background:var(--ui-ink);
   transition-duration:.2s;
 }
 
@@ -1109,12 +1109,18 @@ input.paint-texttool {
 
 .drawtogether-player-button {
   display:inline-block;
-  background:#233445;
+  background:var(--ui-ink);
   padding:.4em;
   margin-right:.2em;
   cursor:pointer;
   color:white;
   text-decoration:none;
+}
+
+button.drawtogether-player-button {
+  border:0;
+  font:inherit;
+  line-height:1;
 }
 
 .chat-message a.drawtogether-player-button {
@@ -1164,20 +1170,20 @@ input.paint-texttool {
 .recent-drawings-window .recent-drawings-content {
   margin:0;
   padding:0.85em;
-  background:#eef2f5;
-  color:#233445;
+  background:var(--ui-light-ink);
+  color:var(--ui-ink);
   max-height:min(70vh, 34em);
 }
 
 .recent-drawings-summary {
   margin:0 0 0.35em;
-  color:#233445;
+  color:var(--ui-ink);
   font-weight:700;
 }
 
 .recent-drawings-note {
   margin:0 0 0.75em;
-  color:#556779;
+  color:var(--ui-panel);
   font-size:0.85em;
   line-height:1.35;
 }
@@ -1197,7 +1203,7 @@ input.paint-texttool {
   border:1px solid rgba(35, 52, 69, 0.15);
   border-radius:0.4em;
   background:#fff;
-  color:#233445;
+  color:var(--ui-ink);
   text-align:left;
   cursor:pointer;
   font:inherit;
@@ -1205,7 +1211,7 @@ input.paint-texttool {
 
 .recent-drawing-location:hover,
 .recent-drawing-location.active {
-  border-color:#456789;
+  border-color:var(--ui-brand);
   background:#f7fbff;
   box-shadow:0 0 0 2px rgba(69, 103, 137, 0.16);
 }
@@ -1228,17 +1234,17 @@ input.paint-texttool {
 }
 
 .recent-drawing-location-title {
-  color:#233445;
+  color:var(--ui-ink);
   font-weight:700;
 }
 
 .recent-drawing-location-meta {
-  color:#556779;
+  color:var(--ui-panel);
   font-size:0.82em;
 }
 
 .recent-drawing-location-hint {
-  color:#456789;
+  color:var(--ui-brand);
   font-size:0.82em;
   font-weight:700;
 }
@@ -1253,7 +1259,7 @@ input.paint-texttool {
 .drawtogether-ink-container {
   position:relative;
   margin:0.2em;
-  border:0.2em solid #233445;
+  border:0.2em solid var(--ui-ink);
   background:#2c4156;
   text-align:center;
 }
@@ -1424,8 +1430,8 @@ input.paint-texttool {
 .control-button {
   display: inline-block;
   padding: 0 .5em;
-  border-bottom: 0.2em solid #233445;
-  background-color: #456789;
+  border-bottom: 0.2em solid var(--ui-ink);
+  background-color: var(--ui-brand);
   color: #fff;
   cursor: pointer;
   -webkit-transition-duration: 0.1s;
@@ -1502,7 +1508,7 @@ input.paint-texttool {
 	min-width:20em;
     text-decoration: none;
     cursor: pointer;
-    background-color: #456789;
+    background-color: var(--ui-brand);
     color: #fff;
     -webkit-transition-duration: 0.1s;
     -moz-transition-duration: 0.1s;
@@ -1528,27 +1534,27 @@ input.paint-texttool {
 
 /* Chrome, Safari, Opera */
 @-webkit-keyframes flashy {
-    8% {background: #456789;}
+    8% {background: var(--ui-brand);}
     9% {background: #C59034;}
-    10% {background: #456789;}
+    10% {background: var(--ui-brand);}
     11% {background: #C59034;}
-    12% {background: #456789;}
+    12% {background: var(--ui-brand);}
 }
 
 /* Standard syntax */
 @keyframes flashy {
-    8% {background: #456789;}
+    8% {background: var(--ui-brand);}
     9% {background: #C59034;}
-    10% {background: #456789;}
+    10% {background: var(--ui-brand);}
     11% {background: #C59034;}
-    12% {background: #456789;}
+    12% {background: var(--ui-brand);}
 }
 
   .control-button:hover {
-    background-color: #233445; }
+    background-color: var(--ui-ink); }
 	
 	.clickablearea-button:hover {
-		background-color: #456789;
+		background-color: var(--ui-brand);
 	}
 	
 .control-button.clickablearea-button {
@@ -1652,7 +1658,7 @@ input.paint-texttool {
 	padding:0.25em 0.55em;
 	border:none;
 	border-radius:0.2em;
-	background:#456789;
+	background:var(--ui-brand);
 	color:#fff;
 	font:inherit;
 	cursor:pointer;
@@ -1684,7 +1690,7 @@ input.paint-texttool {
 	max-height: 26em;
 	overflow: auto;
 	padding: 0.6em;
-	background: #eef2f5;
+	background: var(--ui-light-ink);
 	color: #1b2733;
 }
 
@@ -1705,7 +1711,7 @@ input.paint-texttool {
 }
 
 .region-history-meta {
-	color: #456789;
+	color: var(--ui-brand);
 	margin-bottom: 0.15em;
 }
 
@@ -1765,7 +1771,7 @@ input.paint-texttool {
 }
 
 .popout-button:hover {
-	background: #23344560;
+	background: var(--ui-ink)60;
 }
 
 .drawtogether-paint-container.fullscreen .popout-button {
@@ -1784,7 +1790,7 @@ input.paint-texttool {
 	transform:translateY(-50%);
 	z-index:150;
 	padding:.8em .35em;
-	background:#456789;
+	background:var(--ui-brand);
 	color:#fff;
 	font-family:"Noto Sans", sans-serif;
 	font-size:.8em;
@@ -1799,7 +1805,7 @@ input.paint-texttool {
 }
 
 .drawtogether-chat-toggle:hover {
-	background:#233445;
+	background:var(--ui-ink);
 }
 
 .drawtogether-chat-hidden .drawtogether-chat-container,
@@ -1879,9 +1885,9 @@ input.paint-texttool {
     width:2.6em;
     height:2.6em;
     padding:.45em;
-    background:#456789;
+    background:var(--ui-brand);
     border-radius:.4em;
-    box-shadow:0 .15em 0 #233445;
+    box-shadow:0 .15em 0 var(--ui-ink);
     z-index:116;
     box-sizing:border-box;
   }
@@ -1902,7 +1908,7 @@ input.paint-texttool {
     align-items:center;
     gap:.15em;
     padding:calc(.25em + env(safe-area-inset-top)) .35em .25em;
-    background:#eef2f5;
+    background:var(--ui-light-ink);
     overflow-x:auto;
     overflow-y:hidden;
     white-space:nowrap;
@@ -1938,7 +1944,7 @@ input.paint-texttool {
     padding:0 .42em;
     margin:0 .08em;
     border-radius:.35em;
-    border-bottom:.18em solid #233445;
+    border-bottom:.18em solid var(--ui-ink);
     font-size:.75em;
     font-weight:700;
     box-sizing:border-box;
@@ -1999,8 +2005,8 @@ input.paint-texttool {
     border:none;
     border-radius:.4em;
     box-sizing:border-box;
-    background:#456789;
-    box-shadow:0 .15em 0 #233445;
+    background:var(--ui-brand);
+    box-shadow:0 .15em 0 var(--ui-ink);
     flex:0 0 auto;
   }
   .drawtogether-paint-container .control-container .control-button img {
@@ -2029,7 +2035,7 @@ input.paint-texttool {
     margin:0;
     font-size:.95em;
     font-weight:700;
-    background:#456789;
+    background:var(--ui-brand);
     box-shadow:none;
     border-radius:.3em;
   }
@@ -2059,10 +2065,10 @@ input.paint-texttool {
     width:3.1em;
     margin:0 .12em;
     padding:.35em;
-    background:#456789;
+    background:var(--ui-brand);
     border:none;
     border-radius:.4em;
-    box-shadow:0 .15em 0 #233445;
+    box-shadow:0 .15em 0 var(--ui-ink);
     box-sizing:border-box;
   }
   .drawtogether-paint-container .control-container .sp-preview {
@@ -2123,8 +2129,8 @@ input.paint-texttool {
     border:none;
     border-radius:.4em;
     box-sizing:border-box;
-    background:#456789;
-    box-shadow:0 .15em 0 #233445;
+    background:var(--ui-brand);
+    box-shadow:0 .15em 0 var(--ui-ink);
   }
   .drawtogether-paint-container .mouse-coords .control-button img {
     height:1.2em;
@@ -2333,7 +2339,7 @@ input.paint-texttool {
     height:calc(3.3rem + env(safe-area-inset-bottom));
     padding:.25em .25em calc(.25em + env(safe-area-inset-bottom));
     gap:.35em;
-    background:#233445;
+    background:var(--ui-ink);
     box-shadow:0 -1px 6px rgba(0,0,0,.35);
     z-index:160;
     box-sizing:border-box;
@@ -2357,7 +2363,7 @@ input.paint-texttool {
     box-sizing:border-box;
   }
   .drawtogether-mobile-tab.active {
-    background:#456789;
+    background:var(--ui-brand);
     color:#fff;
     border-bottom-color:#789170;
   }
@@ -2514,10 +2520,10 @@ input.paint-texttool {
   height: 1.25em;
   line-height: 1.15em;
   padding: 0 0.2em;
-  border: 1px solid #233445;
+  border: 1px solid var(--ui-ink);
   border-radius: 0.65em;
   background: #fff;
-  color: #233445;
+  color: var(--ui-ink);
   font-size: 0.65em;
   font-weight: 700;
   text-align: center;
@@ -2531,7 +2537,7 @@ input.paint-texttool {
 }
 
 .control-button.edit-history-disabled:hover {
-  background-color: #456789;
+  background-color: var(--ui-brand);
 }
 
 .coords-window.edit-history-window {
@@ -2601,7 +2607,7 @@ input.paint-texttool {
 
 .edit-history-forecast-title {
   margin-bottom: 0.15em;
-  color: #233445;
+  color: var(--ui-ink);
   font-weight: 700;
 }
 
@@ -2618,15 +2624,15 @@ input.paint-texttool {
   flex: 1 1 0;
   padding: 0.45em 0.5em;
   border: 0;
-  border-bottom: 0.2em solid #233445;
-  background: #456789;
+  border-bottom: 0.2em solid var(--ui-ink);
+  background: var(--ui-brand);
   color: #fff;
   font: inherit;
   cursor: pointer;
 }
 
 .edit-history-action:hover:not(:disabled) {
-  background: #233445;
+  background: var(--ui-ink);
 }
 
 .edit-history-action:disabled,
@@ -2684,7 +2690,7 @@ input.paint-texttool {
 }
 
 .edit-history-row.next {
-  border-color: #456789;
+  border-color: var(--ui-brand);
   background: #eef3f8;
 }
 
@@ -2731,7 +2737,7 @@ input.paint-texttool {
   flex: 0 0 auto;
   padding: 0.05em 0.35em;
   border-radius: 0.2em;
-  background: #456789;
+  background: var(--ui-brand);
   color: #fff;
   font-size: 0.72em;
   font-weight: 700;
@@ -2947,15 +2953,15 @@ input.paint-texttool {
 }
 
 .coords-button:hover {
-  background-color: #233445; 
+  background-color: var(--ui-ink); 
 }
   
 .coords-button {
   text-align: center;
   display: inline-block;
   padding: 0.2em .5em;
-  border-bottom: 0.2em solid #233445;
-  background-color: #456789;
+  border-bottom: 0.2em solid var(--ui-ink);
+  background-color: var(--ui-brand);
   color: #fff;
   cursor: pointer;
   -webkit-transition-duration: 0.1s;
@@ -3042,14 +3048,14 @@ input.paint-texttool {
   color: white;
 }
 .region-window-permission-button:hover {
-  background-color: #233445; 
+  background-color: var(--ui-ink); 
 }
 .region-window-permission-button{
   display:block;
   text-align: center;
   padding: 0.2em .5em;
-  border-bottom: 0.2em solid #233445;
-  background-color: #456789;
+  border-bottom: 0.2em solid var(--ui-ink);
+  background-color: var(--ui-brand);
   color: #fff;
   cursor: pointer;
   -webkit-transition-duration: 0.1s;
@@ -3217,7 +3223,7 @@ input.paint-texttool {
   display: flex;
   flex-direction: column;
   gap: 0.6em;
-  color: #233445;
+  color: var(--ui-ink);
   font-size: 0.95em;
 }
 
@@ -3294,9 +3300,9 @@ input.paint-texttool {
   -webkit-appearance: none;
   appearance: none;
   border: none;
-  border-bottom: 0.2em solid #233445;
+  border-bottom: 0.2em solid var(--ui-ink);
   border-radius: 0.25em;
-  background: #456789;
+  background: var(--ui-brand);
   color: #fff;
   font: inherit;
   font-size: 0.85em;
@@ -3310,7 +3316,7 @@ input.paint-texttool {
 
 .selection-action-button:hover:not(:disabled),
 .selection-action-button:focus-visible {
-  background: #233445;
+  background: var(--ui-ink);
   outline: 2px solid #9fc3e8;
   outline-offset: 1px;
 }
@@ -3391,7 +3397,7 @@ input.paint-texttool {
   z-index: 90;
   pointer-events: none;
   box-sizing: border-box;
-  border: 2px dashed #456789;
+  border: 2px dashed var(--ui-brand);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.75);
   background: transparent;
 }
@@ -3439,7 +3445,7 @@ input.paint-texttool {
   content: "Angle";
   order: 0;
   margin: 0 0.25em 0 0.1em;
-  color: #233445;
+  color: var(--ui-ink);
   font-size: 0.85em;
   white-space: nowrap;
 }
@@ -3461,7 +3467,7 @@ input.paint-texttool {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #233445;
+  color: var(--ui-ink);
 }
 
 .control-integer.text-rotation > .control-button:nth-child(4) {
@@ -3487,7 +3493,7 @@ input.paint-texttool {
   align-items: center;
   gap: 0.3em;
   height: 2rem;
-  color: #233445;
+  color: var(--ui-ink);
   font-size: 0.82em;
   box-sizing: border-box;
 }
@@ -3512,7 +3518,7 @@ input.paint-texttool {
 }
 
 .control-select-input:focus {
-  border-color: #6c987d;
+  border-color: var(--ui-success);
   outline: none;
   box-shadow: 0 0 0 2px rgba(108, 152, 125, 0.24);
 }
@@ -3524,7 +3530,7 @@ input.paint-texttool {
   min-width: 2.2em;
   padding: 0 0.55em;
   border: 0;
-  border-bottom: 0.2em solid #233445;
+  border-bottom: 0.2em solid var(--ui-ink);
   border-radius: 0.25em;
   box-sizing: border-box;
   font-family: Georgia, "Times New Roman", serif;
@@ -3561,7 +3567,7 @@ input.paint-texttool {
     min-height: 2.6em;
     padding: 0;
     border: none;
-    box-shadow: 0 0.15em 0 #233445;
+    box-shadow: 0 0.15em 0 var(--ui-ink);
     font-size: 0.86em;
   }
 }
@@ -3614,7 +3620,7 @@ input.paint-texttool {
   align-items:center;
   justify-content:center;
   border:0;
-  background:#456789;
+  background:var(--ui-brand);
   color:#fff;
   font-size:1.3em;
   cursor:pointer;
@@ -3633,6 +3639,25 @@ input.paint-texttool {
   align-items:center;
   justify-content:center;
   box-sizing:border-box;
+  border:0;
+  padding:0;
+  font:inherit;
+  cursor:pointer;
+}
+.chat-jump-latest {
+  position:absolute;
+  right:.8em;
+  bottom:3.7em;
+  z-index:170;
+  border:1px solid var(--ui-brand);
+  border-radius:999px;
+  background:var(--ui-surface);
+  color:var(--ui-ink);
+  padding:.35em .65em;
+  font:inherit;
+  font-size:.78em;
+  cursor:pointer;
+  box-shadow:0 .15em .5em rgba(0,0,0,.18);
 }
 .chat-emote-picker {
   position:absolute;
@@ -3643,7 +3668,7 @@ input.paint-texttool {
   display:flex;
   flex-direction:column;
   max-height:55%;
-  background:#f7f9fb;
+  background:var(--ui-surface);
   border-top:1px solid #b8c7d5;
   box-shadow:0 -.3em 1em rgba(0,0,0,.22);
   box-sizing:border-box;
@@ -3655,7 +3680,7 @@ input.paint-texttool {
   border-radius:.35em;
   font:inherit;
   background:#fff;
-  color:#233445;
+  color:var(--ui-ink);
   flex:0 0 auto;
 }
 .chat-emote-list {
@@ -3677,13 +3702,13 @@ input.paint-texttool {
   border:1px solid #cfdae4;
   border-radius:.35em;
   background:#fff;
-  color:#233445;
+  color:var(--ui-ink);
   cursor:pointer;
 }
 .chat-emote-option:hover,
 .chat-emote-option:focus-visible {
   background:#e9f0f6;
-  border-color:#456789;
+  border-color:var(--ui-brand);
 }
 .chat-emote-option img {
   max-width:2.4em;
@@ -3700,7 +3725,7 @@ input.paint-texttool {
   line-height:1.2;
 }
 .chat-emote-option.chat-emote-custom {
-  border-color:#6c987d;
+  border-color:var(--ui-success);
   background:#f2fbf5;
 }
 .chat-emote-empty {
@@ -3724,7 +3749,7 @@ input.paint-texttool {
 }
 .drawtogether-chat-container .chat-message-mentioned {
   background:rgba(108,152,125,.2);
-  border-left:.22em solid #6c987d;
+  border-left:.22em solid var(--ui-success);
 }
 .drawtogether-chat-container .chat-history-loader {
   margin:.8em;
@@ -3734,7 +3759,7 @@ input.paint-texttool {
   padding:.45em .8em;
   border:0;
   border-radius:.25em;
-  background:#233445;
+  background:var(--ui-ink);
   color:#fff;
   font:inherit;
   font-size:1.05em;
@@ -3792,7 +3817,7 @@ input.paint-texttool {
   overflow-y:auto;
   padding:.9em;
   box-sizing:border-box;
-  color:#233445;
+  color:var(--ui-ink);
   font-size:.9em;
 }
 .custom-emote-content p {
@@ -3831,7 +3856,7 @@ input.paint-texttool {
   flex:0 0 auto;
   border:1px solid #cfdae4;
   border-radius:.35em;
-  background:#eef2f5;
+  background:var(--ui-light-ink);
 }
 .emote-preview-info {
   flex:1 1 auto;
@@ -3884,7 +3909,7 @@ input.paint-texttool {
   border:1px solid #b8c7d5;
   border-radius:.3em;
   background:#fff;
-  color:#233445;
+  color:var(--ui-ink);
   font:inherit;
 }
 .custom-emote-form input[type="file"] {
