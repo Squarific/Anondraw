@@ -273,6 +273,27 @@ test("schedulePlayerListUpdate coalesces player list DOM rebuilds", function () 
 	assert.equal(dt.playerListUpdateFrame, null);
 });
 
+test("cancelled touch paths notify the realtime server without finalizing", function () {
+	const { DrawTogether } = loadDrawTogether();
+	const dt = Object.create(DrawTogether.prototype);
+	const emitted = [];
+	let historyUpdates = 0;
+	dt.lastPathPoint = [10, 20];
+	dt.network = {
+		socket: {
+			emit: function (eventName) {
+				emitted.push([eventName].concat(Array.prototype.slice.call(arguments, 1)));
+			}
+		}
+	};
+	dt.updateEditHistoryUI = function () { historyUpdates++; };
+
+	dt.handlePaintCancelUserPath();
+	assert.deepEqual(plain(emitted), [["cp"]]);
+	assert.equal(dt.lastPathPoint, undefined);
+	assert.equal(historyUpdates, 1);
+});
+
 test("path point denials include spawn-area response objects", function () {
 	const { DrawTogether } = loadDrawTogether();
 	const dt = Object.create(DrawTogether.prototype);

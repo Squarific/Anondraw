@@ -15,6 +15,9 @@ checks:
   fallback.
 - `paint-bundle.test.js`: verifies `src/client/src/scripts/libraries/Paint.min.js`
   is regenerated from `src/client/vendor/paintjs/Paint.js` and its depends.
+- `touch-gestures.test.js`: two-finger pinch/pan math, zoom limits, cancelling an
+  active touch stroke without finalizing it, leftover-finger suppression,
+  canvas `touch-action` and path-cancellation wiring.
 - `draw-together.test.js`: client version formatting, cursor text/dirty-rect
   tracking, cursor overlay clearing, and player-list update coalescing.
 - `recent-drawings.test.js`: recent-drawing bounds/clustering/store tracking,

@@ -1421,6 +1421,10 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 		if (path) self.recordRecentDrawing(id, path, Date.now());
 	});
 
+	this.network.on("cp", function (id) {
+		self.paint.removePath(id);
+	});
+
 	this.network.on("minclientversion", function (version) {
 		self.setMinimumClientVersion(version);
 	});
@@ -4096,6 +4100,8 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 		}.bind(this));
 	}.bind(this));
 
+	this.paint.addEventListener("canceluserpath", this.handlePaintCancelUserPath.bind(this));
+
 	this.paint.addEventListener("startdrawing", function () {
 		this.setDrawingStatus(true);
 	}.bind(this));
@@ -5300,6 +5306,12 @@ DrawTogether.prototype.isPathPointResponseDenied = function isPathPointResponseD
 		return success.isAllowed === false || success.inSpawnArea === true;
 	}
 	return false;
+};
+
+DrawTogether.prototype.handlePaintCancelUserPath = function handlePaintCancelUserPath() {
+	this.lastPathPoint = undefined;
+	if (this.network && this.network.socket) this.network.socket.emit("cp");
+	if (this.updateEditHistoryUI) this.updateEditHistoryUI();
 };
 
 DrawTogether.prototype.handlePaintUserPathPoint = function handlePaintUserPathPoint(event) {

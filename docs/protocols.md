@@ -345,10 +345,10 @@ Event groups handled by `Network.js`:
   `invalidsession` (server->client when a socket's `uKey` is no longer valid),
   `playerfromsocketid`, `undo`, `redo`, `drawingstatus`, `cursor`, `roomstatus`
   (read-only current-room save status)
-- Drawing/live collaboration: `drawing`, `sp`, `pp`, `ep`, `layerid`,
+- Drawing/live collaboration: `drawing`, `sp`, `pp`, `ep`, `cp`, `layerid`,
   `addlayer`; the server emits `finalize` to the room. Live path points are
   batched into server `ppb` events (about 33 ms batches keyed by socket id);
-  pending batches are flushed before `sp`/`ep`, undo, room changes and
+  pending batches are flushed before `sp`/`ep`/`cp`, undo, room changes and
   disconnects. The server no longer sends legacy per-point `pp` broadcasts;
   clients older than the minimum version should refresh when warned.
 - Chat/moderation: `chatmessage`, `chatanimation`, `getchathistory`, `upvote`,
@@ -434,10 +434,14 @@ at admin commands are ignored.
 
 `sp(color, size, captype, erase)` starts a path for the sender's active layer;
 `erase: true` marks an eraser stroke. `pp` appends world-space points and `ep`
-finalizes the path into saved drawings. The client previews eraser paths
-directly on their originating layer (public content and persisted background
-chunks) with `destination-out` while points arrive, without altering the
-protocol; rejected points/strokes roll back to the layer's base snapshots and
+finalizes the path into saved drawings. `cp` cancels the sender's active path
+without creating a drawing and broadcasts `cp` to the room so other clients
+remove the live preview; the client uses it when a second touch starts a
+pinch/pan gesture before the first touch's stroke is committed. The client
+previews eraser paths directly on their originating layer (public content and
+persisted background chunks) with `destination-out` while points arrive,
+without altering the protocol; rejected points/strokes roll back to the
+layer's base snapshots and
 accepted strokes flow through normal finalization and undo/redo.
 
 ### Selection move/copy drawings

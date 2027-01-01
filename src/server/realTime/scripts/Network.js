@@ -2725,6 +2725,15 @@ Protocol.prototype.bindIO = function bindIO () {
 			socket.broadcast.to(socket.room).emit("ep", socket.id);
 		});
 
+		socket.on("cp", function () {
+			if (!socket.room) return;
+			protocol.flushPpBatch(socket.room);
+			protocol.drawTogether.removePath(socket.room, socket.id);
+			delete socket.lastPathPoint;
+			delete socket.firstPathPoint;
+			socket.broadcast.to(socket.room).emit("cp", socket.id);
+		});
+
 		socket.on("pp", function (point, callback) {
 			if (typeof callback !== "function")
 				callback = function () {};

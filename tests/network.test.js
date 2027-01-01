@@ -1075,6 +1075,45 @@ test("realtime clearing or replacing uKey cancels stale entitlement bypass", fun
 	assert.equal(socket.capacityBypass, false);
 });
 
+test("realtime cancels an active path without finalizing it", function () {
+	const harness = createRealtimeJoinHarness();
+	const removed = [];
+	const broadcasts = [];
+	let finalized = 0;
+	harness.protocol.drawTogether.removePath = function (room, id) {
+		removed.push([room, id]);
+	};
+	harness.protocol.drawTogether.finalizePath = function () { finalized++; };
+	const socket = harness.connectSocket();
+	socket.room = "main";
+	socket.id = "socket-1";
+	socket.lastPathPoint = [10, 20];
+	socket.firstPathPoint = [5, 6];
+	socket.broadcast = {
+		to: function (room) {
+			return {
+				emit: function (event, id) {
+					broadcasts.push([room, event, id]);
+				}
+			};
+		}
+	};
+
+	assert.equal(typeof socket.handlers.cp, "function");
+	socket.handlers.cp();
+	assert.deepEqual(removed, [["main", "socket-1"]]);
+	assert.equal(finalized, 0);
+	assert.deepEqual(broadcasts, [["main", "cp", "socket-1"]]);
+	assert.equal(socket.lastPathPoint, undefined);
+	assert.equal(socket.firstPathPoint, undefined);
+
+	// Sockets outside a room are safely ignored.
+	removed.length = 0;
+	socket.room = undefined;
+	socket.handlers.cp();
+	assert.deepEqual(removed, []);
+});
+
 test("scheduleRoomCleanup can be cancelled when a socket joins", async function () {
 	const { Protocol } = loadNetwork();
 	const protocol = Object.create(Protocol.prototype);
