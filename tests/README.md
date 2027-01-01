@@ -53,8 +53,9 @@ checks:
   auth errors and stale-uKey races.
 - `load-balancer.test.js`: load-balancer override and client-flag rejection,
   overload-aware placement (skipping overloaded servers for new rooms/games
-  while keeping existing rooms), server-side premium/capacityBypass placement
-  limits and entitlement caching, placement/entitlement `/status` metrics,
+  while keeping existing rooms), empty-room-only rebalancing that never closes
+  active rooms or active duplicate claims, server-side premium/capacityBypass
+  placement limits and entitlement caching, placement/entitlement `/status` metrics,
   structured error codes/statuses, public rate limiting and `getrooms` caching,
   client `uKey` forwarding,
   `Retry-After` parsing, room fallback bounds and jittered retry backoff.

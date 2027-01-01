@@ -224,6 +224,76 @@ test("overloaded servers are skipped for new rooms and games but keep existing r
 	assert.equal(servers.getLeastLoad().url, "rt-healthy.test:2556");
 });
 
+test("rebalancing only moves empty rooms and never closes active rooms", function () {
+	const Servers = loadServersModule();
+	const servers = new Servers("join-code");
+	const busyId = servers.add("rt-busy.test:2556");
+	const idleId = servers.add("rt-idle.test:2556");
+	const closeCalls = [];
+	const originalSendCloseRoom = servers.sendCloseRoom.bind(servers);
+	servers.sendCloseRoom = function (list, room) {
+		closeCalls.push({
+			urls: Array.from(list, function (server) { return server.url; }),
+			room: room
+		});
+		return originalSendCloseRoom(list, room);
+	};
+
+	// Empty reserved rooms may be relocated to balance load.
+	servers.setLoad(busyId, { main: 20, empty: 0 }, {}, false);
+	servers.setLoad(idleId, {}, {}, false);
+	servers.rebalance();
+	assert.equal(closeCalls.length, 1);
+	assert.equal(closeCalls[0].room, "empty");
+	assert.deepEqual(closeCalls[0].urls, ["rt-busy.test:2556"]);
+	assert.equal(servers.getServer("id", busyId).rooms.main, 20);
+	assert.equal(servers.getServer("id", busyId).rooms.empty, undefined);
+	assert.equal(servers.getServer("id", idleId).rooms.empty, 0);
+
+	// Active rooms stay on their current server even when load is unbalanced.
+	closeCalls.length = 0;
+	servers.setLoad(busyId, { main: 20 }, {}, false);
+	servers.setLoad(idleId, {}, {}, false);
+	servers.rebalance();
+	assert.equal(closeCalls.length, 0);
+	assert.equal(servers.getServer("id", busyId).rooms.main, 20);
+	assert.equal(servers.getServer("id", idleId).rooms.main, undefined);
+
+	// A duplicate claim with one active server keeps the active server and
+	// closes only the idle duplicate.
+	closeCalls.length = 0;
+	servers.setLoad(busyId, { main: 20 }, {}, false);
+	servers.setLoad(idleId, { main: 0 }, {}, false);
+	const owner = servers.getServerFromRoom("main");
+	assert.equal(owner.url, "rt-busy.test:2556");
+	assert.equal(closeCalls.length, 1);
+	assert.equal(closeCalls[0].room, "main");
+	assert.deepEqual(closeCalls[0].urls, ["rt-idle.test:2556"]);
+	assert.equal(servers.getServer("id", busyId).rooms.main, 20);
+	assert.equal(servers.getServer("id", idleId).rooms.main, undefined);
+
+	// Multiple active duplicate claims are left untouched so no clients are
+	// disconnected while the reports reconcile.
+	closeCalls.length = 0;
+	servers.setLoad(busyId, { main: 20 }, {}, false);
+	servers.setLoad(idleId, { main: 5 }, {}, false);
+	assert.ok(servers.getServerFromRoom("main"));
+	assert.equal(closeCalls.length, 0);
+	assert.equal(servers.getServer("id", busyId).rooms.main, 20);
+	assert.equal(servers.getServer("id", idleId).rooms.main, 5);
+
+	// Defense in depth: direct close-room calls also refuse active rooms.
+	let closeServerCalls = 0;
+	const originalCloseServer = servers.sendCloseRoomServer.bind(servers);
+	servers.sendCloseRoomServer = function (server, room) {
+		closeServerCalls++;
+		return originalCloseServer(server, room);
+	};
+	servers.sendCloseRoom([servers.getServer("id", busyId)], "main");
+	assert.equal(closeServerCalls, 0);
+	assert.equal(servers.getServer("id", busyId).rooms.main, 20);
+});
+
 test("load balancer ignores client capacity overrides and returns structured errors", function () {
 	const fullServer = { id: "srv1", url: "rt1.test:2556", rooms: { main: 25 }, activity: {}, load: 0 };
 	const harness = loadSwitch({ servers: [fullServer] });

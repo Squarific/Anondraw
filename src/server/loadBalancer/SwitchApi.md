@@ -153,7 +153,9 @@ while one request is in flight and send the latest snapshot afterward.
   `/getserver` outcomes and the entitlement counters track the bounded
   player-server cache.
 - `GET /closeroom?room=ROOM&code=JOINKEY` -> sent by the load balancer to a
-  real-time server to disconnect a room and clear its in-memory caches.
+  real-time server to disconnect an idle duplicate room claim and clear its
+  in-memory caches. Active rooms (reported player count > 0) are never moved,
+  rebalanced or closed; rebalancing only relocates empty rooms.
 
 See [docs/protocols.md](../../../docs/protocols.md) for the full service topology
 and the caller flows.

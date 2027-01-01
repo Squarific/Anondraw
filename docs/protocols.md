@@ -43,9 +43,12 @@ Notes on load-balancer behavior:
 - A registered server expires after 140 seconds without `/update` (or
   re-registration).
 - Server load is `sum(50 + players_in_room^2)` over its rooms. Rebalancing
-  checks every 40 seconds and moves a room when the highest load exceeds the
-  least load by `REBALANCE_LOAD` (400) within the configured margin, ignoring
-  overloaded servers.
+  checks every 40 seconds and only moves empty rooms (reported player count 0)
+  when the highest load exceeds the least load by `REBALANCE_LOAD` (400) within
+  the configured margin, ignoring overloaded servers. Rooms with active clients
+  stay on their current server until they drain; duplicate claims keep one
+  active server and only close idle duplicates via `/closeroom`, so active rooms
+  are never disconnected for handoff.
 - Real-time servers report `overloaded` in `/update`; new room/game placement
   skips overloaded servers while existing rooms remain on their current server
   so active clients are not disconnected. If every server is overloaded, new
@@ -114,7 +117,7 @@ The real-time server keeps a persistent registration and makes these calls:
 | Register | `GET /register?key=<join>&url=<host:port>` | Obtains the server id and starts periodic room-count updates. |
 | Ownership check | `GET /isourroom?room=<room>&id=<serverId>` | Performed inside `changeroom` before accepting a socket into a room. If the load balancer reports no server, the real-time server re-registers. |
 | Player counts, activity and overload state | `POST /update` with JSON `{id, rooms, activity, overloaded}` (legacy `GET /update?id=...&rooms=<JSON>&activity=<JSON>&overloaded=true` remains accepted) | Reports every non-empty room, its connected socket count, coarse per-room drawing session timestamps (`drawingSince`, `lastDrawingAt`) and whether load shedding is active. Overlapping updates are coalesced while a request is in flight. |
-| Close room | Inbound `GET /closeroom?room=<room>&code=<join>` from the load balancer | Disconnects room sockets and clears protected-region/clickable-area/game-room caches. Missing rooms are now a safe no-op. |
+| Close room | Inbound `GET /closeroom?room=<room>&code=<join>` from the load balancer | Disconnects room sockets and clears protected-region/clickable-area/game-room caches. The load balancer only issues this for idle duplicate claims (active rooms are never moved/rebalanced); missing rooms are a safe no-op. |
 
 The real-time HTTPS server also exposes an internal operator endpoint
 `GET /status?pass=<load-balancer status password>` on its Socket.IO port. It

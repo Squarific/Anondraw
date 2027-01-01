@@ -176,12 +176,32 @@ Servers.prototype.getServerFromRoom = function getServerFromRoom(room) {
 	return this.retargetRoom(room);
 };
 
-// Removes the room from all servers and moves it to the least loaded healthy server
-// Returns the server that the room will be moved to, null if not enough servers
+// Moves an empty room to the least loaded healthy server. Rooms with active
+// clients are never moved or closed: keep them on one active server and only
+// remove idle duplicate claims. Returns null if no server can own the room.
 Servers.prototype.retargetRoom = function retargetRoom(room) {
+	var servers = this.getServersFromRoom(room);
+	var activeServers = [];
+	var idleServers = [];
+	for (var k = 0; k < servers.length; k++) {
+		if (servers[k].rooms[room] > 0) activeServers.push(servers[k]);
+		else idleServers.push(servers[k]);
+	}
+
+	if (activeServers.length > 0) {
+		var keep = activeServers[0];
+		for (var a = 1; a < activeServers.length; a++) {
+			var candidate = activeServers[a];
+			if (keep.overloaded && !candidate.overloaded) keep = candidate;
+			else if (keep.overloaded === candidate.overloaded && candidate.load < keep.load) keep = candidate;
+		}
+		console.log("[RETARGET][ACTIVE ROOM KEPT]", room, keep.url);
+		if (idleServers.length > 0) this.sendCloseRoom(idleServers, room);
+		return keep;
+	}
+
 	var target = this.getLeastLoad(false) || this.getLeastLoad(true);
 	if (!target) return null;
-	var servers = this.getServersFromRoom(room);
 
 	var key = servers.indexOf(target);
 	if (key !== -1)
@@ -195,11 +215,19 @@ Servers.prototype.retargetRoom = function retargetRoom(room) {
 
 Servers.prototype.sendCloseRoom = function sendCloseRoom(servers, room) {
 	for (var k = 0; k < servers.length; k++) {
+		if (servers[k].rooms && servers[k].rooms[room] > 0) {
+			console.log("[CLOSEROOM][SKIP ACTIVE]", servers[k].url, room);
+			continue;
+		}
 		this.sendCloseRoomServer(servers[k], room);
 	}
 };
 
 Servers.prototype.sendCloseRoomServer = function sendCloseRoomServer(server, room) {
+	if (server.rooms && server.rooms[room] > 0) {
+		console.log("[CLOSEROOM][SKIP ACTIVE]", server.url, room);
+		return;
+	}
 	// Do not mutate server.url: it is later returned to clients by /getserver.
 	var requestUrl = server.url.indexOf("http") == -1 ? "http://" + server.url : server.url;
 	var parsedUrl = url.parse(requestUrl);
@@ -269,6 +297,10 @@ Servers.prototype.rebalance = function rebalance() {
 		var maxTargetLoad = Math.floor((most.load - least.load) / 2); // Give some wiggle room
 
 		for (var name in most.rooms) {
+			// Never rebalance rooms with active clients. Occupied rooms stay on
+			// their current server until they drain; only empty/reserved rooms
+			// may be relocated.
+			if (most.rooms[name] > 0) continue;
 			if (most.rooms[name] * most.rooms[name] + 50 < maxTargetLoad &&
 				(!currentTargetRoom || most.rooms[name] > most.rooms[currentTargetRoom])) {
 				currentTargetRoom = name;
