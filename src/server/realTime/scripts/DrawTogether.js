@@ -543,6 +543,15 @@ DrawTogether.prototype.inkUsageFromDrawing = function inkUsageFromDrawing (drawi
 	if (drawing && drawing.type === "shape")
 		return this.shapeInkUsage(drawing);
 
+	if (drawing && drawing.type === "gradient") {
+		var gradientBounds = drawing.bounds;
+		if (gradientBounds && typeof gradientBounds.width === "number" && typeof gradientBounds.height === "number" &&
+		    gradientBounds.width > 0 && gradientBounds.height > 0) {
+			return Math.ceil(gradientBounds.width * gradientBounds.height / 25);
+		}
+		return 0;
+	}
+
 	if (drawing && drawing.type === "move") {
 		if (typeof drawing.width === "number" && typeof drawing.height === "number" && drawing.width > 0 && drawing.height > 0)
 			return drawing.width * drawing.height;

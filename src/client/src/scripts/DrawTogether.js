@@ -317,6 +317,11 @@ DrawTogether.prototype.paintToolbarOrder = [
 	"brush",
 	"eraser",
 	"fill",
+	"fill-tolerance",
+	"fill-contiguous",
+	"gradient",
+	"gradient-kind",
+	"gradient-style",
 	"line",
 	"shape",
 	"shape-kind",
@@ -352,6 +357,7 @@ DrawTogether.prototype.paintToolRailOrder = [
 	"brush",
 	"eraser",
 	"fill",
+	"gradient",
 	"line",
 	"shape",
 	"curve",
@@ -373,7 +379,8 @@ DrawTogether.prototype.paintStampToolNames = [
 DrawTogether.prototype.paintToolDescriptions = {
 	brush: "Brush — draw freehand",
 	eraser: "Eraser — remove paint",
-	fill: "Fill bucket — flood fill an area",
+	fill: "Fill bucket — flood fill with optional tolerance and non-contiguous matching",
+	gradient: "Gradient — drag to draw a linear or radial gradient",
 	line: "Line — draw a straight line",
 	shape: "Shape — rectangle, ellipse or polygon (Shift for square/circle)",
 	curve: "Curve — click points to draw a curve",
@@ -1092,6 +1099,7 @@ DrawTogether.prototype.getCursorToolLabel = function getCursorToolLabel(tool) {
 		blend: "Blend",
 		spray: "Spray",
 		fill: "Fill",
+		gradient: "Gradient",
 		line: "Line",
 		shape: "Shape",
 		curve: "Curve",
@@ -1120,6 +1128,7 @@ DrawTogether.prototype.getCursorIcon = function getCursorIcon(tool) {
 		blend: "images/icons/blend.svg",
 		spray: "images/icons/spray.svg",
 		fill: "images/icons/fill.png",
+		gradient: "images/icons/blend.svg",
 		line: "images/icons/line.png",
 		shape: "images/icons/block.png",
 		curve: "images/icons/curve.png",
@@ -1171,7 +1180,7 @@ DrawTogether.prototype.drawPlayerCursor = function drawPlayerCursor(player, curs
 	var dirtyMaxY = y + 20;
 
 	ctx.save();
-	if (["brush", "eraser", "blend", "spray", "line", "shape", "curve", "block", "fill"].indexOf(tool) !== -1) {
+	if (["brush", "eraser", "blend", "spray", "line", "shape", "curve", "block", "fill", "gradient"].indexOf(tool) !== -1) {
 		var radius = Math.max(1, size * zoom / 2);
 		dirtyMinX = Math.min(dirtyMinX, x - radius - 2);
 		dirtyMinY = Math.min(dirtyMinY, y - radius - 2);
@@ -8590,6 +8599,15 @@ DrawTogether.prototype.inkUsageFromDrawing = function inkUsageFromDrawing(drawin
 
 	if (drawing && drawing.type === "shape")
 		return this.shapeInkUsage(drawing);
+
+	if (drawing && drawing.type === "gradient") {
+		var gradientBounds = drawing.bounds;
+		if (gradientBounds && typeof gradientBounds.width === "number" && typeof gradientBounds.height === "number" &&
+			gradientBounds.width > 0 && gradientBounds.height > 0) {
+			return Math.ceil(gradientBounds.width * gradientBounds.height / 25);
+		}
+		return 0;
+	}
 
 	if (drawing && drawing.type === "move") {
 		var width = drawing.width, height = drawing.height;

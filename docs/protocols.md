@@ -559,6 +559,45 @@ Deploy the image server and real-time server before client changes that emit
 `shape` drawings: older real-time servers reject unknown drawing types, and
 older image servers ignore unknown drawing types when saving tiles.
 
+### Gradient drawings and smarter fills
+
+The `gradient` tool emits `type: "gradient"` drawings:
+
+- `gradient`: `"linear"` or `"radial"`;
+- `x1`,`y1`,`x2`,`y2`: world-space gradient vector. Linear uses start/end
+  points; radial uses `(x1,y1)` as the center and the distance to `(x2,y2)` as
+  the radius. Start and end must differ;
+- `bounds`: `{x,y,width,height}` world rectangle receiving the gradient. With
+  an active selection, bounds equal the selection rectangle and the normal
+  `clip` field is also sent. Without a selection, the client snapshots the
+  current viewport rectangle in world coordinates (capped to `4,000,000`
+  world pixels around the viewport center when zoomed far out), so gradients
+  remain finite and deterministic on the infinite canvas;
+- `stops`: `2..8` `[offset, color]` pairs with offset `0..1` and normal CSS
+  color strings (including alpha/transparency). The client defaults to a fade
+  from the current color to transparent, with fade-in and fade-in-out styles,
+  or uses the current gradient stops when the color picker provides them.
+
+The real-time server validates finite coordinates, positive bounds within the
+4,000,000-pixel area limit, gradient kind, stop count/offsets/colors, and
+clones/sorts stops before broadcast. Protected-region/spawn checks use the
+bounds rectangle; ink usage is `ceil(width * height / 25)`. The client and
+image server render the same linear/radial gradient into the bounds rectangle
+with optional selection clipping. Older clients ignore unknown types; deploy
+the image and real-time servers before client changes that emit gradients.
+
+Bucket-fill options are client-side (`fill-tolerance` 0-100% max per-channel
+RGBA distance, default 0, and `fill-contiguous` contiguous vs all matching
+pixels). Tolerance `0` preserves exact-match scanline fills and transparent
+anti-alias fringe handling; higher tolerance matches nearby colors/alpha.
+Non-contiguous fills scan the selection clip when present, otherwise a bounded
+square of at most `FILL_MAX_PIXELS` around the click and mark the result
+potentially truncated. Fills still emit only the resolved `rects`/`pixelCount`
+payload, so existing limits (`500,000` pixels, `20,000` rectangles), ink
+accounting, protected-region checks, undo/redo and image-server rendering stay
+unchanged. Tool/control names are `gradient`, `gradient-kind`,
+`gradient-style`, `fill-tolerance` and `fill-contiguous`.
+
 ### Blend, spray, stamp and formatted text drawings
 
 Vendored Paint.js adds three drawing types plus optional text rotation and

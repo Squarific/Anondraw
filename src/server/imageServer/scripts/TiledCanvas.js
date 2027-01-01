@@ -676,6 +676,72 @@ TiledCanvas.prototype.drawFunctions = {
         }
         tiledCanvas.executeNoRedraw(callback);
     },
+    gradient: function (ctx, drawing, tiledCanvas, callback) {
+        if (!drawing || (drawing.gradient !== "linear" && drawing.gradient !== "radial")) {
+            callback();
+            return;
+        }
+        var bounds = drawing.bounds;
+        if (!bounds || typeof bounds !== "object" || Array.isArray(bounds) ||
+            typeof bounds.x !== "number" || typeof bounds.y !== "number" ||
+            typeof bounds.width !== "number" || typeof bounds.height !== "number" ||
+            !isFinite(bounds.x) || !isFinite(bounds.y) || !isFinite(bounds.width) || !isFinite(bounds.height) ||
+            bounds.width <= 0 || bounds.height <= 0 ||
+            Math.abs(bounds.x) > 1000000000 || Math.abs(bounds.y) > 1000000000 ||
+            bounds.width > MAX_SHAPE_PIXELS || bounds.height > MAX_SHAPE_PIXELS ||
+            bounds.width * bounds.height > MAX_SHAPE_PIXELS) {
+            callback();
+            return;
+        }
+        if (typeof drawing.x1 !== "number" || typeof drawing.y1 !== "number" ||
+            typeof drawing.x2 !== "number" || typeof drawing.y2 !== "number" ||
+            !isFinite(drawing.x1) || !isFinite(drawing.y1) || !isFinite(drawing.x2) || !isFinite(drawing.y2)) {
+            callback();
+            return;
+        }
+        if (!Array.isArray(drawing.stops) || drawing.stops.length < 2 || drawing.stops.length > 8) {
+            callback();
+            return;
+        }
+        var gradient;
+        if (drawing.gradient === "radial") {
+            var radius = Math.sqrt((drawing.x2 - drawing.x1) * (drawing.x2 - drawing.x1) +
+                (drawing.y2 - drawing.y1) * (drawing.y2 - drawing.y1));
+            if (!(radius > 0) || typeof ctx.createRadialGradient !== "function") {
+                callback();
+                return;
+            }
+            gradient = ctx.createRadialGradient(drawing.x1, drawing.y1, 0, drawing.x1, drawing.y1, radius);
+        } else {
+            if ((drawing.x1 === drawing.x2 && drawing.y1 === drawing.y2) || typeof ctx.createLinearGradient !== "function") {
+                callback();
+                return;
+            }
+            gradient = ctx.createLinearGradient(drawing.x1, drawing.y1, drawing.x2, drawing.y2);
+        }
+        var addedStops = 0;
+        for (var k = 0; k < drawing.stops.length; k++) {
+            var stop = drawing.stops[k];
+            if (!Array.isArray(stop) || stop.length < 2) continue;
+            var offset = Number(stop[0]);
+            if (!isFinite(offset)) continue;
+            offset = Math.max(0, Math.min(1, offset));
+            var color = normalizeColor(stop[1]);
+            gradient.addColorStop(offset, color.toRgbString());
+            addedStops++;
+        }
+        if (addedStops < 2) {
+            callback();
+            return;
+        }
+        ctx.save();
+        applyClip(ctx, drawing.clip);
+        ctx.fillStyle = gradient;
+        ctx.fillRect(bounds.x, bounds.y, bounds.width, bounds.height);
+        ctx.restore();
+        tiledCanvas.drawingRegion(bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height, 0);
+        tiledCanvas.executeNoRedraw(callback);
+    },
     fill: function (ctx, drawing, tiledCanvas, callback) {
         var rects = drawing && drawing.rects;
         if (!Array.isArray(rects) || rects.length === 0 || rects.length > MAX_FILL_RECTS) {

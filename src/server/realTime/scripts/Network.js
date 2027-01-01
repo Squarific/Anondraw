@@ -37,7 +37,7 @@ var SPAWN_MIN_REP = 25;
 var REGION_MIN_REP = 30;
 var MODERATE_REGION_MIN_REP = 100;
 
-var DRAWING_TYPES = ["brush", "line", "block", "path", "text", "fill", "move", "image", "blend", "spray", "stamp", "shape"];
+var DRAWING_TYPES = ["brush", "line", "block", "path", "text", "fill", "gradient", "move", "image", "blend", "spray", "stamp", "shape"];
 
 // Ink settings
 var MAX_INK = 200000;
@@ -52,8 +52,10 @@ var MAX_BLEND_DABS = 500;
 var MAX_SPRAY_DABS = 800;
 var MAX_SHAPE_POINTS = 2000;
 var MAX_SHAPE_PIXELS = 4000000;
+var MAX_GRADIENT_STOPS = 8;
+var MAX_GRADIENT_PIXELS = 4000000;
 var IMAGE_IMPORT_MIN_REP = 25;
-var CURSOR_TOOLS = ["brush", "pressure", "eraser", "blend", "spray", "fill", "line", "shape", "curve", "block", "text", "picker", "zoom", "grab", "select", "move", "copy", "importimage", "stamp_ok", "stamp_up", "stamp_down", "stamp_smile"];
+var CURSOR_TOOLS = ["brush", "pressure", "eraser", "blend", "spray", "fill", "gradient", "line", "shape", "curve", "block", "text", "picker", "zoom", "grab", "select", "move", "copy", "importimage", "stamp_ok", "stamp_up", "stamp_down", "stamp_smile"];
 
 // Chat anti-spam settings
 var CHAT_MAX_LENGTH = 1024;
@@ -328,6 +330,51 @@ function getDabDrawingInfo (drawing, mode) {
 	}
 	if (!isFinite(minX)) return { error: "invalid" };
 	return { error: null, minX: minX, minY: minY, maxX: maxX, maxY: maxY };
+}
+
+function getGradientInfo (drawing) {
+	if (!drawing || drawing.type !== "gradient") return { error: "invalid" };
+	if (drawing.gradient !== "linear" && drawing.gradient !== "radial") return { error: "invalid" };
+	if (!isFiniteCoordinate(drawing.x1) || !isFiniteCoordinate(drawing.y1) ||
+	    !isFiniteCoordinate(drawing.x2) || !isFiniteCoordinate(drawing.y2)) return { error: "invalid" };
+	if (drawing.x1 === drawing.x2 && drawing.y1 === drawing.y2) return { error: "invalid" };
+
+	var bounds = drawing.bounds;
+	if (!bounds || typeof bounds !== "object" || Array.isArray(bounds)) return { error: "invalid" };
+	if (!isFiniteCoordinate(bounds.x) || !isFiniteCoordinate(bounds.y)) return { error: "invalid" };
+	if (typeof bounds.width !== "number" || typeof bounds.height !== "number" ||
+	    !isFinite(bounds.width) || !isFinite(bounds.height) || bounds.width <= 0 || bounds.height <= 0) return { error: "invalid" };
+	if (Math.abs(bounds.x + bounds.width) > 1000000000 || Math.abs(bounds.y + bounds.height) > 1000000000) return { error: "invalid" };
+	if (bounds.width > MAX_GRADIENT_PIXELS || bounds.height > MAX_GRADIENT_PIXELS ||
+	    bounds.width * bounds.height > MAX_GRADIENT_PIXELS) return { error: "too_large" };
+
+	if (!Array.isArray(drawing.stops) || drawing.stops.length < 2 || drawing.stops.length > MAX_GRADIENT_STOPS) {
+		return { error: "invalid" };
+	}
+	var stops = [];
+	for (var k = 0; k < drawing.stops.length; k++) {
+		var stop = drawing.stops[k];
+		if (!Array.isArray(stop) || stop.length !== 2) return { error: "invalid" };
+		var offset = stop[0], color = stop[1];
+		if (typeof offset !== "number" || !isFinite(offset) || offset < 0 || offset > 1) return { error: "invalid" };
+		if (!isColorString(color)) return { error: "invalid" };
+		stops.push([offset, color]);
+	}
+	stops.sort(function (a, b) { return a[0] - b[0]; });
+	return {
+		error: null,
+		gradient: drawing.gradient,
+		x1: drawing.x1,
+		y1: drawing.y1,
+		x2: drawing.x2,
+		y2: drawing.y2,
+		bounds: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height },
+		stops: stops,
+		minX: bounds.x,
+		minY: bounds.y,
+		maxX: bounds.x + bounds.width,
+		maxY: bounds.y + bounds.height
+	};
 }
 
 function getShapeInfo (drawing) {
@@ -2664,6 +2711,28 @@ Protocol.prototype.bindIO = function bindIO () {
 				drawing.mode = shapeInfo.mode;
 				drawing.points = shapeInfo.points;
 				drawingBounds = shapeInfo;
+			}
+
+			if (drawing.type === 'gradient') {
+				var gradientInfo = getGradientInfo(drawing);
+				if (gradientInfo.error) {
+					if (gradientInfo.error === "too_large") protocol.informClient(socket, "This gradient is too large.");
+					callback();
+					return;
+				}
+				drawing.gradient = gradientInfo.gradient;
+				drawing.x1 = gradientInfo.x1;
+				drawing.y1 = gradientInfo.y1;
+				drawing.x2 = gradientInfo.x2;
+				drawing.y2 = gradientInfo.y2;
+				drawing.bounds = gradientInfo.bounds;
+				drawing.stops = gradientInfo.stops;
+				drawingBounds = {
+					minX: gradientInfo.minX,
+					minY: gradientInfo.minY,
+					maxX: gradientInfo.maxX,
+					maxY: gradientInfo.maxY
+				};
 			}
 
 			if (drawing.type === 'text') { // TextTool

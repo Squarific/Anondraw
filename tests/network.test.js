@@ -1253,6 +1253,60 @@ test("realtime validates and normalizes shape drawings", function () {
 	assert.ok(messages.some(function (message) { return /too many points/i.test(message); }));
 });
 
+test("realtime validates gradient bounds and stops", function () {
+	const harness = createRealtimeJoinHarness();
+	const added = [];
+	const messages = [];
+	harness.protocol.roomNeedsRegionCheck = function () { return false; };
+	harness.protocol.noteRoomDrawingActivity = function () {};
+	harness.protocol.sendDrawing = function () {};
+	harness.protocol.informClient = function (socket, message) { messages.push(message); };
+	harness.protocol.drawTogether.addDrawing = function (room, drawing, callback) {
+		added.push(drawing);
+		callback();
+	};
+	const socket = harness.connectSocket();
+	socket.room = "main";
+	socket.permissions = {};
+	socket.reputation = 100;
+	socket.ink = 1000;
+
+	let result = "pending";
+	socket.handlers.drawing({
+		type: "gradient",
+		gradient: "linear",
+		x1: 0, y1: 0, x2: 100, y2: 0,
+		bounds: { x: 0, y: 0, width: 200, height: 100 },
+		stops: [[1, "#0000ff"], [0, "#ff0000"]]
+	}, function () { result = "done"; });
+	assert.equal(result, "done");
+	assert.equal(added.length, 1);
+	assert.equal(added[0].type, "gradient");
+	assert.equal(added[0].stops[0][0], 0, "stops are sorted server-side");
+	assert.deepEqual(JSON.parse(JSON.stringify(added[0].bounds)), { x: 0, y: 0, width: 200, height: 100 });
+
+	added.length = 0;
+	socket.handlers.drawing({
+		type: "gradient",
+		gradient: "radial",
+		x1: 0, y1: 0, x2: 0, y2: 0,
+		bounds: { x: 0, y: 0, width: 100, height: 100 },
+		stops: [[0, "#ff0000"], [1, "#0000ff"]]
+	}, function () {});
+	assert.equal(added.length, 0);
+
+	messages.length = 0;
+	socket.handlers.drawing({
+		type: "gradient",
+		gradient: "linear",
+		x1: 0, y1: 0, x2: 10, y2: 0,
+		bounds: { x: 0, y: 0, width: 3000, height: 3000 },
+		stops: [[0, "#ff0000"], [1, "#0000ff"]]
+	}, function () {});
+	assert.equal(added.length, 0);
+	assert.ok(messages.some(function (message) { return /too large/i.test(message); }));
+});
+
 test("scheduleRoomCleanup can be cancelled when a socket joins", async function () {
 	const { Protocol } = loadNetwork();
 	const protocol = Object.create(Protocol.prototype);
