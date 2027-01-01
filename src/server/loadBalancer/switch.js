@@ -385,12 +385,17 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
+		var handoffObservability = (typeof servers.getObservability === "function")
+			? servers.getObservability()
+			: { metrics: {}, recentEvents: [] };
 		sendJson(res, 200, {
 			servers: servers.servers,
 			metrics: {
 				at: Date.now(),
 				placement: placementMetricsSnapshot(),
-				entitlements: playerEntitlements.getMetrics()
+				entitlements: playerEntitlements.getMetrics(),
+				handoff: handoffObservability.metrics || {},
+				recentEvents: handoffObservability.recentEvents || []
 			}
 		});
 		return;

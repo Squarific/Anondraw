@@ -8739,6 +8739,12 @@ DrawTogether.prototype.createAccountWindow = function createAccountWindow() {
 					this.closeAccountWindow();
 					this.openAnalyticsWindow();
 				}.bind(this));
+
+				var observabilityButton = formContainer.appendChild(this.createDialogActionButton("Server status", "drawtogether-button"));
+				observabilityButton.addEventListener("click", function () {
+					this.closeAccountWindow();
+					this.openObservabilityWindow();
+				}.bind(this));
 			}
 
 			var logoutButton = formContainer.appendChild(this.createDialogActionButton("Logout", "drawtogether-button drawtogether-logout-button"));
@@ -9748,6 +9754,411 @@ DrawTogether.prototype.openAnalyticsWindow = function openAnalyticsWindow() {
 				return;
 			}
 			renderData(data);
+			setStatus("", false);
+		});
+	}
+
+	refreshButton.addEventListener("click", load);
+	load();
+};
+
+DrawTogether.prototype.openObservabilityWindow = function openObservabilityWindow() {
+	var self = this;
+	if (!this.account.isAdmin()) {
+		this.warnUser("Admin only.");
+		return;
+	}
+
+	var existing = this.gui.container.querySelector(".observability-window");
+	if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+	var windowDom = this.gui.createWindow({ title: "Server status" });
+	windowDom.classList.add("observability-window");
+	var content = windowDom.appendChild(document.createElement("div"));
+	content.className = "content observability-content";
+
+	var toolbar = content.appendChild(document.createElement("div"));
+	toolbar.className = "observability-toolbar";
+	var refreshButton = toolbar.appendChild(document.createElement("button"));
+	refreshButton.type = "button";
+	refreshButton.className = "drawtogether-button observability-refresh";
+	refreshButton.textContent = "Refresh status";
+	var updatedLabel = toolbar.appendChild(document.createElement("span"));
+	updatedLabel.className = "observability-updated";
+
+	var status = content.appendChild(document.createElement("div"));
+	status.className = "observability-status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
+
+	var body = content.appendChild(document.createElement("div"));
+	body.className = "observability-body";
+
+	function setStatus(message, isError) {
+		status.textContent = message || "";
+		status.className = "observability-status" + (isError ? " error" : "");
+	}
+
+	function formatDuration(ms) {
+		var value = Number(ms);
+		if (!isFinite(value) || value <= 0) return "0ms";
+		if (value < 1000) return Math.round(value) + "ms";
+		var seconds = Math.floor(value / 1000);
+		if (seconds < 60) return seconds + "s";
+		var minutes = Math.floor(seconds / 60);
+		if (minutes < 60) return minutes + "m " + (seconds % 60) + "s";
+		var hours = Math.floor(minutes / 60);
+		if (hours < 24) return hours + "h " + (minutes % 60) + "m";
+		return Math.floor(hours / 24) + "d " + (hours % 24) + "h";
+	}
+
+	function formatBytes(bytes) {
+		var value = Number(bytes);
+		if (!isFinite(value) || value <= 0) return "0 B";
+		if (value < 1024) return Math.round(value) + " B";
+		if (value < 1024 * 1024) return (value / 1024).toFixed(1) + " KB";
+		if (value < 1024 * 1024 * 1024) return (value / 1024 / 1024).toFixed(1) + " MB";
+		return (value / 1024 / 1024 / 1024).toFixed(1) + " GB";
+	}
+
+	function formatValue(value) {
+		if (value === true) return "Yes";
+		if (value === false) return "No";
+		if (value === null || value === undefined || value === "") return "-";
+		return String(value);
+	}
+
+	function createBadge(ok, okText, badText) {
+		var badge = document.createElement("span");
+		badge.className = "observability-badge " + (ok ? "ok" : "degraded");
+		badge.textContent = ok ? (okText || "OK") : (badText || "Degraded");
+		return badge;
+	}
+
+	function createSection(title) {
+		var section = body.appendChild(document.createElement("section"));
+		section.className = "observability-section";
+		var heading = section.appendChild(document.createElement("h3"));
+		heading.textContent = title;
+		return section;
+	}
+
+	function createStats(section, entries) {
+		var wrap = section.appendChild(document.createElement("div"));
+		wrap.className = "observability-stats";
+		for (var k = 0; k < entries.length; k++) {
+			var card = wrap.appendChild(document.createElement("div"));
+			card.className = "observability-stat";
+			var value = card.appendChild(document.createElement("strong"));
+			value.textContent = formatValue(entries[k][1]);
+			var label = card.appendChild(document.createElement("span"));
+			label.textContent = entries[k][0];
+		}
+	}
+
+	function createGrid(container, pairs) {
+		var grid = container.appendChild(document.createElement("div"));
+		grid.className = "observability-grid";
+		for (var k = 0; k < pairs.length; k++) {
+			var label = grid.appendChild(document.createElement("span"));
+			label.className = "observability-label";
+			label.textContent = pairs[k][0];
+			var value = grid.appendChild(document.createElement("span"));
+			value.className = "observability-value";
+			value.textContent = formatValue(pairs[k][1]);
+		}
+		return grid;
+	}
+
+	function createTable(section, headers, rows) {
+		if (!rows.length) {
+			var empty = section.appendChild(document.createElement("p"));
+			empty.className = "observability-empty";
+			empty.textContent = "No data reported.";
+			return;
+		}
+		var table = section.appendChild(document.createElement("table"));
+		table.className = "observability-table";
+		var head = table.appendChild(document.createElement("thead"));
+		var headRow = head.appendChild(document.createElement("tr"));
+		for (var h = 0; h < headers.length; h++) {
+			var th = headRow.appendChild(document.createElement("th"));
+			th.textContent = headers[h];
+		}
+		var tbody = table.appendChild(document.createElement("tbody"));
+		for (var k = 0; k < rows.length; k++) {
+			var row = tbody.appendChild(document.createElement("tr"));
+			for (var c = 0; c < rows[k].length; c++) {
+				var cell = row.appendChild(document.createElement("td"));
+				cell.textContent = formatValue(rows[k][c]);
+			}
+		}
+	}
+
+	function roomListText(rooms) {
+		var names = Object.keys(rooms || {});
+		if (!names.length) return "No rooms";
+		names.sort();
+		return names.map(function (name) { return name + " (" + rooms[name] + ")"; }).join(", ");
+	}
+
+	function renderServiceSummary(services) {
+		var section = createSection("Services");
+		var player = services.playerServer || {};
+		var lb = services.loadBalancer || {};
+		var rt = services.realtime || {};
+		var image = services.imageServer || {};
+		var rows = [
+			["Player server", player.ok ? "OK" : "Degraded", "-", "Sessions: " + (player.onlineSessions || 0) + ", accounts: " + (player.onlineAccounts || 0)],
+			["Load balancer", lb.ok ? "OK" : "Degraded", lb.ok ? formatDuration(lb.latencyMs) : formatValue(lb.error), lb.ok && lb.data ? String((lb.data.servers || []).length) + " registered server(s)" : formatValue(lb.error)],
+			["Realtime", rt.ok ? "OK" : "Degraded", formatDuration(rt.latencyMs), rt.ok ? String(rt.healthyServers) + "/" + String((rt.servers || []).length) + " server(s) healthy" : formatValue(rt.error)],
+			["Image server", image.ok ? "OK" : "Degraded", image.ok ? formatDuration(image.latencyMs) : formatValue(image.error), image.ok && image.data ? formatBytes(image.data.chunkCache && image.data.chunkCache.bytes) + " cached" : formatValue(image.error)]
+		];
+		createTable(section, ["Service", "Status", "Latency", "Summary"], rows);
+	}
+
+	function renderLoadBalancer(lb) {
+		var section = createSection("Load balancer");
+		if (!lb || !lb.ok || !lb.data) {
+			var error = section.appendChild(document.createElement("p"));
+			error.className = "observability-empty";
+			error.textContent = lb && lb.error ? "Load balancer unavailable: " + lb.error : "Load balancer unavailable.";
+			return;
+		}
+		var data = lb.data;
+		createStats(section, [
+			["Registered servers", (data.servers || []).length],
+			["Stale registrations", data.staleRegistrations || 0],
+			["Placement requests", data.metrics.placement.requests],
+			["Capacity bypass allowed", data.metrics.placement.capacityBypassAllowed]
+		]);
+
+		var serverRows = (data.servers || []).map(function (server) {
+			return [
+				server.url,
+				server.players,
+				server.roomCount,
+				server.load,
+				server.overloaded ? "Yes" : "No",
+				server.stale ? "Stale" : formatDuration(server.lastHeartbeatAgeMs)
+			];
+		});
+		createTable(section, ["Server", "Players", "Rooms", "Load", "Overloaded", "Heartbeat"], serverRows);
+
+		var roomSection = section.appendChild(document.createElement("div"));
+		roomSection.className = "observability-subsection";
+		var roomHeading = roomSection.appendChild(document.createElement("h4"));
+		roomHeading.textContent = "Room placement";
+		for (var s = 0; s < (data.servers || []).length; s++) {
+			var server = data.servers[s];
+			var serverRow = roomSection.appendChild(document.createElement("div"));
+			serverRow.className = "observability-server";
+			var serverHead = serverRow.appendChild(document.createElement("strong"));
+			serverHead.textContent = server.url;
+			var roomText = serverRow.appendChild(document.createElement("div"));
+			roomText.className = "observability-rooms";
+			roomText.textContent = roomListText(server.rooms);
+		}
+		if (!(data.servers || []).length) {
+			var none = roomSection.appendChild(document.createElement("p"));
+			none.className = "observability-empty";
+			none.textContent = "No realtime servers registered.";
+		}
+
+		var metricsSection = section.appendChild(document.createElement("div"));
+		metricsSection.className = "observability-subsection";
+		var metricsHeading = metricsSection.appendChild(document.createElement("h4"));
+		metricsHeading.textContent = "Placement and entitlement metrics";
+		createGrid(metricsSection, [
+			["Placement requests", data.metrics.placement.requests],
+			["Below soft cap allowed", data.metrics.placement.belowSoftAllowed],
+			["Entitlement checks", data.metrics.placement.entitlementChecks],
+			["Premium allowed", data.metrics.placement.premiumAllowed],
+			["Bypass allowed", data.metrics.placement.capacityBypassAllowed],
+			["Room full rejected", data.metrics.placement.roomFullRejected],
+			["Entitlement unavailable", data.metrics.placement.entitlementUnavailable],
+			["Entitlement cache hits", data.metrics.entitlements.cacheHits],
+			["Entitlement cache misses", data.metrics.entitlements.cacheMisses],
+			["Entitlement upstream requests", data.metrics.entitlements.upstreamRequests],
+			["Entitlement upstream errors", data.metrics.entitlements.upstreamErrors],
+			["Entitlement cache entries", data.metrics.entitlements.cacheEntries]
+		]);
+
+		var handoffSection = section.appendChild(document.createElement("div"));
+		handoffSection.className = "observability-subsection";
+		var handoffHeading = handoffSection.appendChild(document.createElement("h4"));
+		handoffHeading.textContent = "Rebalance and handoff";
+		createGrid(handoffSection, [
+			["Rebalance checks", data.metrics.handoff.rebalanceChecks],
+			["Rebalances triggered", data.metrics.handoff.rebalancesTriggered],
+			["Active rooms skipped", data.metrics.handoff.activeRoomsSkipped],
+			["Empty rooms moved", data.metrics.handoff.emptyRoomsRetargeted],
+			["Active rooms kept", data.metrics.handoff.activeRoomKeeps],
+			["Active close-room skips", data.metrics.handoff.closeRoomActiveSkips],
+			["Close-room requests", data.metrics.handoff.closeRoomRequests],
+			["Close-room successes", data.metrics.handoff.closeRoomSuccesses],
+			["Close-room errors", data.metrics.handoff.closeRoomErrors]
+		]);
+
+		var eventsSection = section.appendChild(document.createElement("div"));
+		eventsSection.className = "observability-subsection";
+		var eventsHeading = eventsSection.appendChild(document.createElement("h4"));
+		eventsHeading.textContent = "Recent events";
+		var events = data.recentEvents || [];
+		if (!events.length) {
+			var noEvents = eventsSection.appendChild(document.createElement("p"));
+			noEvents.className = "observability-empty";
+			noEvents.textContent = "No recent events.";
+		} else {
+			var eventList = eventsSection.appendChild(document.createElement("ul"));
+			eventList.className = "observability-events";
+			for (var e = events.length - 1; e >= 0; e--) {
+				var item = eventList.appendChild(document.createElement("li"));
+				var eventTime = events[e].at ? new Date(events[e].at).toISOString().slice(11, 19) : "--:--:--";
+				item.textContent = eventTime + " [" + events[e].type + "] " + events[e].message;
+			}
+		}
+	}
+
+	function renderRealtime(realtime) {
+		var section = createSection("Realtime");
+		if (!realtime || !realtime.ok) {
+			var error = section.appendChild(document.createElement("p"));
+			error.className = "observability-empty";
+			error.textContent = realtime && realtime.error ? "Realtime degraded: " + realtime.error : "Realtime unavailable.";
+			if (!realtime || !(realtime.servers || []).length) return;
+		}
+		var servers = (realtime && realtime.servers) || [];
+		if (!servers.length) {
+			var empty = section.appendChild(document.createElement("p"));
+			empty.className = "observability-empty";
+			empty.textContent = "No realtime servers reported.";
+			return;
+		}
+		for (var k = 0; k < servers.length; k++) {
+			(function (server) {
+				var card = section.appendChild(document.createElement("div"));
+				card.className = "observability-server-card";
+				var header = card.appendChild(document.createElement("div"));
+				header.className = "observability-card-header";
+				var title = header.appendChild(document.createElement("strong"));
+				title.textContent = server.url;
+				header.appendChild(createBadge(server.ok, "OK", "Unreachable"));
+				if (!server.ok) {
+					var errorText = card.appendChild(document.createElement("p"));
+					errorText.className = "observability-empty";
+					errorText.textContent = server.error || "Realtime status unavailable.";
+					return;
+				}
+				var metrics = server.metrics || {};
+				var overload = metrics.overload || {};
+				var lag = metrics.eventLoopLagMs || {};
+				var memory = metrics.memoryMB || {};
+				var entitlements = metrics.entitlements || {};
+				var cleanup = metrics.roomCleanup || {};
+				createStats(card, [
+					["Active sockets", metrics.activeSockets],
+					["Active rooms", metrics.activeRooms],
+					["Uptime", formatDuration(metrics.uptimeMs)],
+					["Event loop avg", String(lag.avg || 0) + "ms"]
+				]);
+				createGrid(card, [
+					["Overload active", overload.active],
+					["Overload reason", overload.reason || "-"],
+					["Room limit", overload.roomLimit],
+					["Normal room limit", overload.normalRoomLimit],
+					["Overload activations", overload.activations],
+					["Rejected joins", overload.rejectedJoins],
+					["Event loop lag last", String(lag.last || 0) + "ms"],
+					["Event loop lag max", String(lag.max || 0) + "ms"],
+					["Memory RSS", String(memory.rss || 0) + "MB"],
+					["Memory heap used", String(memory.heapUsed || 0) + "MB"],
+					["Entitlement checks", entitlements.checks],
+					["Entitlement failures", entitlements.failures],
+					["Bypass grants", entitlements.capacityBypassGrants],
+					["Bypass join allows", entitlements.capacityBypassJoinAllows],
+					["Bypass current", entitlements.capacityBypassCurrent],
+					["Room cleanup errors", cleanup.errors],
+					["Connections total", metrics.connectionsTotal],
+					["Disconnections total", metrics.disconnectionsTotal]
+				]);
+			})(servers[k]);
+		}
+	}
+
+	function renderImageServer(image) {
+		var section = createSection("Image server");
+		if (!image || !image.ok || !image.data) {
+			var error = section.appendChild(document.createElement("p"));
+			error.className = "observability-empty";
+			error.textContent = image && image.error ? "Image server unavailable: " + image.error : "Image server unavailable.";
+			return;
+		}
+		var cache = image.data.chunkCache || {};
+		createStats(section, [
+			["Cache entries", cache.entries],
+			["Cache size", formatBytes(cache.bytes)],
+			["Cache hits", cache.hits],
+			["Cache misses", cache.misses]
+		]);
+		createGrid(section, [
+			["Cache max size", formatBytes(cache.maxBytes)],
+			["Cache max entry", formatBytes(cache.maxEntryBytes)],
+			["Cache evictions", cache.evictions],
+			["Cache invalidations", cache.invalidations],
+			["Uptime", formatDuration(image.data.uptimeMs)]
+		]);
+	}
+
+	function renderPlayerServer(player) {
+		var section = createSection("Player server");
+		player = player || {};
+		createStats(section, [
+			["Online sessions", player.onlineSessions || 0],
+			["Online accounts", player.onlineAccounts || 0],
+			["Uptime", formatDuration(player.uptimeMs)],
+			["Memory RSS", String((player.memoryMB && player.memoryMB.rss) || 0) + "MB"]
+		]);
+		createGrid(section, [
+			["Heap used", String((player.memoryMB && player.memoryMB.heapUsed) || 0) + "MB"],
+			["Heap total", String((player.memoryMB && player.memoryMB.heapTotal) || 0) + "MB"],
+			["External", String((player.memoryMB && player.memoryMB.external) || 0) + "MB"]
+		]);
+	}
+
+	function renderData(snapshot) {
+		body.textContent = "";
+		var services = snapshot.services || {};
+		var overview = createSection("Overview");
+		var header = overview.appendChild(document.createElement("div"));
+		header.className = "observability-overall";
+		var overallLabel = header.appendChild(document.createElement("strong"));
+		overallLabel.textContent = "Overall status";
+		header.appendChild(createBadge(snapshot.overall === "ok", "Healthy", "Degraded"));
+		var degraded = snapshot.degradedServices || [];
+		if (degraded.length) {
+			var degradedText = overview.appendChild(document.createElement("p"));
+			degradedText.className = "observability-empty";
+			degradedText.textContent = "Degraded services: " + degraded.join(", ");
+		}
+		renderServiceSummary(services);
+		renderLoadBalancer(services.loadBalancer);
+		renderRealtime(services.realtime);
+		renderImageServer(services.imageServer);
+		renderPlayerServer(services.playerServer);
+		updatedLabel.textContent = snapshot.generatedAt ? "Updated " + new Date(snapshot.generatedAt).toISOString().slice(11, 19) : "";
+	}
+
+	function load() {
+		setStatus("Loading server status...", false);
+		refreshButton.disabled = true;
+		self.account.getAdminObservability(function (err, data) {
+			refreshButton.disabled = false;
+			if (err || !data || data.error) {
+				setStatus(err || (data && data.error) || "Could not load server status.", true);
+				return;
+			}
+			renderData(data.snapshot || {});
 			setStatus("", false);
 		});
 	}

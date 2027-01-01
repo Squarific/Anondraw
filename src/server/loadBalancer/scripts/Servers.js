@@ -36,9 +36,46 @@ function randomString(length) {
 function Servers(code) {
 	this.code = code;
 	this.servers = [];
+	this.observability = {
+		rebalanceChecks: 0,
+		rebalancesTriggered: 0,
+		activeRoomsSkipped: 0,
+		emptyRoomsRetargeted: 0,
+		activeRoomKeeps: 0,
+		closeRoomActiveSkips: 0,
+		closeRoomRequests: 0,
+		closeRoomSuccesses: 0,
+		closeRoomErrors: 0
+	};
+	this.recentEvents = [];
 	setInterval(this.clean.bind(this), TIMEOUT);
 	setInterval(this.rebalance.bind(this), CHECK_REBALANCE_EVERY);
 }
+
+Servers.prototype.recordEvent = function recordEvent(type, message) {
+	if (!this.recentEvents) this.recentEvents = [];
+	this.recentEvents.push({
+		at: Date.now(),
+		type: String(type || "").slice(0, 40),
+		message: String(message || "").slice(0, 240)
+	});
+	if (this.recentEvents.length > 50) this.recentEvents.shift();
+};
+
+Servers.prototype.getObservability = function getObservability() {
+	var metrics = {};
+	if (this.observability) {
+		for (var key in this.observability) {
+			if (Object.prototype.hasOwnProperty.call(this.observability, key)) {
+				metrics[key] = this.observability[key];
+			}
+		}
+	}
+	return {
+		metrics: metrics,
+		recentEvents: (this.recentEvents || []).slice()
+	};
+};
 
 Servers.prototype.getRooms = function getRooms() {
 	var rooms = {};
@@ -195,6 +232,8 @@ Servers.prototype.retargetRoom = function retargetRoom(room) {
 			if (keep.overloaded && !candidate.overloaded) keep = candidate;
 			else if (keep.overloaded === candidate.overloaded && candidate.load < keep.load) keep = candidate;
 		}
+		if (this.observability) this.observability.activeRoomKeeps++;
+		this.recordEvent("handoff", "Kept active room " + room + " on " + keep.url);
 		console.log("[RETARGET][ACTIVE ROOM KEPT]", room, keep.url);
 		if (idleServers.length > 0) this.sendCloseRoom(idleServers, room);
 		return keep;
@@ -210,12 +249,16 @@ Servers.prototype.retargetRoom = function retargetRoom(room) {
 	this.sendCloseRoom(servers, room);
 	target.rooms[room] = 0;
 	if (target.activity) delete target.activity[room];
+	if (this.observability) this.observability.emptyRoomsRetargeted++;
+	this.recordEvent("rebalance", "Moved empty room " + room + " to " + target.url);
 	return target;
 };
 
 Servers.prototype.sendCloseRoom = function sendCloseRoom(servers, room) {
 	for (var k = 0; k < servers.length; k++) {
 		if (servers[k].rooms && servers[k].rooms[room] > 0) {
+			if (this.observability) this.observability.closeRoomActiveSkips++;
+			this.recordEvent("handoff", "Skipped closing active room " + room + " on " + servers[k].url);
 			console.log("[CLOSEROOM][SKIP ACTIVE]", servers[k].url, room);
 			continue;
 		}
@@ -225,13 +268,17 @@ Servers.prototype.sendCloseRoom = function sendCloseRoom(servers, room) {
 
 Servers.prototype.sendCloseRoomServer = function sendCloseRoomServer(server, room) {
 	if (server.rooms && server.rooms[room] > 0) {
+		if (this.observability) this.observability.closeRoomActiveSkips++;
+		this.recordEvent("handoff", "Skipped closing active room " + room + " on " + server.url);
 		console.log("[CLOSEROOM][SKIP ACTIVE]", server.url, room);
 		return;
 	}
 	// Do not mutate server.url: it is later returned to clients by /getserver.
 	var requestUrl = server.url.indexOf("http") == -1 ? "http://" + server.url : server.url;
 	var parsedUrl = url.parse(requestUrl);
+	if (this.observability) this.observability.closeRoomRequests++;
 
+	var self = this;
 	var req = https.request({
 		hostname: parsedUrl.hostname,
 		port: parsedUrl.port,
@@ -253,14 +300,20 @@ Servers.prototype.sendCloseRoomServer = function sendCloseRoomServer(server, roo
 			}
 
 			if (data.error) {
+				if (self.observability) self.observability.closeRoomErrors++;
+				self.recordEvent("closeroom-error", "Close room failed on " + server.url + ": " + data.error);
 				console.log("[CLOSEROOM][SERVER ERROR]", data.error);
 				return;
 			}
 
+			if (self.observability) self.observability.closeRoomSuccesses++;
+			self.recordEvent("closeroom", "Closed room " + room + " on " + server.url);
 			console.log("[CLOSEROOM] " + server.url + " was made to close room " + room);
 		});
 	});
 	req.on("error", function (e) {
+		if (self.observability) self.observability.closeRoomErrors++;
+		self.recordEvent("closeroom-error", "Close room request failed on " + server.url + ": " + e.message);
 		console.log("[CLOSEROOM][REQUEST ERROR]", server.url, room, e.message);
 	});
 	req.end();
@@ -274,6 +327,7 @@ Servers.prototype.sendCloseRoomServer = function sendCloseRoomServer(server, roo
 Servers.prototype.clean = function clean() {
 	for (var k = 0; k < this.servers.length; k++) {
 		if (Date.now() - this.servers[k].lastUpdate > TIMEOUT) {
+			this.recordEvent("server-expired", "Removed expired server " + this.servers[k].url);
 			this.servers.splice(k, 1);
 			k--;
 		}
@@ -281,6 +335,7 @@ Servers.prototype.clean = function clean() {
 };
 
 Servers.prototype.rebalance = function rebalance() {
+	if (this.observability) this.observability.rebalanceChecks++;
 	var least = this.getLeastLoad();
 	var most = this.getMostLoad();
 
@@ -290,6 +345,7 @@ Servers.prototype.rebalance = function rebalance() {
 	// If the load of the most loaded server is bigger
 	// than twice the least one, we should rebalance
 	if (most.load > least.load + REBALANCE_LOAD) {
+		if (this.observability) this.observability.rebalancesTriggered++;
 		// Find the room on the most loaded with the biggest load such that
 		// placing it on the least loaded does not make the least loaded
 		// the most loaded
@@ -300,7 +356,10 @@ Servers.prototype.rebalance = function rebalance() {
 			// Never rebalance rooms with active clients. Occupied rooms stay on
 			// their current server until they drain; only empty/reserved rooms
 			// may be relocated.
-			if (most.rooms[name] > 0) continue;
+			if (most.rooms[name] > 0) {
+				if (this.observability) this.observability.activeRoomsSkipped++;
+				continue;
+			}
 			if (most.rooms[name] * most.rooms[name] + 50 < maxTargetLoad &&
 				(!currentTargetRoom || most.rooms[name] > most.rooms[currentTargetRoom])) {
 				currentTargetRoom = name;
@@ -393,6 +452,7 @@ Servers.prototype.add = function add(url) {
 		load: 0,
 		overloaded: false
 	});
+	this.recordEvent("server-registered", "Registered server " + url);
 
 	return id;
 };

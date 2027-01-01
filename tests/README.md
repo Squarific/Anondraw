@@ -129,6 +129,10 @@ checks:
   batch aggregation, player database upserts/summary reads, client queueing,
   DNT/GPC opt-out and conversion deduplication, share/first-drawing tracking,
   admin analytics API/window wiring and migration/schema documentation.
+- `admin-observability.test.js`: admin-only observability aggregation across
+  load balancer, realtime, image and player status endpoints, secret/session
+  redaction, degraded/partial-failure handling, service metrics, recent event
+  sanitization and client/admin dashboard wiring.
 - `trust-pages.test.js`: privacy policy, terms of use and community rules
   metadata/copy, required disclosures, prerender outputs, footer links, routes
   and sitemap entries.

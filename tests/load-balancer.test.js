@@ -292,6 +292,17 @@ test("rebalancing only moves empty rooms and never closes active rooms", functio
 	servers.sendCloseRoom([servers.getServer("id", busyId)], "main");
 	assert.equal(closeServerCalls, 0);
 	assert.equal(servers.getServer("id", busyId).rooms.main, 20);
+
+	const observability = servers.getObservability();
+	assert.equal(observability.metrics.rebalanceChecks, 2);
+	assert.equal(observability.metrics.rebalancesTriggered, 2);
+	assert.equal(observability.metrics.activeRoomsSkipped, 2);
+	assert.equal(observability.metrics.emptyRoomsRetargeted, 1);
+	assert.equal(observability.metrics.activeRoomKeeps, 2);
+	assert.equal(observability.metrics.closeRoomActiveSkips, 1);
+	assert.equal(observability.metrics.closeRoomRequests, 2);
+	assert.ok(observability.recentEvents.some(function (event) { return event.type === "rebalance"; }));
+	assert.ok(observability.recentEvents.some(function (event) { return event.type === "handoff"; }));
 });
 
 test("load balancer ignores client capacity overrides and returns structured errors", function () {

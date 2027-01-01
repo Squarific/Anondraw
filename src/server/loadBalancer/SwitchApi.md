@@ -149,9 +149,16 @@ while one request is in flight and send the latest snapshot afterward.
   "cacheHits", "cacheMisses", "coalesced", "upstreamRequests",
   "upstreamSuccesses", "upstreamErrors", "invalidSessions", "queueFullErrors",
   "cacheEntries", "pendingEntries", "maxEntries", "ttlMs", "invalidTtlMs",
-  "timeoutMs"}}}`. Operator-only internal status; the placement counters track
-  `/getserver` outcomes and the entitlement counters track the bounded
-  player-server cache.
+  "timeoutMs"}, "handoff": {"rebalanceChecks", "rebalancesTriggered",
+  "activeRoomsSkipped", "emptyRoomsRetargeted", "activeRoomKeeps",
+  "closeRoomActiveSkips", "closeRoomRequests", "closeRoomSuccesses",
+  "closeRoomErrors"}, "recentEvents": [{"at", "type", "message"}]}}`.
+  Operator-only internal status; the placement counters track `/getserver`
+  outcomes, the entitlement counters track the bounded player-server cache, and
+  the handoff counters/events track rebalancing and close-room outcomes. The
+  player server's admin-only `GET /adminobservability?uKey=...` aggregates this
+  with realtime, image-server and player health into a sanitized read-only
+  snapshot.
 - `GET /closeroom?room=ROOM&code=JOINKEY` -> sent by the load balancer to a
   real-time server to disconnect an idle duplicate room claim and clear its
   in-memory caches. Active rooms (reported player count > 0) are never moved,

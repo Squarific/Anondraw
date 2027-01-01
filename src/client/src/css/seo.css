@@ -942,6 +942,197 @@
 	font-size: 0.88rem;
 }
 
+.observability-content {
+	min-width: min(52rem, 92vw);
+	max-height: 76vh;
+	overflow-y: auto;
+}
+
+.observability-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.6rem;
+	margin-bottom: 0.5rem;
+}
+
+.observability-updated {
+	color: #526475;
+	font-size: 0.82rem;
+}
+
+.observability-status {
+	min-height: 1.2em;
+	margin-bottom: 0.6rem;
+	color: #36495b;
+	font-size: 0.9rem;
+}
+
+.observability-status.error {
+	color: #8a2f2f;
+}
+
+.observability-overall,
+.observability-card-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.55rem;
+}
+
+.observability-overall {
+	margin-bottom: 0.4rem;
+}
+
+.observability-badge {
+	display: inline-block;
+	padding: 0.12rem 0.45rem;
+	border-radius: 999px;
+	font-size: 0.76rem;
+	font-weight: 600;
+}
+
+.observability-badge.ok {
+	background: #e3f4ea;
+	color: #1f6b42;
+}
+
+.observability-badge.degraded {
+	background: #fbe7e5;
+	color: #8a2f2f;
+}
+
+.observability-section {
+	margin-bottom: 1.15rem;
+}
+
+.observability-section h3 {
+	margin: 0 0 0.45rem;
+	color: #1f2a35;
+	font-size: 0.98rem;
+}
+
+.observability-section h4 {
+	margin: 0.7rem 0 0.35rem;
+	color: #36495b;
+	font-size: 0.88rem;
+}
+
+.observability-stats {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.55rem;
+	margin-bottom: 0.65rem;
+}
+
+.observability-stat {
+	display: flex;
+	flex-direction: column;
+	min-width: 7rem;
+	padding: 0.5rem 0.7rem;
+	border: 1px solid #c7d3dd;
+	border-radius: 0.5rem;
+	background: #ffffff;
+}
+
+.observability-stat strong {
+	color: #1f2a35;
+	font-size: 1.25rem;
+}
+
+.observability-stat span {
+	color: #526475;
+	font-size: 0.8rem;
+}
+
+.observability-grid {
+	display: grid;
+	grid-template-columns: minmax(10rem, 1fr) minmax(0, 1.5fr);
+	gap: 0.22rem 0.75rem;
+	font-size: 0.85rem;
+}
+
+.observability-label {
+	color: #526475;
+}
+
+.observability-value {
+	color: #1f2a35;
+	overflow-wrap: anywhere;
+}
+
+.observability-table {
+	width: 100%;
+	border-collapse: collapse;
+	margin-bottom: 0.5rem;
+	font-size: 0.84rem;
+}
+
+.observability-table th,
+.observability-table td {
+	padding: 0.3rem 0.45rem;
+	border-bottom: 1px solid #e3ebf1;
+	text-align: left;
+	vertical-align: top;
+}
+
+.observability-table th {
+	color: #526475;
+	font-weight: 600;
+}
+
+.observability-server-card {
+	margin-bottom: 0.65rem;
+	padding: 0.65rem 0.75rem;
+	border: 1px solid #c7d3dd;
+	border-radius: 0.55rem;
+	background: #ffffff;
+}
+
+.observability-server {
+	margin-bottom: 0.35rem;
+	padding: 0.4rem 0.55rem;
+	border: 1px solid #e3ebf1;
+	border-radius: 0.4rem;
+	background: #ffffff;
+	font-size: 0.84rem;
+}
+
+.observability-rooms {
+	margin-top: 0.2rem;
+	color: #526475;
+	overflow-wrap: anywhere;
+}
+
+.observability-events {
+	margin: 0;
+	padding-left: 1.1rem;
+	color: #36495b;
+	font-size: 0.83rem;
+}
+
+.observability-events li {
+	margin-bottom: 0.18rem;
+	overflow-wrap: anywhere;
+}
+
+.observability-empty {
+	margin: 0.25rem 0;
+	color: #526475;
+	font-size: 0.86rem;
+}
+
+@media (max-width: 640px) {
+	.observability-grid {
+		grid-template-columns: 1fr;
+	}
+
+	.observability-label {
+		margin-top: 0.25rem;
+		font-size: 0.78rem;
+	}
+}
+
 .seo-contest-meta {
 	margin: 0.75rem 0 0;
 	color: #526475;

@@ -83,6 +83,7 @@ var emoteValidation = require("../../common/customEmote.js");
 var SeoPages = require("./scripts/SeoPages.js");
 var Analytics = require("./scripts/Analytics.js");
 var Feedback = require("./scripts/Feedback.js");
+var AdminObservability = require("./scripts/AdminObservability.js");
 
 var EMPTY_PASS_HASH = crypto.createHash("sha256").update("").digest("base64");
 
@@ -91,6 +92,10 @@ var messageDatabase = new MessageDatabase(database);
 var contestManager = new ContestManager(database);
 contestManager.start(60 * 1000);
 var sessions = new Sessions();
+var adminObservability = new AdminObservability({
+	config: config,
+	getSessions: function () { return sessions.loggedInUsers; }
+});
 
 var feedbackGitHubConfig = (config.feedback && config.feedback.github) || {};
 var feedbackGitHubToken = process.env.ANONDRAW_FEEDBACK_GITHUB_TOKEN || feedbackGitHubConfig.token || "";
@@ -1070,6 +1075,20 @@ var server = https.createServer(options, function (req, res) {
 			}
 			playerDatabase.deleteFeedback(deleteFeedbackId, deleteFeedbackUser.id, role === "admin", function (deleteErr) {
 				res.end(JSON.stringify({ error: deleteErr || null }));
+			});
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/adminobservability") {
+		requireAdminUser(parsedUrl.query.uKey, res, function () {
+			res.setHeader("Cache-Control", "no-store");
+			adminObservability.getSnapshot(function (err, snapshot) {
+				if (err) {
+					res.end(JSON.stringify({ error: "Could not load observability data." }));
+					return;
+				}
+				res.end(JSON.stringify({ error: null, snapshot: snapshot }));
 			});
 		});
 		return;

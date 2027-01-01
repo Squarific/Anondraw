@@ -80,11 +80,13 @@ Notes on load-balancer behavior:
   instead of returning `room_full`; explicit `game_*`/`private_game_*` joins
   still use the same 25/40/unlimited rules above. `/status` reports placement counters
   (`requests`, `belowSoftAllowed`, `entitlementChecks`, `premiumAllowed`,
-  `capacityBypassAllowed`, `roomFullRejected`, `entitlementUnavailable`) and
+  `capacityBypassAllowed`, `roomFullRejected`, `entitlementUnavailable`),
   entitlement-cache counters (`requests`, `guestRequests`, `cacheHits`,
   `cacheMisses`, `coalesced`, `upstreamRequests`, `upstreamSuccesses`,
   `upstreamErrors`, `invalidSessions`, `queueFullErrors`, `cacheEntries`,
-  `pendingEntries`). `/getrooms` responses are cached for
+  `pendingEntries`), `handoff` counters (rebalance checks/triggers, active-room
+  skips/keeps, empty-room retargets and close-room requests/successes/errors)
+  and up to 50 recent `recentEvents`. `/getrooms` responses are cached for
   one second (`Cache-Control: public, max-age=1`) and invalidated by
   `/register` and successful `/update` calls.
 - The client retries transient room-load errors on the same room using
@@ -683,6 +685,18 @@ provides the compatibility `ga()` shim, respects Do Not Track / Global Privacy
 Control, and sends batches with `sendBeacon` (fetch fallback). Admins can read
 aggregated 30-day (or `days=1..365`) totals with
 `GET /adminanalytics?uKey=...&days=30`.
+
+### Admin observability
+
+Admins can read a sanitized service snapshot with
+`GET /adminobservability?uKey=...`. It requires an admin session and aggregates
+the load balancer `/status`, each registered realtime server `/status`, image
+server `/status` and local player-server health/online-session counts into one
+read-only response. Only selected numeric metrics and bounded recent events are
+returned; status passwords, draw codes, session keys, emails and other secrets
+are never included. Individual unreachable services are reported as degraded
+inside the snapshot instead of failing the whole response. The client exposes
+this through the admin account window's **Server status** button.
 
 ### Public feedback
 

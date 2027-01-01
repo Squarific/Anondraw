@@ -276,6 +276,12 @@ Account.prototype.getAnalyticsSummary = function getAnalyticsSummary(days, callb
 	}, this.parseData.bind(this, callback));
 };
 
+Account.prototype.getAdminObservability = function getAdminObservability(callback) {
+	this.request("/adminobservability", {
+		uKey: this.uKey
+	}, this.parseData.bind(this, callback));
+};
+
 Account.prototype.createPost = function createPost(story, callback) {
 	this.request("/createpost", {
 		uKey: this.uKey
