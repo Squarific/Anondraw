@@ -604,6 +604,149 @@ PlayerDatabase.prototype.setPostVisibility = function setPostVisibility(postid, 
 	);
 };
 
+PlayerDatabase.prototype.reportPost = function reportPost(postid, userid, reason, callback) {
+	var self = this;
+	this.database.query("SELECT userid FROM imageposts WHERE id = ? AND posttype = 'story' AND deleted_at IS NULL", [postid], function (err, rows) {
+		if (err) {
+			console.log("REPORTPOST LOOKUP DB ERROR", err, postid);
+			callback("Could not report post.");
+			return;
+		}
+		if (!rows || !rows[0]) {
+			callback("Post not found.");
+			return;
+		}
+		if (rows[0].userid == userid) {
+			callback("You cannot report your own post.");
+			return;
+		}
+
+		var cleanReason = typeof reason === "string" ? reason.replace(/\s+/g, " ").trim().slice(0, 255) : "";
+		self.database.query("INSERT INTO imagepost_reports (postid, userid, reason, created) VALUES (?, ?, ?, ?)", [postid, userid, cleanReason, new Date()], function (insertErr) {
+			if (insertErr) {
+				if (insertErr.code === "ER_DUP_ENTRY") {
+					callback("You already reported this post.");
+					return;
+				}
+				console.log("REPORTPOST INSERT DB ERROR", insertErr, postid, userid);
+				callback("Could not report post.");
+				return;
+			}
+
+			self.database.query("UPDATE imageposts SET search_indexable = 0 WHERE id = ? AND posttype = 'story' AND deleted_at IS NULL", [postid], function (updateErr) {
+				if (updateErr) {
+					console.log("REPORTPOST UPDATE DB ERROR", updateErr, postid);
+					callback("Could not update post visibility.");
+					return;
+				}
+				callback(null);
+			});
+		});
+	});
+};
+
+PlayerDatabase.prototype.listPostReports = function listPostReports(callback) {
+	this.database.query(
+		"SELECT r.id AS reportId, r.postid, r.userid AS reporterId, r.reason, r.created AS reportCreated, " +
+		"reporter.last_username AS reporterName, p.userid AS postUserid, p.image, p.story, p.created AS postCreated, " +
+		"p.nsfw, p.search_indexable, author.last_username AS postUsername " +
+		"FROM imagepost_reports r " +
+		"JOIN imageposts p ON p.id = r.postid " +
+		"JOIN users author ON author.id = p.userid " +
+		"JOIN users reporter ON reporter.id = r.userid " +
+		"WHERE r.resolved_at IS NULL AND p.deleted_at IS NULL AND p.posttype = 'story' " +
+		"ORDER BY r.created DESC, r.id DESC LIMIT 300",
+		[],
+		function (err, rows) {
+			if (err) {
+				console.log("LISTPOSTREPORTS DB ERROR", err);
+				callback("Could not load reports.");
+				return;
+			}
+			rows = rows || [];
+			var posts = [];
+			var byPost = {};
+			for (var k = 0; k < rows.length; k++) {
+				var row = rows[k];
+				var postid = String(row.postid);
+				var group = byPost[postid];
+				if (!group) {
+					group = {
+						postid: Number(row.postid),
+						userid: Number(row.postUserid),
+						username: row.postUsername || "",
+						image: row.image || null,
+						story: row.story || "",
+						created: row.postCreated,
+						nsfw: !!row.nsfw,
+						search_indexable: !!row.search_indexable,
+						reportCount: 0,
+						reports: []
+					};
+					byPost[postid] = group;
+					posts.push(group);
+				}
+				group.reportCount++;
+				group.reports.push({
+					id: Number(row.reportId),
+					userid: Number(row.reporterId),
+					username: row.reporterName || ("User " + row.reporterId),
+					reason: row.reason || "",
+					created: row.reportCreated
+				});
+			}
+			callback(null, posts);
+		}
+	);
+};
+
+PlayerDatabase.prototype.moderatePost = function moderatePost(postid, action, adminId, callback) {
+	var self = this;
+	var now = new Date();
+	var sql;
+	var args;
+	if (action === "approve") {
+		sql = "UPDATE imageposts SET nsfw = 0, search_indexable = 1 WHERE id = ? AND posttype = 'story' AND deleted_at IS NULL";
+		args = [postid];
+	} else if (action === "nsfw") {
+		sql = "UPDATE imageposts SET nsfw = 1, search_indexable = 0 WHERE id = ? AND posttype = 'story' AND deleted_at IS NULL";
+		args = [postid];
+	} else if (action === "hide") {
+		sql = "UPDATE imageposts SET search_indexable = 0 WHERE id = ? AND posttype = 'story' AND deleted_at IS NULL";
+		args = [postid];
+	} else if (action === "delete") {
+		sql = "UPDATE imageposts SET deleted_at = ?, search_indexable = 0 WHERE id = ? AND posttype = 'story' AND deleted_at IS NULL";
+		args = [now, postid];
+	} else {
+		callback("Unknown moderation action.");
+		return;
+	}
+
+	self.database.query(sql, args, function (err, result) {
+		if (err) {
+			console.log("MODERATEPOST DB ERROR", err, postid, action);
+			callback("Could not moderate post.");
+			return;
+		}
+		if (!result || !result.affectedRows) {
+			callback("Post not found.");
+			return;
+		}
+		self.database.query(
+			"UPDATE imagepost_reports SET resolved_at = ?, resolved_by = ? WHERE postid = ? AND resolved_at IS NULL",
+			[now, adminId, postid],
+			function (resolveErr) {
+				if (resolveErr) {
+					console.log("MODERATEPOST RESOLVE DB ERROR", resolveErr, postid);
+					callback("Post updated but reports could not be closed.");
+					return;
+				}
+				callback(null);
+			}
+		);
+	});
+};
+
 PlayerDatabase.prototype.editPost = function editPost(postid, userid, story, callback) {
 	this.database.query("SELECT story, image FROM imageposts WHERE id = ? AND userid = ? AND posttype = 'story' AND deleted_at IS NULL", [postid, userid], function (err, rows) {
 		if (err) {

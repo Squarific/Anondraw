@@ -12,7 +12,7 @@ Anondraw.prototype.createPostPage = function createPostPage (postId) {
 	loading.className = "card post-status";
 	loading.textContent = "Loading artwork...";
 
-	function setPostDocumentMeta (post) {
+	function setPostDocumentMeta (post, robotsOverride) {
 		if (typeof Seo === "undefined" || typeof location === "undefined") return;
 		var name = post && post.last_username ? post.last_username : ("User " + (post && post.userid ? post.userid : ""));
 		var caption = post && post.story ? String(post.story).replace(/\s+/g, " ").trim() : "";
@@ -27,7 +27,7 @@ Anondraw.prototype.createPostPage = function createPostPage (postId) {
 		Seo.setPath(location.pathname, {
 			title: titleBase + " | " + (Seo.SITE_NAME || "AnonDraw"),
 			description: description,
-			robots: indexable ? "index, follow" : "noindex, nofollow",
+			robots: robotsOverride || (indexable ? "index, follow" : "noindex, nofollow"),
 			type: "article"
 		});
 	}
@@ -149,6 +149,84 @@ Anondraw.prototype.createPostPage = function createPostPage (postId) {
 			});
 			article.appendChild(share);
 		}
+
+		var reportWrap = article.appendChild(document.createElement("div"));
+		reportWrap.className = "post-report";
+
+		var reportButton = reportWrap.appendChild(document.createElement("button"));
+		reportButton.type = "button";
+		reportButton.className = "button post-report-button";
+		reportButton.textContent = "Report post";
+
+		var reportStatus = reportWrap.appendChild(document.createElement("div"));
+		reportStatus.className = "post-report-status";
+		reportStatus.setAttribute("role", "status");
+		reportStatus.setAttribute("aria-live", "polite");
+
+		var reportForm = reportWrap.appendChild(document.createElement("div"));
+		reportForm.className = "post-report-form";
+		reportForm.style.display = "none";
+
+		var reportInput = reportForm.appendChild(document.createElement("input"));
+		reportInput.type = "text";
+		reportInput.maxLength = 255;
+		reportInput.className = "post-report-reason";
+		reportInput.placeholder = "Optional reason (max 255 characters)";
+		reportInput.setAttribute("aria-label", "Reason for reporting this post");
+
+		var reportSubmit = reportForm.appendChild(document.createElement("button"));
+		reportSubmit.type = "button";
+		reportSubmit.className = "button trybutton home-button post-report-submit";
+		reportSubmit.textContent = "Send report";
+
+		var reportCancel = reportForm.appendChild(document.createElement("button"));
+		reportCancel.type = "button";
+		reportCancel.className = "button post-report-cancel";
+		reportCancel.textContent = "Cancel";
+
+		function setReportStatus(message, isError) {
+			reportStatus.textContent = message || "";
+			reportStatus.className = "post-report-status" + (isError ? " error" : "");
+		}
+
+		reportButton.addEventListener("click", function () {
+			if (!self.account.uKey) {
+				setReportStatus("Log in to report posts.", true);
+				return;
+			}
+			setReportStatus("", false);
+			reportForm.style.display = "block";
+			reportButton.style.display = "none";
+			if (reportInput.focus) reportInput.focus();
+		});
+
+		reportCancel.addEventListener("click", function () {
+			reportForm.style.display = "none";
+			reportButton.style.display = "";
+			setReportStatus("", false);
+		});
+
+		reportSubmit.addEventListener("click", function () {
+			if (!self.account.uKey) {
+				setReportStatus("Log in to report posts.", true);
+				return;
+			}
+			reportSubmit.disabled = true;
+			setReportStatus("Sending report...", false);
+			self.account.reportPost(post.id, reportInput.value.trim(), function (err, data) {
+				reportSubmit.disabled = false;
+				if (err || !data || data.error) {
+					setReportStatus(err || (data && data.error) || "Could not send report.", true);
+					return;
+				}
+				reportForm.style.display = "none";
+				reportButton.textContent = "Reported";
+				reportButton.disabled = true;
+				reportButton.style.display = "";
+				setReportStatus("Thanks. This post has been hidden from search pending review.", false);
+				setPostDocumentMeta(post, "noindex, nofollow");
+			});
+		});
 
 		var related = article.appendChild(document.createElement("div"));
 		related.className = "post-related";

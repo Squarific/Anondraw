@@ -675,6 +675,52 @@ var server = https.createServer(options, function (req, res) {
 		return;
 	}
 
+	if (parsedUrl.pathname == "/reportpost") {
+		var reporter = sessions.getUser("uKey", parsedUrl.query.uKey);
+		if (!reporter) {
+			res.end(JSON.stringify({ error: "You need to be logged in to report posts." }));
+			return;
+		}
+		var reportPostId = parsePositiveInt(parsedUrl.query.postid);
+		if (!reportPostId) {
+			res.end(JSON.stringify({ error: "Post not found." }));
+			return;
+		}
+		var reportReason = typeof parsedUrl.query.reason === "string" ? parsedUrl.query.reason : "";
+		playerDatabase.reportPost(reportPostId, reporter.id, reportReason, function (err) {
+			res.end(JSON.stringify({ error: err || null }));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/adminlistreports") {
+		requireAdminUser(parsedUrl.query.uKey, res, function () {
+			playerDatabase.listPostReports(function (err, posts) {
+				res.end(JSON.stringify({ error: err || null, posts: posts || [] }));
+			});
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/adminmoderatepost") {
+		requireAdminUser(parsedUrl.query.uKey, res, function (adminUser) {
+			var moderatePostId = parsePositiveInt(parsedUrl.query.postid);
+			var moderateAction = parsedUrl.query.action;
+			if (!moderatePostId) {
+				res.end(JSON.stringify({ error: "Post not found." }));
+				return;
+			}
+			if (moderateAction !== "approve" && moderateAction !== "nsfw" && moderateAction !== "hide" && moderateAction !== "delete") {
+				res.end(JSON.stringify({ error: "Unknown moderation action." }));
+				return;
+			}
+			playerDatabase.moderatePost(moderatePostId, moderateAction, adminUser.id, function (err) {
+				res.end(JSON.stringify({ error: err || null, action: moderateAction }));
+			});
+		});
+		return;
+	}
+
 	if (parsedUrl.pathname == "/setpostvisibility") {
 		requireAdminUser(parsedUrl.query.uKey, res, function () {
 			var visibilityPostId = parsePositiveInt(parsedUrl.query.postid);
