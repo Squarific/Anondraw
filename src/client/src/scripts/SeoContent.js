@@ -662,7 +662,7 @@ var SeoContent = {
 			}, {
 				heading: "Third-party services",
 				paragraphs: [
-					"The page loads Google Fonts. jQuery is self-hosted from this site instead of a third-party CDN, and the feedback board is a native AnonDraw feature rather than a third-party widget. Discord widgets and OAuth linking may load when you open those features. Premium purchases are handled by PayPal or the payment provider shown at checkout; we do not receive or store your full card details. Public feedback may be published as a GitHub issue through GitHub's API, and opening GitHub links sends requests to GitHub. These providers receive standard request information such as your IP address and browser metadata under their own privacy policies."
+					"The page does not load Google Fonts or a third-party jQuery CDN: jQuery is self-hosted from this site and Noto Sans is self-hosted as a local WOFF2 font. The feedback board is a native AnonDraw feature rather than a third-party widget. Discord widgets and OAuth linking may load when you open those features. Premium purchases are handled by PayPal or the payment provider shown at checkout; we do not receive or store your full card details. Public feedback may be published as a GitHub issue through GitHub's API, and opening GitHub links sends requests to GitHub. These providers receive standard request information such as your IP address and browser metadata under their own privacy policies."
 				]
 			}, {
 				heading: "Retention, security and your choices",

@@ -57,10 +57,15 @@ function findScript(document, srcPart) {
 	return null;
 }
 
+function findEditorStyleLink(document) {
+	for (const child of document.body.children) {
+		if (child.tagName === "LINK" && child.getAttribute("data-anondraw-editor-style") !== null) return child;
+	}
+	return null;
+}
+
 async function flushPromises() {
-	await Promise.resolve();
-	await Promise.resolve();
-	await Promise.resolve();
+	for (let i = 0; i < 12; i++) await Promise.resolve();
 }
 
 test("client bundles split editor and capture code out of the main entry", function () {
@@ -117,7 +122,8 @@ test("index template loads only the main bundle eagerly and preloads the editor 
 	assert.ok(index.includes('<script src="anondraw.min.js?v={{ version }}"></script>'));
 	assert.doesNotMatch(index, /<script[^>]+src="anondraw-editor\.min\.js/);
 	assert.doesNotMatch(index, /<script[^>]+src="anondraw-capture\.min\.js/);
-	assert.ok(index.includes('{{#preloadEditor}}<link rel="preload" as="script" href="anondraw-editor.min.js?v={{ version }}" />{{/preloadEditor}}'));
+	assert.ok(index.includes('{{#preloadEditor}}<link rel="stylesheet" href="anondraw-editor.min.css?v={{ version }}" data-anondraw-editor-style><link rel="preload" as="script" href="anondraw-editor.min.js?v={{ version }}" />{{/preloadEditor}}'));
+	assert.doesNotMatch(index.split("{{#preloadEditor}}")[0], /anondraw-editor\.min\.css/);
 
 	const build = fs.readFileSync(path.join(clientRoot, "build.js"), "utf8");
 	assert.match(build, /getScriptBundles\(path\.join\(__dirname, "src", "scripts"\)\)/);
@@ -146,6 +152,8 @@ test("Anondraw lazily loads the editor bundle once and creates private chats onl
 	anondraw.router = { navigate: function () {} };
 	anondraw.privateChats = null;
 	anondraw.editorLoadPromise = null;
+	anondraw.editorStylePromise = null;
+	anondraw.editorAssetsReady = false;
 	anondraw.collabRouteLoading = false;
 	let started = 0;
 	let lastContent = null;
@@ -159,13 +167,18 @@ test("Anondraw lazily loads the editor bundle once and creates private chats onl
 
 	anondraw.openCollabRoute();
 	const script = findScript(loaded.document, "anondraw-editor.min.js?v=abc123-xyz");
+	const editorLink = findEditorStyleLink(loaded.document);
 	assert.ok(script, "expected editor script to be appended");
 	assert.equal(script.async, true);
+	assert.ok(editorLink, "expected editor stylesheet link to be appended");
+	assert.equal(editorLink.getAttribute("rel"), "stylesheet");
+	assert.equal(editorLink.getAttribute("href"), "anondraw-editor.min.css?v=abc123-xyz");
 	assert.equal(lastContent.textContent, "Loading drawing canvas...");
 	assert.equal(anondraw.collabRouteLoading, true);
 
 	anondraw.openCollabRoute();
 	assert.equal(loaded.document.body.children.filter(function (node) { return node.tagName === "SCRIPT"; }).length, 1, "should not append the editor script twice");
+	assert.equal(loaded.document.body.children.filter(function (node) { return node.tagName === "LINK" && node.getAttribute("data-anondraw-editor-style") !== null; }).length, 1, "should not append the editor stylesheet twice");
 
 	const PrivateChats = function PrivateChats(container, server, account, messages) {
 		this.container = container;
@@ -177,6 +190,9 @@ test("Anondraw lazily loads the editor bundle once and creates private chats onl
 	loaded.sandbox.PrivateChats = PrivateChats;
 	loaded.sandbox.DrawTogether = function DrawTogether() {};
 	script.onload();
+	await flushPromises();
+	assert.equal(started, 0, "editor should also wait for its stylesheet");
+	editorLink.onload();
 	await flushPromises();
 	assert.equal(started, 1);
 	assert.equal(anondraw.collabRouteLoading, false);
@@ -198,6 +214,8 @@ test("Anondraw ignores a completed editor load after navigating away and shows a
 		const anondraw = Object.create(Anondraw.prototype);
 		anondraw.settings = { buildInfo: { version: "v1" } };
 		anondraw.editorLoadPromise = null;
+		anondraw.editorStylePromise = null;
+		anondraw.editorAssetsReady = false;
 		anondraw.collabRouteLoading = false;
 		anondraw.started = 0;
 		anondraw.lastContent = null;
@@ -214,10 +232,13 @@ test("Anondraw ignores a completed editor load after navigating away and shows a
 	const away = makeLoaded();
 	away.anondraw.openCollabRoute();
 	const awayScript = findScript(away.loaded.document, "anondraw-editor.min.js?v=v1");
+	const awayLink = findEditorStyleLink(away.loaded.document);
 	assert.ok(awayScript);
+	assert.ok(awayLink);
 	away.loaded.location.pathname = "/";
 	away.loaded.sandbox.DrawTogether = function DrawTogether() {};
 	awayScript.onload();
+	awayLink.onload();
 	await flushPromises();
 	assert.equal(away.anondraw.started, 0, "navigation away should cancel the pending collab transition");
 

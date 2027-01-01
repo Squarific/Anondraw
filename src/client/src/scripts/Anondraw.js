@@ -14,6 +14,8 @@ function Anondraw (container, settings) {
 	this.messages = new Messages(this.settings.messageServer, this.account);
 	this.privateChats = null;
 	this.editorLoadPromise = null;
+	this.editorStylePromise = null;
+	this.editorAssetsReady = false;
 	this.collabRouteLoading = false;
 	
 	var windowContainer = container.appendChild(document.createElement("div"));
@@ -392,18 +394,49 @@ Anondraw.prototype.isCollabRouteActive = function isCollabRouteActive () {
 	return path === "/collab" || path.indexOf("/collab/") === 0;
 };
 
-Anondraw.prototype.loadEditor = function loadEditor () {
-	if (typeof DrawTogether !== "undefined") return Promise.resolve();
-	if (this.editorLoadPromise) return this.editorLoadPromise;
-	var version = "";
+Anondraw.prototype.getEditorAssetVersion = function getEditorAssetVersion () {
 	if (this.settings && this.settings.buildInfo && this.settings.buildInfo.version) {
-		version = this.settings.buildInfo.version;
-	} else if (typeof clientBuildInfo !== "undefined" && clientBuildInfo && clientBuildInfo.version) {
-		version = clientBuildInfo.version;
+		return this.settings.buildInfo.version;
 	}
+	if (typeof clientBuildInfo !== "undefined" && clientBuildInfo && clientBuildInfo.version) {
+		return clientBuildInfo.version;
+	}
+	return "";
+};
+
+Anondraw.prototype.loadEditorStyles = function loadEditorStyles () {
+	if (typeof document !== "undefined" && typeof document.querySelector === "function" && document.querySelector("link[data-anondraw-editor-style]")) {
+		return Promise.resolve();
+	}
+	if (this.editorStylePromise) return this.editorStylePromise;
+	var version = this.getEditorAssetVersion();
+	var href = "anondraw-editor.min.css" + (version ? "?v=" + encodeURIComponent(version) : "");
+	var container = document.head || document.body || document.documentElement;
+	this.editorStylePromise = new Promise(function (resolve, reject) {
+		var link = document.createElement("link");
+		link.setAttribute("rel", "stylesheet");
+		link.setAttribute("href", href);
+		link.setAttribute("data-anondraw-editor-style", "");
+		link.onload = function () {
+			resolve();
+		};
+		link.onerror = function () {
+			if (link.parentNode && typeof link.parentNode.removeChild === "function") link.parentNode.removeChild(link);
+			reject(new Error("Failed to load " + href));
+		};
+		container.appendChild(link);
+	}).catch(function (err) {
+		this.editorStylePromise = null;
+		throw err;
+	}.bind(this));
+	return this.editorStylePromise;
+};
+
+Anondraw.prototype.loadEditorScript = function loadEditorScript () {
+	var version = this.getEditorAssetVersion();
 	var src = "anondraw-editor.min.js" + (version ? "?v=" + encodeURIComponent(version) : "");
 	var container = document.head || document.body || document.documentElement;
-	this.editorLoadPromise = new Promise(function (resolve, reject) {
+	return new Promise(function (resolve, reject) {
 		var script = document.createElement("script");
 		script.src = src;
 		script.async = true;
@@ -419,7 +452,17 @@ Anondraw.prototype.loadEditor = function loadEditor () {
 			reject(new Error("Failed to load " + src));
 		};
 		container.appendChild(script);
-	}).catch(function (err) {
+	});
+};
+
+Anondraw.prototype.loadEditor = function loadEditor () {
+	if (this.editorAssetsReady && typeof DrawTogether !== "undefined") return Promise.resolve();
+	if (this.editorLoadPromise) return this.editorLoadPromise;
+	var scriptPromise = typeof DrawTogether !== "undefined" ? Promise.resolve() : this.loadEditorScript();
+	var stylePromise = this.loadEditorStyles();
+	this.editorLoadPromise = Promise.all([scriptPromise, stylePromise]).then(function () {
+		this.editorAssetsReady = true;
+	}.bind(this)).catch(function (err) {
 		this.editorLoadPromise = null;
 		throw err;
 	}.bind(this));
@@ -446,7 +489,7 @@ Anondraw.prototype.createCollabLoadError = function createCollabLoadError () {
 };
 
 Anondraw.prototype.openCollabRoute = function openCollabRoute () {
-	if (typeof DrawTogether !== "undefined") {
+	if (typeof DrawTogether !== "undefined" && this.editorAssetsReady) {
 		this.startCollabRoute();
 		return;
 	}

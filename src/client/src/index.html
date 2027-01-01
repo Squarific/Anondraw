@@ -37,11 +37,9 @@
 		<meta name="twitter:image:alt" content="{{ name }} - free multiplayer drawing canvas" />
 
 		<link rel="icon" type="image/x-icon" href="favicon.ico?v={{ version }}">
-		<link rel="preconnect" href="https://fonts.googleapis.com">
-		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-		<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;700&amp;display=swap" rel="stylesheet">
+		<link rel="preload" as="font" type="font/woff2" href="fonts/noto-sans-latin.woff2" crossorigin>
 		<link rel="stylesheet" href="anondraw.min.css?v={{ version }}">
-		{{#preloadEditor}}<link rel="preload" as="script" href="anondraw-editor.min.js?v={{ version }}" />{{/preloadEditor}}
+		{{#preloadEditor}}<link rel="stylesheet" href="anondraw-editor.min.css?v={{ version }}" data-anondraw-editor-style><link rel="preload" as="script" href="anondraw-editor.min.js?v={{ version }}" />{{/preloadEditor}}
 		<script type="application/ld+json">
 		{
 			"@context": "https://schema.org",

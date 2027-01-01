@@ -34,7 +34,7 @@ Anondraw; they are covered by the repository license.
 
 | Asset | Used for | License | Upstream / license link |
 | --- | --- | --- | --- |
-| Noto Sans (loaded from Google Fonts) | Primary UI font | SIL Open Font License 1.1 | <https://fonts.google.com/noto/specimen/Noto+Sans> |
+| Noto Sans (self-hosted WOFF2 in `src/client/dist/fonts`) | Primary UI font | SIL Open Font License 1.1 | <https://fonts.google.com/noto/specimen/Noto+Sans> |
 | Font Awesome 4.7.0 | Icons | CSS: MIT; font: SIL OFL 1.1 | <https://fontawesome.com/v4.7.0/> |
 | Intro.js v2.0 styles and Spectrum / QuickSettings styles | Dialog and control styling | MIT (matching bundled libraries) | See library links above |
 
@@ -80,14 +80,13 @@ Runtime/tooling: Node.js (MIT) and Yarn Berry (BSD-2-Clause).
 services at runtime. They are not vendored into this repository and are
 governed by their providers' terms and privacy policies:
 
-- Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`)
 - Discord widget iframe / OAuth linking (when opened or linked)
 - PayPal checkout forms and button assets (when opening Premium checkout)
 - GitHub links and the optional server-side GitHub Issues API integration for
   public feedback posts (when configured)
 
-jQuery 3.7.1 is self-hosted as `jquery-3.7.1.min.js` from this repository
-instead of loading from Google's CDN. Public feedback is a native AnonDraw
+Noto Sans and jQuery 3.7.1 are self-hosted from this repository instead of
+loading from Google Fonts or Google's CDN. Public feedback is a native AnonDraw
 feature (`/feedback`) and no longer loads the Idea Informer / Reformal widget.
 The retired Universal Analytics tag (`UA-30802449-5`), Google Ads conversion
 tracking, the obsolete jQuery 1.8.3 fallback and the AddThis widget were

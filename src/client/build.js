@@ -6,6 +6,7 @@ const mustache = require("mustache");
 const vm = require("vm");
 const environment = require("./environment.js")
 const scriptBundles = require("./script-bundles.js");
+const styleBundles = require("./style-bundles.js");
 // const chokidar = require('chokidar');
 
 // @node-minify v10+ is ESM-only, so load it dynamically from this CommonJS build script.
@@ -222,8 +223,9 @@ async function build() {
 	buildVendoredPaint();
 
 	const bundles = scriptBundles.getScriptBundles(path.join(__dirname, "src", "scripts"));
+	const styles = styleBundles.getStyleBundles(path.join(__dirname, "src", "css"));
 	console.log("=== Starting a build ===");
-	building = bundles.length + 2;
+	building = bundles.length + styles.length + 1;
 
 	const buildInfo = createBuildInfo();
 	const config = createPageConfig("/", _.merge({}, baseConfig, {
@@ -254,19 +256,21 @@ async function build() {
 
 		console.log("Submitted script rebuilding jobs");
 
-		const styleJob = minify({
-			compressor: cleanCSS,
-			input: "src/css/*.css",
-			output: "dist/anondraw.min.css"
-		}).then(function () {
-			console.log("Styles rebuilt.");
-		}).catch(function (err) {
-			console.log("[ERROR] Rebuilding styles failed", err);
-		}).finally(function () {
-			building--;
+		const styleJobs = styles.map(function (bundle) {
+			return minify({
+				compressor: cleanCSS,
+				input: bundle.files.map(function (file) { return "src/css/" + file; }),
+				output: "dist/" + bundle.name
+			}).then(function () {
+				console.log("Styles rebuilt:", bundle.name);
+			}).catch(function (err) {
+				console.log("[ERROR] Rebuilding styles failed", bundle.name, err);
+			}).finally(function () {
+				building--;
+			});
 		});
 
-		console.log("Submitted style rebuilding job");
+		console.log("Submitted style rebuilding jobs");
 
 		const templateJob = fs.promises.readdir("src").then(function (files) {
 			for (let i = 0; i < files.length; i++) {
@@ -299,7 +303,7 @@ async function build() {
 
 		console.log("Submitted templates rebuilding job");
 
-		await Promise.all(scriptJobs.concat([styleJob, templateJob]));
+		await Promise.all(scriptJobs.concat(styleJobs, [templateJob]));
 		building = 0;
 	})();
 }

@@ -50,9 +50,10 @@ Then open <http://localhost:4300>.
 in `src/client/dist` are gitignored and host-mounted into the nginx container,
 so run `docker compose run --rm clientbuilder` once after cloning and again
 after changing anything under `src/client` or the client configuration. The
-client build emits `anondraw.min.js` for every page, `anondraw-editor.min.js`
-loaded on demand for `/collab`, and `anondraw-capture.min.js` loaded on demand
-for video export.
+client build emits `anondraw.min.js` and `anondraw.min.css` for every page,
+`anondraw-editor.min.js`/`anondraw-editor.min.css` loaded on demand for
+`/collab`, and `anondraw-capture.min.js` loaded on demand for video export.
+Noto Sans is self-hosted from `src/client/dist/fonts`.
 Server images copy server code and `src/common/configs/config.json` at image
 build time, so after changing server code or config rebuild the affected
 services with `docker compose up --build -d` (or name a service, for example
