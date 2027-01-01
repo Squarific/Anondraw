@@ -42,8 +42,8 @@ checks:
   accessibility controls, player-list/layer buttons, plugin card fallbacks and
   in-app destructive confirmations.
 - `network.test.js`: protected-region fast paths, cached spawn SAT checks,
-  room drawing-activity session tracking, shared-IP ink calculation and idle
-  room cleanup.
+  bounding-box brush rejection before SAT allocation, room drawing-activity
+  session tracking, shared-IP ink calculation and idle room cleanup.
 - `background.test.js`: chunked/backpressured streaming JSON serialization.
 - `real-time-draw-together.test.js`: forced room flushes, in-flight save
   waiting and failed-save retry state.

@@ -10,7 +10,7 @@ const root = path.resolve(__dirname, "..");
 const networkPath = path.join(root, "src", "server", "realTime", "scripts", "Network.js");
 
 function loadNetwork() {
-	const stats = { polygons: 0 };
+	const stats = { polygons: 0, circles: 0 };
 	class Vector {
 		constructor(x, y) {
 			this.x = x || 0;
@@ -23,6 +23,9 @@ function loadNetwork() {
 		constructor(pos, points) {
 			this.pos = pos;
 			this.points = points;
+			this.calcPoints = (points || []).map(function (point) {
+				return { x: point.x || 0, y: point.y || 0 };
+			});
 			stats.polygons++;
 		}
 	}
@@ -30,6 +33,7 @@ function loadNetwork() {
 		constructor(pos, radius) {
 			this.pos = pos;
 			this.r = radius;
+			stats.circles++;
 		}
 	}
 	const SAT = {
@@ -116,6 +120,70 @@ test("isInSpawnRegion caches spawn boxes for objects inside spawn areas", functi
 
 	protocol.isInSpawnRegion([insideFirstSpawn]);
 	assert.equal(stats.polygons, polygonsAfterFirst, "spawn boxes should be reused");
+});
+
+test("isBrushInsideProtectedRegion fast-rejects far brushes without SAT allocations", function () {
+	const { Protocol, stats } = loadNetwork();
+	const protocol = Object.create(Protocol.prototype);
+	let searches = 0;
+	protocol.protectedRegions = {
+		main: {
+			isEmpty: false,
+			search: function (bounds) {
+				searches++;
+				assert.ok(bounds.minX <= 995 && bounds.maxX >= 1015);
+				return [];
+			}
+		}
+	};
+	const result = protocol.isBrushInsideProtectedRegion(0, 1, [1000, 1000], [1010, 1005], 5, "main");
+	assert.equal(result.isAllowed, true);
+	assert.equal(stats.polygons, 0);
+	assert.equal(stats.circles, 0);
+	assert.equal(searches, 1);
+});
+
+test("isBrushInsideProtectedRegion falls back to exact SAT checks near spawn", function () {
+	const { Protocol, stats } = loadNetwork();
+	const protocol = Object.create(Protocol.prototype);
+	protocol.protectedRegions = {
+		main: {
+			isEmpty: false,
+			search: function () { return []; }
+		}
+	};
+	const result = protocol.isBrushInsideProtectedRegion(0, 1, [311111, 338360], [311120, 338365], 5, "main");
+	assert.equal(typeof result.inSpawnArea, "boolean");
+	assert.ok(stats.circles >= 2, "near-spawn brush should use SAT circles");
+	assert.ok(stats.polygons >= 1, "near-spawn brush should use SAT polygons");
+});
+
+test("isBrushInsideProtectedRegion falls back when a region overlaps the brush bounds", function () {
+	const { Protocol, stats } = loadNetwork();
+	const protocol = Object.create(Protocol.prototype);
+	protocol.protectedRegions = {
+		room1: {
+			isEmpty: false,
+			search: function () {
+				return [{
+					id: 7,
+					owner: 2,
+					minRepAllowed: 100,
+					last_username: "Owner",
+					minX: 900,
+					minY: 900,
+					maxX: 1100,
+					maxY: 1100,
+					satBox: {}
+				}];
+			}
+		}
+	};
+	const result = protocol.isBrushInsideProtectedRegion(0, 1, [1000, 1000], [1010, 1005], 5, "room1");
+	assert.equal(result.isAllowed, false);
+	assert.equal(result.regionid, 7);
+	assert.ok(stats.circles >= 2);
+	assert.ok(stats.polygons >= 1);
 });
 
 test("room drawing activity tracks sessions, resets after gaps and expires stale entries", function () {

@@ -932,6 +932,47 @@ Protocol.prototype.roomNeedsRegionCheck = function roomNeedsRegionCheck (room) {
 	return !!(regions && !regions.isEmpty);
 };
 
+// Fast path for the per-point brush check: reject brushes far from the spawn
+// areas and protected-region bounds using cheap bounding boxes before
+// allocating SAT circles/polygons. Overlapping/nearby brushes still run the
+// exact existing SAT checks.
+Protocol.prototype.isBrushInsideProtectedRegion = function isBrushInsideProtectedRegion (reputation, user, point1, point2, size, room) {
+	var regionTree = this.protectedRegions[room];
+	if (!regionTree) return {isAllowed: true};
+
+	var x1 = point1[0];
+	var y1 = point1[1];
+	var x2 = (point2 && typeof point2[0] === "number") ? point2[0] : x1;
+	var y2 = (point2 && typeof point2[1] === "number") ? point2[1] : y1;
+	var radius = (typeof size === "number" && isFinite(size)) ? size : 0;
+	var minX = Math.min(x1, x2) - radius;
+	var maxX = Math.max(x1, x2) + radius;
+	var minY = Math.min(y1, y2) - radius;
+	var maxY = Math.max(y1, y2) + radius;
+
+	if (room.indexOf("main") === 0) {
+		// This box covers the spawn area and every old/current/next spawn.
+		var intersectsSpawnArea = maxX >= 299191 && minX <= 1321431 &&
+			maxY >= 327280 && minY <= 349440;
+		if (intersectsSpawnArea) {
+			var spawnObjects = this.satObjectsFromBrush(point1, point2 || point1, size);
+			return this.isInsideProtectedRegion(reputation, user, spawnObjects, room);
+		}
+	}
+
+	if (regionTree.isEmpty === true) return {isAllowed: true};
+	var relevantRegions = regionTree.search({
+		minX: minX,
+		minY: minY,
+		maxX: maxX,
+		maxY: maxY
+	});
+	if (!relevantRegions || relevantRegions.length === 0) return {isAllowed: true};
+
+	var objects = this.satObjectsFromBrush(point1, point2 || point1, size);
+	return this.isInsideProtectedRegion(reputation, user, objects, room);
+};
+
 Protocol.prototype.isInsideProtectedRegion = function isInsideProtectedRegion (reputation, user, satObjects, room) {
 	if (!this.protectedRegions[room]) return {isAllowed: true};
 	
@@ -2299,8 +2340,14 @@ Protocol.prototype.bindIO = function bindIO () {
 
 			var regionData = {isAllowed: true};
 			if (protocol.roomNeedsRegionCheck(socket.room)) {
-				var objects = protocol.satObjectsFromBrush(cleanPoint, socket.lastPathPoint || cleanPoint, socket.lastPathSize);
-				regionData = protocol.isInsideProtectedRegion(socket.reputation, socket.userid, objects, socket.room);
+				regionData = protocol.isBrushInsideProtectedRegion(
+					socket.reputation,
+					socket.userid,
+					cleanPoint,
+					socket.lastPathPoint || cleanPoint,
+					socket.lastPathSize,
+					socket.room
+				);
 			}
 
 			if (regionData.inSpawnArea) {
