@@ -40,8 +40,64 @@ Account.prototype.requestJWT = function requestJWT() {
 };
 
 // Callback (err)
-Account.prototype.login = function login(email, unhashedPass, callback) {
-	this.loginNoHash(email, unhashedPass, callback);
+Account.prototype.login = function login(email, unhashedPass, callback, rememberMe) {
+	this.loginNoHash(email, unhashedPass, callback, rememberMe);
+};
+
+Account.prototype.clearLocalSession = function clearLocalSession() {
+	localStorage.removeItem("drawtogether-uKey");
+	localStorage.removeItem("drawtogether-mail");
+	localStorage.removeItem("drawtogether-pass");
+	localStorage.removeItem("drawtogether-remember-token");
+	delete this.uKey;
+	delete this.mail;
+	delete this.id;
+	this.role = "user";
+};
+
+Account.prototype.applyAuthResponse = function applyAuthResponse(data, email) {
+	if (!data || !data.uKey) return;
+	this.uKey = data.uKey;
+	this.id = data.id;
+	this.role = data.role || "user";
+	if (email) {
+		this.mail = email;
+		localStorage.setItem("drawtogether-mail", email);
+	} else if (!this.mail) {
+		this.mail = localStorage.getItem("drawtogether-mail");
+	}
+	this.lastLoginCheck = Date.now();
+	localStorage.setItem("drawtogether-uKey", data.uKey);
+	localStorage.removeItem("drawtogether-pass");
+	if (data.rememberToken) {
+		localStorage.setItem("drawtogether-remember-token", data.rememberToken);
+	} else {
+		localStorage.removeItem("drawtogether-remember-token");
+	}
+};
+
+Account.prototype.tryRememberLogin = function tryRememberLogin(callback) {
+	var rememberToken = localStorage.getItem("drawtogether-remember-token");
+	if (!rememberToken) {
+		setTimeout(function () {
+			callback(null, false);
+		}, 0);
+		return;
+	}
+	this.postJSON("/remember", { rememberToken: rememberToken }, function (err, data) {
+		if (err || !data || !data.uKey) {
+			if (err === "Remember me token is invalid or expired.") {
+				localStorage.removeItem("drawtogether-remember-token");
+				callback(null, false);
+				return;
+			}
+			callback(err || "Invalid response from remember server.", false);
+			return;
+		}
+		this.applyAuthResponse(data, null);
+		this.dispatchEvent({ type: "change" });
+		callback(null, true);
+	}.bind(this));
 };
 
 Account.prototype.postJSON = function postJSON(path, payload, callback) {
@@ -616,29 +672,22 @@ Account.prototype.forgot = function (email, callback) {
 	Also logs us in with the new pass
 	Callback (err, data) where data: {id, email, uKey}
 */
-Account.prototype.reset = function (code, unhashedPass, callback) {
+Account.prototype.reset = function (code, unhashedPass, callback, rememberMe) {
 	if (!unhashedPass) {
 		callback("Password cannot be empty.");
 		return;
 	}
 	this.postJSON("/reset", {
 		code: code,
-		pass: unhashedPass
+		pass: unhashedPass,
+		rememberMe: !!rememberMe
 	}, function (err, data) {
 		if (err || !data) {
 			callback(err || "Invalid response from reset server.");
 			return;
 		}
 
-		this.uKey = data.uKey;
-		this.id = data.id;
-		this.mail = data.email;
-		this.lastLoginCheck = Date.now();
-
-		localStorage.setItem("drawtogether-uKey", data.uKey);
-		localStorage.setItem("drawtogether-mail", data.email);
-		localStorage.removeItem("drawtogether-pass");
-
+		this.applyAuthResponse(data, data.email);
 		this.dispatchEvent({ type: "change" });
 
 		callback(null, data);
@@ -646,43 +695,38 @@ Account.prototype.reset = function (code, unhashedPass, callback) {
 };
 
 // Callback (err)
-Account.prototype.loginNoHash = function loginNoHash(email, pass, callback) {
-	this.postJSON("/login", { email: email, pass: pass }, function (err, data) {
+Account.prototype.loginNoHash = function loginNoHash(email, pass, callback, rememberMe) {
+	this.postJSON("/login", {
+		email: email,
+		pass: pass,
+		rememberMe: !!rememberMe
+	}, function (err, data) {
 		if (err || !data) {
 			callback(err || "Invalid response from login server.");
 			return;
 		}
 
-		this.uKey = data.uKey;
-		this.id = data.id;
-		this.role = data.role || "user";
-		this.mail = email;
-		this.lastLoginCheck = Date.now();
-		localStorage.setItem("drawtogether-uKey", data.uKey);
-		localStorage.setItem("drawtogether-mail", email);
-		localStorage.removeItem("drawtogether-pass");
+		this.applyAuthResponse(data, email);
 		this.dispatchEvent({ type: "change" });
 		setTimeout(callback, 0);
 	}.bind(this));
 };
 
 // Callback(err)
-Account.prototype.register = function register(email, pass, callback) {
+Account.prototype.register = function register(email, pass, callback, rememberMe) {
 	var ref = localStorage.getItem("drawtogether-referrer");
-	this.postJSON("/register", { email: email, pass: pass, referral: ref }, function (err, data) {
+	this.postJSON("/register", {
+		email: email,
+		pass: pass,
+		referral: ref,
+		rememberMe: !!rememberMe
+	}, function (err, data) {
 		if (err || !data) {
 			callback(err || "Invalid response from registration server.");
 			return;
 		}
 
-		this.uKey = data.uKey;
-		this.id = data.id;
-		this.role = data.role || "user";
-		this.mail = email;
-		this.lastLoginCheck = Date.now();
-		localStorage.setItem("drawtogether-uKey", data.uKey);
-		localStorage.setItem("drawtogether-mail", email);
-		localStorage.removeItem("drawtogether-pass");
+		this.applyAuthResponse(data, email);
 		setTimeout(callback, 0);
 		this.dispatchEvent({ type: "change" });
 	}.bind(this));
@@ -710,13 +754,7 @@ Account.prototype.logout = function logout(callback) {
 				return;
 			}
 
-			localStorage.removeItem("drawtogether-uKey");
-			localStorage.removeItem("drawtogether-mail");
-			localStorage.removeItem("drawtogether-pass");
-			delete this.uKey;
-			delete this.mail;
-			delete this.id;
-			this.role = "user";
+			this.clearLocalSession();
 			this.dispatchEvent({ type: "change" });
 
 			setTimeout(function () {
@@ -741,12 +779,17 @@ Account.prototype.checkLogin = function checkLogin(callback) {
 	callback = callback || function () { };
 
 	if (!this.uKey) {
-		setTimeout(function () {
-			callback(null, false);
-		}, 0);
+		this.tryRememberLogin(function (rememberErr, restored) {
+			if (rememberErr) {
+				callback(rememberErr, false);
+				return;
+			}
+			callback(null, !!restored);
+		});
 		return;
 	}
 
+	var requestKey = this.uKey;
 	var req = new XMLHttpRequest();
 
 	req.addEventListener("readystatechange", function (event) {
@@ -771,9 +814,27 @@ Account.prototype.checkLogin = function checkLogin(callback) {
 					localStorage.removeItem("drawtogether-uKey");
 					localStorage.removeItem("drawtogether-pass");
 
-					// The session expired; the user needs to log in again.
-					callback(null, false);
-					this.dispatchEvent({ type: "change" });
+					// Another tab may already have restored a newer uKey.
+					var storedKey = localStorage.getItem("drawtogether-uKey");
+					if (storedKey && storedKey !== requestKey) {
+						this.uKey = storedKey;
+						this.checkLogin(callback);
+						return;
+					}
+
+					this.tryRememberLogin(function (rememberErr, restored) {
+						if (rememberErr) {
+							callback(rememberErr, false);
+							return;
+						}
+						if (restored) {
+							callback(null, true);
+							return;
+						}
+						localStorage.removeItem("drawtogether-remember-token");
+						callback(null, false);
+						this.dispatchEvent({ type: "change" });
+					}.bind(this));
 					return;
 				}
 				callback(data.error);
@@ -793,8 +854,22 @@ Account.prototype.checkLogin = function checkLogin(callback) {
 		}
 	}.bind(this));
 
-	req.open("GET", this.server + "/checklogin?uKey=" + encodeURIComponent(this.uKey));
+	req.open("GET", this.server + "/checklogin?uKey=" + encodeURIComponent(requestKey));
 	req.send();
+};
+
+Account.prototype.getSessions = function getSessions(callback) {
+	this.request("/getsessions", { uKey: this.uKey }, this.parseData.bind(this, callback));
+};
+
+Account.prototype.revokeSession = function revokeSession(sessionId, callback) {
+	this.postJSON("/revokesession?uKey=" + encodeURIComponent(this.uKey), {
+		sessionId: sessionId
+	}, callback);
+};
+
+Account.prototype.revokeOtherSessions = function revokeOtherSessions(callback) {
+	this.postJSON("/revokeothersessions?uKey=" + encodeURIComponent(this.uKey), {}, callback);
 };
 
 // Gets the reputation list (aka friend list)

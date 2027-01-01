@@ -627,15 +627,25 @@ CREATE TABLE IF NOT EXISTS realtime_servers (
 -- Shared player-server login sessions backed by MySQL with hashed keys and TTL.
 CREATE TABLE IF NOT EXISTS user_sessions (
     key_hash CHAR(64) NOT NULL,
+    session_id CHAR(48) NOT NULL,
     user_id INT NOT NULL,
     email VARCHAR(255) NOT NULL,
     created_at BIGINT NOT NULL,
     last_seen_at BIGINT NOT NULL,
     expires_at BIGINT NOT NULL,
+    user_agent VARCHAR(512) NULL DEFAULT NULL,
+    ip VARCHAR(64) NULL DEFAULT NULL,
+    remember_me TINYINT(1) NOT NULL DEFAULT 0,
+    remember_token_hash CHAR(64) NULL DEFAULT NULL,
+    remember_expires_at BIGINT NULL DEFAULT NULL,
+    last_remember_at BIGINT NULL DEFAULT NULL,
     PRIMARY KEY (key_hash),
+    UNIQUE KEY user_sessions_session_id (session_id),
     KEY user_sessions_user_id (user_id),
     KEY user_sessions_email (email),
-    KEY user_sessions_expires_at (expires_at)
+    KEY user_sessions_expires_at (expires_at),
+    KEY user_sessions_remember_token (remember_token_hash),
+    KEY user_sessions_remember_expires (remember_expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- One-time migration markers for the session store (for example the legacy

@@ -174,15 +174,21 @@ The real-time server calls the player server's HTTPS port with the helper
 GET /<method>?<querystring.stringify(query)>
 ```
 
-The `uKey` values are opaque session keys issued by the player server's
-`/login`, `/register` or `/reset` endpoints. Active logins are stored in the
-shared MySQL `user_sessions` table as SHA-256 `key_hash` values (raw keys are
-never persisted to MySQL or logged) with a sliding 30-minute expiry. Every
-player-server instance validates requests, logs out, and enforces the
-`maxSessions` limit through this table, so multiple instances accept and
-invalidate the same sessions and active logins survive player-server restarts.
-On first start against an existing database, active entries from a legacy
-`.sessions.json` file (mode `0600`, ignored by git) are imported once via the
+The `uKey` values are opaque short-lived session keys issued by the player
+server's `/login`, `/register` or `/reset` endpoints. Active logins are stored
+in the shared MySQL `user_sessions` table as SHA-256 `key_hash` values (raw
+keys are never persisted to MySQL or logged) with a sliding 30-minute expiry.
+When `rememberMe` is requested, the login response also includes an opaque
+`rememberToken` (stored only as SHA-256 `remember_token_hash`) with a sliding
+30-day `rememberExpiresAt`; the client stores it in localStorage and exchanges
+it at `POST /remember` for a fresh `uKey` after the short session expires.
+Sessions also store an opaque `session_id`, user agent and IP for the
+account's session-management window. Every player-server instance validates
+requests, logs out, lists/revokes sessions, and enforces the `maxSessions`
+limit through this table, so multiple instances accept and invalidate the same
+sessions and active logins survive player-server restarts. On first start
+against an existing database, active entries from a legacy `.sessions.json`
+file (mode `0600`, ignored by git) are imported once via the
 `user_sessions_meta` `legacy_sessions_file_imported` marker and the file is
 left untouched; if the shared store is temporarily unavailable, session
 operations fall back to in-memory/file sessions.
@@ -779,19 +785,29 @@ The client calls the account server over HTTPS with query parameters and
 `/getfeedback`, `/createfeedback`,
 `/deletefeedback`, plus the custom emote endpoints below). `/login`,
 `/register`, `/forgot` and `/reset` are `POST` JSON endpoints
-(`{"email","pass"}` or `{"email"}` / `{"code","pass"}`); the raw password is
-sent only in the HTTPS request body and hashed server-side with scrypt (legacy
-unsalted SHA-256 rows, including historical single-hash and old client-digest
-forms, are verified and upgraded when the raw password is supplied; pre-hashed
+(`{"email","pass"}` or `{"email"}` / `{"code","pass"}`; login/register/reset
+also accept optional boolean `rememberMe`); the raw password is sent only in
+the HTTPS request body and hashed server-side with scrypt (legacy unsalted
+SHA-256 rows, including historical single-hash and old client-digest forms,
+are verified and upgraded when the raw password is supplied; pre-hashed
 old-client digest logins are accepted without rewriting the stored password).
-These endpoints are rate-limited per IP. `/login`, `/register` and
-`/checklogin` include the account `role` (`user` or `admin`), and
-`/getmemberlevel` includes role, premium level, `premium`/`capacityBypass`
-capacity entitlements and `last_username` for the real-time server and load
-balancer. Feed post/comment bodies are sent as the request body for
-create/edit operations; the server enforces the length limits in
-`playerserver.js`. The player `/status?pass=<status password>` endpoint is
-rate-limited and returns only online counts, never session keys or emails.
+These endpoints are rate-limited per IP. `/login`, `/register`, `/reset` and
+`/remember` include the account `role` (`user` or `admin`), and successful
+remember-me logins include `rememberToken` and `rememberExpiresAt`.
+`/checklogin` includes the account `role`, and `/getmemberlevel` includes role,
+premium level, `premium`/`capacityBypass` capacity entitlements and
+`last_username` for the real-time server and load balancer. Feed post/comment
+bodies are sent as the request body for create/edit operations; the server
+enforces the length limits in `playerserver.js`. The player
+`/status?pass=<status password>` endpoint is rate-limited and returns only
+online counts, never session keys or emails.
+
+| Method | Parameters | Response / effect |
+| --- | --- | --- |
+| `POST /remember` | JSON `{rememberToken}` | Exchanges a valid opaque 30-day remember token for a fresh short-lived `uKey` on the same `session_id` and returns `{success, uKey, id, role, rememberToken, rememberExpiresAt}`. Invalid/expired tokens return `{error:"Remember me token is invalid or expired."}`; database failures return a retryable error without revealing token data. Rate-limited per IP; tokens are sent only in the POST body and never logged. |
+| `GET /getsessions` | `uKey` | Returns `{sessions:[{id, createdAt, lastSeenAt, expiresAt, rememberMe, rememberExpiresAt, lastRememberAt, userAgent, ip, current}]}` for the logged-in account, including remembered devices whose short session expired. Never returns `uKey`, `key_hash` or remember-token hashes. |
+| `POST /revokesession` | `uKey`, JSON `{sessionId}` | Revokes one session owned by the logged-in account (deleting its `uKey` and remember token). Returns `{success, revoked, currentRevoked}`; other users' sessions cannot be revoked. |
+| `POST /revokeothersessions` | `uKey`, JSON `{}` | Revokes every session for the account except the caller's current `session_id` and returns `{success, revoked}`. |
 
 ### Artwork posts and moderation
 

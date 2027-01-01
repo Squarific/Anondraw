@@ -8,6 +8,7 @@ var minutes = 60 * 1000;
 var hours = 60 * 60 * 1000;
 
 var STAY_LOGGED_IN = 30 * minutes; // How long should a session stay valid?
+var REMEMBER_ME_DURATION = 30 * 24 * 60 * 60 * 1000; // 30 days
 var MAX_SESSIONS = 50; // How many sessions can one user open?
 var STORE_RETRY_MS = 30 * 1000;
 var MIRROR_REFRESH_MS = 15 * 1000;
@@ -23,6 +24,19 @@ function randomString (length) {
 	return string;
 }
 
+function newRememberToken () {
+	return crypto.randomBytes(32).toString("base64url");
+}
+
+function newSessionId () {
+	return crypto.randomBytes(24).toString("hex");
+}
+
+function sanitizeMetaText (value, maxLength) {
+	if (typeof value !== "string") return "";
+	return value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, maxLength);
+}
+
 function sessionActive (entry, now, stayLoggedIn) {
 	if (!entry) return false;
 	if (typeof entry.expiresAt === "number" && isFinite(entry.expiresAt)) {
@@ -31,13 +45,26 @@ function sessionActive (entry, now, stayLoggedIn) {
 	return now - entry.lastUpdate <= stayLoggedIn;
 }
 
+function rememberActive (entry, now) {
+	return !!(entry && entry.rememberMe && entry.rememberTokenHash &&
+		typeof entry.rememberExpiresAt === "number" && entry.rememberExpiresAt > now);
+}
+
 function sessionSummary (entry) {
 	return {
 		id: entry.id,
 		email: entry.email,
 		keyHash: entry.keyHash,
+		sessionId: entry.sessionId,
 		lastUpdate: entry.lastUpdate,
 		expiresAt: entry.expiresAt
+	};
+}
+
+function publicRememberMeta (entry) {
+	return {
+		sessionId: entry.sessionId,
+		rememberExpiresAt: entry.rememberExpiresAt
 	};
 }
 
@@ -64,9 +91,13 @@ function Sessions (settings) {
 		storeWrites: 0,
 		storeErrors: 0,
 		created: 0,
+		rememberCreated: 0,
+		rememberRestores: 0,
 		fallbackAdds: 0,
 		importedLegacy: 0,
 		logouts: 0,
+		revokedSessions: 0,
+		revokedOtherSessions: 0,
 		expiredSessions: 0,
 		cleanupRuns: 0
 	};
@@ -76,8 +107,8 @@ function Sessions (settings) {
 		this.loggedInUsers = this.localSessions;
 	} else {
 		this.loggedInUsers = this.localSessions.filter(function (entry) {
-			return entry.source === "legacy";
-		}).map(sessionSummary);
+			return entry.source === "legacy" && sessionActive(entry, this.now(), this.settings.stayLoggedIn);
+		}, this).map(sessionSummary);
 		this.initStore();
 		var refreshSelf = this;
 		this.mirrorTimer = setInterval(function () {
@@ -94,6 +125,7 @@ Sessions.hashKey = SessionStore.hashKey;
 
 Sessions.prototype.normalizeSettings = function normalizeSettings () {
 	this.settings.stayLoggedIn = this.settings.stayLoggedIn || STAY_LOGGED_IN;
+	this.settings.rememberMeDuration = this.settings.rememberMeDuration || REMEMBER_ME_DURATION;
 	this.settings.maxSessions = this.settings.maxSessions || MAX_SESSIONS;
 };
 
@@ -137,19 +169,27 @@ Sessions.prototype.load = function load () {
 		if (typeof entry.id !== "number" || !isFinite(entry.id)) continue;
 		if (typeof entry.email !== "string") continue;
 		if (typeof entry.lastUpdate !== "number" || !isFinite(entry.lastUpdate)) continue;
-		if (now - entry.lastUpdate > this.settings.stayLoggedIn) continue;
 		var keyHash = SessionStore.hashKey(entry.uKey);
 		if (seenKeys[keyHash]) continue;
-		seenKeys[keyHash] = true;
-		this.localSessions.push({
+		var loaded = {
 			id: entry.id,
 			email: entry.email,
 			uKey: entry.uKey,
 			keyHash: keyHash,
+			sessionId: typeof entry.sessionId === "string" && entry.sessionId ? entry.sessionId.slice(0, 48) : keyHash.slice(0, 48),
 			lastUpdate: entry.lastUpdate,
-			expiresAt: entry.lastUpdate + this.settings.stayLoggedIn,
+			expiresAt: typeof entry.expiresAt === "number" && isFinite(entry.expiresAt) ? entry.expiresAt : entry.lastUpdate + this.settings.stayLoggedIn,
+			userAgent: sanitizeMetaText(entry.userAgent, 512),
+			ip: sanitizeMetaText(entry.ip, 64),
+			rememberMe: !!entry.rememberMe,
+			rememberTokenHash: typeof entry.rememberTokenHash === "string" && entry.rememberTokenHash ? entry.rememberTokenHash : null,
+			rememberExpiresAt: typeof entry.rememberExpiresAt === "number" && isFinite(entry.rememberExpiresAt) ? entry.rememberExpiresAt : null,
+			lastRememberAt: typeof entry.lastRememberAt === "number" && isFinite(entry.lastRememberAt) ? entry.lastRememberAt : null,
 			source: "legacy"
-		});
+		};
+		if (!sessionActive(loaded, now, this.settings.stayLoggedIn) && !rememberActive(loaded, now)) continue;
+		seenKeys[keyHash] = true;
+		this.localSessions.push(loaded);
 	}
 
 	if (this.localSessions.length) {
@@ -164,12 +204,20 @@ Sessions.prototype.save = function save () {
 
 	var tmp = file + ".tmp";
 	var entries = this.localSessions.map(function (entry) {
-		return {
+		var saved = {
 			id: entry.id,
 			email: entry.email,
 			uKey: entry.uKey,
-			lastUpdate: entry.lastUpdate
+			sessionId: entry.sessionId,
+			lastUpdate: entry.lastUpdate,
+			userAgent: entry.userAgent || "",
+			ip: entry.ip || "",
+			rememberMe: !!entry.rememberMe,
+			rememberTokenHash: entry.rememberTokenHash || null,
+			rememberExpiresAt: entry.rememberExpiresAt || null,
+			lastRememberAt: entry.lastRememberAt || null
 		};
+		return saved;
 	});
 	try {
 		fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -255,6 +303,7 @@ Sessions.prototype.initStore = function initStore () {
 		var rows = legacyEntries.map(function (entry) {
 			return {
 				keyHash: entry.keyHash,
+				sessionId: entry.sessionId || entry.keyHash.slice(0, 48),
 				userId: entry.id,
 				email: entry.email,
 				createdAt: entry.lastUpdate,
@@ -334,6 +383,7 @@ Sessions.prototype.refreshFromStore = function refreshFromStore (callback) {
 				id: row.userId,
 				email: row.email,
 				keyHash: row.keyHash,
+				sessionId: row.sessionId,
 				lastUpdate: row.lastSeenAt,
 				expiresAt: row.expiresAt
 			});
@@ -353,11 +403,13 @@ Sessions.prototype.upsertMirror = function upsertMirror (user) {
 		id: user.id,
 		email: user.email,
 		keyHash: user.keyHash,
+		sessionId: user.sessionId,
 		lastUpdate: user.lastUpdate,
 		expiresAt: user.expiresAt
 	};
 	for (var k = 0; k < this.loggedInUsers.length; k++) {
-		if (this.loggedInUsers[k].keyHash === summary.keyHash) {
+		if (this.loggedInUsers[k].keyHash === summary.keyHash ||
+			(summary.sessionId && this.loggedInUsers[k].sessionId === summary.sessionId)) {
 			this.loggedInUsers[k] = summary;
 			return;
 		}
@@ -369,6 +421,22 @@ Sessions.prototype.removeFromMirror = function removeFromMirror (keyHash) {
 	if (!this.store) return;
 	for (var k = this.loggedInUsers.length - 1; k >= 0; k--) {
 		if (this.loggedInUsers[k].keyHash === keyHash) this.loggedInUsers.splice(k, 1);
+	}
+};
+
+Sessions.prototype.removeFromMirrorBySessionId = function removeFromMirrorBySessionId (sessionId) {
+	if (!this.store) return;
+	for (var k = this.loggedInUsers.length - 1; k >= 0; k--) {
+		if (this.loggedInUsers[k].sessionId === sessionId) this.loggedInUsers.splice(k, 1);
+	}
+};
+
+Sessions.prototype.removeFromMirrorForUserExcept = function removeFromMirrorForUserExcept (userId, currentSessionId) {
+	if (!this.store) return;
+	for (var k = this.loggedInUsers.length - 1; k >= 0; k--) {
+		if (this.loggedInUsers[k].id == userId && this.loggedInUsers[k].sessionId !== currentSessionId) {
+			this.loggedInUsers.splice(k, 1);
+		}
 	}
 };
 
@@ -397,6 +465,9 @@ Sessions.prototype.findLocalByHash = function findLocalByHash (keyHash, now) {
 Sessions.prototype.touchLocal = function touchLocal (entry, now) {
 	entry.lastUpdate = now;
 	entry.expiresAt = now + this.settings.stayLoggedIn;
+	if (entry.rememberMe && entry.rememberTokenHash && entry.rememberExpiresAt > now) {
+		entry.rememberExpiresAt = now + this.settings.rememberMeDuration;
+	}
 	if (this.store) {
 		this.upsertMirror(entry);
 	} else {
@@ -404,18 +475,25 @@ Sessions.prototype.touchLocal = function touchLocal (entry, now) {
 	}
 };
 
+Sessions.prototype.userFromEntry = function userFromEntry (entry, uKey, now) {
+	return {
+		id: entry.id,
+		email: entry.email,
+		uKey: uKey,
+		keyHash: entry.keyHash,
+		sessionId: entry.sessionId || entry.keyHash.slice(0, 48),
+		lastUpdate: entry.lastUpdate,
+		expiresAt: entry.expiresAt,
+		rememberMe: rememberActive(entry, now),
+		rememberExpiresAt: rememberActive(entry, now) ? entry.rememberExpiresAt : null
+	};
+};
+
 Sessions.prototype.localLookupForResolve = function localLookupForResolve (keyHash, uKey, now) {
 	var found = this.findLocalByHash(keyHash, now);
 	if (!found) return null;
 	this.touchLocal(found, now);
-	return {
-		id: found.id,
-		email: found.email,
-		uKey: uKey,
-		keyHash: keyHash,
-		lastUpdate: found.lastUpdate,
-		expiresAt: found.expiresAt
-	};
+	return this.userFromEntry(found, uKey, now);
 };
 
 Sessions.prototype.resolve = function resolve (uKey, callback) {
@@ -454,14 +532,7 @@ Sessions.prototype.resolve = function resolve (uKey, callback) {
 			var localFallback = self.findLocalSessionByHash(keyHash, now);
 			if (localFallback) {
 				self.touchLocal(localFallback, now);
-				callback(null, {
-					id: localFallback.id,
-					email: localFallback.email,
-					uKey: uKey,
-					keyHash: keyHash,
-					lastUpdate: localFallback.lastUpdate,
-					expiresAt: localFallback.expiresAt
-				});
+				callback(null, self.userFromEntry(localFallback, uKey, now));
 				return;
 			}
 			self.removeFromMirror(keyHash);
@@ -469,23 +540,29 @@ Sessions.prototype.resolve = function resolve (uKey, callback) {
 			return;
 		}
 		var expiresAt = now + self.settings.stayLoggedIn;
-		function finishResolve (resolvedRow, effectiveExpiresAt) {
+		var rememberExpiresAt = now + self.settings.rememberMeDuration;
+		function finishResolve (resolvedRow, effectiveExpiresAt, effectiveRememberExpiresAt) {
 			var user = {
 				id: resolvedRow.userId,
 				email: resolvedRow.email,
 				uKey: uKey,
-				keyHash: keyHash,
+				keyHash: resolvedRow.keyHash || keyHash,
+				sessionId: resolvedRow.sessionId || String(resolvedRow.keyHash || keyHash).slice(0, 48),
 				lastUpdate: now,
-				expiresAt: effectiveExpiresAt
+				expiresAt: effectiveExpiresAt,
+				rememberMe: !!(resolvedRow.rememberMe && resolvedRow.rememberExpiresAt && resolvedRow.rememberExpiresAt > now),
+				rememberExpiresAt: resolvedRow.rememberMe && resolvedRow.rememberExpiresAt && resolvedRow.rememberExpiresAt > now
+					? effectiveRememberExpiresAt
+					: null
 			};
 			self.upsertMirror(user);
 			callback(null, user);
 		}
 		self.metrics.storeWrites++;
-		self.store.touch(keyHash, now, expiresAt, function (touchErr, affected) {
+		self.store.touch(keyHash, now, expiresAt, rememberExpiresAt, function (touchErr, affected) {
 			if (touchErr) {
 				self.logStoreError("Shared session touch failed", touchErr);
-				finishResolve(row, row.expiresAt);
+				finishResolve(row, row.expiresAt, row.rememberExpiresAt);
 				return;
 			}
 			if (affected === 0) {
@@ -499,11 +576,11 @@ Sessions.prototype.resolve = function resolve (uKey, callback) {
 						callback(null, null);
 						return;
 					}
-					finishResolve(reRow, expiresAt);
+					finishResolve(reRow, expiresAt, rememberExpiresAt);
 				});
 				return;
 			}
-			finishResolve(row, expiresAt);
+			finishResolve(row, expiresAt, rememberExpiresAt);
 		});
 	});
 };
@@ -526,22 +603,16 @@ Sessions.prototype.getUser = function getUser (prop, value) {
 		if (found) {
 			this.touchLocal(found, now);
 			if (found.uKey) return found;
-			return {
-				id: found.id,
-				email: found.email,
-				uKey: value,
-				keyHash: found.keyHash,
-				lastUpdate: now,
-				expiresAt: now + this.settings.stayLoggedIn
-			};
+			var user = this.userFromEntry(found, value, now);
+			return user;
 		}
 		return null;
 	}
 
 	for (var k = 0; k < this.localSessions.length; k++) {
 		if (this.localSessions[k][prop] == value &&
-			sessionActive(this.localSessions[k], now, this.settings.stayLoggedIn)) {
-			this.touchLocal(this.localSessions[k], now);
+			(sessionActive(this.localSessions[k], now, this.settings.stayLoggedIn) || rememberActive(this.localSessions[k], now))) {
+			if (sessionActive(this.localSessions[k], now, this.settings.stayLoggedIn)) this.touchLocal(this.localSessions[k], now);
 			return this.localSessions[k];
 		}
 	}
@@ -555,7 +626,8 @@ Sessions.prototype.getUser = function getUser (prop, value) {
 	return null;
 };
 
-Sessions.prototype.createLocalSession = function createLocalSession (id, email, source) {
+Sessions.prototype.createLocalSession = function createLocalSession (id, email, source, options) {
+	options = options || {};
 	var uKey = randomString(32);
 	var keyHash = SessionStore.hashKey(uKey);
 	if (this.findLocalByHash(keyHash, this.now())) {
@@ -563,13 +635,25 @@ Sessions.prototype.createLocalSession = function createLocalSession (id, email, 
 		throw "That's a very small chance o.0 this might mean something is wrong. Too many sessions maybe? Altough even then it have to be a lot of them.";
 	}
 	var now = this.now();
+	var sessionId = newSessionId();
+	var rememberMe = !!options.rememberMe;
+	var rememberToken = rememberMe ? newRememberToken() : null;
+	var rememberTokenHash = rememberToken ? SessionStore.hashKey(rememberToken) : null;
+	var rememberExpiresAt = rememberMe ? now + this.settings.rememberMeDuration : null;
 	var entry = {
 		id: id,
 		email: email,
 		uKey: uKey,
 		keyHash: keyHash,
+		sessionId: sessionId,
 		lastUpdate: now,
 		expiresAt: now + this.settings.stayLoggedIn,
+		userAgent: sanitizeMetaText(options.userAgent, 512),
+		ip: sanitizeMetaText(options.ip, 64),
+		rememberMe: rememberMe,
+		rememberTokenHash: rememberTokenHash,
+		rememberExpiresAt: rememberExpiresAt,
+		lastRememberAt: rememberMe ? now : null,
 		source: source || "local"
 	};
 	this.localSessions.push(entry);
@@ -578,16 +662,42 @@ Sessions.prototype.createLocalSession = function createLocalSession (id, email, 
 	} else {
 		this.upsertMirror(entry);
 	}
-	return entry;
+	return {
+		entry: entry,
+		uKey: uKey,
+		rememberToken: rememberToken,
+		rememberExpiresAt: rememberExpiresAt,
+		sessionId: sessionId
+	};
 };
 
-Sessions.prototype.addSession = function addSession (id, email, callback) {
+Sessions.prototype.addSession = function addSession (id, email, options, callback) {
+	if (typeof options === "function") {
+		callback = options;
+		options = {};
+	}
+	options = options || {};
 	var self = this;
 	var now = this.now();
+	var rememberMe = !!options.rememberMe;
+	var userAgent = sanitizeMetaText(options.userAgent, 512);
+	var ip = sanitizeMetaText(options.ip, 64);
+
+	function metaFromLocal (created) {
+		return {
+			sessionId: created.sessionId,
+			rememberToken: created.rememberToken,
+			rememberExpiresAt: created.rememberExpiresAt
+		};
+	}
 
 	if (!this.store) {
-		var created = this.createLocalSession(id, email, "local");
-		if (typeof callback === "function") callback(null, created.uKey);
+		var created = this.createLocalSession(id, email, "local", {
+			rememberMe: rememberMe,
+			userAgent: userAgent,
+			ip: ip
+		});
+		if (typeof callback === "function") callback(null, created.uKey, metaFromLocal(created));
 		return created.uKey;
 	}
 
@@ -604,15 +714,26 @@ Sessions.prototype.addSession = function addSession (id, email, callback) {
 			tryInsert();
 			return;
 		}
+		var sessionId = newSessionId();
+		var rememberToken = rememberMe ? newRememberToken() : null;
+		var rememberTokenHash = rememberToken ? SessionStore.hashKey(rememberToken) : null;
 		var expiresAt = now + self.settings.stayLoggedIn;
+		var rememberExpiresAt = rememberMe ? now + self.settings.rememberMeDuration : null;
 		self.metrics.storeWrites++;
 		self.store.insert({
 			keyHash: keyHash,
+			sessionId: sessionId,
 			userId: id,
 			email: email,
 			createdAt: now,
 			lastSeenAt: now,
-			expiresAt: expiresAt
+			expiresAt: expiresAt,
+			userAgent: userAgent,
+			ip: ip,
+			rememberMe: rememberMe,
+			rememberTokenHash: rememberTokenHash,
+			rememberExpiresAt: rememberExpiresAt,
+			lastRememberAt: rememberMe ? now : null
 		}, function (err) {
 			if (err && err.code === "ER_DUP_ENTRY" && attempts < 3) {
 				attempts++;
@@ -621,25 +742,191 @@ Sessions.prototype.addSession = function addSession (id, email, callback) {
 			}
 			if (err) {
 				self.logStoreError("Shared session insert failed", err);
-				var fallback = self.createLocalSession(id, email, "fallback");
+				var fallback = self.createLocalSession(id, email, "fallback", {
+					rememberMe: rememberMe,
+					userAgent: userAgent,
+					ip: ip
+				});
 				self.metrics.fallbackAdds++;
-				if (typeof callback === "function") callback(null, fallback.uKey);
+				if (typeof callback === "function") callback(null, fallback.uKey, metaFromLocal(fallback));
 				return;
 			}
 			self.metrics.created++;
+			if (rememberMe) self.metrics.rememberCreated++;
 			var user = {
 				id: id,
 				email: email,
 				uKey: uKey,
 				keyHash: keyHash,
+				sessionId: sessionId,
 				lastUpdate: now,
-				expiresAt: expiresAt
+				expiresAt: expiresAt,
+				rememberMe: rememberMe,
+				rememberExpiresAt: rememberExpiresAt
 			};
 			self.upsertMirror(user);
-			if (typeof callback === "function") callback(null, uKey);
+			if (typeof callback === "function") {
+				callback(null, uKey, {
+					sessionId: sessionId,
+					rememberToken: rememberToken,
+					rememberExpiresAt: rememberExpiresAt
+				});
+			}
 		});
 	}
 	tryInsert();
+};
+
+Sessions.prototype.localRemember = function localRemember (rememberToken, tokenHash, now, options) {
+	for (var k = 0; k < this.localSessions.length; k++) {
+		var entry = this.localSessions[k];
+		if (entry.rememberTokenHash !== tokenHash || !rememberActive(entry, now)) continue;
+		var oldKeyHash = entry.keyHash;
+		var uKey = randomString(32);
+		var keyHash = SessionStore.hashKey(uKey);
+		entry.uKey = uKey;
+		entry.keyHash = keyHash;
+		entry.lastUpdate = now;
+		entry.expiresAt = now + this.settings.stayLoggedIn;
+		entry.rememberExpiresAt = now + this.settings.rememberMeDuration;
+		entry.lastRememberAt = now;
+		if (options.userAgent) entry.userAgent = sanitizeMetaText(options.userAgent, 512);
+		if (options.ip) entry.ip = sanitizeMetaText(options.ip, 64);
+		if (this.store) {
+			this.removeFromMirror(oldKeyHash);
+			this.upsertMirror(entry);
+		} else {
+			this.scheduleSave();
+		}
+		this.metrics.rememberRestores++;
+		return {
+			user: this.userFromEntry(entry, uKey, now),
+			meta: {
+				sessionId: entry.sessionId,
+				rememberToken: rememberToken,
+				rememberExpiresAt: entry.rememberExpiresAt
+			}
+		};
+	}
+	return null;
+};
+
+Sessions.prototype.remember = function remember (rememberToken, options, callback) {
+	if (typeof options === "function") {
+		callback = options;
+		options = {};
+	}
+	options = options || {};
+	if (typeof callback !== "function") callback = function () {};
+	if (typeof rememberToken !== "string" || !rememberToken || rememberToken.length > 256) {
+		callback(null, null);
+		return;
+	}
+	var self = this;
+	var now = this.now();
+	var tokenHash = SessionStore.hashKey(rememberToken);
+	var userAgent = sanitizeMetaText(options.userAgent, 512);
+	var ip = sanitizeMetaText(options.ip, 64);
+
+	if (this.store && !this.storeInitSettled) {
+		this.storeWaiters.push(function () {
+			self.remember(rememberToken, options, callback);
+		});
+		return;
+	}
+	if (!this.store || !this.storeReady) {
+		var localOnly = this.localRemember(rememberToken, tokenHash, now, { userAgent: userAgent, ip: ip });
+		if (localOnly) {
+			callback(null, localOnly.user, localOnly.meta);
+		} else {
+			callback(null, null);
+		}
+		return;
+	}
+
+	this.metrics.storeReads++;
+	this.store.findByRememberToken(tokenHash, now, function (err, row) {
+		if (err) {
+			self.logStoreError("Shared remember lookup failed", err);
+			var fallback = self.localRemember(rememberToken, tokenHash, now, { userAgent: userAgent, ip: ip });
+			if (fallback) {
+				callback(null, fallback.user, fallback.meta);
+			} else {
+				callback(err);
+			}
+			return;
+		}
+		if (!row) {
+			var localMissing = self.localRemember(rememberToken, tokenHash, now, { userAgent: userAgent, ip: ip });
+			if (localMissing) {
+				callback(null, localMissing.user, localMissing.meta);
+			} else {
+				callback(null, null);
+			}
+			return;
+		}
+
+		var attempts = 0;
+		function tryRotate () {
+			var uKey = randomString(32);
+			var keyHash = SessionStore.hashKey(uKey);
+			if (keyHash === row.keyHash) {
+				attempts++;
+				if (attempts < 5) {
+					tryRotate();
+					return;
+				}
+				callback("Could not create session.");
+				return;
+			}
+			var expiresAt = now + self.settings.stayLoggedIn;
+			var rememberExpiresAt = now + self.settings.rememberMeDuration;
+			self.metrics.storeWrites++;
+			self.store.rotateRememberedSession(row.keyHash, tokenHash, {
+				keyHash: keyHash,
+				lastSeenAt: now,
+				expiresAt: expiresAt,
+				userAgent: userAgent || row.userAgent,
+				ip: ip || row.ip,
+				rememberExpiresAt: rememberExpiresAt
+			}, now, function (rotateErr, affected) {
+				if (rotateErr && rotateErr.code === "ER_DUP_ENTRY" && attempts < 3) {
+					attempts++;
+					tryRotate();
+					return;
+				}
+				if (rotateErr) {
+					self.logStoreError("Shared remember restore failed", rotateErr);
+					callback(rotateErr);
+					return;
+				}
+				if (!affected) {
+					callback(null, null);
+					return;
+				}
+				self.metrics.rememberRestores++;
+				self.removeFromMirror(row.keyHash);
+				var user = {
+					id: row.userId,
+					email: row.email,
+					uKey: uKey,
+					keyHash: keyHash,
+					sessionId: row.sessionId || row.keyHash.slice(0, 48),
+					lastUpdate: now,
+					expiresAt: expiresAt,
+					rememberMe: true,
+					rememberExpiresAt: rememberExpiresAt
+				};
+				self.upsertMirror(user);
+				callback(null, user, {
+					sessionId: user.sessionId,
+					rememberToken: rememberToken,
+					rememberExpiresAt: rememberExpiresAt
+				});
+			});
+		}
+		tryRotate();
+	});
 };
 
 Sessions.prototype.logout = function logout (uKey, callback) {
@@ -711,7 +998,8 @@ Sessions.prototype.cleanUsers = function cleanUsers (callback) {
 	var now = this.now();
 	var changed = false;
 	for (var k = this.localSessions.length - 1; k >= 0; k--) {
-		if (!sessionActive(this.localSessions[k], now, this.settings.stayLoggedIn)) {
+		if (!sessionActive(this.localSessions[k], now, this.settings.stayLoggedIn) &&
+			!rememberActive(this.localSessions[k], now)) {
 			this.localSessions.splice(k, 1);
 			changed = true;
 		}
@@ -746,8 +1034,9 @@ Sessions.prototype.tooManySessions = function tooManySessions (email, callback) 
 	function localCount () {
 		var count = 0;
 		for (var k = 0; k < self.localSessions.length; k++) {
-			if (self.localSessions[k].email == email &&
-				sessionActive(self.localSessions[k], now, self.settings.stayLoggedIn)) {
+			var entry = self.localSessions[k];
+			if (entry.email == email &&
+				(sessionActive(entry, now, self.settings.stayLoggedIn) || rememberActive(entry, now))) {
 				count++;
 			}
 		}
@@ -778,13 +1067,139 @@ Sessions.prototype.tooManySessions = function tooManySessions (email, callback) 
 		for (var k = 0; k < self.localSessions.length; k++) {
 			var entry = self.localSessions[k];
 			if (entry.source === "fallback" && entry.email == email &&
-				sessionActive(entry, now, self.settings.stayLoggedIn)) {
+				(sessionActive(entry, now, self.settings.stayLoggedIn) || rememberActive(entry, now))) {
 				fallbackCount++;
 			}
 		}
 		if (typeof callback === "function") {
 			callback(null, Number(count) + fallbackCount >= self.settings.maxSessions);
 		}
+	});
+};
+
+Sessions.prototype.listUserSessions = function listUserSessions (userId, currentSessionId, callback) {
+	if (typeof callback !== "function") callback = function () {};
+	var self = this;
+	var now = this.now();
+
+	function fromLocal () {
+		var list = [];
+		for (var k = 0; k < self.localSessions.length; k++) {
+			var entry = self.localSessions[k];
+			if (entry.id != userId) continue;
+			if (!sessionActive(entry, now, self.settings.stayLoggedIn) && !rememberActive(entry, now)) continue;
+			var remembered = rememberActive(entry, now);
+			list.push({
+				id: entry.sessionId,
+				createdAt: entry.lastUpdate,
+				lastSeenAt: entry.lastUpdate,
+				expiresAt: entry.expiresAt,
+				rememberMe: remembered,
+				rememberExpiresAt: remembered ? entry.rememberExpiresAt : null,
+				lastRememberAt: entry.lastRememberAt || null,
+				userAgent: entry.userAgent || null,
+				ip: entry.ip || null,
+				current: !!currentSessionId && entry.sessionId === currentSessionId
+			});
+		}
+		list.sort(function (a, b) { return b.lastSeenAt - a.lastSeenAt; });
+		return list;
+	}
+
+	if (!this.store || !this.storeReady) {
+		callback(null, fromLocal());
+		return;
+	}
+	this.metrics.storeReads++;
+	this.store.listForUser(userId, now, function (err, rows) {
+		if (err) {
+			self.logStoreError("Shared session list failed", err);
+			callback(err);
+			return;
+		}
+		var list = [];
+		for (var k = 0; k < (rows || []).length; k++) {
+			var row = rows[k];
+			list.push({
+				id: row.sessionId,
+				createdAt: row.createdAt,
+				lastSeenAt: row.lastSeenAt,
+				expiresAt: row.expiresAt,
+				rememberMe: row.rememberMe,
+				rememberExpiresAt: row.rememberExpiresAt,
+				lastRememberAt: row.lastRememberAt,
+				userAgent: row.userAgent || null,
+				ip: row.ip || null,
+				current: !!currentSessionId && row.sessionId === currentSessionId
+			});
+		}
+		callback(null, list);
+	});
+};
+
+Sessions.prototype.revokeSession = function revokeSession (userId, sessionId, callback) {
+	if (typeof callback !== "function") callback = function () {};
+	if (typeof sessionId !== "string" || !sessionId || sessionId.length > 64) {
+		callback("Invalid session.");
+		return;
+	}
+	var self = this;
+	var removedLocal = 0;
+	for (var k = this.localSessions.length - 1; k >= 0; k--) {
+		if (this.localSessions[k].id == userId && this.localSessions[k].sessionId === sessionId) {
+			this.localSessions.splice(k, 1);
+			removedLocal++;
+		}
+	}
+	this.removeFromMirrorBySessionId(sessionId);
+	if (!this.store) {
+		if (removedLocal) this.flush();
+		if (removedLocal) this.metrics.revokedSessions += removedLocal;
+		callback(null, removedLocal);
+		return;
+	}
+	this.metrics.storeWrites++;
+	this.store.revokeSession(userId, sessionId, function (err, removed) {
+		if (err) {
+			self.logStoreError("Shared session revoke failed", err);
+			callback(err);
+			return;
+		}
+		self.metrics.revokedSessions += Number(removed) || 0;
+		callback(null, Number(removed) || 0);
+	});
+};
+
+Sessions.prototype.revokeOtherSessions = function revokeOtherSessions (userId, currentSessionId, callback) {
+	if (typeof callback !== "function") callback = function () {};
+	if (typeof currentSessionId !== "string" || !currentSessionId || currentSessionId.length > 64) {
+		callback("Invalid current session.");
+		return;
+	}
+	var self = this;
+	var removedLocal = 0;
+	for (var k = this.localSessions.length - 1; k >= 0; k--) {
+		if (this.localSessions[k].id == userId && this.localSessions[k].sessionId !== currentSessionId) {
+			this.localSessions.splice(k, 1);
+			removedLocal++;
+		}
+	}
+	this.removeFromMirrorForUserExcept(userId, currentSessionId);
+	if (!this.store) {
+		if (removedLocal) this.flush();
+		this.metrics.revokedOtherSessions += removedLocal;
+		callback(null, removedLocal);
+		return;
+	}
+	this.metrics.storeWrites++;
+	this.store.revokeOtherSessions(userId, currentSessionId, function (err, removed) {
+		if (err) {
+			self.logStoreError("Shared session revoke-others failed", err);
+			callback(err);
+			return;
+		}
+		self.metrics.revokedOtherSessions += Number(removed) || 0;
+		callback(null, Number(removed) || 0);
 	});
 };
 
@@ -797,9 +1212,13 @@ Sessions.prototype.getMetrics = function getMetrics () {
 		storeWrites: this.metrics.storeWrites,
 		storeErrors: this.metrics.storeErrors,
 		created: this.metrics.created,
+		rememberCreated: this.metrics.rememberCreated,
+		rememberRestores: this.metrics.rememberRestores,
 		fallbackAdds: this.metrics.fallbackAdds,
 		importedLegacy: this.metrics.importedLegacy,
 		logouts: this.metrics.logouts,
+		revokedSessions: this.metrics.revokedSessions,
+		revokedOtherSessions: this.metrics.revokedOtherSessions,
 		expiredSessions: this.metrics.expiredSessions,
 		cleanupRuns: this.metrics.cleanupRuns
 	};

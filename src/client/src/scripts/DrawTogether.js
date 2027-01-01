@@ -9620,6 +9620,7 @@ DrawTogether.prototype.createAccountWindow = function createAccountWindow() {
 	if (this.accWindow) {
 		this.accWindow.parentNode.removeChild(this.accWindow);
 	}
+	this.rememberInput = null;
 
 	var accWindow = this.container.appendChild(document.createElement("div"));
 	accWindow.className = "drawtogether-window drawtogether-accountwindow";
@@ -9650,6 +9651,15 @@ DrawTogether.prototype.createAccountWindow = function createAccountWindow() {
 			passInput.type = "password";
 			passInput.placeholder = "*********";
 			this.passInput = passInput;
+
+			var rememberRow = formContainer.appendChild(document.createElement("label"));
+			rememberRow.className = "drawtogether-remember-row";
+			var rememberInput = rememberRow.appendChild(document.createElement("input"));
+			rememberInput.type = "checkbox";
+			rememberInput.id = "account-remember-me";
+			rememberInput.checked = true;
+			this.rememberInput = rememberInput;
+			rememberRow.appendChild(document.createTextNode(" Remember me for 30 days"));
 
 			this.emailInput.addEventListener("keydown", function (event) {
 				if (event.keyCode == 13) this.formLogin();
@@ -9729,6 +9739,12 @@ DrawTogether.prototype.createAccountWindow = function createAccountWindow() {
 					this.openAdminSettingsWindow();
 				}.bind(this));
 			}
+
+			var sessionsButton = formContainer.appendChild(this.createDialogActionButton("Active sessions", "drawtogether-button"));
+			sessionsButton.addEventListener("click", function () {
+				this.closeAccountWindow();
+				this.openSessionsWindow();
+			}.bind(this));
 
 			var logoutButton = formContainer.appendChild(this.createDialogActionButton("Logout", "drawtogether-button drawtogether-logout-button"));
 			logoutButton.addEventListener("click", function () {
@@ -11746,6 +11762,7 @@ DrawTogether.prototype.formLogin = function formLogin() {
 	// Login using the data of the account form
 	var email = this.emailInput.value;
 	var pass = this.passInput.value;
+	var rememberMe = !!(this.rememberInput && this.rememberInput.checked);
 
 	this.accountError(undefined); // Reset account error	
 	if (!email || !pass) {
@@ -11762,12 +11779,13 @@ DrawTogether.prototype.formLogin = function formLogin() {
 		this.network.socket.emit("uKey", this.account.uKey, this.isAutomaticName());
 		this.createAccountWindow();
 		this.getFavorites();
-	}.bind(this));
+	}.bind(this), rememberMe);
 };
 
 DrawTogether.prototype.formRegister = function formRegister() {
 	var email = this.emailInput.value;
 	var pass = this.passInput.value;
+	var rememberMe = !!(this.rememberInput && this.rememberInput.checked);
 
 	this.accountError(undefined); // Reset account error	
 	if (!email || !pass) {
@@ -11785,7 +11803,7 @@ DrawTogether.prototype.formRegister = function formRegister() {
 		this.network.socket.emit("uKey", this.account.uKey, this.isAutomaticName());
 		this.createAccountWindow();
 		this.getFavorites();
-	}.bind(this));
+	}.bind(this), rememberMe);
 };
 
 DrawTogether.prototype.accountError = function accountError(msg) {
@@ -12031,6 +12049,197 @@ DrawTogether.prototype.openDiscordWindow = function openDiscordWindow() {
 DrawTogether.prototype.openGithub = function openGithub() {
 	window.open("https://github.com/Squarific/anondraw");
 	ga('send', 'event', 'githubcollab', 'open');
+};
+
+DrawTogether.prototype.describeSessionUserAgent = function describeSessionUserAgent(userAgent) {
+	if (!userAgent) return "Unknown device";
+	var ua = String(userAgent);
+	var browser = "Browser";
+	if (/Edg\//i.test(ua)) browser = "Edge";
+	else if (/OPR\//i.test(ua) || /Opera/i.test(ua)) browser = "Opera";
+	else if (/Firefox\//i.test(ua)) browser = "Firefox";
+	else if (/Chrome\//i.test(ua)) browser = "Chrome";
+	else if (/Safari\//i.test(ua)) browser = "Safari";
+	var os = "";
+	if (/Windows/i.test(ua)) os = "Windows";
+	else if (/Android/i.test(ua)) os = "Android";
+	else if (/iPhone|iPad|iPod/i.test(ua)) os = "iOS";
+	else if (/Mac OS X|Macintosh/i.test(ua)) os = "macOS";
+	else if (/Linux/i.test(ua)) os = "Linux";
+	return browser + (os ? " on " + os : "");
+};
+
+DrawTogether.prototype.openSessionsWindow = function openSessionsWindow() {
+	var self = this;
+	if (!this.account || !this.account.uKey) {
+		this.openAccountWindow();
+		return;
+	}
+
+	var existing = this.gui.container.querySelector(".sessions-window");
+	if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+	var windowDom = this.gui.createWindow({ title: "Active sessions" });
+	windowDom.classList.add("sessions-window");
+	var content = windowDom.appendChild(document.createElement("div"));
+	content.className = "content sessions-content";
+
+	var intro = content.appendChild(document.createElement("p"));
+	intro.className = "sessions-intro";
+	intro.textContent = "Devices signed in to your account. Remembered sessions stay signed in for up to 30 days of activity. Revoke any session you do not recognize.";
+
+	var toolbar = content.appendChild(document.createElement("div"));
+	toolbar.className = "sessions-toolbar";
+	var refreshButton = toolbar.appendChild(document.createElement("button"));
+	refreshButton.type = "button";
+	refreshButton.className = "drawtogether-button";
+	refreshButton.textContent = "Refresh";
+	var revokeOthersButton = toolbar.appendChild(document.createElement("button"));
+	revokeOthersButton.type = "button";
+	revokeOthersButton.className = "drawtogether-button sessions-revoke-others";
+	revokeOthersButton.textContent = "Log out other sessions";
+
+	var status = content.appendChild(document.createElement("div"));
+	status.className = "sessions-status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
+
+	var list = content.appendChild(document.createElement("div"));
+	list.className = "sessions-list";
+
+	function formatTime(value) {
+		if (!value) return "Unknown";
+		try {
+			var date = new Date(Number(value));
+			return isNaN(date.getTime()) ? String(value) : date.toLocaleString();
+		} catch (e) {
+			return String(value);
+		}
+	}
+
+	function setStatus(message, isError) {
+		status.textContent = message || "";
+		status.className = "sessions-status" + (isError ? " error" : "");
+	}
+
+	function addBadge(container, text, className) {
+		var badge = container.appendChild(document.createElement("span"));
+		badge.className = "sessions-badge" + (className ? " " + className : "");
+		badge.textContent = text;
+	}
+
+	function renderSessions(sessions) {
+		while (list.firstChild) list.removeChild(list.firstChild);
+		if (!sessions || !sessions.length) {
+			var empty = list.appendChild(document.createElement("p"));
+			empty.className = "sessions-empty";
+			empty.textContent = "No active sessions found.";
+			return;
+		}
+		var ordered = sessions.slice().sort(function (a, b) {
+			if (!!b.current !== !!a.current) return b.current ? 1 : -1;
+			return (Number(b.lastSeenAt) || 0) - (Number(a.lastSeenAt) || 0);
+		});
+		for (var k = 0; k < ordered.length; k++) {
+			(function (session) {
+				var row = list.appendChild(document.createElement("div"));
+				row.className = "sessions-row" + (session.current ? " sessions-current" : "");
+				if (session.userAgent) row.title = session.userAgent;
+
+				var header = row.appendChild(document.createElement("div"));
+				header.className = "sessions-row-header";
+				var device = header.appendChild(document.createElement("strong"));
+				device.className = "sessions-device";
+				device.textContent = self.describeSessionUserAgent(session.userAgent);
+				var badges = header.appendChild(document.createElement("span"));
+				badges.className = "sessions-badges";
+				if (session.current) addBadge(badges, "This device", "sessions-badge-current");
+				if (session.rememberMe) addBadge(badges, "Remembered 30 days", "sessions-badge-remembered");
+				else addBadge(badges, "Short session");
+
+				var meta = row.appendChild(document.createElement("div"));
+				meta.className = "sessions-meta";
+				var parts = [
+					"Last active " + formatTime(session.lastSeenAt),
+					"Created " + formatTime(session.createdAt)
+				];
+				if (session.rememberMe && session.rememberExpiresAt) {
+					parts.push("Remembered until " + formatTime(session.rememberExpiresAt));
+				} else if (session.expiresAt) {
+					parts.push("Session expires " + formatTime(session.expiresAt));
+				}
+				meta.textContent = parts.join(" \u00b7 ");
+
+				var details = row.appendChild(document.createElement("div"));
+				details.className = "sessions-details";
+				details.textContent = "IP: " + (session.ip || "Unknown");
+
+				var actions = row.appendChild(document.createElement("div"));
+				actions.className = "sessions-actions";
+				if (session.current) {
+					var currentNote = actions.appendChild(document.createElement("span"));
+					currentNote.className = "sessions-current-note";
+					currentNote.textContent = "You are using this session";
+				} else {
+					var revokeButton = actions.appendChild(document.createElement("button"));
+					revokeButton.type = "button";
+					revokeButton.className = "drawtogether-button sessions-revoke";
+					revokeButton.textContent = "Revoke";
+					revokeButton.addEventListener("click", function () {
+						if (revokeButton.disabled) return;
+						revokeButton.disabled = true;
+						setStatus("Revoking session...", false);
+						self.account.revokeSession(session.id, function (err, data) {
+							if (err || !data) {
+								revokeButton.disabled = false;
+								setStatus(err || "Could not revoke session.", true);
+								return;
+							}
+							loadSessions("Session revoked.", false);
+						});
+					});
+				}
+			})(ordered[k]);
+		}
+	}
+
+	function loadSessions(message, isError) {
+		setStatus(message || "Loading sessions...", !!isError);
+		self.account.getSessions(function (err, data) {
+			if (err || !data) {
+				setStatus(err || "Could not load sessions.", true);
+				return;
+			}
+			renderSessions(data.sessions || []);
+			setStatus(message || "", !!isError);
+		});
+	}
+
+	refreshButton.addEventListener("click", function () {
+		loadSessions("", false);
+	});
+
+	revokeOthersButton.addEventListener("click", function () {
+		if (revokeOthersButton.disabled) return;
+		revokeOthersButton.disabled = true;
+		setStatus("Logging out other sessions...", false);
+		self.account.revokeOtherSessions(function (err, data) {
+			revokeOthersButton.disabled = false;
+			if (err || !data) {
+				setStatus(err || "Could not log out other sessions.", true);
+				return;
+			}
+			var count = Number(data.revoked) || 0;
+			loadSessions(
+				count > 0
+					? "Logged out " + count + " other session" + (count === 1 ? "" : "s") + "."
+					: "No other sessions to log out.",
+				false
+			);
+		});
+	});
+
+	loadSessions("", false);
 };
 
 DrawTogether.prototype.openReferralWindow = function openReferralWindow() {

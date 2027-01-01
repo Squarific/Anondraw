@@ -1302,3 +1302,21 @@
 		width:100%;
 	}
 }
+/* Remember-me checkbox on login/register/reset pages */
+.accountform .account-remember-row {
+	display: flex;
+	align-items: center;
+	text-align: left;
+	gap: .5em;
+	margin: .5em;
+	min-width: 0;
+	font-weight: normal;
+}
+.accountform .account-remember-row input[type="checkbox"] {
+	width: auto;
+	min-width: 0;
+	height: auto;
+	line-height: normal;
+	margin: 0;
+	padding: 0;
+}

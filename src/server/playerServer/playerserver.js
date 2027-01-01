@@ -365,6 +365,8 @@ var reportLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 30 });
 var adminSettingsLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 120 });
 var userSearchLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 120 });
 var sessionLookupLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 300 });
+var rememberLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 120 });
+var sessionManagementLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 120 });
 var uploadIpLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 120 });
 var uploadAccountLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 30 });
 var contestUploadLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 10 });
@@ -512,6 +514,30 @@ function getClientIp(req) {
 
 function isLoopbackAddress(address) {
 	return address === "127.0.0.1" || address === "::1" || address === "::ffff:127.0.0.1";
+}
+
+function getSessionClientMeta(req) {
+	var userAgent = req && req.headers && typeof req.headers["user-agent"] === "string"
+		? req.headers["user-agent"]
+		: "";
+	return {
+		userAgent: userAgent.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 512),
+		ip: String(getClientIp(req) || "unknown").slice(0, 64)
+	};
+}
+
+function wantsRememberMe(payload) {
+	return !!(payload && (payload.rememberMe === true || payload.rememberMe === 1 ||
+		payload.rememberMe === "1" || payload.rememberMe === "true"));
+}
+
+function sessionAuthResponseFields(meta) {
+	var fields = {};
+	if (meta && meta.rememberToken) {
+		fields.rememberToken = meta.rememberToken;
+		fields.rememberExpiresAt = meta.rememberExpiresAt;
+	}
+	return fields;
 }
 
 function getMcpClientIp(req) {
@@ -2598,6 +2624,8 @@ function dispatchRequest(req, res, parsedUrl) {
 		readJsonBody(req, res, MAX_SMALL_BODY, function (payload) {
 			var code = payload.code;
 			var pass = payload.pass;
+			var rememberMe = wantsRememberMe(payload);
+			var clientMeta = getSessionClientMeta(req);
 
 			if (typeof code !== "string" || !code || code.length > 128 ||
 				typeof pass !== "string" || !pass || pass.length > 512) {
@@ -2614,17 +2642,24 @@ function dispatchRequest(req, res, parsedUrl) {
 				}
 
 				sessions.logoutUser(id, function () {
-					sessions.addSession(id, email, function (sessionErr, uKey) {
+					sessions.addSession(id, email, {
+						rememberMe: rememberMe,
+						userAgent: clientMeta.userAgent,
+						ip: clientMeta.ip
+					}, function (sessionErr, uKey, sessionMeta) {
 						if (sessionErr || !uKey) {
 							res.end(JSON.stringify({ err: "Could not create session." }));
 							return;
 						}
 						playerDatabase.setOnline(id);
-						res.end(JSON.stringify({
+						var response = {
 							uKey: uKey,
 							id: id,
 							email: email
-						}));
+						};
+						var rememberFields = sessionAuthResponseFields(sessionMeta);
+						for (var field in rememberFields) response[field] = rememberFields[field];
+						res.end(JSON.stringify(response));
 					});
 				});
 			});
@@ -2642,6 +2677,8 @@ function dispatchRequest(req, res, parsedUrl) {
 		readJsonBody(req, res, MAX_SMALL_BODY, function (payload) {
 			var email = payload.email;
 			var pass = payload.pass;
+			var rememberMe = wantsRememberMe(payload);
+			var clientMeta = getSessionClientMeta(req);
 
 			if (typeof email !== "string" || typeof pass !== "string" ||
 				!email || !pass || email.length > 255 || pass.length > 512) {
@@ -2661,25 +2698,77 @@ function dispatchRequest(req, res, parsedUrl) {
 						return;
 					}
 
-					sessions.addSession(id, email, function (sessionErr, uKey) {
+					sessions.addSession(id, email, {
+						rememberMe: rememberMe,
+						userAgent: clientMeta.userAgent,
+						ip: clientMeta.ip
+					}, function (sessionErr, uKey, sessionMeta) {
 						if (sessionErr || !uKey) {
 							res.end(JSON.stringify({ error: "Could not create session." }));
 							return;
 						}
 						playerDatabase.setOnline(id);
 						playerDatabase.getUserRole(id, function (roleErr, role) {
-							res.end(JSON.stringify({
+							var response = {
 								success: "Logged in",
 								uKey: uKey,
 								id: id,
 								role: role || "user"
-							}));
+							};
+							var rememberFields = sessionAuthResponseFields(sessionMeta);
+							for (var field in rememberFields) response[field] = rememberFields[field];
+							res.end(JSON.stringify(response));
 						});
 					});
 				});
 			});
 		});
 
+		return;
+	}
+
+	if (parsedUrl.pathname == "/remember") {
+		if (req.method !== "POST") {
+			res.statusCode = 405;
+			res.end(JSON.stringify({ error: "Method not allowed." }));
+			return;
+		}
+		if (enforceRateLimit(req, res, rememberLimiter, "Too many session restore attempts. Please wait before trying again.")) return;
+		res.setHeader("Cache-Control", "no-store");
+		readJsonBody(req, res, MAX_SMALL_BODY, function (payload) {
+			var rememberToken = payload.rememberToken;
+			if (typeof rememberToken !== "string" || !rememberToken || rememberToken.length > 256) {
+				res.end(JSON.stringify({ error: "Remember me token is invalid or expired." }));
+				return;
+			}
+			var clientMeta = getSessionClientMeta(req);
+			sessions.remember(rememberToken, {
+				userAgent: clientMeta.userAgent,
+				ip: clientMeta.ip
+			}, function (err, user, sessionMeta) {
+				if (err) {
+					console.log("[REMEMBER] restore failed");
+					res.end(JSON.stringify({ error: "Could not restore session." }));
+					return;
+				}
+				if (!user) {
+					res.end(JSON.stringify({ error: "Remember me token is invalid or expired." }));
+					return;
+				}
+				playerDatabase.setOnline(user.id);
+				playerDatabase.getUserRole(user.id, function (roleErr, role) {
+					var response = {
+						success: "Logged in",
+						uKey: user.uKey,
+						id: user.id,
+						role: roleErr ? "user" : (role || "user")
+					};
+					var rememberFields = sessionAuthResponseFields(sessionMeta);
+					for (var field in rememberFields) response[field] = rememberFields[field];
+					res.end(JSON.stringify(response));
+				});
+			});
+		});
 		return;
 	}
 
@@ -2694,6 +2783,8 @@ function dispatchRequest(req, res, parsedUrl) {
 			var email = payload.email;
 			var pass = payload.pass;
 			var referral = parseInt(payload.referral, 10);
+			var rememberMe = wantsRememberMe(payload);
+			var clientMeta = getSessionClientMeta(req);
 
 			if (typeof email !== "string" || typeof pass !== "string" ||
 				!email || !pass || email.length > 255 || pass.length > 512) {
@@ -2724,19 +2815,26 @@ function dispatchRequest(req, res, parsedUrl) {
 						return;
 					}
 
-					sessions.addSession(id, email, function (sessionErr, uKey) {
+					sessions.addSession(id, email, {
+						rememberMe: rememberMe,
+						userAgent: clientMeta.userAgent,
+						ip: clientMeta.ip
+					}, function (sessionErr, uKey, sessionMeta) {
 						if (sessionErr || !uKey) {
 							res.end(JSON.stringify({ error: "Could not create session." }));
 							return;
 						}
 						playerDatabase.setOnline(id);
 						playerDatabase.getUserRole(id, function (roleErr, role) {
-							res.end(JSON.stringify({
+							var response = {
 								success: "Logged in",
 								uKey: uKey,
 								id: id,
 								role: role || "user"
-							}));
+							};
+							var rememberFields = sessionAuthResponseFields(sessionMeta);
+							for (var field in rememberFields) response[field] = rememberFields[field];
+							res.end(JSON.stringify(response));
 						});
 					});
 				});
@@ -3569,6 +3667,84 @@ function dispatchRequest(req, res, parsedUrl) {
 				return;
 			}
 			res.end('{"success": "You have been logged out."}');
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/getsessions") {
+		if (enforceRateLimit(req, res, sessionManagementLimiter, "Too many session requests. Please wait before trying again.")) return;
+		var sessionListUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		if (!sessionListUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		res.setHeader("Cache-Control", "no-store");
+		sessions.listUserSessions(sessionListUser.id, sessionListUser.sessionId, function (listErr, list) {
+			if (listErr) {
+				res.end(JSON.stringify({ error: "Could not load sessions." }));
+				return;
+			}
+			res.end(JSON.stringify({ sessions: list || [] }));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/revokesession") {
+		if (req.method !== "POST") {
+			res.statusCode = 405;
+			res.end(JSON.stringify({ error: "Method not allowed." }));
+			return;
+		}
+		if (enforceRateLimit(req, res, sessionManagementLimiter, "Too many session changes. Please wait before trying again.")) return;
+		var revokeUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		if (!revokeUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		readJsonBody(req, res, MAX_SMALL_BODY, function (payload) {
+			var sessionId = payload.sessionId;
+			if (typeof sessionId !== "string" || !sessionId || sessionId.length > 64) {
+				res.end(JSON.stringify({ error: "Invalid session." }));
+				return;
+			}
+			sessions.revokeSession(revokeUser.id, sessionId, function (revokeErr, removed) {
+				if (revokeErr) {
+					res.end(JSON.stringify({ error: "Could not revoke session." }));
+					return;
+				}
+				res.end(JSON.stringify({
+					success: "Session revoked",
+					revoked: removed > 0,
+					currentRevoked: sessionId === revokeUser.sessionId
+				}));
+			});
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/revokeothersessions") {
+		if (req.method !== "POST") {
+			res.statusCode = 405;
+			res.end(JSON.stringify({ error: "Method not allowed." }));
+			return;
+		}
+		if (enforceRateLimit(req, res, sessionManagementLimiter, "Too many session changes. Please wait before trying again.")) return;
+		var revokeOthersUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		if (!revokeOthersUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		readJsonBody(req, res, MAX_SMALL_BODY, function () {
+			sessions.revokeOtherSessions(revokeOthersUser.id, revokeOthersUser.sessionId, function (revokeErr, removed) {
+				if (revokeErr) {
+					res.end(JSON.stringify({ error: "Could not revoke other sessions." }));
+					return;
+				}
+				res.end(JSON.stringify({
+					success: "Other sessions revoked",
+					revoked: Number(removed) || 0
+				}));
+			});
 		});
 		return;
 	}

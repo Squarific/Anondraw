@@ -38,4 +38,5 @@ INSERT IGNORE INTO schema_migrations (filename, checksum) VALUES
     ('20270101_widen_user_pass.sql', 'a403132e31f25aeabda3f746f2f947c036c46d79ee19da8f09bee1b2d60fe55e'),
     ('20270101_admin_settings_audit.sql', 'f43b80cd70be061e37b7b7b52cf0e71269f9dfda050408bc5d7cf5b4630beb38'),
     ('20270101_realtime_registry.sql', '2d9b24af39e72c5b32cd73522b4c27e28e240cf2cda65b6b3e287e1a441551f7'),
-    ('20270101_user_sessions.sql', '891f2d35a4320762d3b7ce5c987aebc49c0257ac02cf5a041b1b5597f9f29f1e');
+    ('20270101_user_sessions.sql', '891f2d35a4320762d3b7ce5c987aebc49c0257ac02cf5a041b1b5597f9f29f1e'),
+    ('20270101_user_sessions_remember.sql', 'f9548b6d626140cb9a21352744834d1e15179af78e7167a30731bd94008379ef');

@@ -39,6 +39,19 @@ Anondraw.prototype.createAccountField = function createAccountField (formContain
 	return input;
 };
 
+Anondraw.prototype.createRememberMeField = function createRememberMeField (parent, id, checked) {
+	var row = parent.appendChild(document.createElement("label"));
+	row.className = "account-remember-row";
+	row.htmlFor = id;
+	var input = row.appendChild(document.createElement("input"));
+	input.type = "checkbox";
+	input.id = id;
+	input.name = id;
+	input.checked = checked !== false;
+	row.appendChild(document.createTextNode(" Remember me for 30 days"));
+	return input;
+};
+
 Anondraw.prototype.createAccountNextSteps = function createAccountNextSteps (parent, links) {
 	var help = parent.appendChild(document.createElement("div"));
 	help.className = "loginhelp account-next-steps";
@@ -74,6 +87,7 @@ Anondraw.prototype.createLoginPage = function createLoginPage () {
 
 	var emailInput = this.createAccountField(form, "login-email", "Email", "email", "email@example.org", "email");
 	var passwordInput = this.createAccountField(form, "login-password", "Password", "password", "password", "current-password");
+	var rememberInput = this.createRememberMeField(form, "login-remember", true);
 
 	var loginButton = form.appendChild(document.createElement("button"));
 	loginButton.type = "submit";
@@ -115,7 +129,7 @@ Anondraw.prototype.createLoginPage = function createLoginPage () {
 			}
 
 			this.router.navigate("/collab");
-		}.bind(this));
+		}.bind(this), rememberInput.checked);
 	}.bind(this);
 
 	form.addEventListener("submit", function (event) {
@@ -145,6 +159,7 @@ Anondraw.prototype.createRegisterPage = function createRegisterPage () {
 
 	var emailInput = this.createAccountField(form, "register-email", "Email", "email", "email@example.org", "email");
 	var passwordInput = this.createAccountField(form, "register-password", "Password", "password", "password", "new-password");
+	var rememberInput = this.createRememberMeField(form, "register-remember", true);
 
 	var registerButton = form.appendChild(document.createElement("button"));
 	registerButton.type = "submit";
@@ -181,7 +196,7 @@ Anondraw.prototype.createRegisterPage = function createRegisterPage () {
 			ga("send", "event", "conversion", "register");
 
 			this.router.navigate("/new");
-		}.bind(this));
+		}.bind(this), rememberInput.checked);
 	}.bind(this);
 
 	form.addEventListener("submit", function (event) {
@@ -563,6 +578,7 @@ Anondraw.prototype.createResetPage = function createResetPage () {
 	var error = form.appendChild(this.createAccountFormStatus());
 
 	var passwordInput = this.createAccountField(form, "reset-password", "New password", "password", "password", "new-password");
+	var rememberInput = this.createRememberMeField(form, "reset-remember", true);
 
 	var resetButton = form.appendChild(document.createElement("button"));
 	resetButton.type = "submit";
@@ -598,12 +614,13 @@ Anondraw.prototype.createResetPage = function createResetPage () {
 			accountForm.classList.remove("disabled");
 			this.setAccountFormStatus(error, "Your password has been reset for '" + data.email + "' and you have been logged in.", false);
 			passwordInput.parentNode.parentNode.removeChild(passwordInput.parentNode);
+			if (rememberInput.parentNode) rememberInput.parentNode.parentNode.removeChild(rememberInput.parentNode);
 			resetButton.parentNode.removeChild(resetButton);
 			this.createAccountNextSteps(form, [
 				{ href: "/collab", text: "Continue to Collab" },
 				{ href: "/", text: "Go to home" }
 			]);
-		}.bind(this));
+		}.bind(this), rememberInput.checked);
 	}.bind(this);
 
 	form.addEventListener("submit", function (event) {

@@ -93,7 +93,12 @@ checks:
 - `shared-sessions.test.js`: MySQL-backed shared player-server sessions,
   hashed-at-rest keys, cross-instance login validation/logout, sliding expiry
   and cleanup, shared per-email session limits, one-time legacy
-  `.sessions.json` import/restart behavior, and store-failure fallbacks.
+  `.sessions.json` import/restart behavior, store-failure fallbacks, 30-day
+  opaque remember-me tokens, remember-token rotation/expiry and session
+  listing/revocation.
+- `remember-sessions.test.js`: login/register/reset remember-me checkboxes,
+  opaque remember-token client storage and restore wiring, session-management
+  window UI, `/remember` and session-management endpoints, schema/docs wiring.
 - `background.test.js`: chunked/backpressured streaming JSON serialization.
 - `load-balancer-update.test.js`: POST/GET `/update` payload validation
   (including the overload flag), legacy GET compatibility, lease tokens and

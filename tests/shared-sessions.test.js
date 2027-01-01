@@ -14,6 +14,10 @@ function normalizeSql(sql) {
 	return String(sql).replace(/\s+/g, " ").trim();
 }
 
+function cloneRow(row) {
+	return row ? Object.assign({}, row) : row;
+}
+
 function createSessionDatabase() {
 	const state = {
 		sessions: new Map(),
@@ -25,6 +29,22 @@ function createSessionDatabase() {
 	function fail(sql) {
 		if (!state.failPredicate) return false;
 		return state.failPredicate(normalizeSql(sql), sql);
+	}
+
+	function findRememberRow(tokenHash, now) {
+		for (const row of state.sessions.values()) {
+			if (row.remember_token_hash === tokenHash && row.remember_me === 1 &&
+				row.remember_expires_at !== null && row.remember_expires_at > now) {
+				return row;
+			}
+		}
+		return null;
+	}
+
+	function duplicateError() {
+		const err = new Error("duplicate session key");
+		err.code = "ER_DUP_ENTRY";
+		return err;
 	}
 
 	function query(sql, values, callback) {
@@ -50,45 +70,87 @@ function createSessionDatabase() {
 				} else if (/^INSERT INTO user_sessions_meta \(meta_key, meta_value, updated_at\) VALUES \(\?, \?, \?\) ON DUPLICATE KEY UPDATE/.test(normalized)) {
 					state.meta.set(values[0], values[1]);
 					result = { affectedRows: 1 };
-				} else if (/^INSERT INTO user_sessions \(key_hash, user_id, email, created_at, last_seen_at, expires_at\) VALUES \(\?, \?, \?, \?, \?, \?\)$/.test(normalized)) {
-					if (state.sessions.has(values[0])) {
-						const err = new Error("duplicate session key");
-						err.code = "ER_DUP_ENTRY";
-						throw err;
+				} else if (/^INSERT INTO user_sessions \(key_hash, session_id, user_id, email, created_at, last_seen_at, expires_at, user_agent, ip, remember_me, remember_token_hash, remember_expires_at, last_remember_at\) VALUES /.test(normalized)) {
+					for (const existing of state.sessions.values()) {
+						if (existing.key_hash === values[0] || existing.session_id === values[1]) throw duplicateError();
 					}
 					state.sessions.set(values[0], {
 						key_hash: values[0],
-						user_id: values[1],
-						email: values[2],
-						created_at: values[3],
-						last_seen_at: values[4],
-						expires_at: values[5]
+						session_id: values[1],
+						user_id: values[2],
+						email: values[3],
+						created_at: values[4],
+						last_seen_at: values[5],
+						expires_at: values[6],
+						user_agent: values[7],
+						ip: values[8],
+						remember_me: values[9],
+						remember_token_hash: values[10],
+						remember_expires_at: values[11],
+						last_remember_at: values[12]
 					});
 					result = { affectedRows: 1 };
-				} else if (/^INSERT IGNORE INTO user_sessions \(key_hash, user_id, email, created_at, last_seen_at, expires_at\) VALUES /.test(normalized)) {
+				} else if (/^INSERT IGNORE INTO user_sessions \(key_hash, session_id, user_id, email, created_at, last_seen_at, expires_at\) VALUES /.test(normalized)) {
 					let inserted = 0;
-					for (let k = 0; k + 5 < values.length; k += 6) {
+					for (let k = 0; k + 6 < values.length; k += 7) {
 						const keyHash = values[k];
-						if (state.sessions.has(keyHash)) continue;
+						const sessionId = values[k + 1];
+						let exists = false;
+						for (const existing of state.sessions.values()) {
+							if (existing.key_hash === keyHash || existing.session_id === sessionId) exists = true;
+						}
+						if (exists) continue;
 						state.sessions.set(keyHash, {
 							key_hash: keyHash,
-							user_id: values[k + 1],
-							email: values[k + 2],
-							created_at: values[k + 3],
-							last_seen_at: values[k + 4],
-							expires_at: values[k + 5]
+							session_id: sessionId,
+							user_id: values[k + 2],
+							email: values[k + 3],
+							created_at: values[k + 4],
+							last_seen_at: values[k + 5],
+							expires_at: values[k + 6],
+							user_agent: "",
+							ip: "",
+							remember_me: 0,
+							remember_token_hash: null,
+							remember_expires_at: null,
+							last_remember_at: null
 						});
 						inserted++;
 					}
 					result = { affectedRows: inserted };
-				} else if (/^SELECT key_hash, user_id, email, created_at, last_seen_at, expires_at FROM user_sessions WHERE key_hash = \? AND expires_at > \? LIMIT 1$/.test(normalized)) {
+				} else if (/^SELECT key_hash, session_id, user_id, email, created_at, last_seen_at, expires_at, user_agent, ip, remember_me, remember_token_hash, remember_expires_at, last_remember_at FROM user_sessions WHERE key_hash = \? AND expires_at > \? LIMIT 1$/.test(normalized)) {
 					const row = state.sessions.get(values[0]);
-					result = row && row.expires_at > values[1] ? [Object.assign({}, row)] : [];
-				} else if (/^UPDATE user_sessions SET last_seen_at = \?, expires_at = \? WHERE key_hash = \? AND expires_at > \?$/.test(normalized)) {
-					const row = state.sessions.get(values[2]);
-					if (row && row.expires_at > values[3]) {
+					result = row && row.expires_at > values[1] ? [cloneRow(row)] : [];
+				} else if (/^SELECT key_hash, session_id, user_id, email, created_at, last_seen_at, expires_at, user_agent, ip, remember_me, remember_token_hash, remember_expires_at, last_remember_at FROM user_sessions WHERE remember_token_hash = \? AND remember_me = 1 AND remember_expires_at > \? LIMIT 1$/.test(normalized)) {
+					const row = findRememberRow(values[0], values[1]);
+					result = row ? [cloneRow(row)] : [];
+				} else if (/^UPDATE user_sessions SET last_seen_at = \?, expires_at = \?, remember_expires_at = CASE WHEN remember_me = 1 AND remember_token_hash IS NOT NULL AND remember_expires_at > \? THEN \? ELSE remember_expires_at END WHERE key_hash = \? AND expires_at > \?$/.test(normalized)) {
+					const row = state.sessions.get(values[4]);
+					if (row && row.expires_at > values[5]) {
 						row.last_seen_at = values[0];
 						row.expires_at = values[1];
+						if (row.remember_me === 1 && row.remember_token_hash && row.remember_expires_at !== null && row.remember_expires_at > values[2]) {
+							row.remember_expires_at = values[3];
+						}
+						result = { affectedRows: 1 };
+					} else {
+						result = { affectedRows: 0 };
+					}
+				} else if (/^UPDATE user_sessions SET key_hash = \?, last_seen_at = \?, expires_at = \?, user_agent = \?, ip = \?, remember_expires_at = \?, last_remember_at = \? WHERE key_hash = \? AND remember_token_hash = \? AND remember_me = 1 AND remember_expires_at > \?$/.test(normalized)) {
+					const oldKeyHash = values[7];
+					const tokenHash = values[8];
+					const row = state.sessions.get(oldKeyHash);
+					if (row && row.remember_token_hash === tokenHash && row.remember_me === 1 && row.remember_expires_at !== null && row.remember_expires_at > values[9]) {
+						if (values[0] !== oldKeyHash && state.sessions.has(values[0])) throw duplicateError();
+						state.sessions.delete(oldKeyHash);
+						row.key_hash = values[0];
+						row.last_seen_at = values[1];
+						row.expires_at = values[2];
+						row.user_agent = values[3];
+						row.ip = values[4];
+						row.remember_expires_at = values[5];
+						row.last_remember_at = values[6];
+						state.sessions.set(row.key_hash, row);
 						result = { affectedRows: 1 };
 					} else {
 						result = { affectedRows: 0 };
@@ -104,29 +166,71 @@ function createSessionDatabase() {
 						}
 					}
 					result = { affectedRows: removed };
-				} else if (/^SELECT COUNT\(\*\) AS count FROM user_sessions WHERE email = \? AND expires_at > \?$/.test(normalized)) {
+				} else if (/^SELECT COUNT\(\*\) AS count FROM user_sessions WHERE email = \? AND \(expires_at > \? OR \(remember_me = 1 AND remember_expires_at > \?\)\)$/.test(normalized)) {
 					let count = 0;
 					for (const row of state.sessions.values()) {
-						if (row.email === values[0] && row.expires_at > values[1]) count++;
+						if (row.email === values[0] && (row.expires_at > values[1] || (row.remember_me === 1 && row.remember_expires_at !== null && row.remember_expires_at > values[2]))) count++;
 					}
 					result = [{ count: count }];
-				} else if (/^SELECT key_hash, user_id, email, last_seen_at, expires_at FROM user_sessions WHERE expires_at > \? ORDER BY last_seen_at DESC$/.test(normalized)) {
+				} else if (/^SELECT key_hash, session_id, user_id, email, last_seen_at, expires_at FROM user_sessions WHERE expires_at > \? ORDER BY last_seen_at DESC$/.test(normalized)) {
 					result = Array.from(state.sessions.values())
 						.filter(function (row) { return row.expires_at > values[0]; })
 						.sort(function (a, b) { return b.last_seen_at - a.last_seen_at; })
 						.map(function (row) {
 							return {
 								key_hash: row.key_hash,
+								session_id: row.session_id,
 								user_id: row.user_id,
 								email: row.email,
 								last_seen_at: row.last_seen_at,
 								expires_at: row.expires_at
 							};
 						});
-				} else if (/^DELETE FROM user_sessions WHERE expires_at <= \?$/.test(normalized)) {
+				} else if (/^SELECT session_id, user_id, email, created_at, last_seen_at, expires_at, user_agent, ip, remember_me, remember_expires_at, last_remember_at FROM user_sessions WHERE user_id = \? AND \(expires_at > \? OR \(remember_me = 1 AND remember_expires_at > \?\)\) ORDER BY last_seen_at DESC$/.test(normalized)) {
+					result = Array.from(state.sessions.values())
+						.filter(function (row) {
+							return row.user_id === values[0] &&
+								(row.expires_at > values[1] || (row.remember_me === 1 && row.remember_expires_at !== null && row.remember_expires_at > values[2]));
+						})
+						.sort(function (a, b) { return b.last_seen_at - a.last_seen_at; })
+						.map(function (row) {
+							return {
+								session_id: row.session_id,
+								user_id: row.user_id,
+								email: row.email,
+								created_at: row.created_at,
+								last_seen_at: row.last_seen_at,
+								expires_at: row.expires_at,
+								user_agent: row.user_agent,
+								ip: row.ip,
+								remember_me: row.remember_me,
+								remember_expires_at: row.remember_expires_at,
+								last_remember_at: row.last_remember_at
+							};
+						});
+				} else if (/^DELETE FROM user_sessions WHERE user_id = \? AND session_id = \?$/.test(normalized)) {
 					let removed = 0;
 					for (const [key, row] of Array.from(state.sessions.entries())) {
-						if (row.expires_at <= values[0]) {
+						if (row.user_id === values[0] && row.session_id === values[1]) {
+							state.sessions.delete(key);
+							removed++;
+						}
+					}
+					result = { affectedRows: removed };
+				} else if (/^DELETE FROM user_sessions WHERE user_id = \? AND session_id <> \?$/.test(normalized)) {
+					let removed = 0;
+					for (const [key, row] of Array.from(state.sessions.entries())) {
+						if (row.user_id === values[0] && row.session_id !== values[1]) {
+							state.sessions.delete(key);
+							removed++;
+						}
+					}
+					result = { affectedRows: removed };
+				} else if (/^DELETE FROM user_sessions WHERE expires_at <= \? AND \(remember_me = 0 OR remember_expires_at IS NULL OR remember_expires_at <= \?\)$/.test(normalized)) {
+					let removed = 0;
+					for (const [key, row] of Array.from(state.sessions.entries())) {
+						if (row.expires_at <= values[0] &&
+							(row.remember_me === 0 || row.remember_expires_at === null || row.remember_expires_at <= values[1])) {
 							state.sessions.delete(key);
 							removed++;
 						}
@@ -149,10 +253,42 @@ function createSessionDatabase() {
 	};
 }
 
-function addSession(sessions, id, email) {
+function addSession(sessions, id, email, options) {
 	return new Promise(function (resolve) {
-		sessions.addSession(id, email, function (err, uKey) {
-			resolve({ err: err, uKey: uKey });
+		sessions.addSession(id, email, options || {}, function (err, uKey, meta) {
+			resolve({ err: err, uKey: uKey, meta: meta });
+		});
+	});
+}
+
+function rememberSession(sessions, token, options) {
+	return new Promise(function (resolve) {
+		sessions.remember(token, options || {}, function (err, user, meta) {
+			resolve({ err: err, user: user, meta: meta });
+		});
+	});
+}
+
+function listUserSessions(sessions, userId, currentSessionId) {
+	return new Promise(function (resolve) {
+		sessions.listUserSessions(userId, currentSessionId, function (err, list) {
+			resolve({ err: err, list: list });
+		});
+	});
+}
+
+function revokeSession(sessions, userId, sessionId) {
+	return new Promise(function (resolve) {
+		sessions.revokeSession(userId, sessionId, function (err, removed) {
+			resolve({ err: err, removed: removed });
+		});
+	});
+}
+
+function revokeOtherSessions(sessions, userId, currentSessionId) {
+	return new Promise(function (resolve) {
+		sessions.revokeOtherSessions(userId, currentSessionId, function (err, removed) {
+			resolve({ err: err, removed: removed });
 		});
 	});
 }
@@ -216,8 +352,15 @@ test("shared session migrations, store and player-server wiring are present", fu
 	const schema = fs.readFileSync(path.join(root, "data", "start", "database.sql"), "utf8");
 	assert.ok(schema.includes("CREATE TABLE IF NOT EXISTS user_sessions"));
 	assert.ok(schema.includes("CREATE TABLE IF NOT EXISTS user_sessions_meta"));
+	const rememberMigration = fs.readFileSync(path.join(root, "data", "migrations", "20270101_user_sessions_remember.sql"), "utf8");
+	assert.ok(rememberMigration.includes("ADD COLUMN session_id CHAR(48)"));
+	assert.ok(rememberMigration.includes("ADD COLUMN remember_token_hash CHAR(64)"));
+	assert.ok(rememberMigration.includes("ADD COLUMN remember_expires_at BIGINT"));
 	const seed = fs.readFileSync(path.join(root, "data", "start", "schema_migrations.sql"), "utf8");
 	assert.ok(seed.includes("'20270101_user_sessions.sql'"));
+	assert.ok(seed.includes("'20270101_user_sessions_remember.sql'"));
+	assert.ok(schema.includes("session_id CHAR(48) NOT NULL"));
+	assert.ok(schema.includes("remember_token_hash CHAR(64)"));
 
 	const sessionsSource = fs.readFileSync(path.join(root, "src", "server", "playerServer", "scripts", "Sessions.js"), "utf8");
 	const storeSource = fs.readFileSync(path.join(root, "src", "server", "playerServer", "scripts", "SessionStore.js"), "utf8");
@@ -225,21 +368,32 @@ test("shared session migrations, store and player-server wiring are present", fu
 	assert.match(storeSource, /sha256/);
 	assert.match(storeSource, /FROM user_sessions/);
 	assert.match(storeSource, /INSERT IGNORE INTO user_sessions/);
+	assert.match(storeSource, /findByRememberToken/);
+	assert.match(storeSource, /listForUser/);
+	assert.match(storeSource, /revokeOtherSessions/);
 	assert.match(sessionsSource, /AsyncLocalStorage/);
 	assert.match(sessionsSource, /legacy_sessions_file_imported/);
+	assert.match(sessionsSource, /rememberMeDuration/);
+	assert.match(sessionsSource, /listUserSessions/);
 	assert.doesNotMatch(sessionsSource, /console\.log\([^;\n]*uKey/);
 	assert.doesNotMatch(storeSource, /console\.log/);
 	assert.match(playerSource, /new Sessions\(\{ database: database \}\)/);
 	assert.match(playerSource, /resolveRequestSessionUsers/);
 	assert.match(playerSource, /sessions\.resolve\(key/);
-	assert.match(playerSource, /sessions\.addSession\(id, email, function/);
+	assert.match(playerSource, /sessions\.addSession\(id, email, \{/);
 	assert.match(playerSource, /sessions\.tooManySessions\(email, function/);
 	assert.match(playerSource, /sessions\.logout\(uKey, function/);
+	assert.match(playerSource, /pathname == "\/remember"/);
+	assert.match(playerSource, /pathname == "\/getsessions"/);
+	assert.match(playerSource, /pathname == "\/revokesession"/);
+	assert.match(playerSource, /pathname == "\/revokeothersessions"/);
 	assert.doesNotMatch(playerSource, /var uKey = sessions\.addSession\(/);
 	const protocols = fs.readFileSync(path.join(root, "docs", "protocols.md"), "utf8");
 	assert.ok(protocols.includes("user_sessions"));
+	assert.ok(protocols.includes("rememberToken"));
 	const databaseDocs = fs.readFileSync(path.join(root, "docs", "database.md"), "utf8");
 	assert.ok(databaseDocs.includes("user_sessions"));
+	assert.ok(databaseDocs.includes("remember_token_hash"));
 	const testsReadme = fs.readFileSync(path.join(root, "tests", "README.md"), "utf8");
 	assert.ok(testsReadme.includes("shared-sessions.test.js"));
 });
@@ -441,6 +595,215 @@ test("legacy sessions file imports once, survives restarts and is not resurrecte
 		assert.equal((await resolveSession(serverB, legacyKey)).user, null, "logged-out legacy session must not be resurrected");
 		assert.equal((await resolveSession(serverB, fresh.uKey)).user.id, 15, "restart keeps shared sessions");
 		assert.equal(fs.readFileSync(dir.file, "utf8"), fileContent, "legacy sessions file stays untouched");
+	} finally {
+		fs.rmSync(dir.dir, { recursive: true, force: true });
+	}
+});
+
+test("remember-me sessions issue opaque tokens and restore after the short session expires", async function () {
+	const dir = tempSessionFile();
+	try {
+		const db = createSessionDatabase();
+		const clock = { now: 6000000 };
+		const options = function (file) {
+			return {
+				database: db,
+				file: file,
+				now: function () { return clock.now; }
+			};
+		};
+		const serverA = new Sessions(options(path.join(dir.dir, "a.sessions.json")));
+		const serverB = new Sessions(options(path.join(dir.dir, "b.sessions.json")));
+		await waitForStore(serverA);
+		await waitForStore(serverB);
+
+		const created = await addSession(serverA, 55, "remember@example.test", {
+			rememberMe: true,
+			userAgent: "TestBrowser/1.0 (Windows)",
+			ip: "203.0.113.5"
+		});
+		assert.equal(created.err, null);
+		assert.match(created.meta.sessionId, /^[a-f0-9]{48}$/);
+		assert.match(created.meta.rememberToken, /^[A-Za-z0-9_-]{43}$/);
+		const token = created.meta.rememberToken;
+		assert.equal(created.meta.rememberExpiresAt, clock.now + 30 * 24 * 60 * 60 * 1000);
+		const row = db.state.sessions.get(SessionStore.hashKey(created.uKey));
+		assert.equal(row.session_id, created.meta.sessionId);
+		assert.equal(row.user_agent, "TestBrowser/1.0 (Windows)");
+		assert.equal(row.ip, "203.0.113.5");
+		assert.equal(row.remember_me, 1);
+		assert.equal(row.remember_token_hash, SessionStore.hashKey(token));
+		assert.ok(!Object.values(row).includes(token));
+		assert.ok(db.state.queries.every(function (entry) {
+			return !entry.values.includes(token) && !entry.values.includes(created.uKey);
+		}), "raw remember and session tokens must not be persisted");
+
+		clock.now += 10 * 60 * 1000;
+		const active = await resolveSession(serverB, created.uKey);
+		assert.equal(active.user.id, 55);
+		assert.equal(active.user.sessionId, created.meta.sessionId);
+		assert.equal(active.user.rememberMe, true);
+		assert.equal(row.last_seen_at, clock.now);
+		assert.equal(row.remember_expires_at, clock.now + 30 * 24 * 60 * 60 * 1000);
+
+		clock.now += 31 * 60 * 1000;
+		assert.equal((await resolveSession(serverB, created.uKey)).user, null);
+		assert.equal(db.state.sessions.size, 1, "remembered row must survive short session expiry");
+
+		const restored = await rememberSession(serverB, token, {
+			userAgent: "TestBrowser/1.0 (Windows)",
+			ip: "203.0.113.5"
+		});
+		assert.equal(restored.err, null);
+		assert.equal(restored.user.id, 55);
+		assert.equal(restored.user.sessionId, created.meta.sessionId);
+		assert.notEqual(restored.user.uKey, created.uKey);
+		assert.equal(restored.user.rememberMe, true);
+		assert.equal(restored.meta.rememberToken, token);
+		assert.equal(restored.meta.rememberExpiresAt, clock.now + 30 * 24 * 60 * 60 * 1000);
+		assert.equal(db.state.sessions.size, 1, "restoring rotates the uKey on the same session row");
+		assert.equal((await resolveSession(serverA, created.uKey)).user, null);
+		assert.equal((await resolveSession(serverA, restored.user.uKey)).user.id, 55);
+		assert.equal(serverB.metrics.rememberRestores, 1);
+		assert.equal((await rememberSession(serverB, "not-a-real-token", {})).user, null);
+
+		clock.now = restored.meta.rememberExpiresAt + 1;
+		assert.equal((await resolveSession(serverA, restored.user.uKey)).user, null);
+		assert.equal((await rememberSession(serverA, token, {})).user, null);
+		await cleanSessions(serverA);
+		assert.equal(db.state.sessions.size, 0);
+	} finally {
+		fs.rmSync(dir.dir, { recursive: true, force: true });
+	}
+});
+
+test("session management lists, revokes individual sessions and logs out other sessions", async function () {
+	const dir = tempSessionFile();
+	try {
+		const db = createSessionDatabase();
+		const clock = { now: 7000000 };
+		const options = function (file) {
+			return {
+				database: db,
+				file: file,
+				now: function () { return clock.now; }
+			};
+		};
+		const serverA = new Sessions(options(path.join(dir.dir, "a.sessions.json")));
+		const serverB = new Sessions(options(path.join(dir.dir, "b.sessions.json")));
+		await waitForStore(serverA);
+		await waitForStore(serverB);
+
+		const first = await addSession(serverA, 77, "multi@example.test", {
+			rememberMe: true, userAgent: "DeviceOne/1", ip: "198.51.100.1"
+		});
+		clock.now += 1000;
+		const second = await addSession(serverB, 77, "multi@example.test", {
+			rememberMe: false, userAgent: "DeviceTwo/2", ip: "198.51.100.2"
+		});
+		clock.now += 1000;
+		const third = await addSession(serverA, 77, "multi@example.test", {
+			rememberMe: true, userAgent: "DeviceThree/3", ip: "198.51.100.3"
+		});
+		clock.now += 1000;
+		const fourth = await addSession(serverB, 77, "multi@example.test", {
+			rememberMe: true, userAgent: "DeviceFour/4", ip: "198.51.100.4"
+		});
+		assert.ok(first.meta.sessionId && second.meta.sessionId && third.meta.sessionId && fourth.meta.sessionId);
+
+		const listed = await listUserSessions(serverA, 77, first.meta.sessionId);
+		assert.equal(listed.err, null);
+		assert.equal(listed.list.length, 4);
+		const current = listed.list.filter(function (session) { return session.current; });
+		assert.equal(current.length, 1);
+		assert.equal(current[0].id, first.meta.sessionId);
+		const byId = new Map(listed.list.map(function (session) { return [session.id, session]; }));
+		assert.equal(byId.get(first.meta.sessionId).rememberMe, true);
+		assert.equal(byId.get(second.meta.sessionId).rememberMe, false);
+		assert.equal(byId.get(second.meta.sessionId).userAgent, "DeviceTwo/2");
+		assert.equal(byId.get(second.meta.sessionId).ip, "198.51.100.2");
+		for (const session of listed.list) {
+			assert.equal(session.keyHash, undefined);
+			assert.equal(session.uKey, undefined);
+			assert.equal(session.rememberTokenHash, undefined);
+		}
+
+		const crossUser = await revokeSession(serverB, 999, second.meta.sessionId);
+		assert.equal(crossUser.removed, 0);
+		assert.equal((await resolveSession(serverA, second.uKey)).user.id, 77);
+
+		const revokedSecond = await revokeSession(serverA, 77, second.meta.sessionId);
+		assert.equal(revokedSecond.err, null);
+		assert.equal(revokedSecond.removed, 1);
+		assert.equal((await resolveSession(serverA, second.uKey)).user, null);
+
+		const revokedThird = await revokeSession(serverA, 77, third.meta.sessionId);
+		assert.equal(revokedThird.removed, 1);
+		assert.equal((await rememberSession(serverA, third.meta.rememberToken, {})).user, null);
+
+		const afterRevokes = await listUserSessions(serverA, 77, first.meta.sessionId);
+		assert.equal(afterRevokes.list.length, 2);
+		assert.deepEqual(afterRevokes.list.map(function (session) { return session.id; }).sort(), [
+			first.meta.sessionId, fourth.meta.sessionId
+		].sort());
+
+		const others = await revokeOtherSessions(serverA, 77, first.meta.sessionId);
+		assert.equal(others.err, null);
+		assert.equal(others.removed, 1);
+		assert.equal((await resolveSession(serverA, fourth.uKey)).user, null);
+		assert.equal((await rememberSession(serverA, fourth.meta.rememberToken, {})).user, null);
+		assert.equal((await resolveSession(serverB, first.uKey)).user.id, 77);
+		const finalList = await listUserSessions(serverB, 77, first.meta.sessionId);
+		assert.equal(finalList.list.length, 1);
+		assert.equal(finalList.list[0].id, first.meta.sessionId);
+		assert.equal(finalList.list[0].current, true);
+
+		await logoutSession(serverA, first.uKey);
+		assert.equal((await rememberSession(serverA, first.meta.rememberToken, {})).user, null);
+		assert.equal((await listUserSessions(serverA, 77, first.meta.sessionId)).list.length, 0);
+	} finally {
+		fs.rmSync(dir.dir, { recursive: true, force: true });
+	}
+});
+
+test("local fallback supports remember-me tokens without a database", async function () {
+	const dir = tempSessionFile();
+	try {
+		const clock = { now: 8000000 };
+		const sessions = new Sessions({
+			file: dir.file,
+			now: function () { return clock.now; },
+			rememberMeDuration: 60 * 60 * 1000
+		});
+		let sessionKey = null;
+		let meta = null;
+		sessions.addSession(88, "local-remember@example.test", {
+			rememberMe: true,
+			userAgent: "LocalBrowser/1",
+			ip: "127.0.0.1"
+		}, function (err, uKey, sessionMeta) {
+			sessionKey = uKey;
+			meta = sessionMeta;
+		});
+		assert.match(sessionKey, /^[a-z0-9]{32}$/);
+		assert.match(meta.rememberToken, /^[A-Za-z0-9_-]{43}$/);
+		assert.equal(sessions.getUser("uKey", sessionKey).id, 88);
+
+		clock.now += 31 * 60 * 1000;
+		assert.equal((await resolveSession(sessions, sessionKey)).user, null);
+		const restored = await rememberSession(sessions, meta.rememberToken, {
+			userAgent: "LocalBrowser/1",
+			ip: "127.0.0.1"
+		});
+		assert.equal(restored.err, null);
+		assert.equal(restored.user.id, 88);
+		assert.notEqual(restored.user.uKey, sessionKey);
+		assert.equal(restored.user.sessionId, meta.sessionId);
+		assert.equal((await resolveSession(sessions, restored.user.uKey)).user.id, 88);
+
+		clock.now += 61 * 60 * 1000;
+		assert.equal((await resolveSession(sessions, restored.user.uKey)).user, null);
+		assert.equal((await rememberSession(sessions, meta.rememberToken, {})).user, null);
 	} finally {
 		fs.rmSync(dir.dir, { recursive: true, force: true });
 	}
