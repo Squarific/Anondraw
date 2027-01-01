@@ -23,6 +23,24 @@ Product code lives under `src/client`, `src/server/*` and shared helpers in
 `src/common`. Schema initialization is in `data/start/`, and incremental schema
 changes are in `data/migrations/`.
 
+## Production server operations
+
+- Before running any state-changing action on the production server (package
+  upgrades/purges, reboots, service stops/restarts, file edits/deletions,
+  database changes, certificate/DNS changes, firewall/network changes), first
+  carefully simulate what the action will do and trace its side effects.
+- Prefer read-only checks and dry-runs first: `apt-get -s`, `--dry-run`/`-n`
+  modes, config syntax tests (`nginx -t`, `sshd -t`, `sh -n`), staging/test
+  copies and examination of package scripts, init/systemd units, cron jobs,
+  hooks, dependency changes and data paths before executing.
+- Explicitly consider whether SSH, static networking, boot/GRUB/init and
+  application data could be affected. Do not assume a command behaves as
+  expected when the running system is in a transitional state (for example
+  `/sbin/reboot` pointing to `systemctl` while Upstart is still PID 1); verify
+  the actual execution path.
+- Keep recovery access and backups ready before destructive or risky actions,
+  and report the preflight checks and results.
+
 ## Local development and verification
 
 - Initialize submodules before building or running the stack:
