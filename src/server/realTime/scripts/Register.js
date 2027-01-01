@@ -58,6 +58,9 @@ function Register(server, key, io, port, listenServer) {
 				delete this.protocol.protectedRegions[room];
 				delete this.protocol.clickableAreas[room];
 				delete this.protocol.gameRooms[room];
+				if (typeof this.protocol.clearRoomDrawingActivity === "function") {
+					this.protocol.clearRoomDrawingActivity(room);
+				}
 				if (this.protocol.drawTogether && typeof this.protocol.drawTogether.unloadRoom === "function") {
 					this.protocol.drawTogether.unloadRoom(room);
 				}
@@ -162,6 +165,7 @@ Register.prototype.getUserListCount = function getUserListCount(room) {
 };
 
 Register.prototype.updatePlayerCount = function updatePlayerCount() {
+	if (!this.id) return;
 	var rooms = {};
 
 	this.io.sockets.sockets.forEach(function (socket) {
@@ -169,11 +173,20 @@ Register.prototype.updatePlayerCount = function updatePlayerCount() {
 		rooms[socket.room] = this.getUserListCount(socket.room);
 	}.bind(this));
 
+	var activity = {};
+	if (this.protocol && typeof this.protocol.getDrawingActivity === "function") {
+		activity = this.protocol.getDrawingActivity();
+		for (var activityRoom in activity) {
+			if (!rooms[activityRoom]) delete activity[activityRoom];
+		}
+	}
+
 	var req = https.request({
 		hostname: this.server,
 		port: config.service.loadbalancer.port,
 		method: "GET",
-		path: "/update?id=" + encodeURIComponent(this.id) + "&rooms=" + JSON.stringify(rooms),
+		path: "/update?id=" + encodeURIComponent(this.id) + "&rooms=" + JSON.stringify(rooms) +
+			"&activity=" + encodeURIComponent(JSON.stringify(activity)),
 		rejectUnauthorized: config.insecure
 	}, function (res) {
 		var body = "";

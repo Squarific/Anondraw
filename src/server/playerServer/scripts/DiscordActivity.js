@@ -5,7 +5,9 @@ var https = require("https");
 
 var DEFAULTS = {
 	siteUrl: "https://www.anondraw.com/",
-	minActivePlayers: 1,
+	minPlayersInRoom: 2,
+	minDrawingDurationMs: 60 * 1000,
+	drawingActiveTimeoutMs: 45 * 1000,
 	pollIntervalMs: 60 * 1000,
 	confirmPolls: 2,
 	minCooldownMs: 6 * 60 * 60 * 1000
@@ -53,6 +55,57 @@ function countActivePlayers(rooms) {
 	return total;
 }
 
+function getStatusRooms(status) {
+	if (status && typeof status === "object" && status.rooms && typeof status.rooms === "object" && !Array.isArray(status.rooms)) {
+		return status.rooms;
+	}
+	if (status && typeof status === "object" && !Array.isArray(status)) return status;
+	return {};
+}
+
+function getStatusActivity(status) {
+	if (status && typeof status === "object" && status.activity &&
+	    typeof status.activity === "object" && !Array.isArray(status.activity)) {
+		return status.activity;
+	}
+	return {};
+}
+
+function hasSustainedDrawing(rooms, activity, now, options) {
+	for (var room in rooms) {
+		if (!isPublicDrawingRoom(room)) continue;
+		var count = Number(rooms[room]);
+		if (!isFinite(count) || count <= 0) continue;
+
+		var entry = activity[room];
+		if (!entry || typeof entry !== "object") continue;
+		var drawingSince = Number(entry.drawingSince);
+		var lastDrawingAt = Number(entry.lastDrawingAt);
+		if (!isFinite(drawingSince) || !isFinite(lastDrawingAt)) continue;
+		if (lastDrawingAt < drawingSince) continue;
+		if (lastDrawingAt - drawingSince < options.minDrawingDurationMs) continue;
+		if (now - lastDrawingAt > options.drawingActiveTimeoutMs) continue;
+		return true;
+	}
+	return false;
+}
+
+function hasQualifyingActivity(status, options) {
+	var rooms = getStatusRooms(status);
+	var activity = getStatusActivity(status);
+	var now = options.now;
+	var minPlayersInRoom = options.minPlayersInRoom;
+
+	for (var room in rooms) {
+		if (!isPublicDrawingRoom(room)) continue;
+		var count = Number(rooms[room]);
+		if (!isFinite(count) || count <= 0) continue;
+		if (Math.floor(count) >= minPlayersInRoom) return true;
+	}
+
+	return hasSustainedDrawing(rooms, activity, now, options);
+}
+
 function buildMessage(siteUrl) {
 	return "People are drawing on AnonDraw right now - jump in: " + siteUrl;
 }
@@ -81,7 +134,10 @@ function DiscordActivity(options) {
 	options = options || {};
 	this.webhookUrl = typeof options.webhookUrl === "string" ? options.webhookUrl : "";
 	this.siteUrl = options.siteUrl || DEFAULTS.siteUrl;
-	this.minActivePlayers = toPositiveInteger(options.minActivePlayers, DEFAULTS.minActivePlayers);
+	var minPlayers = options.minPlayersInRoom !== undefined ? options.minPlayersInRoom : options.minActivePlayers;
+	this.minPlayersInRoom = toPositiveInteger(minPlayers, DEFAULTS.minPlayersInRoom);
+	this.minDrawingDurationMs = toNonNegativeNumber(options.minDrawingDurationMs, DEFAULTS.minDrawingDurationMs);
+	this.drawingActiveTimeoutMs = toPositiveNumber(options.drawingActiveTimeoutMs, DEFAULTS.drawingActiveTimeoutMs);
 	this.pollIntervalMs = toPositiveNumber(options.pollIntervalMs, DEFAULTS.pollIntervalMs);
 	this.confirmPolls = toPositiveInteger(options.confirmPolls, DEFAULTS.confirmPolls);
 	this.minCooldownMs = toNonNegativeNumber(options.minCooldownMs, DEFAULTS.minCooldownMs);
@@ -90,7 +146,21 @@ function DiscordActivity(options) {
 	this.now = options.now || function () { return Date.now(); };
 	this.logger = options.logger || console;
 
-	this.fetchRooms = options.fetchRooms || this.fetchRoomsFromLoadBalancer.bind(this);
+	if (options.fetchStatus) {
+		this.fetchStatus = options.fetchStatus;
+	} else if (options.fetchRooms) {
+		var fetchRooms = options.fetchRooms;
+		this.fetchStatus = async function () {
+			var status = await fetchRooms();
+			if (status && typeof status === "object" && status.rooms &&
+			    typeof status.rooms === "object" && status.activity && typeof status.activity === "object") {
+				return status;
+			}
+			return { rooms: status, activity: {} };
+		};
+	} else {
+		this.fetchStatus = this.fetchStatusFromLoadBalancer.bind(this);
+	}
 	this.sendWebhook = options.sendWebhook || this.postDiscordWebhook.bind(this);
 	this.loadState = options.loadState || this.loadStateFromDatabase.bind(this);
 	this.saveState = options.saveState || this.saveStateToDatabase.bind(this);
@@ -106,6 +176,7 @@ function DiscordActivity(options) {
 
 DiscordActivity.DEFAULTS = DEFAULTS;
 DiscordActivity.countActivePlayers = countActivePlayers;
+DiscordActivity.hasQualifyingActivity = hasQualifyingActivity;
 DiscordActivity.isPublicDrawingRoom = isPublicDrawingRoom;
 DiscordActivity.buildMessage = buildMessage;
 
@@ -183,7 +254,7 @@ DiscordActivity.prototype.saveStateToDatabase = function saveStateToDatabase(sta
 	});
 };
 
-DiscordActivity.prototype.fetchRoomsFromLoadBalancer = function fetchRoomsFromLoadBalancer() {
+DiscordActivity.prototype.fetchStatusFromLoadBalancer = function fetchStatusFromLoadBalancer() {
 	var self = this;
 	return new Promise(function (resolve, reject) {
 		if (!self.loadBalancer.host || !self.loadBalancer.port) {
@@ -217,7 +288,12 @@ DiscordActivity.prototype.fetchRoomsFromLoadBalancer = function fetchRoomsFromLo
 					reject(new Error("Load balancer returned invalid rooms"));
 					return;
 				}
-				resolve(data.rooms);
+				resolve({
+					rooms: data.rooms,
+					activity: (data.activity && typeof data.activity === "object" && !Array.isArray(data.activity))
+						? data.activity
+						: {}
+				});
 			}, reject);
 		});
 		req.setTimeout(REQUEST_TIMEOUT_MS, function () {
@@ -307,10 +383,10 @@ DiscordActivity.prototype.initialize = async function initialize() {
 		return true;
 	}
 
-	var rooms = await this.fetchRooms();
-	var count = countActivePlayers(rooms);
+	var status = await this.fetchStatus();
+	var now = this.now();
 	this.state = {
-		active: count >= this.minActivePlayers,
+		active: this.isQualifying(status, now),
 		pending: false,
 		lastAnnouncedAt: null
 	};
@@ -322,13 +398,22 @@ DiscordActivity.prototype.initialize = async function initialize() {
 	return false;
 };
 
+DiscordActivity.prototype.isQualifying = function isQualifying(status, now) {
+	return hasQualifyingActivity(status, {
+		now: now,
+		minPlayersInRoom: this.minPlayersInRoom,
+		minDrawingDurationMs: this.minDrawingDurationMs,
+		drawingActiveTimeoutMs: this.drawingActiveTimeoutMs
+	});
+};
+
 DiscordActivity.prototype.poll = async function poll() {
-	var rooms = await this.fetchRooms();
-	var count = countActivePlayers(rooms);
+	var status = await this.fetchStatus();
 	var now = this.now();
+	var qualifying = this.isQualifying(status, now);
 	var changed = false;
 
-	if (count >= this.minActivePlayers) {
+	if (qualifying) {
 		this.activeStreak++;
 		this.inactiveStreak = 0;
 		if (!this.state.active && this.activeStreak >= this.confirmPolls) {

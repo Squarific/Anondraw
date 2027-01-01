@@ -56,8 +56,8 @@ lessons learned.
   history survives restarts, while the remaining in-memory room state is not
   durable.
 - **Load balancer memory** owns the current list of registered real-time
-  servers and their per-room player counts. Registration expires after 140
-  seconds without an update.
+  servers, their per-room player counts and coarse per-room drawing activity
+  timestamps. Registration expires after 140 seconds without an update.
 
 ## Trust boundaries and configuration
 

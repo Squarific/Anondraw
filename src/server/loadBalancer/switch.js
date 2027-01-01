@@ -150,7 +150,10 @@ var server = https.createServer(options, function (req, res) {
 		rooms.main = rooms.main || 0;
 		rooms.member_main = rooms.member_main || 0;
 
-		res.end('{"rooms": ' + JSON.stringify(rooms) + '}');
+		res.end(JSON.stringify({
+			rooms: rooms,
+			activity: servers.getActivity()
+		}));
 		return;
 	}
 
@@ -179,7 +182,31 @@ var server = https.createServer(options, function (req, res) {
 			}
 		}
 
-		if (!servers.setLoad(id, rooms)) {
+		var activity = {};
+		if (parsedUrl.query.activity !== undefined && parsedUrl.query.activity !== "") {
+			try {
+				activity = JSON.parse(parsedUrl.query.activity);
+			} catch (e) {
+				res.end('{"error": "Activity was not valid JSON!"}');
+				return;
+			}
+			if (!activity || typeof activity !== "object" || Array.isArray(activity)) {
+				res.end('{"error": "Activity must be an object mapping room names to drawing activity."}');
+				return;
+			}
+			for (var activityRoom in activity) {
+				var entry = activity[activityRoom];
+				if (!room_regex.test(activityRoom) || !entry || typeof entry !== "object" || Array.isArray(entry) ||
+				    typeof entry.drawingSince !== "number" || !isFinite(entry.drawingSince) ||
+				    typeof entry.lastDrawingAt !== "number" || !isFinite(entry.lastDrawingAt) ||
+				    entry.drawingSince < 0 || entry.lastDrawingAt < entry.drawingSince) {
+					res.end('{"error": "Activity contained an invalid room or drawing timestamps."}');
+					return;
+				}
+			}
+		}
+
+		if (!servers.setLoad(id, rooms, activity)) {
 			res.end('{"error": "No server with this id"}');
 			return;
 		}

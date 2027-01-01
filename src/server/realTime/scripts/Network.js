@@ -402,6 +402,11 @@ var PER_REP_GEN = 1500;
 // When do we forget the sockets that left
 var FORGET_SOCKET_AFTER = 18 * 60 * 1000;
 
+// A drawing session stays alive while the room keeps receiving drawing updates
+// at least this often. Used only for coarse activity telemetry, not gameplay.
+var DRAWING_SESSION_GAP_MS = 30 * 1000;
+var DRAWING_ACTIVITY_REPORT_INTERVAL_MS = 15 * 1000;
+
 var INFORM_CLIENT_TIME_BETWEEN_MESSAGE = 1000;
 
 var SAME_IP_INK_MESSAGE = "You will get less ink because someone else on your ip has already gotten some. If you get an account with more than " + SHARE_IP_MIN_REP + " reputation you will get full ink.";
@@ -461,9 +466,73 @@ function Protocol (io, drawtogether, imgur, players, register, saveAndShutdown) 
 	this.gameRooms = {};
 	this.chatGuard = new SpamGuard({ rules: CHAT_SPAM_RULES });
 	this.leftSocketIpAndId = {};  // socketid: {ip: "", uKey: "", rep: rep, time: Date.now()}
+	this.drawingActivity = {};
+	this.activityReportTimer = null;
+	this.lastActivityReportAt = 0;
 	setInterval(this.inkTick.bind(this), 5 * 1000);
 	setInterval(this.clearLeftTick.bind(this, 180 * 1000));
 }
+
+// Record accepted drawing input for coarse "someone is actually drawing"
+// telemetry. The load balancer reports these timestamps to the player server,
+// which decides whether an active drawing session has lasted long enough.
+Protocol.prototype.noteRoomDrawingActivity = function noteRoomDrawingActivity (room, now) {
+	if (!room) return;
+	now = (typeof now === "number" && isFinite(now)) ? now : Date.now();
+
+	var activity = this.drawingActivity[room];
+	if (!activity || now < activity.lastDrawingAt || now - activity.lastDrawingAt > DRAWING_SESSION_GAP_MS) {
+		activity = this.drawingActivity[room] = {
+			drawingSince: now,
+			lastDrawingAt: now
+		};
+	} else {
+		activity.lastDrawingAt = now;
+	}
+
+	this.scheduleActivityReport(now);
+};
+
+Protocol.prototype.scheduleActivityReport = function scheduleActivityReport (now) {
+	if (!this.register || typeof this.register.updatePlayerCount !== "function") return;
+	if (this.activityReportTimer) return;
+
+	var self = this;
+	var elapsed = now - (this.lastActivityReportAt || 0);
+	var delay = elapsed >= 0 ? Math.max(0, DRAWING_ACTIVITY_REPORT_INTERVAL_MS - elapsed) : 0;
+	this.activityReportTimer = setTimeout(function () {
+		self.activityReportTimer = null;
+		self.lastActivityReportAt = Date.now();
+		if (self.register && typeof self.register.updatePlayerCount === "function") {
+			self.register.updatePlayerCount();
+		}
+	}, delay);
+	if (this.activityReportTimer.unref) this.activityReportTimer.unref();
+};
+
+Protocol.prototype.getDrawingActivity = function getDrawingActivity (now) {
+	now = (typeof now === "number" && isFinite(now)) ? now : Date.now();
+	var result = {};
+
+	for (var room in this.drawingActivity) {
+		var activity = this.drawingActivity[room];
+		if (!activity) continue;
+		if (now < activity.lastDrawingAt || now - activity.lastDrawingAt > DRAWING_SESSION_GAP_MS) {
+			delete this.drawingActivity[room];
+			continue;
+		}
+		result[room] = {
+			drawingSince: activity.drawingSince,
+			lastDrawingAt: activity.lastDrawingAt
+		};
+	}
+
+	return result;
+};
+
+Protocol.prototype.clearRoomDrawingActivity = function clearRoomDrawingActivity (room) {
+	if (room) delete this.drawingActivity[room];
+};
 
 Protocol.prototype.updateClickableAreas = function updateClickableAreas (room) {
 	this.players.request("getclickableareas", {
@@ -2021,6 +2090,7 @@ Protocol.prototype.bindIO = function bindIO () {
 				socket.ink -= usage;
 			}
 
+			protocol.noteRoomDrawingActivity(socket.room);
 			drawing.socketid = socket.id;
 			protocol.drawTogether.addDrawing(socket.room, drawing, function () {
 				socket.redoStack = [];
@@ -2063,6 +2133,7 @@ Protocol.prototype.bindIO = function bindIO () {
                 pathProps.clip = clipInfo.clip;
                 broadcastProps.clip = clipInfo.clip;
             }
+            protocol.noteRoomDrawingActivity(socket.room);
             protocol.drawTogether.addPath(socket.room, socket.id, pathProps);
             socket.lastPathSize = size;
             delete socket.lastPathPoint;
@@ -2215,7 +2286,10 @@ Protocol.prototype.bindIO = function bindIO () {
 			socket.lastPathPoint = cleanPoint;
 			var addedPoint = protocol.drawTogether.addPathPoint(socket.room, socket.id, cleanPoint);
 			callback(addedPoint);
-			if (addedPoint) socket.broadcast.to(socket.room).emit("pp", socket.id, cleanPoint);
+			if (addedPoint) {
+				protocol.noteRoomDrawingActivity(socket.room);
+				socket.broadcast.to(socket.room).emit("pp", socket.id, cleanPoint);
+			}
 		});
 
 		socket.on("layerid", function (layerId, callback) {

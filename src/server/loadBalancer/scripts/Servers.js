@@ -50,6 +50,35 @@ Servers.prototype.getRooms = function getRooms() {
 	return rooms;
 };
 
+Servers.prototype.getActivity = function getActivity() {
+	var activity = {};
+	for (var k = 0; k < this.servers.length; k++) {
+		var serverActivity = this.servers[k].activity;
+		if (!serverActivity || typeof serverActivity !== "object") continue;
+
+		for (var name in serverActivity) {
+			// Don't return private rooms
+			if (name.indexOf("private_") == 0) continue;
+
+			var entry = serverActivity[name];
+			if (!entry || typeof entry !== "object" ||
+			    typeof entry.drawingSince !== "number" || !isFinite(entry.drawingSince) ||
+			    typeof entry.lastDrawingAt !== "number" || !isFinite(entry.lastDrawingAt)) continue;
+
+			if (!activity[name]) {
+				activity[name] = {
+					drawingSince: entry.drawingSince,
+					lastDrawingAt: entry.lastDrawingAt
+				};
+			} else {
+				activity[name].drawingSince = Math.min(activity[name].drawingSince, entry.drawingSince);
+				activity[name].lastDrawingAt = Math.max(activity[name].lastDrawingAt, entry.lastDrawingAt);
+			}
+		}
+	}
+	return activity;
+};
+
 Servers.prototype.getServer = function getServer(field, value) {
 	for (var k = 0; k < this.servers.length; k++) {
 		if (this.servers[k][field] == value)
@@ -135,6 +164,7 @@ Servers.prototype.retargetRoom = function retargetRoom(room) {
 
 	this.sendCloseRoom(servers, room);
 	target.rooms[room] = 0;
+	if (target.activity) delete target.activity[room];
 	return target;
 };
 
@@ -184,6 +214,7 @@ Servers.prototype.sendCloseRoomServer = function sendCloseRoomServer(server, roo
 
 	server.load -= server.rooms[room] * server.rooms[room] + 50;
 	delete server.rooms[room];
+	if (server.activity) delete server.activity[room];
 };
 
 // Removes all servers that have timed out
@@ -229,11 +260,12 @@ Servers.prototype.rebalance = function rebalance() {
 // Set the load for the given server using the usercount in all rooms
 // Load gets calculated by a fixed cost per room and a quadratic cost per players in the rooms
 // Returns true if the load has been set, false if there is no server with this id
-Servers.prototype.setLoad = function (id, rooms) {
+Servers.prototype.setLoad = function (id, rooms, activity) {
 	var server = this.getServer("id", id);
 	if (!server) return false;
 
 	server.rooms = rooms
+	server.activity = (activity && typeof activity === "object" && !Array.isArray(activity)) ? activity : {};
 	server.lastUpdate = Date.now();
 
 	server.load = 0;
@@ -283,6 +315,7 @@ Servers.prototype.add = function add(url) {
 	if (server) {
 		server.load = 0;
 		server.rooms = {};
+		server.activity = {};
 		server.lastUpdate = Date.now();
 		return server.id;
 	}
@@ -293,6 +326,7 @@ Servers.prototype.add = function add(url) {
 		url: url,
 		lastUpdate: Date.now(),
 		rooms: {},
+		activity: {},
 		load: 0
 	});
 

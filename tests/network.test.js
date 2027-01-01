@@ -116,6 +116,36 @@ test("isInSpawnRegion caches spawn boxes for objects inside spawn areas", functi
 	assert.equal(stats.polygons, polygonsAfterFirst, "spawn boxes should be reused");
 });
 
+test("room drawing activity tracks sessions, resets after gaps and expires stale entries", function () {
+	const { Protocol } = loadNetwork();
+	const protocol = Object.create(Protocol.prototype);
+	protocol.drawingActivity = {};
+	protocol.register = null;
+
+	function snapshot(now) {
+		return JSON.parse(JSON.stringify(protocol.getDrawingActivity(now)));
+	}
+
+	protocol.noteRoomDrawingActivity("main", 1000);
+	protocol.noteRoomDrawingActivity("main", 10000);
+	assert.deepEqual(snapshot(15000), {
+		main: { drawingSince: 1000, lastDrawingAt: 10000 }
+	});
+
+	// A gap longer than the session window starts a new drawing session.
+	protocol.noteRoomDrawingActivity("main", 50000);
+	assert.deepEqual(snapshot(50000), {
+		main: { drawingSince: 50000, lastDrawingAt: 50000 }
+	});
+
+	// Stale activity is not reported to the load balancer.
+	assert.deepEqual(snapshot(81000), {});
+
+	protocol.noteRoomDrawingActivity("user_5", 82000);
+	protocol.clearRoomDrawingActivity("user_5");
+	assert.deepEqual(snapshot(82000), {});
+});
+
 test("normalizeChatMessage accepts longer chat messages up to 1024 characters", function () {
 	const { sandbox } = loadNetwork();
 	const max = 1024;

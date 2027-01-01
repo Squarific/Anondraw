@@ -37,11 +37,12 @@ checks:
   and voting states, friendly messages/profile errors, dialog focus/escape,
   chat/private-message accessibility controls, player-list action buttons,
   plugin card fallbacks and in-app destructive confirmations.
-- `network.test.js`: protected-region fast paths and cached spawn SAT checks.
+- `network.test.js`: protected-region fast paths, cached spawn SAT checks and
+  room drawing-activity session tracking.
 - `background.test.js`: chunked/backpressured streaming JSON serialization.
-- `discord-activity.test.js`: Discord activity announcement filtering,
-  hysteresis, cooldown deferral, retry/persistence, and webhook payload/error
-  handling.
+- `discord-activity.test.js`: Discord activity announcement filtering (two
+  players in one public room or sustained solo drawing), hysteresis, cooldown
+  deferral, retry/persistence, and webhook payload/error handling.
 
 These unit tests complement, rather than replace, the local verification steps
 in `AGENTS.md` (`docker compose config`, client builds, and targeted runtime/API

@@ -31,10 +31,10 @@ lowercase).
 | --- | --- | --- | --- |
 | `GET /getserver` | `room`, optional `specificoverride=true`, optional `maxoverride=true` | `{"server":"host:port"}` | Returns a server that has the room, or reserves the room on the least-loaded server. Fails if no server is available or the room is full. |
 | `GET /getgameroom` | optional `maxoverride=true` | `{"room":"game_xxxxxx","server":"host:port"}` | Picks an open `game_` room or creates a new room name and reserves it on a server. |
-| `GET /getrooms` | none | `{"rooms":{"room":count}}` | Aggregates room player counts; rooms beginning with `private_` are omitted. |
+| `GET /getrooms` | none | `{"rooms":{"room":count},"activity":{"room":{"drawingSince":ms,"lastDrawingAt":ms}}}` | Aggregates room player counts and recent drawing activity; rooms beginning with `private_` are omitted. |
 | `GET /isourroom` | `room`, `id` | `{"isours":true}` or `{"isours":false}` | Used by the real-time server during `changeroom` to ask whether it owns the room. It returns an error if no server has the room. |
 | `GET /register` | `key=JOINKEY`, `url=host:port` | `{"success":"Registered","id":"..."}` | Internal registration; same URL re-registering resets its rooms/load and keeps the id. |
-| `GET /update` | `id`, `rooms` (JSON object such as `{"main":12}`; raw JSON or URL-encoded JSON is accepted) | `{"success":"Player count updated"}` | Replaces the server's room map and recalculates load. Real-time servers send this every 120 seconds and after room changes. |
+| `GET /update` | `id`, `rooms` (JSON object such as `{"main":12}`; raw JSON or URL-encoded JSON is accepted), optional `activity` (JSON object such as `{"main":{"drawingSince":1700000000000,"lastDrawingAt":1700000060000}}`) | `{"success":"Player count updated"}` | Replaces the server's room map, drawing activity map and load. Real-time servers send this every 120 seconds, after room changes and while drawing activity is changing (at most every 15 seconds). |
 | `GET /status` | `pass=STATUSPASSWORD` | `{"servers":[...]}` | Operator status dump. |
 | `GET /closeroom` | `room`, `code=JOINKEY` | `{"success":"..."}` | Sent by the load balancer to a real-time server to evict everyone from a room and discard its room caches. |
 
@@ -65,7 +65,7 @@ The real-time server keeps a persistent registration and makes these calls:
 | --- | --- | --- |
 | Register | `GET /register?key=<join>&url=<host:port>` | Obtains the server id and starts periodic room-count updates. |
 | Ownership check | `GET /isourroom?room=<room>&id=<serverId>` | Performed inside `changeroom` before accepting a socket into a room. If the load balancer reports no server, the real-time server re-registers. |
-| Player counts | `GET /update?id=<serverId>&rooms=<JSON rooms>` | Reports every non-empty room and its connected socket count. |
+| Player counts and drawing activity | `GET /update?id=<serverId>&rooms=<JSON rooms>&activity=<JSON activity>` | Reports every non-empty room, its connected socket count and coarse per-room drawing session timestamps (`drawingSince`, `lastDrawingAt`). |
 | Close room | Inbound `GET /closeroom?room=<room>&code=<join>` from the load balancer | Disconnects room sockets and clears protected-region/clickable-area/game-room caches. Missing rooms are now a safe no-op. |
 
 ## 3. Real-time server -> player/account server
@@ -683,15 +683,28 @@ enabled, it posts only to `discord.activity.webhookUrl`; that URL is a secret
 credential and must never be committed or logged.
 
 Every `discord.activity.pollIntervalMs` (default `60000` ms) it reads the load
-balancer's `GET /getrooms` response and counts players in public drawing rooms.
-Rooms starting with `private_` and game rooms starting with `game_` (including
-`private_game_`) are excluded. A minimum of `minActivePlayers` (default `1`)
-active players is required.
+balancer's `GET /getrooms` response, which includes public room player counts
+and coarse per-room drawing activity. Rooms starting with `private_` and game
+rooms starting with `game_` (including `private_game_`) are excluded.
+
+Activity qualifies when either:
+- a single public drawing room has at least `minPlayersInRoom` (default `2`)
+  connected players; or
+- a public drawing room with at least one connected player has an ongoing
+  drawing session whose `drawingSince` -> `lastDrawingAt` span is at least
+  `minDrawingDurationMs` (default `60000` ms) and whose `lastDrawingAt` is no
+  older than `drawingActiveTimeoutMs` (default `45000` ms).
+
+The real-time server records accepted drawing input (`drawing`, `sp` and `pp`
+socket events) per room. A drawing session ends after 30 seconds without such
+input, and the real-time server pushes updated activity to the load balancer at
+most every 15 seconds while someone is drawing. Simply sitting idle in a room
+therefore never qualifies a one-person room.
 
 State transitions use hysteresis:
-- inactive -> active after `confirmPolls` (default `2`) consecutive polls at or
-  above the threshold;
-- active -> inactive after `confirmPolls` consecutive polls below it.
+- inactive -> active after `confirmPolls` (default `2`) consecutive polls with
+  qualifying activity;
+- active -> inactive after `confirmPolls` consecutive polls without it.
 
 A confirmed inactive -> active transition sets a pending announcement. The
 player server sends one Discord webhook message after `minCooldownMs` (default

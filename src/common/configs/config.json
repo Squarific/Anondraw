@@ -51,7 +51,9 @@
             "enabled": false,
             "webhookUrl": "",
             "siteUrl": "https://www.anondraw.com/",
-            "minActivePlayers": 1,
+            "minPlayersInRoom": 2,
+            "minDrawingDurationMs": 60000,
+            "drawingActiveTimeoutMs": 45000,
             "pollIntervalMs": 60000,
             "confirmPolls": 2,
             "minCooldownMs": 21600000

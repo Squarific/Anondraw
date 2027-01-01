@@ -30,6 +30,7 @@ function createActivity(options) {
 	options = options || {};
 	const store = options.store || createStore({ active: false, pending: false, lastAnnouncedAt: null });
 	let rooms = options.rooms || {};
+	let activityData = options.activity || {};
 	let clock = options.now || 0;
 	const sent = [];
 	const logs = [];
@@ -37,13 +38,17 @@ function createActivity(options) {
 	const activity = new DiscordActivity({
 		webhookUrl: "https://example.invalid/webhook",
 		siteUrl: "https://www.anondraw.com/",
-		minActivePlayers: 1,
+		minPlayersInRoom: options.minPlayersInRoom || 2,
+		minDrawingDurationMs: options.minDrawingDurationMs !== undefined ? options.minDrawingDurationMs : 60000,
+		drawingActiveTimeoutMs: options.drawingActiveTimeoutMs !== undefined ? options.drawingActiveTimeoutMs : 45000,
 		pollIntervalMs: 60000,
 		confirmPolls: 2,
 		minCooldownMs: SIX_HOURS,
 		now: function () { return clock; },
 		logger: { log: function () { logs.push(Array.from(arguments).join(" ")); } },
-		fetchRooms: options.fetchRooms || async function () { return rooms; },
+		fetchStatus: options.fetchStatus || async function () {
+			return { rooms: rooms, activity: activityData };
+		},
 		sendWebhook: async function (content) {
 			attempts.count++;
 			if (options.failWebhook && options.failWebhook(attempts.count)) {
@@ -61,6 +66,7 @@ function createActivity(options) {
 		logs: logs,
 		store: store,
 		setRooms: function (next) { rooms = next; },
+		setActivity: function (next) { activityData = next || {}; },
 		setNow: function (next) { clock = next; }
 	};
 }
@@ -107,11 +113,11 @@ test("first start baselines current activity without announcing", async function
 test("announces a confirmed dead to active transition once and stays quiet while active", async function () {
 	const env = createActivity({ now: 1000 });
 
-	await pollMany(env, { main: 1 }, 1, 1000);
+	await pollMany(env, { main: 2 }, 1, 1000);
 	assert.equal(env.sent.length, 0);
 	assert.equal(env.store.state.active, false);
 
-	await pollMany(env, { main: 1 }, 1, 2000);
+	await pollMany(env, { main: 2 }, 1, 2000);
 	assert.equal(env.sent.length, 1);
 	assert.match(env.sent[0], /People are drawing on AnonDraw right now/);
 	assert.match(env.sent[0], /https:\/\/www\.anondraw\.com\//);
@@ -121,32 +127,75 @@ test("announces a confirmed dead to active transition once and stays quiet while
 	assert.equal(env.sent.length, 1);
 });
 
+test("single idle player and players split across rooms do not qualify", async function () {
+	const env = createActivity({ now: 0 });
+
+	await pollMany(env, { main: 1 }, 3, 0);
+	assert.equal(env.sent.length, 0);
+	assert.equal(env.store.state.active, false);
+
+	await pollMany(env, { main: 1, user_5: 1 }, 3, 1000);
+	assert.equal(env.sent.length, 0);
+	assert.equal(env.store.state.active, false);
+
+	// Game and private rooms are never counted.
+	await pollMany(env, { game_abc: 3, private_abc: 3, private_game_abc: 3 }, 3, 2000);
+	assert.equal(env.sent.length, 0);
+	assert.equal(env.store.state.active, false);
+});
+
+test("sustained drawing by one player qualifies but a brief stroke does not", async function () {
+	const env = createActivity({ now: 0 });
+
+	env.setActivity({ main: { drawingSince: 0, lastDrawingAt: 5000 } });
+	await pollMany(env, { main: 1 }, 3, 5000);
+	assert.equal(env.sent.length, 0);
+	assert.equal(env.store.state.active, false);
+
+	env.setActivity({ main: { drawingSince: 0, lastDrawingAt: 60000 } });
+	await pollMany(env, { main: 1 }, 1, 60000);
+	assert.equal(env.sent.length, 0);
+	assert.equal(env.store.state.active, false);
+
+	env.setActivity({ main: { drawingSince: 0, lastDrawingAt: 120000 } });
+	await pollMany(env, { main: 1 }, 1, 120000);
+	assert.equal(env.sent.length, 1);
+	assert.equal(env.store.state.active, true);
+
+	// Activity that stopped long ago is ignored once it falls out of the freshness window.
+	await pollMany(env, { main: 0 }, 2, 180000);
+	env.setActivity({ main: { drawingSince: 0, lastDrawingAt: 120000 } });
+	await pollMany(env, { main: 1 }, 3, 200000);
+	assert.equal(env.sent.length, 1);
+	assert.equal(env.store.state.active, false);
+});
+
 test("cooldown defers a new active wave and drops it if activity ends first", async function () {
 	const env = createActivity({ now: 0 });
 
-	await pollMany(env, { main: 1 }, 2, 0);
+	await pollMany(env, { main: 2 }, 2, 0);
 	assert.equal(env.sent.length, 1);
 
 	await pollMany(env, { main: 0 }, 2, 1000);
 	assert.equal(env.store.state.active, false);
 
 	// New active wave starts during the six-hour cooldown.
-	await pollMany(env, { main: 1 }, 2, 60 * 60 * 1000);
+	await pollMany(env, { main: 2 }, 2, 60 * 60 * 1000);
 	assert.equal(env.store.state.active, true);
 	assert.equal(env.store.state.pending, true);
 	assert.equal(env.sent.length, 1);
 
-	await pollMany(env, { main: 1 }, 1, SIX_HOURS - 1);
+	await pollMany(env, { main: 2 }, 1, SIX_HOURS - 1);
 	assert.equal(env.sent.length, 1);
 
-	await pollMany(env, { main: 1 }, 1, SIX_HOURS);
+	await pollMany(env, { main: 2 }, 1, SIX_HOURS);
 	assert.equal(env.sent.length, 2);
 	assert.equal(env.store.state.pending, false);
 	assert.equal(env.store.state.lastAnnouncedAt, SIX_HOURS);
 
 	// A wave that dies before cooldown expires is dropped and not sent later.
 	await pollMany(env, { main: 0 }, 2, SIX_HOURS + 1000);
-	await pollMany(env, { main: 1 }, 2, SIX_HOURS + 60 * 60 * 1000);
+	await pollMany(env, { main: 2 }, 2, SIX_HOURS + 60 * 60 * 1000);
 	assert.equal(env.store.state.pending, true);
 	assert.equal(env.sent.length, 2);
 
@@ -160,23 +209,23 @@ test("hysteresis ignores brief gaps and brief joins", async function () {
 	const env = createActivity({ now: 0 });
 
 	// A brief join while inactive is not a transition.
-	await pollMany(env, { main: 1 }, 1, 0);
+	await pollMany(env, { main: 2 }, 1, 0);
 	await pollMany(env, { main: 0 }, 1, 1000);
 	assert.equal(env.sent.length, 0);
 	assert.equal(env.store.state.active, false);
 
 	// Transition to active and announce.
-	await pollMany(env, { main: 1 }, 2, 2000);
+	await pollMany(env, { main: 2 }, 2, 2000);
 	assert.equal(env.sent.length, 1);
 
 	// A single empty poll does not count as a dead moment.
 	await pollMany(env, { main: 0 }, 1, 3000);
-	await pollMany(env, { main: 1 }, 1, 4000);
+	await pollMany(env, { main: 2 }, 1, 4000);
 	assert.equal(env.store.state.active, true);
 	assert.equal(env.store.state.pending, false);
 
 	// No new dead -> active transition occurred, so no duplicate announcement.
-	await pollMany(env, { main: 1 }, 2, 5000);
+	await pollMany(env, { main: 2 }, 2, 5000);
 	assert.equal(env.sent.length, 1);
 });
 
@@ -186,12 +235,12 @@ test("failed webhook stays pending and is retried on the next poll", async funct
 		failWebhook: function (attempt) { return attempt === 1; }
 	});
 
-	await pollMany(env, { main: 1 }, 2, 1000);
+	await pollMany(env, { main: 2 }, 2, 1000);
 	assert.equal(env.attempts.count, 1);
 	assert.equal(env.sent.length, 0);
 	assert.equal(env.store.state.pending, true);
 
-	await pollMany(env, { main: 1 }, 1, 2000);
+	await pollMany(env, { main: 2 }, 1, 2000);
 	assert.equal(env.attempts.count, 2);
 	assert.equal(env.sent.length, 1);
 	assert.equal(env.store.state.pending, false);
@@ -201,7 +250,7 @@ test("failed webhook stays pending and is retried on the next poll", async funct
 test("persisted state prevents duplicate announcements across restarts", async function () {
 	const store = createStore({ active: false, pending: false, lastAnnouncedAt: null });
 	const first = createActivity({ store: store, now: 0 });
-	await pollMany(first, { main: 1 }, 2, 0);
+	await pollMany(first, { main: 2 }, 2, 0);
 	assert.equal(first.sent.length, 1);
 	assert.deepEqual(store.state, { active: true, pending: false, lastAnnouncedAt: 0 });
 
@@ -223,9 +272,9 @@ test("tick catches fetch errors without leaving the notifier stuck", async funct
 		minCooldownMs: SIX_HOURS,
 		now: function () { return 1000; },
 		logger: { log: function () { logs.push(Array.from(arguments).join(" ")); } },
-		fetchRooms: async function () {
+		fetchStatus: async function () {
 			if (shouldFail) throw new Error("load balancer down");
-			return { main: 1 };
+			return { rooms: { main: 2 }, activity: {} };
 		},
 		sendWebhook: async function (content) { sent.push(content); },
 		loadState: store.loadState,
