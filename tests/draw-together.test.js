@@ -35,9 +35,44 @@ function loadDrawTogether() {
 	vm.runInContext(fs.readFileSync(drawTogetherPath, "utf8"), sandbox, { filename: drawTogetherPath });
 	return {
 		DrawTogether: sandbox.DrawTogether,
-		animationFrames: animationFrames
+		animationFrames: animationFrames,
+		sandbox: sandbox
 	};
 }
+
+test("client feature version changes no longer open the new-features window", function () {
+	const { DrawTogether, sandbox } = loadDrawTogether();
+	const storage = {
+		"anondraw-onboarding-version": "1",
+		"newfeaturewindowversion": "14",
+		"wasPremium": "1"
+	};
+	sandbox.localStorage.getItem = function (key) {
+		return Object.prototype.hasOwnProperty.call(storage, key) ? storage[key] : null;
+	};
+	sandbox.localStorage.setItem = function (key, value) {
+		storage[key] = String(value);
+	};
+	const dt = Object.create(DrawTogether.prototype);
+	dt.ONBOARDING_STORAGE_KEY = "anondraw-onboarding-version";
+	dt.ONBOARDING_VERSION = 1;
+	dt.PREMIUM_WINDOW_EVERY = 1000;
+	dt.CLIENT_VERSION = 15;
+	let welcomeCalls = 0;
+	let premiumCalls = 0;
+	let featureCalls = 0;
+	dt.hasPriorUserState = function () { return true; };
+	dt.openWelcomeWindow = function () { welcomeCalls++; };
+	dt.openPremiumBuyWindow = function () { premiumCalls++; };
+	dt.openNewFeatureWindow = function () { featureCalls++; };
+
+	dt.handleRoomEntryNotices();
+	assert.equal(featureCalls, 0);
+	assert.equal(welcomeCalls, 0);
+	assert.equal(premiumCalls, 0);
+	assert.equal(storage.newfeaturewindowversion, "14");
+	assert.equal(typeof DrawTogether.prototype.openNewFeatureWindow, "undefined");
+});
 
 test("client feature version and minimum-version outdated checks", function () {
 	const { DrawTogether } = loadDrawTogether();

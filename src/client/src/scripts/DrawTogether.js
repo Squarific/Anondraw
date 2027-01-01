@@ -10166,18 +10166,13 @@ DrawTogether.prototype.handleRoomEntryNotices = function handleRoomEntryNotices(
 		localStorage.setItem(this.ONBOARDING_STORAGE_KEY, String(this.ONBOARDING_VERSION));
 
 	if (!returningUser) {
-		if (!localStorage.getItem("newfeaturewindowversion"))
-			localStorage.setItem("newfeaturewindowversion", String(this.CLIENT_VERSION));
 		if (!localStorage.getItem("premium_window"))
 			localStorage.setItem("premium_window", Date.now());
 		this.openWelcomeWindow();
 		return;
 	}
 
-	var featureVersion = parseInt(localStorage.getItem("newfeaturewindowversion"), 10);
-	if (!isNaN(featureVersion) && featureVersion !== this.CLIENT_VERSION) {
-		this.openNewFeatureWindow();
-	} else if (!localStorage.getItem("wasPremium") && (!localStorage.getItem("premium_window")
+	if (!localStorage.getItem("wasPremium") && (!localStorage.getItem("premium_window")
 		|| Date.now() - parseInt(localStorage.getItem("premium_window")) > this.PREMIUM_WINDOW_EVERY)) {
 		localStorage.setItem("premium_window", Date.now());
 		this.openPremiumBuyWindow();
@@ -10350,63 +10345,6 @@ DrawTogether.prototype.openFeedbackWindow = function openFeedbackWindow() {
 	p.appendChild(document.createTextNode("Regards,"));
 	p.appendChild(document.createElement("br"));
 	p.appendChild(document.createTextNode("Anondraw Team"));
-};
-
-DrawTogether.prototype.openNewFeatureWindow = function openNewFeatureWindow() {
-	localStorage.setItem("newfeaturewindowversion", this.CLIENT_VERSION);
-	var featureWindow = this.gui.createWindow({ title: "Some new shiny features!" });
-
-	featureWindow.classList.add("feature-window");
-
-	var container = featureWindow.appendChild(document.createElement("div"))
-	container.className = "content";
-
-	var title = container.appendChild(document.createElement("h2"));
-	title.appendChild(document.createTextNode("Interactivity and special snowflakes"));
-
-	/*var p = container.appendChild(document.createElement("p"));
-	p.appendChild(document.createTextNode("Ps. don't forget the contest that goes on every month!"));*/
-
-	var p = container.appendChild(document.createElement("p"));
-	p.appendChild(document.createTextNode("New things:"));
-
-	var ol = container.appendChild(document.createElement("ol"));
-
-	var features = [
-		"Clickable regions: time to make some buttons",
-		"Negative and decimal rep are now supported",
-		"Pressing the back button takes you back",
-		"We now use https, super secure!!!",
-		"Monthly contest (srsly participate, its worth it)",
-		"New users now get a nice window telling them they can't draw in the spawn with a button to go to a random spot."
-	];
-
-	for (var k = 0; k < features.length; k++) {
-		var li = ol.appendChild(document.createElement("li"));
-		li.appendChild(document.createTextNode(features[k]));
-	}
-
-	var p = container.appendChild(document.createElement("p"));
-	p.appendChild(document.createTextNode("Regards,"));
-	p.appendChild(document.createElement("br"));
-	p.appendChild(document.createTextNode("Anondraw Team"));
-
-	// var p = container.appendChild(document.createElement("p"));
-	// p.appendChild(document.createTextNode("Ps. want more features?"));
-
-	// var p = container.appendChild(document.createElement("p"));
-	// p.appendChild(document.createTextNode("Getting premium helps us pay for development time and the server hosting."));
-
-	var premiumButton = container.appendChild(document.createElement("button"));
-	premiumButton.type = "button";
-	premiumButton.appendChild(document.createTextNode("Want to see more updates? Get premium!"));
-	premiumButton.className = "drawtogether-button";
-	premiumButton.addEventListener("click", function () {
-		if (featureWindow.parentNode)
-			featureWindow.parentNode.removeChild(featureWindow);
-
-		this.openPremiumBuyWindow();
-	}.bind(this));
 };
 
 DrawTogether.prototype.openModeratorWelcomeWindow = function openModeratorWelcomeWindow() {
