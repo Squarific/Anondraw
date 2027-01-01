@@ -52,6 +52,20 @@ var Seo = {
 			: null;
 		if (contentPage) {
 			setMeta(meta, contentPage.title, contentPage.description);
+			if (contentPage.robots) meta.robots = contentPage.robots;
+			if (contentPage.canonical === null) meta.canonical = null;
+			return meta;
+		}
+
+		var shellPage = (typeof SeoContent !== "undefined" && SeoContent && SeoContent.SHELL_PAGES)
+			? SeoContent.SHELL_PAGES[path]
+			: null;
+		if (shellPage) {
+			setMeta(meta, shellPage.title, shellPage.description);
+			if (shellPage.robots) meta.robots = shellPage.robots;
+			if (Object.prototype.hasOwnProperty.call(shellPage, "canonical")) {
+				meta.canonical = shellPage.canonical === null ? null : this.absoluteUrl(shellPage.canonical || path);
+			}
 			return meta;
 		}
 

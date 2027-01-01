@@ -193,11 +193,19 @@ Anondraw.prototype.createProfileActions = function createProfileActions (data, c
 		icon.setAttribute("aria-hidden", "true");
 		edit.appendChild(document.createTextNode(" Edit profile"));
 		edit.addEventListener("click", this.openProfileEditWindow.bind(this, data));
-		return;
+	} else {
+		this.createSendMessage(data, actions);
+		this.createProfileFriendAction(data, actions);
 	}
 
-	this.createSendMessage(data, actions);
-	this.createProfileFriendAction(data, actions);
+	if (typeof ShareLinks !== "undefined" && ShareLinks && typeof ShareLinks.createRow === "function") {
+		var displayName = data.last_username || ("User " + data.id);
+		actions.appendChild(ShareLinks.createRow({
+			url: ShareLinks.profileUrl(data.id),
+			text: "Check out " + displayName + "'s drawings on AnonDraw",
+			className: "profile-share"
+		}));
+	}
 };
 
 Anondraw.prototype.openProfileEditWindow = function openProfileEditWindow (data) {

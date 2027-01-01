@@ -23,6 +23,47 @@ var SeoMarkup = {
 		].join("");
 	},
 
+	renderShareLinks: function (url, text) {
+		var entries = [];
+		if (typeof ShareLinks !== "undefined" && ShareLinks && typeof ShareLinks.build === "function") {
+			entries = ShareLinks.build(url, text);
+		}
+		if (!entries.length) return "";
+		var html = ['<div class="share-row share-row-static">', '<span class="share-label">Share:</span>', '<div class="share-links">'];
+		for (var k = 0; k < entries.length; k++) {
+			html.push('<a class="share-link share-link-' + this.escapeHtml(entries[k].id) + '" href="' + this.escapeHtml(entries[k].href) +
+				'" target="_blank" rel="noopener noreferrer" aria-label="' + this.escapeHtml(entries[k].label) + '">' +
+				this.escapeHtml(entries[k].shortLabel || entries[k].label) + "</a>");
+		}
+		html.push("</div></div>");
+		return html.join("");
+	},
+
+	renderShellContent: function (path) {
+		if (typeof SeoContent === "undefined") return "";
+		var normalized = SeoContent.normalizePath(path);
+		var shell = SeoContent.SHELL_PAGES && SeoContent.SHELL_PAGES[normalized];
+		if (!shell) return "";
+		var links = shell.links || [
+			{ href: "/", label: "Go to home", description: "Start drawing online with AnonDraw." },
+			{ href: "/collab", label: "Open the drawing canvas", description: "Draw with others on the shared infinite canvas." },
+			{ href: "/faq", label: "Read the FAQ", description: "Answers about tools, rooms, accounts and ink." }
+		];
+		var html = ['<div class="seo-page seo-shell-page">'];
+		html.push(this.renderTopbar());
+		html.push('<main class="seo-main">');
+		html.push('<section class="seo-hero seo-hero-compact">');
+		html.push('<span class="seo-eyebrow">AnonDraw</span>');
+		html.push("<h1>" + this.escapeHtml(shell.heading || shell.title) + "</h1>");
+		html.push('<p class="seo-lead">' + this.escapeHtml(shell.body || shell.description) + "</p>");
+		html.push("</section>");
+		html.push(this.renderRelated(links, "Continue to AnonDraw"));
+		html.push("</main>");
+		html.push(this.renderFooter());
+		html.push("</div>");
+		return html.join("");
+	},
+
 	renderFooter: function () {
 		return [
 			'<footer class="seo-page-footer">',
@@ -119,6 +160,7 @@ var SeoMarkup = {
 		html.push(this.renderSections(page.sections));
 		html.push(this.renderRelated(page.related, "Explore more drawing tools"));
 		html.push(this.renderCta());
+		html.push(this.renderShareLinks(SeoContent.SITE_URL + page.path, page.title));
 		html.push("</main>");
 		html.push(this.renderFooter());
 		html.push("</div>");
@@ -155,6 +197,7 @@ var SeoMarkup = {
 			{ href: "/drawing-game", label: "Play the drawing game", description: "Draw a word while other players guess." },
 			{ href: "/collab", label: "Open the canvas", description: "Start drawing together in the public or private rooms." }
 		], "Start drawing"));
+		html.push(this.renderShareLinks(SeoContent.SITE_URL + "/faq", "AnonDraw FAQ - drawing online, rooms, game and accounts"));
 		html.push("</main>");
 		html.push(this.renderFooter());
 		html.push("</div>");
@@ -245,6 +288,7 @@ var SeoMarkup = {
 		html.push('<a class="button trybutton home-button" href="/collab" data-navigo>Start drawing</a>');
 		html.push('<a class="button home-button home-button-secondary" href="/faq" data-navigo>Read the FAQ</a>');
 		html.push("</div></section>");
+		html.push(this.renderShareLinks(SeoContent.SITE_URL + "/", "AnonDraw - Draw online on an infinite multiplayer canvas"));
 		html.push("</main>");
 		html.push(this.renderFooter());
 		html.push("</div>");
@@ -256,8 +300,11 @@ var SeoMarkup = {
 		var content;
 		if (normalized === "/") content = this.renderHomeContent();
 		else if (normalized === "/faq") content = this.renderFaqContent();
-		else content = this.renderPageContent(normalized);
-		if (!content) content = this.renderHomeContent();
+		else {
+			content = this.renderPageContent(normalized);
+			if (!content) content = this.renderShellContent(normalized);
+		}
+		if (!content && typeof SeoContent !== "undefined") content = this.renderShellContent("/404");
 		return '<div class="seo-prerender-root">' + content + "</div>";
 	}
 };

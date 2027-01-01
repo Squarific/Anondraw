@@ -1,0 +1,89 @@
+.share-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 0.65rem;
+	margin-top: 1rem;
+	font-size: 0.88rem;
+}
+
+.share-label {
+	color: #526475;
+	font-weight: 700;
+}
+
+.share-links {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.4rem;
+}
+
+.share-link {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 2rem;
+	padding: 0.35rem 0.7rem;
+	border: 1px solid #c7d3dd;
+	border-radius: 999px;
+	background: #ffffff;
+	color: #2f4e6b;
+	font: inherit;
+	font-weight: 600;
+	line-height: 1.2;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.share-link:hover {
+	border-color: #8fa6bb;
+	background: #edf3f8;
+	text-decoration: none;
+}
+
+.share-copy-button {
+	appearance: none;
+}
+
+.seo-page .share-row {
+	margin-top: 1.5rem;
+}
+
+.seo-page .share-row-static {
+	padding-top: 0.25rem;
+}
+
+.profile-actions .share-row {
+	flex-basis: 100%;
+	width: 100%;
+	margin-top: 0.25rem;
+}
+
+.drawtogether-window .share-label {
+	color: #ced4d8;
+}
+
+.drawtogether-room-share {
+	margin-top: 1rem;
+	padding-top: 0.75rem;
+	border-top: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.drawtogether-room-share .share-row {
+	margin-top: 0.35rem;
+}
+
+.drawtogether-room-share .share-label {
+	color: #ced4d8;
+}
+
+.drawtogether-room-share .share-link {
+	border-color: rgba(255, 255, 255, 0.35);
+	background: rgba(255, 255, 255, 0.12);
+	color: #ffffff;
+}
+
+.drawtogether-room-share .share-link:hover {
+	background: rgba(255, 255, 255, 0.22);
+}

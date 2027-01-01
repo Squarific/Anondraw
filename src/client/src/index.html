@@ -15,7 +15,7 @@
 		<meta name="robots" content="{{ pageRobots }}">
 		<meta name="referrer" content="strict-origin-when-cross-origin">
 		<title>{{ pageTitle }}</title>
-		<link rel="canonical" href="{{ &pageCanonical }}" />
+		{{#pageCanonical}}<link rel="canonical" href="{{ &pageCanonical }}" />{{/pageCanonical}}
 
 		<meta property="fb:admins" content="{{ facebookAdmin }}" />
 		<meta property="og:type" content="{{ pageType }}" />
@@ -23,17 +23,17 @@
 		<meta property="og:site_name" content="{{ name }}" />
 		<meta property="og:title" content="{{ pageTitle }}" />
 		<meta property="og:description" content="{{ pageDescription }}" />
-		<meta property="og:url" content="{{ &pageCanonical }}" />
-		<meta property="og:image" content="https://www.anondraw.com/images/promotional/logo-modern.png" />
-		<meta property="og:image:width" content="580" />
-		<meta property="og:image:height" content="580" />
-		<meta property="og:image:alt" content="{{ name }} logo - free multiplayer drawing canvas" />
+		<meta property="og:url" content="{{ &pageUrl }}" />
+		<meta property="og:image" content="https://www.anondraw.com/images/promotional/og-card.png" />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta property="og:image:alt" content="{{ name }} - free multiplayer drawing canvas" />
 
-		<meta name="twitter:card" content="summary" />
+		<meta name="twitter:card" content="summary_large_image" />
 		<meta name="twitter:title" content="{{ pageTitle }}" />
 		<meta name="twitter:description" content="{{ pageDescription }}" />
-		<meta name="twitter:image" content="https://www.anondraw.com/images/promotional/logo-modern.png" />
-		<meta name="twitter:image:alt" content="{{ name }} logo - free multiplayer drawing canvas" />
+		<meta name="twitter:image" content="https://www.anondraw.com/images/promotional/og-card.png" />
+		<meta name="twitter:image:alt" content="{{ name }} - free multiplayer drawing canvas" />
 
 		<link rel="icon" type="image/x-icon" href="favicon.ico?v={{ version }}">
 		<link rel="preconnect" href="https://fonts.googleapis.com">
@@ -51,7 +51,15 @@
 					"name": "{{ name }}",
 					"description": "{{ description }}",
 					"inLanguage": "en",
-					"publisher": { "@id": "{{ &url }}#organization" }
+					"publisher": { "@id": "{{ &url }}#organization" },
+					"potentialAction": {
+						"@type": "SearchAction",
+						"target": {
+							"@type": "EntryPoint",
+							"urlTemplate": "https://www.anondraw.com/search?q={search_term_string}"
+						},
+						"query-input": "required name=search_term_string"
+					}
 				},
 				{
 					"@type": "Organization",
@@ -63,7 +71,10 @@
 						"url": "https://www.anondraw.com/images/promotional/logo-modern.png",
 						"width": 580,
 						"height": 580
-					}
+					},
+					"sameAs": [
+						"https://github.com/Squarific/anondraw"
+					]
 				},
 				{
 					"@type": "WebApplication",

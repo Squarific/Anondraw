@@ -14,7 +14,7 @@ const SeoPages = require(path.join(root, "src", "server", "playerServer", "scrip
 function loadClientSeo(extra) {
 	const sandbox = Object.assign({ console: console }, extra || {});
 	vm.createContext(sandbox);
-	const files = ["SeoContent.js", "Seo.js", "SeoMarkup.js"];
+	const files = ["SeoContent.js", "Seo.js", "ShareLinks.js", "SeoMarkup.js"];
 	for (const file of files) {
 		const filePath = path.join(scriptsRoot, file);
 		vm.runInContext(fs.readFileSync(filePath, "utf8"), sandbox, { filename: filePath });
@@ -183,7 +183,11 @@ test("server SEO pages render profile meta, OG tags, JSON-LD and static fallback
 
 	const plainProfile = SeoPages.renderProfilePage(7, { last_username: "Bob" }, template);
 	assert.match(plainProfile, /<title>Bob - Artist Profile \| AnonDraw<\/title>/);
-	assert.match(plainProfile, /og:image" content="https:\/\/www\.anondraw\.com\/images\/promotional\/logo-modern\.png"/);
+	assert.match(plainProfile, /og:image" content="https:\/\/www\.anondraw\.com\/images\/promotional\/og-card\.png"/);
+	assert.match(plainProfile, /<meta property="og:image:width" content="1200">/);
+	assert.match(plainProfile, /<meta property="og:image:height" content="630">/);
+	assert.match(plainProfile, /<meta name="twitter:card" content="summary_large_image">/);
+	assert.match(plainProfile, /class="share-row share-row-static"/);
 	assert.doesNotMatch(plainProfile, /seo-profile-avatar/);
 
 	const missing = SeoPages.renderProfileNotFound(999, template);

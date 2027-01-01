@@ -179,16 +179,16 @@ test("apply updates existing head tags, adds missing ones, and removes canonical
 
 test("index.html has canonical, social metadata, structured data and crawlable noscript content", function () {
 	const html = readClientSource("index.html");
-	assert.match(html, /<link rel="canonical" href="\{\{ &pageCanonical \}\}" \/>/);
+	assert.match(html, /\{\{#pageCanonical\}\}<link rel="canonical" href="\{\{ &pageCanonical \}\}" \/>\{\{\/pageCanonical\}\}/);
 	assert.match(html, /<meta name="robots" content="\{\{ pageRobots \}\}">/);
 	assert.match(html, /<title>\{\{ pageTitle \}\}<\/title>/);
 	assert.match(html, /\{\{\{ pageJsonLd \}\}\}/);
 	assert.match(html, /<!--seo-prerender-start-->\{\{\{ prerenderHtml \}\}\}<!--seo-prerender-end-->/);
-	assert.match(html, /<meta property="og:image" content="https:\/\/www\.anondraw\.com\/images\/promotional\/logo-modern\.png" \/>/);
-	assert.match(html, /<meta property="og:image:width" content="580" \/>/);
-	assert.match(html, /<meta property="og:image:height" content="580" \/>/);
+	assert.match(html, /<meta property="og:image" content="https:\/\/www\.anondraw\.com\/images\/promotional\/og-card\.png" \/>/);
+	assert.match(html, /<meta property="og:image:width" content="1200" \/>/);
+	assert.match(html, /<meta property="og:image:height" content="630" \/>/);
 	assert.match(html, /<meta property="og:locale" content="en_US" \/>/);
-	assert.match(html, /<meta name="twitter:card" content="summary" \/>/);
+	assert.match(html, /<meta name="twitter:card" content="summary_large_image" \/>/);
 	assert.match(html, /<meta name="twitter:title"/);
 	assert.match(html, /<meta name="twitter:description"/);
 	assert.match(html, /<meta name="twitter:image"/);
@@ -203,6 +203,11 @@ test("index.html has canonical, social metadata, structured data and crawlable n
 	assert.equal(data["@context"], "https://schema.org");
 	const types = data["@graph"].map(function (entry) { return entry["@type"]; });
 	assert.deepEqual(types, ["WebSite", "Organization", "WebApplication"]);
+	const website = data["@graph"].find(function (entry) { return entry["@type"] === "WebSite"; });
+	assert.equal(website.potentialAction["@type"], "SearchAction");
+	assert.match(website.potentialAction.target.urlTemplate, /\/search\?q=\{search_term_string\}$/);
+	const organization = data["@graph"].find(function (entry) { return entry["@type"] === "Organization"; });
+	assert.ok(organization.sameAs.includes("https://github.com/Squarific/anondraw"));
 
 	assert.match(html, /<noscript>[\s\S]*<h1>AnonDraw - draw online on an infinite paint canvas<\/h1>/);
 	assert.match(html, /<noscript>[\s\S]*href="\/collab"/);

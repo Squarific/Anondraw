@@ -25,6 +25,9 @@ checks:
 - `seo-pages.test.js`: landing page content and metadata, expanded home/FAQ
   content and FAQ schema, prerender route wiring, and server-side profile
   meta/OG rendering plus dynamic sitemap generation.
+- `seo-batch2.test.js`: remaining public/auth route shells, 404/nginx route
+  handling, social share URL/copy controls, share rows and branded OG card
+  metadata.
 - `profile-links.test.js`: profile links in the user list, private chat windows
   and message conversation headers.
 - `undo-history.test.js`: undo-history finalization guesses from the room save

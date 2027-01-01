@@ -133,6 +133,259 @@ var SeoContent = {
 				{ href: "/draw-online", label: "Draw online free", description: "Open the infinite browser paint pad." },
 				{ href: "/faq", label: "Read the AnonDraw FAQ", description: "Questions about the drawing game and rooms." }
 			]
+		},
+
+		"/collab": {
+			path: "/collab",
+			title: "Collaborative Drawing Canvas - Draw Online with Friends | AnonDraw",
+			description: "Join AnonDraw's free collaborative drawing canvas. Draw with friends in a private room or add your art to the shared public paint pad in real time.",
+			eyebrow: "Collaborative drawing canvas",
+			heading: "Draw together on the shared AnonDraw canvas",
+			lead: "Open the public canvas to sketch alongside the community, or create a private room and invite friends. Every stroke appears live for everyone in the room.",
+			highlights: [
+				"Live shared drawing",
+				"Public and private rooms",
+				"Free to use in your browser"
+			],
+			sections: [{
+				heading: "A live canvas for drawing together",
+				paragraphs: [
+					"AnonDraw runs in your browser, so you can jump onto the shared canvas without installing anything. Draw with a mouse, stylus or touchscreen, zoom around the infinite canvas and add brushes, shapes, text, fills and layers to your artwork.",
+					"Choose a public room to meet other artists, join the drawing game, or create a private room and share the invite link with the people you want to draw with."
+				]
+			}, {
+				heading: "Tools and rooms",
+				bullets: [
+					"Public rooms for drawing with the AnonDraw community.",
+					"Private rooms with invite links for friends and teams.",
+					"Brushes, lines, shapes, text, gradients, fills and layers.",
+					"A draw-and-guess game mode for groups."
+				]
+			}],
+			related: [
+				{ href: "/draw-online", label: "Draw online free", description: "Learn about the browser-based online drawing pad." },
+				{ href: "/draw-with-friends", label: "Draw with friends", description: "Create a private room and share the invite link." },
+				{ href: "/drawing-game", label: "Play the drawing game", description: "Take turns sketching a word while others guess." }
+			]
+		},
+
+		"/gallery": {
+			path: "/gallery",
+			title: "Public Drawing Gallery - Community Art | AnonDraw",
+			description: "Browse the AnonDraw public gallery to see drawings, paintings and creative artwork made by the online drawing community.",
+			eyebrow: "Community gallery",
+			heading: "Browse drawings from the AnonDraw community",
+			lead: "Discover artwork shared by players in public rooms. Browse finished drawings, works in progress and creative experiments from artists around the world.",
+			highlights: [
+				"Artwork from public rooms",
+				"Fresh community uploads",
+				"Free to browse"
+			],
+			sections: [{
+				heading: "Artwork made on the shared canvas",
+				paragraphs: [
+					"The AnonDraw gallery collects public posts from the community: quick doodles, detailed illustrations, collaborative pieces and contest entries. Each post links back to the artist so you can explore their profile and portfolio.",
+					"See something you like? Open the canvas to add your own drawing, join a public room or start a private session with friends."
+				]
+			}, {
+				heading: "Share your art with the community",
+				paragraphs: [
+					"Create a free AnonDraw account to post drawings from the canvas to your profile and the public feed. Your profile collects your artwork over time, making it easy to share your portfolio with friends."
+				]
+			}],
+			related: [
+				{ href: "/draw-online", label: "Draw online free", description: "Open the browser-based multiplayer paint pad." },
+				{ href: "/contest", label: "Drawing contest", description: "See winners, entries and the monthly drawing contest." },
+				{ href: "/faq", label: "Read the AnonDraw FAQ", description: "Answers about tools, accounts and sharing art." }
+			]
+		},
+
+		"/feed": {
+			path: "/feed",
+			title: "Community Feed - Latest Drawings & Updates | AnonDraw",
+			description: "See the latest drawings, artwork and updates shared by the AnonDraw community on the public feed.",
+			eyebrow: "Community feed",
+			heading: "See what the AnonDraw community is creating",
+			lead: "Follow new drawings, artwork posts and updates from AnonDraw players. The public feed is a live look at what people are making on the shared canvas.",
+			highlights: [
+				"Latest public drawings",
+				"Artist updates and posts",
+				"Discover new profiles"
+			],
+			sections: [{
+				heading: "Fresh artwork from public rooms",
+				paragraphs: [
+					"The AnonDraw feed shows recent pictures shared by players: sketches from the public canvas, finished drawings, animations and updates from artists you follow. Open a post to view the image, read its caption and visit the creator's profile.",
+					"Log in to switch to the friends feed and see posts from artists you have added as friends."
+				]
+			}, {
+				heading: "Post your own drawings",
+				paragraphs: [
+					"Use the share option in the collab canvas to export a drawing and post it to your profile or the public feed. Building a profile and sharing regularly helps other players discover your art."
+				]
+			}],
+			related: [
+				{ href: "/gallery", label: "Public gallery", description: "Browse creative artwork from the AnonDraw community." },
+				{ href: "/collab", label: "Open the canvas", description: "Draw with others on the shared infinite canvas." },
+				{ href: "/register", label: "Create an account", description: "Share drawings, collect friends and build a portfolio." }
+			]
+		},
+
+		"/contest": {
+			path: "/contest",
+			title: "Drawing Contest - Winners & Entries | AnonDraw",
+			description: "View AnonDraw drawing contest winners, entries and announcements. Join the monthly online art contest and show off your creativity.",
+			eyebrow: "Monthly drawing contest",
+			heading: "The AnonDraw drawing contest",
+			lead: "AnonDraw runs regular drawing contests where the community creates, votes and celebrates the best artwork from the shared canvas.",
+			highlights: [
+				"Monthly community contest",
+				"Vote for entries",
+				"Winner showcases"
+			],
+			sections: [{
+				heading: "How the drawing contest works",
+				paragraphs: [
+					"Each contest has its own theme and entry period. Create your artwork on the collab canvas, submit it while entries are open and share your entry with the community. After the entry phase, players can vote for their favorite entries.",
+					"Winners and featured entries are showcased on the contest page, and past contests remain available to browse through the all-entries archive."
+				]
+			}, {
+				heading: "Show off your creativity",
+				paragraphs: [
+					"Contests are a fun way to challenge your drawing skills and discover other AnonDraw artists. Join the next round from the collab canvas or browse previous winners for inspiration."
+				]
+			}],
+			related: [
+				{ href: "/collab", label: "Open the drawing canvas", description: "Create art for the contest with the online painting tools." },
+				{ href: "/gallery", label: "Browse the gallery", description: "See community drawings and shared artwork." },
+				{ href: "/faq", label: "Read the FAQ", description: "Learn how AnonDraw works and how to join in." }
+			]
+		},
+
+		"/vote": {
+			path: "/vote",
+			title: "Vote on Drawing Contest Entries | AnonDraw",
+			description: "Vote on AnonDraw drawing contest entries and help choose the best community artwork.",
+			eyebrow: "Contest voting",
+			heading: "Vote for your favorite contest entries",
+			lead: "Help choose the winners of the AnonDraw drawing contest. Browse the entries and vote for the drawings you think deserve the spotlight.",
+			robots: "noindex, follow",
+			sections: [{
+				heading: "Support AnonDraw artists",
+				paragraphs: [
+					"Contest voting lets the community reward creative drawings from the shared canvas. Open the vote page to see entries that are currently eligible for votes and choose your favorites.",
+					"Sign in with your AnonDraw account to vote. Voting eligibility and contest rounds may vary by event."
+				]
+			}],
+			related: [
+				{ href: "/contest", label: "Drawing contest", description: "See contest announcements, winners and past entries." },
+				{ href: "/gallery", label: "Public gallery", description: "Browse more drawings from AnonDraw artists." },
+				{ href: "/collab", label: "Open the canvas", description: "Draw your own contest entry." }
+			]
+		},
+
+		"/search": {
+			path: "/search",
+			title: "Search Players - Find Artists | AnonDraw",
+			description: "Search AnonDraw players by username and browse artists ranked by reputation.",
+			eyebrow: "Community search",
+			heading: "Find AnonDraw players and artists",
+			lead: "Search for AnonDraw players by username or browse the community sorted by reputation.",
+			robots: "noindex, follow",
+			sections: [{
+				heading: "Discover artists and friends",
+				paragraphs: [
+					"Use the user search to find players by name. Open a profile to see their bio, drawings, friends and activity on AnonDraw. You can add friends to follow their posts in the friends feed.",
+					"The default list shows players ranked by reputation, a score earned from community upvotes for drawings and contributions."
+				]
+			}],
+			related: [
+				{ href: "/gallery", label: "Public gallery", description: "Browse artwork from AnonDraw artists." },
+				{ href: "/feed", label: "Community feed", description: "See recent drawings and posts." },
+				{ href: "/collab", label: "Open the canvas", description: "Draw together with players from the community." }
+			]
+		}
+	},
+
+	SHELL_PAGES: {
+		"/login": {
+			title: "Log in | AnonDraw",
+			description: "Log in to your AnonDraw account to access your profile, friends, messages and drawing canvas.",
+			robots: "noindex, follow",
+			heading: "Log in to AnonDraw",
+			body: "Log in to access your profile, drawings, friends, private messages and the shared drawing canvas. New to AnonDraw? Create a free account or start drawing as a guest."
+		},
+		"/register": {
+			title: "Sign up - Create a Free Account | AnonDraw",
+			description: "Create a free AnonDraw account to save your drawings, build a portfolio and draw with friends.",
+			robots: "noindex, follow",
+			heading: "Create a free AnonDraw account",
+			body: "Create an account to choose a permanent username, build an artist profile, share drawings, add friends and keep a portfolio of your art."
+		},
+		"/forgot": {
+			title: "Forgot Password | AnonDraw",
+			description: "Recover access to your AnonDraw account.",
+			robots: "noindex, follow",
+			heading: "Forgot your password?",
+			body: "Enter your account details to recover access to your AnonDraw account."
+		},
+		"/reset": {
+			title: "Reset Password | AnonDraw",
+			description: "Choose a new password for your AnonDraw account.",
+			robots: "noindex, nofollow",
+			heading: "Reset password",
+			body: "Choose a new password for your AnonDraw account."
+		},
+		"/logout": {
+			title: "Log out | AnonDraw",
+			description: "Log out of your AnonDraw account.",
+			robots: "noindex, nofollow",
+			heading: "Log out",
+			body: "You are logging out of your AnonDraw account."
+		},
+		"/settings": {
+			title: "Account Settings | AnonDraw",
+			description: "Manage your AnonDraw account settings.",
+			robots: "noindex, nofollow",
+			heading: "Account settings",
+			body: "Manage your AnonDraw account and drawing preferences."
+		},
+		"/messages": {
+			title: "Private Messages | AnonDraw",
+			description: "Private messages on AnonDraw.",
+			robots: "noindex, nofollow",
+			heading: "Private messages",
+			body: "Log in to read and send private messages to other AnonDraw players."
+		},
+		"/profile": {
+			title: "My Profile | AnonDraw",
+			description: "Manage your AnonDraw profile, drawings and account settings.",
+			robots: "noindex, follow",
+			heading: "Your AnonDraw profile",
+			body: "Log in to view and edit your AnonDraw profile, drawings and account details."
+		},
+		"/new": {
+			title: "New Drawing | AnonDraw",
+			description: "Start a new drawing on AnonDraw.",
+			robots: "noindex, nofollow",
+			heading: "Start drawing",
+			body: "Open the AnonDraw canvas to start a new drawing."
+		},
+		"/allentries": {
+			title: "Drawing Contest Entries | AnonDraw",
+			description: "Browse all entries submitted to the AnonDraw drawing contest.",
+			robots: "index, follow",
+			canonical: null,
+			heading: "Drawing contest entries",
+			body: "Browse artwork submitted to the monthly AnonDraw drawing contest. Open the contest page for winners and announcements, or join the next round from the drawing canvas."
+		},
+		"/404": {
+			title: "Page Not Found | AnonDraw",
+			description: "The page you requested does not exist on AnonDraw. Return to the home page to start drawing online.",
+			robots: "noindex, follow",
+			canonical: null,
+			heading: "Page not found",
+			body: "This page does not seem to exist. Check the address, or use the links below to start drawing online with AnonDraw."
 		}
 	},
 

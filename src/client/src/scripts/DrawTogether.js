@@ -2387,9 +2387,24 @@ DrawTogether.prototype.openExplainShareWindow = function openExplainShareWindow(
 
 };
 
+DrawTogether.prototype.refreshRoomShareLinks = function refreshRoomShareLinks() {
+	if (!this.roomShareContainer || typeof ShareLinks === "undefined" || !ShareLinks || typeof ShareLinks.createRow !== "function") return;
+	while (this.roomShareContainer.firstChild) this.roomShareContainer.removeChild(this.roomShareContainer.firstChild);
+	var room = this.current_room || "main";
+	var label = this.roomShareContainer.appendChild(document.createElement("div"));
+	label.className = "drawtogether-room-text";
+	label.textContent = "Invite friends to this room:";
+	this.roomShareContainer.appendChild(ShareLinks.createRow({
+		url: ShareLinks.roomUrl(room),
+		text: "Draw with me on AnonDraw",
+		className: "room-share-row"
+	}));
+};
+
 DrawTogether.prototype.openRoomWindow = function openRoomWindow() {
 	this.roomWindow.style.display = "block";
 	ga("send", "event", "openwindow", "rooms");
+	this.refreshRoomShareLinks();
 
 	this.network.getRooms(function (err, rooms) {
 		while (this.publicRoomsContainer.firstChild)
@@ -8759,6 +8774,9 @@ DrawTogether.prototype.createRoomWindow = function createRoomWindow() {
 		this.changeRoom("private_" + Math.random().toString(36).substr(2, 5), undefined, 0, 0, true);
 		this.closeRoomWindow();
 	}.bind(this));
+
+	this.roomShareContainer = roomWindowConentContainer.appendChild(document.createElement("div"));
+	this.roomShareContainer.className = "drawtogether-room-share";
 };
 
 DrawTogether.prototype.setupPaintToolbarOrder = function setupPaintToolbarOrder() {

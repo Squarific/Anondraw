@@ -2,7 +2,9 @@
 
 var SITE_URL = "https://www.anondraw.com";
 var SITE_NAME = "AnonDraw";
-var DEFAULT_IMAGE = SITE_URL + "/images/promotional/logo-modern.png";
+var DEFAULT_IMAGE = SITE_URL + "/images/promotional/og-card.png";
+var DEFAULT_IMAGE_WIDTH = 1200;
+var DEFAULT_IMAGE_HEIGHT = 630;
 var MAX_DESCRIPTION_LENGTH = 160;
 var PROFILE_CHUNK_SIZE = 5000;
 var STATIC_PAGES = [
@@ -33,10 +35,10 @@ var FALLBACK_TEMPLATE = [
 	'<meta property="og:description" content="">',
 	'<meta property="og:url" content="' + SITE_URL + '/" />',
 	'<meta property="og:image" content="' + DEFAULT_IMAGE + '">',
-	'<meta property="og:image:width" content="580">',
-	'<meta property="og:image:height" content="580">',
-	'<meta property="og:image:alt" content="AnonDraw logo">',
-	'<meta name="twitter:card" content="summary">',
+	'<meta property="og:image:width" content="' + DEFAULT_IMAGE_WIDTH + '">',
+	'<meta property="og:image:height" content="' + DEFAULT_IMAGE_HEIGHT + '">',
+	'<meta property="og:image:alt" content="AnonDraw - free multiplayer drawing canvas">',
+	'<meta name="twitter:card" content="summary_large_image">',
 	'<meta name="twitter:title" content="AnonDraw">',
 	'<meta name="twitter:description" content="">',
 	'<meta name="twitter:image" content="' + DEFAULT_IMAGE + '">',
@@ -165,6 +167,22 @@ function renderFallbackContent(title, description, bodyHtml) {
 	].join("");
 }
 
+function renderShareRow(url, text) {
+	var encodedUrl = encodeURIComponent(url);
+	var encodedText = encodeURIComponent(text);
+	return [
+		'<div class="share-row share-row-static">',
+		'<span class="share-label">Share:</span>',
+		'<div class="share-links">',
+		'<a class="share-link share-link-x" href="https://twitter.com/intent/tweet?text=' + encodedText + '&amp;url=' + encodedUrl + '" target="_blank" rel="noopener noreferrer" aria-label="Share on X">X</a>',
+		'<a class="share-link share-link-reddit" href="https://www.reddit.com/submit?title=' + encodedText + '&amp;url=' + encodedUrl + '" target="_blank" rel="noopener noreferrer" aria-label="Share on Reddit">Reddit</a>',
+		'<a class="share-link share-link-facebook" href="https://www.facebook.com/sharer/sharer.php?u=' + encodedUrl + '" target="_blank" rel="noopener noreferrer" aria-label="Share on Facebook">Facebook</a>',
+		'<a class="share-link share-link-whatsapp" href="https://wa.me/?text=' + encodeURIComponent(text + " " + url) + '" target="_blank" rel="noopener noreferrer" aria-label="Share on WhatsApp">WhatsApp</a>',
+		"</div>",
+		"</div>"
+	].join("");
+}
+
 function renderProfileFallback(id, profile) {
 	var name = getProfileName(profile, id);
 	var bio = getProfileBio(profile);
@@ -190,7 +208,8 @@ function renderProfileFallback(id, profile) {
 		'<div class="seo-actions">',
 		'<a class="button trybutton home-button" href="/collab" data-navigo>Draw on the canvas</a>',
 		'<a class="button home-button home-button-secondary" href="/gallery" data-navigo>Browse gallery</a>',
-		"</div>"
+		"</div>",
+		renderShareRow(SITE_URL + "/profile/" + id, "Check out " + name + "'s drawings on AnonDraw")
 	].join("");
 	var content = [
 		'<div class="seo-page profile-seo-page">',
@@ -252,7 +271,8 @@ function applyCommonMeta(html, options) {
 	html = replaceMeta(html, "name", "twitter:title", options.title);
 	html = replaceMeta(html, "name", "twitter:description", options.description);
 	html = replaceMeta(html, "name", "twitter:image", options.imageUrl || DEFAULT_IMAGE);
-	html = replaceMeta(html, "name", "twitter:image:alt", options.imageAlt || SITE_NAME + " logo - free multiplayer drawing canvas");
+	html = replaceMeta(html, "name", "twitter:image:alt", options.imageAlt || SITE_NAME + " - free multiplayer drawing canvas");
+	html = replaceMeta(html, "name", "twitter:card", options.twitterCard || "summary_large_image");
 	html = replaceCanonical(html, options.canonical);
 	if (options.imageWidth) html = replaceMeta(html, "property", "og:image:width", String(options.imageWidth));
 	if (options.imageHeight) html = replaceMeta(html, "property", "og:image:height", String(options.imageHeight));
@@ -294,8 +314,9 @@ function renderProfilePage(id, profile, template) {
 		canonical: canonical,
 		imageUrl: imageUrl,
 		imageAlt: fallback.alt,
-		imageWidth: isCustomImage ? 512 : 580,
-		imageHeight: isCustomImage ? 512 : 580,
+		imageWidth: isCustomImage ? 512 : DEFAULT_IMAGE_WIDTH,
+		imageHeight: isCustomImage ? 512 : DEFAULT_IMAGE_HEIGHT,
+		twitterCard: isCustomImage ? "summary" : "summary_large_image",
 		extraHead: extraHead,
 		contentHtml: fallback.html
 	});
@@ -319,9 +340,10 @@ function renderProfileNotFound(id, template) {
 		url: SITE_URL + "/",
 		canonical: null,
 		imageUrl: DEFAULT_IMAGE,
-		imageAlt: SITE_NAME + " logo - free multiplayer drawing canvas",
-		imageWidth: 580,
-		imageHeight: 580,
+		imageAlt: SITE_NAME + " - free multiplayer drawing canvas",
+		imageWidth: DEFAULT_IMAGE_WIDTH,
+		imageHeight: DEFAULT_IMAGE_HEIGHT,
+		twitterCard: "summary_large_image",
 		extraHead: "",
 		contentHtml: content
 	});

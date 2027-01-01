@@ -247,5 +247,13 @@ Anondraw.prototype.createHome = function createHome () {
 	ctaFaq.href = "/faq";
 	ctaFaq.setAttribute("data-navigo", "");
 
+	if (typeof ShareLinks !== "undefined" && ShareLinks && typeof ShareLinks.createRow === "function") {
+		main.appendChild(ShareLinks.createRow({
+			url: ShareLinks.absoluteUrl("/"),
+			text: "AnonDraw - Draw online on an infinite multiplayer canvas",
+			className: "home-share"
+		}));
+	}
+
 	return container;
 };

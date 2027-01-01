@@ -50,5 +50,11 @@ Anondraw.prototype.createFaqPage = function createFaqPage () {
 		while (related.firstChild) main.appendChild(related.firstChild);
 	}
 
+	if (typeof SeoMarkup !== "undefined" && SeoMarkup && typeof SeoMarkup.renderShareLinks === "function") {
+		var share = document.createElement("div");
+		share.innerHTML = SeoMarkup.renderShareLinks("https://www.anondraw.com/faq", "AnonDraw FAQ - drawing online, rooms, game and accounts");
+		while (share.firstChild) main.appendChild(share.firstChild);
+	}
+
 	return container;
 };

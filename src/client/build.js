@@ -73,7 +73,7 @@ let baseConfig = _.merge(
 function createSeoRuntime () {
 	var sandbox = {};
 	vm.createContext(sandbox);
-	var scriptNames = ["SeoContent.js", "Seo.js", "SeoMarkup.js"];
+	var scriptNames = ["SeoContent.js", "Seo.js", "ShareLinks.js", "SeoMarkup.js"];
 	for (var i = 0; i < scriptNames.length; i++) {
 		var scriptPath = path.join(__dirname, "src", "scripts", scriptNames[i]);
 		vm.runInContext(fs.readFileSync(scriptPath, "utf8"), sandbox, { filename: scriptPath });
@@ -88,7 +88,24 @@ var prerenderRoutes = [
 	{ route: "/faq", output: "faq.html" },
 	{ route: "/draw-online", output: "draw-online.html" },
 	{ route: "/draw-with-friends", output: "draw-with-friends.html" },
-	{ route: "/drawing-game", output: "drawing-game.html" }
+	{ route: "/drawing-game", output: "drawing-game.html" },
+	{ route: "/collab", output: "collab.html" },
+	{ route: "/gallery", output: "gallery.html" },
+	{ route: "/feed", output: "feed.html" },
+	{ route: "/contest", output: "contest.html" },
+	{ route: "/vote", output: "vote.html" },
+	{ route: "/search", output: "search.html" },
+	{ route: "/login", output: "login.html" },
+	{ route: "/register", output: "register.html" },
+	{ route: "/forgot", output: "forgot.html" },
+	{ route: "/reset", output: "reset.html" },
+	{ route: "/logout", output: "logout.html" },
+	{ route: "/settings", output: "settings.html" },
+	{ route: "/messages", output: "messages.html" },
+	{ route: "/profile", output: "profile.html" },
+	{ route: "/new", output: "new.html" },
+	{ route: "/allentries", output: "allentries.html" },
+	{ route: "/404", output: "404.html" }
 ];
 
 function createPageConfig (route, config) {
@@ -103,7 +120,8 @@ function createPageConfig (route, config) {
 	return Object.assign({}, config, {
 		pageTitle: meta.title,
 		pageDescription: seoRuntime.Seo.normalizeDescription(meta.description),
-		pageCanonical: meta.canonical || seoRuntime.Seo.absoluteUrl(meta.path),
+		pageCanonical: meta.canonical || "",
+		pageUrl: meta.canonical || seoRuntime.Seo.absoluteUrl("/"),
 		pageRobots: meta.robots || "index, follow",
 		pageType: meta.type || "website",
 		pageJsonLd: jsonLd,
