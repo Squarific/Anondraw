@@ -1,6 +1,6 @@
 var drawingTypes = ["line", "brush", "block", "shape"];
 var tinycolor = require("tinycolor2");
-var CanvasChunkBounds = require("../../common/CanvasChunkBounds.js");
+var CanvasChunkBounds = require("../../../common/CanvasChunkBounds.js");
 var FIX_CANVAS_PIXEL_SIZE = 0;
 var MAX_FILL_PIXELS = 500000;
 var MAX_FILL_RECTS = 20000;

@@ -131,7 +131,7 @@ function loadImageTiledCanvas() {
 		exports: {},
 		require: function (id) {
 			if (id === "tinycolor2") return function (value) { return makeColor(typeof value === "string" ? value : "#000000"); };
-			if (id === "../../common/CanvasChunkBounds.js") return require(path.join(root, "src", "common", "CanvasChunkBounds.js"));
+			if (id === "../../../common/CanvasChunkBounds.js") return require(path.join(root, "src", "common", "CanvasChunkBounds.js"));
 			if (id === "canvas") return {
 				createCanvas: function () { return { getContext: function () { return {}; } }; },
 				loadImage: function () { return Promise.resolve({}); }

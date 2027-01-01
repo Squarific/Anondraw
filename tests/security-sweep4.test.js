@@ -41,7 +41,7 @@ function loadServerTiledCanvas() {
 			if (id === "tinycolor2") {
 				return function () { return { toRgb: function () { return { r: 0, g: 0, b: 0 }; } }; };
 			}
-			if (id === "../../common/CanvasChunkBounds.js") return ChunkBounds;
+			if (id === "../../../common/CanvasChunkBounds.js") return ChunkBounds;
 			throw new Error("Unexpected require: " + id);
 		}
 	};
@@ -144,6 +144,8 @@ test("chat links and sweep 4 hardening wiring are present", function () {
 	const tiledCanvas = fs.readFileSync(tiledCanvasPath, "utf8");
 	assert.match(tiledCanvas, /CanvasChunkBounds\.collectDrawingChunks/);
 	assert.match(tiledCanvas, /MAX_CHUNKS_PER_DRAWING/);
+	assert.ok(fs.existsSync(path.resolve(path.dirname(tiledCanvasPath), "../../../common/CanvasChunkBounds.js")),
+		"TiledCanvas relative require must resolve to src/common/CanvasChunkBounds.js");
 	const realtimeDockerfile = fs.readFileSync(path.join(root, "src", "server", "realTime", "Dockerfile"), "utf8");
 	assert.match(realtimeDockerfile, /CanvasChunkBounds\.js/);
 	const imageDockerfile = fs.readFileSync(path.join(root, "src", "server", "imageServer", "Dockerfile"), "utf8");
