@@ -41,6 +41,32 @@ var roomsCache = { at: 0, body: null };
 var getServerLimiter = new RateLimiter({ windowMs: 10 * 1000, max: 30 });
 var getGameRoomLimiter = new RateLimiter({ windowMs: 10 * 1000, max: 20 });
 var getRoomsLimiter = new RateLimiter({ windowMs: 10 * 1000, max: 60 });
+var placementMetrics = {
+	requests: 0,
+	belowSoftAllowed: 0,
+	entitlementChecks: 0,
+	premiumAllowed: 0,
+	capacityBypassAllowed: 0,
+	roomFullRejected: 0,
+	entitlementUnavailable: 0
+};
+
+function placementMetricsSnapshot () {
+	return {
+		requests: placementMetrics.requests,
+		belowSoftAllowed: placementMetrics.belowSoftAllowed,
+		entitlementChecks: placementMetrics.entitlementChecks,
+		premiumAllowed: placementMetrics.premiumAllowed,
+		capacityBypassAllowed: placementMetrics.capacityBypassAllowed,
+		roomFullRejected: placementMetrics.roomFullRejected,
+		entitlementUnavailable: placementMetrics.entitlementUnavailable
+	};
+}
+
+function sendRoomFull (res) {
+	placementMetrics.roomFullRejected++;
+	sendJson(res, 200, errorPayload("room_full", "Too many users"));
+}
 
 function errorPayload (code, error, extra) {
 	var payload = { error: error, code: code };
@@ -143,6 +169,7 @@ var server = https.createServer(options, function (req, res) {
 	}
 
 	if (parsedUrl.pathname == "/getserver") {
+		placementMetrics.requests++;
 		var room = parsedUrl.query.room;
 
 		if (typeof room !== "string" || !room) {
@@ -165,30 +192,35 @@ var server = https.createServer(options, function (req, res) {
 		// player server's account lookup can lift the public limits.
 		var roomUsers = server.rooms && typeof server.rooms[room] === "number" ? server.rooms[room] : 0;
 		if (roomUsers < MAX_USERS_PER_ROOM) {
+			placementMetrics.belowSoftAllowed++;
 			sendJson(res, 200, { server: server.url });
 			return;
 		}
 
 		var uKey = parsedUrl.query.uKey;
 		if (typeof uKey !== "string" || !uKey) {
-			sendJson(res, 200, errorPayload("room_full", "Too many users"));
+			sendRoomFull(res);
 			return;
 		}
 
+		placementMetrics.entitlementChecks++;
 		playerEntitlements.get(uKey, function (err, entitlements) {
 			if (err) {
+				placementMetrics.entitlementUnavailable++;
 				entitlementUnavailable(res);
 				return;
 			}
 			if (entitlements && entitlements.capacityBypass) {
+				placementMetrics.capacityBypassAllowed++;
 				sendJson(res, 200, { server: server.url });
 				return;
 			}
 			if (entitlements && entitlements.premium && roomUsers < MAX_USERS_PER_ROOM_HARD) {
+				placementMetrics.premiumAllowed++;
 				sendJson(res, 200, { server: server.url });
 				return;
 			}
-			sendJson(res, 200, errorPayload("room_full", "Too many users"));
+			sendRoomFull(res);
 		});
 		return;
 	}
@@ -347,7 +379,14 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		sendJson(res, 200, { servers: servers.servers });
+		sendJson(res, 200, {
+			servers: servers.servers,
+			metrics: {
+				at: Date.now(),
+				placement: placementMetricsSnapshot(),
+				entitlements: playerEntitlements.getMetrics()
+			}
+		});
 		return;
 	}
 

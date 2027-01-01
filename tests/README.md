@@ -45,14 +45,15 @@ checks:
   bounding-box brush rejection before SAT allocation, `ppb` batching, runtime
   metrics, adaptive overload load-shedding and minimum-client-version
   signalling, room drawing-activity session tracking, shared-IP ink calculation,
-  idle room cleanup, realtime pending-auth capacity waiting, hard 40-user room
-  cap for regular/premium accounts, removal of name-based bypass,
-  `capacityBypass` rooms, fail-closed auth errors and stale-uKey races.
+  idle room cleanup, realtime pending-auth capacity waiting, entitlement
+  grant/wait/failure metrics, hard 40-user room cap for regular/premium
+  accounts, removal of name-based bypass, `capacityBypass` rooms, fail-closed
+  auth errors and stale-uKey races.
 - `load-balancer.test.js`: load-balancer override and client-flag rejection,
   server-side premium/capacityBypass placement limits and entitlement caching,
-  structured error codes/statuses, public rate limiting and `getrooms` caching,
-  client `uKey` forwarding, `Retry-After` parsing, room fallback bounds, and
-  jittered retry backoff.
+  placement/entitlement `/status` metrics, structured error codes/statuses,
+  public rate limiting and `getrooms` caching, client `uKey` forwarding,
+  `Retry-After` parsing, room fallback bounds and jittered retry backoff.
 - `migrations.test.js`: migration runner flag parsing, filename ordering,
   normalized-LF checksums, advisory locking, pending application, checksum-drift
   refusal, failure stop/release behavior, read-only dry-run, legacy baseline and

@@ -527,6 +527,14 @@ function Protocol (io, drawtogether, imgur, players, register, saveAndShutdown) 
 		ppBatchMaxEntries: 0,
 		roomCleanups: 0,
 		roomCleanupErrors: 0,
+		entitlementChecks: 0,
+		entitlementSuccesses: 0,
+		entitlementFailures: 0,
+		entitlementInvalidSessions: 0,
+		entitlementStale: 0,
+		entitlementWaits: 0,
+		capacityBypassGrants: 0,
+		capacityBypassJoinAllows: 0,
 		overloadActivations: 0,
 		overloadRejectedJoins: 0,
 		eventLoopLagLastMs: 0,
@@ -627,10 +635,12 @@ Protocol.prototype.getRuntimeMetrics = function getRuntimeMetrics () {
 
 	var activeSockets = 0;
 	var activeRoomSet = Object.create(null);
+	var capacityBypassCurrent = 0;
 	if (this.io && this.io.sockets && this.io.sockets.sockets) {
 		this.io.sockets.sockets.forEach(function (socket) {
 			activeSockets++;
 			if (socket.room) activeRoomSet[socket.room] = true;
+			if (socket.capacityBypass === true) capacityBypassCurrent++;
 		});
 	}
 
@@ -667,6 +677,17 @@ Protocol.prototype.getRuntimeMetrics = function getRuntimeMetrics () {
 		roomCleanup: {
 			unloaded: metrics.roomCleanups || 0,
 			errors: metrics.roomCleanupErrors || 0
+		},
+		entitlements: {
+			checks: metrics.entitlementChecks || 0,
+			successes: metrics.entitlementSuccesses || 0,
+			failures: metrics.entitlementFailures || 0,
+			invalidSessions: metrics.entitlementInvalidSessions || 0,
+			stale: metrics.entitlementStale || 0,
+			waits: metrics.entitlementWaits || 0,
+			capacityBypassGrants: metrics.capacityBypassGrants || 0,
+			capacityBypassJoinAllows: metrics.capacityBypassJoinAllows || 0,
+			capacityBypassCurrent: capacityBypassCurrent
 		},
 		overload: {
 			active: this.isOverloaded(),
@@ -1976,11 +1997,19 @@ Protocol.prototype.bindIO = function bindIO () {
 				}
 			});
 
+			if (protocol.metrics) protocol.metrics.entitlementChecks++;
 			protocol.players.request("getmemberlevel", {
 				uKey: uKey
 			}, function (err, data) {
-				if (socket.uKey !== uKey) return;
+				if (socket.uKey !== uKey) {
+					if (protocol.metrics) protocol.metrics.entitlementStale++;
+					return;
+				}
 				if (err || !data || data.err || data.error) {
+					if (protocol.metrics) {
+						protocol.metrics.entitlementFailures++;
+						if (isInvalidSessionResponse(err, data)) protocol.metrics.entitlementInvalidSessions++;
+					}
 					reportAuthFailure(socket, uKey, "Error getting member level", err, data);
 					delete socket.memberlevel;
 					socket.capacityBypass = false;
@@ -2011,6 +2040,10 @@ Protocol.prototype.bindIO = function bindIO () {
 				socket.userid = data.userid;
 				socket.role = data.role || "user";
 				socket.capacityBypass = data.capacityBypass === true || Number(data.capacityBypass) === 1;
+				if (protocol.metrics) {
+					protocol.metrics.entitlementSuccesses++;
+					if (socket.capacityBypass) protocol.metrics.capacityBypassGrants++;
+				}
 				settleEntitlementWaiters(socket);
 				socket.emit("setmemberlevel", socket.memberlevel);
 				if (socket.room) protocol.io.to(socket.room).emit("playerlist", protocol.getUserList(socket.room));
@@ -2779,6 +2812,9 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 
+			if (socket.uKey && socket.authPending && protocol.metrics) {
+				protocol.metrics.entitlementWaits++;
+			}
 			whenEntitlementsReady(socket, function () {
 				if (socket._roomChangeToken !== changeToken) {
 					callback("Room change was cancelled.");
@@ -2788,7 +2824,11 @@ Protocol.prototype.bindIO = function bindIO () {
 				var roomUserCount = protocol.getUserCount(room);
 				var overloaded = protocol.isOverloaded();
 				var roomUserLimit = protocol.getEffectiveMaxUsersInRoom();
-				if (!socketCanBypassRoomCapacity(socket) && roomUserCount >= roomUserLimit) {
+				var allowByCapacityBypass = socketCanBypassRoomCapacity(socket);
+				if (allowByCapacityBypass && roomUserCount >= roomUserLimit && protocol.metrics) {
+					protocol.metrics.capacityBypassJoinAllows++;
+				}
+				if (!allowByCapacityBypass && roomUserCount >= roomUserLimit) {
 					if (overloaded && roomUserLimit < MAX_USERS_IN_ROOM) {
 						if (protocol.metrics) {
 							protocol.metrics.overloadRejectedJoins = (protocol.metrics.overloadRejectedJoins || 0) + 1;

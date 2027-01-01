@@ -35,7 +35,7 @@ lowercase).
 | `GET /isourroom` | `room`, `id` | `{"isours":true}` or `{"isours":false}` | Used by the real-time server during `changeroom` to ask whether it owns the room. It returns an error if no server has the room. |
 | `GET /register` | `key=JOINKEY`, `url=host:port` | `{"success":"Registered","id":"..."}` | Internal registration; same URL re-registering resets its rooms/load and keeps the id. |
 | `POST /update` | JSON body `{"id":"...","rooms":{"main":12},"activity":{"main":{"drawingSince":1700000000000,"lastDrawingAt":1700000060000}}}` (legacy `GET /update?id=...&rooms=<JSON>&activity=<JSON>` is still accepted) | `{"success":"Player count updated"}` | Replaces the server's room map, drawing activity map and load. Real-time servers send this every 120 seconds, after room changes and while drawing activity is changing (at most every 15 seconds); overlapping updates are coalesced so only the latest queued snapshot is sent. |
-| `GET /status` | `pass=STATUSPASSWORD` | `{"servers":[...]}` | Operator status dump. |
+| `GET /status` | `pass=STATUSPASSWORD` | `{"servers":[...],"metrics":{...}}` | Operator status dump, including placement counters and entitlement cache/upstream metrics. |
 | `GET /closeroom` | `room`, `code=JOINKEY` | `{"success":"..."}` | Sent by the load balancer to a real-time server to evict everyone from a room and discard its room caches. |
 
 Notes on load-balancer behavior:
@@ -65,7 +65,13 @@ Notes on load-balancer behavior:
   be reached, `/getserver` returns HTTP 503 `entitlement_unavailable` with
   `Retry-After` and `retryAfterMs`, which clients retry like a transient error
   rather than advancing numbered rooms. These rules only change capacity, not
-  room permissions, region gates or bans. `/getrooms` responses are cached for
+  room permissions, region gates or bans. `/status` reports placement counters
+  (`requests`, `belowSoftAllowed`, `entitlementChecks`, `premiumAllowed`,
+  `capacityBypassAllowed`, `roomFullRejected`, `entitlementUnavailable`) and
+  entitlement-cache counters (`requests`, `guestRequests`, `cacheHits`,
+  `cacheMisses`, `coalesced`, `upstreamRequests`, `upstreamSuccesses`,
+  `upstreamErrors`, `invalidSessions`, `queueFullErrors`, `cacheEntries`,
+  `pendingEntries`). `/getrooms` responses are cached for
   one second (`Cache-Control: public, max-age=1`) and invalidated by
   `/register` and successful `/update` calls.
 - The client retries transient room-load errors on the same room using
@@ -104,9 +110,11 @@ The real-time HTTPS server also exposes an internal operator endpoint
 `GET /status?pass=<load-balancer status password>` on its Socket.IO port. It
 returns runtime metrics under `metrics`: active sockets/rooms, connection and
 disconnection totals, outdated-client counts, accepted path points, `ppb`
-batch/flush/pending statistics, idle room cleanup counts, load-shedding state,
-event-loop lag, and heap/RSS memory. Do not expose this endpoint publicly
-without network filtering.
+batch/flush/pending statistics, idle room cleanup counts, entitlement lookup
+counters (`checks`, `successes`, `failures`, `invalidSessions`, `stale`,
+`waits`, `capacityBypassGrants`, `capacityBypassJoinAllows`,
+`capacityBypassCurrent`), load-shedding state, event-loop lag, and heap/RSS
+memory. Do not expose this endpoint publicly without network filtering.
 
 ### Adaptive overload protection
 
