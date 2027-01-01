@@ -55,6 +55,9 @@ checks:
 - `artwork-pages.test.js`: public post/artwork page metadata, schema, image
   and caption fallback, NSFW/non-indexable noindex + generic card behavior,
   artwork sitemap/image entries, and API/route/feed/migration wiring.
+- `moderation.test.js`: user report API/UI, duplicate/own/missing post handling,
+  admin report grouping and moderate actions, schema migration and admin
+  review window wiring.
 
 These unit tests complement, rather than replace, the local verification steps
 in `AGENTS.md` (`docker compose config`, client builds, and targeted runtime/API

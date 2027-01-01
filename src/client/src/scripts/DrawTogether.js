@@ -8438,6 +8438,12 @@ DrawTogether.prototype.createAccountWindow = function createAccountWindow() {
 					this.closeAccountWindow();
 					this.openEmoteAdminWindow();
 				}.bind(this));
+
+				var reviewReportsButton = formContainer.appendChild(this.createDialogActionButton("Review reported posts", "drawtogether-button"));
+				reviewReportsButton.addEventListener("click", function () {
+					this.closeAccountWindow();
+					this.openPostModerationWindow();
+				}.bind(this));
 			}
 
 			var logoutButton = formContainer.appendChild(this.createDialogActionButton("Logout", "drawtogether-button drawtogether-logout-button"));
@@ -8810,6 +8816,157 @@ DrawTogether.prototype.openEmoteAdminWindow = function openEmoteAdminWindow() {
 		});
 	}
 
+	load();
+};
+
+DrawTogether.prototype.openPostModerationWindow = function openPostModerationWindow() {
+	var self = this;
+	if (!this.account.isAdmin()) {
+		this.warnUser("Admin only.");
+		return;
+	}
+
+	var existing = this.gui.container.querySelector(".post-moderation-window");
+	if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+	var windowDom = this.gui.createWindow({ title: "Reported posts" });
+	windowDom.classList.add("post-moderation-window");
+	var content = windowDom.appendChild(document.createElement("div"));
+	content.className = "content post-moderation-content";
+
+	var toolbar = content.appendChild(document.createElement("div"));
+	toolbar.className = "post-moderation-toolbar";
+	var refreshButton = toolbar.appendChild(document.createElement("button"));
+	refreshButton.type = "button";
+	refreshButton.className = "drawtogether-button post-moderation-refresh";
+	refreshButton.textContent = "Refresh reports";
+
+	var status = content.appendChild(document.createElement("div"));
+	status.className = "post-moderation-status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
+
+	var list = content.appendChild(document.createElement("div"));
+	list.className = "post-moderation-list";
+
+	function setStatus(message, isError) {
+		status.textContent = message || "";
+		status.className = "post-moderation-status" + (isError ? " error" : "");
+	}
+
+	function formatDate(value) {
+		if (!value) return "Unknown time";
+		var date = new Date(value);
+		if (isNaN(date.getTime())) return "Unknown time";
+		return date.toLocaleString();
+	}
+
+	function renderPosts(posts) {
+		list.textContent = "";
+		if (!posts.length) {
+			var empty = list.appendChild(document.createElement("div"));
+			empty.className = "post-moderation-empty";
+			empty.textContent = "No open reports.";
+			return;
+		}
+
+		for (var k = 0; k < posts.length; k++) {
+			(function (post) {
+				var card = list.appendChild(document.createElement("div"));
+				card.className = "post-moderation-card";
+
+				var heading = card.appendChild(document.createElement("div"));
+				heading.className = "post-moderation-heading";
+				heading.textContent = "Post #" + post.postid + " by " + (post.username || ("User " + post.userid));
+
+				var meta = card.appendChild(document.createElement("div"));
+				meta.className = "post-moderation-meta";
+				meta.textContent = "Created " + formatDate(post.created) +
+					" \u00b7 NSFW: " + (post.nsfw ? "yes" : "no") +
+					" \u00b7 Searchable: " + (post.search_indexable ? "yes" : "no") +
+					" \u00b7 Reports: " + post.reportCount;
+
+				if (post.image) {
+					var image = card.appendChild(document.createElement("img"));
+					image.className = "post-moderation-image";
+					image.src = self.account.server + "/userimage?id=" + encodeURIComponent(post.image);
+					image.alt = "Reported drawing by " + (post.username || ("User " + post.userid));
+				}
+
+				if (post.story) {
+					var story = card.appendChild(document.createElement("div"));
+					story.className = "post-moderation-story";
+					story.textContent = post.story.length > 500 ? post.story.slice(0, 497) + "..." : post.story;
+				}
+
+				var reports = card.appendChild(document.createElement("ul"));
+				reports.className = "post-moderation-reports";
+				var postReports = post.reports || [];
+				for (var r = 0; r < postReports.length; r++) {
+					var report = postReports[r];
+					var reportItem = reports.appendChild(document.createElement("li"));
+					reportItem.textContent = (report.username || ("User " + report.userid)) +
+						" reported " + formatDate(report.created) +
+						(report.reason ? ": " + report.reason : " (no reason given)");
+				}
+
+				var controls = card.appendChild(document.createElement("div"));
+				controls.className = "post-moderation-controls";
+
+				function disableControls(disabled) {
+					var buttons = controls.querySelectorAll("button");
+					for (var i = 0; i < buttons.length; i++) buttons[i].disabled = disabled;
+				}
+
+				function runAction(action, successMessage) {
+					if (action === "delete") {
+						var confirmed = typeof window.confirm !== "function" || window.confirm("Delete post #" + post.postid + "?");
+						if (!confirmed) return;
+					}
+					disableControls(true);
+					self.account.adminModeratePost(post.postid, action, function (err, data) {
+						if (err || !data || data.error) {
+							disableControls(false);
+							setStatus(err || (data && data.error) || "Could not moderate post.", true);
+							return;
+						}
+						setStatus(successMessage, false);
+						load();
+					});
+				}
+
+				function addActionButton(label, action, className, successMessage) {
+					var button = controls.appendChild(document.createElement("button"));
+					button.type = "button";
+					button.className = "drawtogether-button " + (className || "");
+					button.textContent = label;
+					button.addEventListener("click", function () {
+						runAction(action, successMessage);
+					});
+					return button;
+				}
+
+				addActionButton("Approve / searchable", "approve", "post-moderation-approve", "Post #" + post.postid + " approved and visible in search.");
+				addActionButton("Mark NSFW", "nsfw", "post-moderation-nsfw", "Post #" + post.postid + " marked NSFW and hidden from search.");
+				addActionButton("Hide from search", "hide", "post-moderation-hide", "Post #" + post.postid + " hidden from search.");
+				addActionButton("Delete post", "delete", "post-moderation-delete", "Post #" + post.postid + " deleted.");
+			})(posts[k]);
+		}
+	}
+
+	function load() {
+		setStatus("Loading reports...", false);
+		self.account.getPostReports(function (err, data) {
+			if (err || !data || data.error) {
+				setStatus(err || (data && data.error) || "Could not load reports.", true);
+				return;
+			}
+			renderPosts(data.posts || []);
+			setStatus("", false);
+		});
+	}
+
+	refreshButton.addEventListener("click", load);
 	load();
 };
 

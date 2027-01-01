@@ -517,6 +517,14 @@ Deleted posts (`deleted_at`) and flagged posts remain visible only through the
 normal feed rules, while public `/post/:id` and sitemap pages exclude deleted
 posts and respect the search/moderation flags.
 
+`GET /reportpost?uKey=...&postid=...&reason=...` requires a logged-in account
+and records one report per user/post in `imagepost_reports` (reason is capped
+at 255 characters); reporting also sets `imageposts.search_indexable = 0`
+pending review. Duplicate reports, own posts and missing posts return
+`{"error":"..."}`. Admins use `GET /adminlistreports?uKey=...` to fetch open
+reports grouped by post and `GET /adminmoderatepost?uKey=...&postid=...&action=approve|nsfw|hide|delete`
+to update flags or soft-delete a post and resolve its open reports.
+
 ### Public SEO pages and sitemaps
 
 The public nginx site proxies `/profile/:id`, `/sitemap.xml`,

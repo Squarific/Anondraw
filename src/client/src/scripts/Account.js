@@ -197,6 +197,28 @@ Account.prototype.getPost = function getPost(postid, callback) {
 	}, this.parseData.bind(this, callback));
 };
 
+Account.prototype.reportPost = function reportPost(postid, reason, callback) {
+	this.request("/reportpost", {
+		uKey: this.uKey,
+		postid: postid,
+		reason: reason || ""
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.getPostReports = function getPostReports(callback) {
+	this.request("/adminlistreports", {
+		uKey: this.uKey
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.adminModeratePost = function adminModeratePost(postid, action, callback) {
+	this.request("/adminmoderatepost", {
+		uKey: this.uKey,
+		postid: postid,
+		action: action
+	}, this.parseData.bind(this, callback));
+};
+
 Account.prototype.createPost = function createPost(story, callback) {
 	this.request("/createpost", {
 		uKey: this.uKey
