@@ -210,6 +210,39 @@ test("contest manager loads page data and finalized sitemap pages", function () 
 	assert.equal(pageData.entries[1].members[0].name, "Bob");
 	assert.ok(calls.some(function (sql) { return sql.indexOf("FROM contest_results") !== -1; }));
 
+	// mysql returns DATETIME fields as local Date objects; months interpreted as
+	// UTC must still serialize to the intended UTC calendar instant.
+	const localDateDb = {
+		query: function (sql, args, callback) {
+			if (sql.indexOf("FROM contests WHERE year = ? AND month = ?") !== -1) {
+				callback(null, [{
+					id: 14,
+					year: 2027,
+					month: 1,
+					theme: "Cats",
+					entry_start: new Date(2027, 0, 1, 0, 0, 0),
+					entry_end: new Date(2027, 0, 21, 23, 59, 59),
+					voting_start: new Date(2027, 0, 22, 0, 0, 0),
+					voting_end: new Date(2027, 0, 27, 23, 59, 59),
+					finalized_at: new Date(2027, 0, 28, 0, 0, 0)
+				}]);
+			} else if (sql.indexOf("FROM contest_results WHERE contestId = ?") !== -1) {
+				callback(null, []);
+			} else {
+				callback(new Error("unexpected sql: " + sql));
+			}
+		}
+	};
+	const localDateManager = new ContestManager(localDateDb);
+	let localDateData = null;
+	localDateManager.getContestPageData(1, 2027, function (err, data) {
+		assert.equal(err, null);
+		localDateData = data;
+	});
+	assert.equal(localDateData.contest.entryStart.toISOString(), "2027-01-01T00:00:00.000Z");
+	assert.equal(localDateData.contest.entryEnd.toISOString(), "2027-01-21T23:59:59.000Z");
+	assert.equal(localDateData.contest.votingStart.toISOString(), "2027-01-22T00:00:00.000Z");
+
 	const missingDb = {
 		query: function (sql, args, callback) { callback(null, []); }
 	};

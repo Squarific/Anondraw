@@ -11,7 +11,21 @@ function formatUtc(date) {
 
 function parseUtc(value) {
 	if (!value) return null;
-	if (value instanceof Date) return new Date(value.getTime());
+	if (value instanceof Date) {
+		if (isNaN(value.getTime())) return new Date(NaN);
+		// mysql parses DATETIME values into local Date objects using the stored
+		// UTC calendar fields. Rebuild the same fields as a UTC instant so phase
+		// checks and formatting do not shift by the server timezone offset.
+		return new Date(Date.UTC(
+			value.getFullYear(),
+			value.getMonth(),
+			value.getDate(),
+			value.getHours(),
+			value.getMinutes(),
+			value.getSeconds(),
+			value.getMilliseconds()
+		));
+	}
 	var match = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}):(\d{2}))?/.exec(String(value));
 	if (!match) return new Date(value);
 	return new Date(Date.UTC(
