@@ -451,6 +451,39 @@ test("mod runtime can defer initial loading until the startup choice is confirme
 	assert.equal(runtime.deferredLoad, false);
 });
 
+test("uninstalling a modpack removes included mods unless another installed modpack still needs them", function () {
+	const document = fakeDom.createDocument();
+	const installed = [
+		{ uuid: "pack-a", name: "Pack A", version: "1.0.0", kind: "modpack", enabled: true, dependencies: [{ uuid: "mod-x", version: "1.0.0" }, { uuid: "mod-y", version: "1.0.0" }] },
+		{ uuid: "pack-b", name: "Pack B", version: "1.0.0", kind: "modpack", enabled: false, dependencies: [{ uuid: "mod-y", version: "1.0.0" }] },
+		{ uuid: "mod-x", name: "Mod X", version: "1.0.0", kind: "mod", enabled: true, dependencies: [{ uuid: "mod-z", version: "1.0.0" }] },
+		{ uuid: "mod-y", name: "Mod Y", version: "1.0.0", kind: "mod", enabled: true },
+		{ uuid: "mod-z", name: "Mod Z", version: "1.0.0", kind: "mod", enabled: true },
+		{ uuid: "mod-solo", name: "Solo", version: "1.0.0", kind: "mod", enabled: true }
+	];
+	const localStorage = createStorage({ "anondraw.installedMods.v1": JSON.stringify(installed) });
+	const sandbox = {
+		console: console,
+		document: document,
+		localStorage: localStorage,
+		setTimeout: setTimeout,
+		clearTimeout: clearTimeout,
+		CustomEvent: function () {}
+	};
+	sandbox.window = sandbox;
+	vm.createContext(sandbox);
+	const anonModsPath = path.join(root, "src", "client", "src", "scripts", "AnonMods.js");
+	vm.runInContext(fs.readFileSync(anonModsPath, "utf8"), sandbox, { filename: anonModsPath });
+	const runtime = sandbox.window.AnonMods;
+	const deactivated = [];
+	runtime.deactivate = function (uuid) { deactivated.push(uuid); };
+	const removed = runtime.uninstall("pack-a");
+	assert.deepEqual(Array.from(removed).sort(), ["mod-x", "mod-z", "pack-a"]);
+	assert.deepEqual(Array.from(deactivated).sort(), ["mod-x", "mod-z"]);
+	const remaining = Array.from(runtime.getInstalled().map(function (item) { return item.uuid; })).sort();
+	assert.deepEqual(remaining, ["mod-solo", "mod-y", "pack-b"]);
+});
+
 test("bottom canvas bar moves secondary actions into a labeled More menu", function () {
 	const { DrawTogether, document } = loadDrawTogether();
 	const dt = Object.create(DrawTogether.prototype);

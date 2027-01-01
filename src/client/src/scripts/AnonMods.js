@@ -510,13 +510,58 @@
 		this.deactivate(uuid);
 	};
 
+	AnonModsRuntime.prototype._collectDependencyUuids = function _collectDependencyUuids(record, byUuid) {
+		var result = [];
+		var visited = {};
+		function visit(uuid) {
+			if (!uuid || visited[uuid]) return;
+			visited[uuid] = true;
+			result.push(uuid);
+			var depRecord = byUuid[uuid];
+			if (depRecord && depRecord.dependencies) {
+				depRecord.dependencies.forEach(function (dep) { visit(dep.uuid); });
+			}
+		}
+		if (record && record.dependencies) {
+			record.dependencies.forEach(function (dep) { visit(dep.uuid); });
+		}
+		return result;
+	};
+
 	AnonModsRuntime.prototype.uninstall = function uninstall(uuid) {
 		var record = this.getInstalledRecord(uuid);
-		if (!record) return;
-		if (record.kind !== "modpack") this.deactivate(uuid);
-		this.installed = this.installed.filter(function (item) { return item.uuid !== uuid; });
+		if (!record) return [];
+		var removeUuids = {};
+		removeUuids[uuid] = true;
+		var self = this;
+		if (record.kind === "modpack") {
+			var byUuid = {};
+			this.installed.forEach(function (item) { byUuid[item.uuid] = item; });
+			this._collectDependencyUuids(record, byUuid).forEach(function (depUuid) {
+				removeUuids[depUuid] = true;
+			});
+			var protectedUuids = {};
+			this.installed.forEach(function (item) {
+				if (removeUuids[item.uuid]) return;
+				self._collectDependencyUuids(item, byUuid).forEach(function (depUuid) {
+					protectedUuids[depUuid] = true;
+				});
+			});
+			Object.keys(protectedUuids).forEach(function (protectedUuid) {
+				delete removeUuids[protectedUuid];
+			});
+		}
+		var removed = [];
+		this.installed.forEach(function (item) {
+			if (removeUuids[item.uuid]) removed.push(item);
+		});
+		removed.forEach(function (item) {
+			if (item.kind !== "modpack") self.deactivate(item.uuid);
+		});
+		this.installed = this.installed.filter(function (item) { return !removeUuids[item.uuid]; });
 		this._saveInstalled();
 		this._emitChange();
+		return removed.map(function (item) { return item.uuid; });
 	};
 
 	AnonModsRuntime.prototype.reload = function reload(uuid) {
