@@ -98,6 +98,9 @@ test("home image preload matches the responsive hero candidate and is limited to
 	const css = fs.readFileSync(path.join(clientRoot, "src", "css", "home.css"), "utf8");
 	assert.match(css, /\.home-hero-gallery picture,\s*\.home-feature-card picture \{\s*display: contents;/);
 	assert.match(css, /\.home-hero-gallery img \{[^}]*height: auto;[^}]*aspect-ratio: 6 \/ 1;/);
+
+	const nginx = fs.readFileSync(path.join(root, "docker", "nginx.default.conf"), "utf8");
+	assert.match(nginx, /location ~\* \\\.\(\?:avif\|png\|jpe\?g\|gif\|webp\|svg\|ico\|woff2\?\|ttf\|eot\|mp3\|wav\|ogg\)\$ \{/);
 });
 
 test("client-rendered home page uses the same responsive picture markup", function () {
