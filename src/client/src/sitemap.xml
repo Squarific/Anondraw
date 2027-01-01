@@ -65,6 +65,10 @@
 		<lastmod>{{ buildInfo.builtAt }}</lastmod>
 	</url>
 	<url>
+		<loc>https://www.anondraw.com/feedback</loc>
+		<lastmod>{{ buildInfo.builtAt }}</lastmod>
+	</url>
+	<url>
 		<loc>https://www.anondraw.com/privacy</loc>
 		<lastmod>{{ buildInfo.builtAt }}</lastmod>
 	</url>

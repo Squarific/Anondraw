@@ -76,21 +76,23 @@ Runtime/tooling: Node.js (MIT) and Yarn Berry (BSD-2-Clause).
 
 ## External scripts/services loaded by the page
 
-`src/client/src/index.html` loads the following third-party services at
-runtime. They are not vendored into this repository and are governed by their
-providers' terms and privacy policies:
+`src/client/src/index.html` loads or links to the following third-party
+services at runtime. They are not vendored into this repository and are
+governed by their providers' terms and privacy policies:
 
 - Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`)
-- Google Ads conversion tracking (`www.googleadservices.com`)
-- Idea Informer / Reformal feedback widget (`idea.informer.com`)
 - Discord widget iframe / OAuth linking (when opened or linked)
 - PayPal checkout forms and button assets (when opening Premium checkout)
+- GitHub links and the optional server-side GitHub Issues API integration for
+  public feedback posts (when configured)
 
 jQuery 3.7.1 is self-hosted as `jquery-3.7.1.min.js` from this repository
-instead of loading from Google's CDN. The retired Universal Analytics tag
-(`UA-30802449-5`), the obsolete jQuery 1.8.3 fallback and the AddThis widget
-were removed from the page. Replacement analytics is tracked in issue #347;
-the remaining third-party embed inventory and decisions are documented in
+instead of loading from Google's CDN. Public feedback is a native AnonDraw
+feature (`/feedback`) and no longer loads the Idea Informer / Reformal widget.
+The retired Universal Analytics tag (`UA-30802449-5`), Google Ads conversion
+tracking, the obsolete jQuery 1.8.3 fallback and the AddThis widget were
+removed from the page. Replacement analytics is tracked in issue #347; the
+remaining third-party embed inventory and decisions are documented in
 [docs/third-party-embeds.md](docs/third-party-embeds.md) (#349).
 
 ## License texts and full notices

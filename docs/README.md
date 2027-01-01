@@ -90,6 +90,14 @@ lessons learned.
   - `discord.oauth.clientSecret`: optional Discord OAuth client secret for
     account linking. Keep it only in non-default, gitignored config; the
     tracked example disables linking and leaves credentials empty.
+  - `feedback.github.token`: optional GitHub API token used by the player
+    server to create a public GitHub issue for each new `/feedback` post
+    (`feedback.github.repo` defaults to `Squarific/Anondraw`). The tracked
+    example leaves it empty; when empty the browser only offers a prefilled
+    GitHub issue link. Keep the token only in non-default, gitignored config
+    (or `ANONDRAW_FEEDBACK_GITHUB_TOKEN`) and never log it. Public feedback
+    content is owned by the player server and mirrored to GitHub only when
+    configured.
 - These endpoints are internal control-plane APIs. They should not be exposed
   publicly without network filtering or a reverse proxy.
 - `config.js` searches upward from `src/common` for

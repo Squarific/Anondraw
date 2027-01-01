@@ -1634,7 +1634,6 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 		}
 
 		if (self.memberlevel > 0 && !localStorage.getItem("buyreported")) {
-			goog_report_buy();
 			ga("send", "event", "conversion", "buypremium");
 			localStorage.setItem("buyreported", true);
 		}
@@ -9884,7 +9883,6 @@ DrawTogether.prototype.formRegister = function formRegister() {
 			return;
 		}
 
-		goog_report_register();
 		ga("send", "event", "conversion", "register");
 		this.network.socket.emit("uKey", this.account.uKey, this.isAutomaticName());
 		this.createAccountWindow();
@@ -10053,7 +10051,6 @@ DrawTogether.prototype.createModeSelector = function createModeSelector() {
 		this.changeRoom("main");
 		ga("send", "event", "modeselector", "strangers");
 		this.selectWindow.style.display = "";
-		goog_report_join();
 	}.bind(this));
 
 	createModeButton("images/invite.png", "Sketch alone or with friends", "Create a private room", function () {
@@ -10061,7 +10058,6 @@ DrawTogether.prototype.createModeSelector = function createModeSelector() {
 		this.changeRoom(this.settings.room, undefined, 0, 0, true);
 		ga("send", "event", "modeselector", "private");
 		this.selectWindow.style.display = "";
-		goog_report_join();
 	}.bind(this));
 
 	createModeButton("images/game.png", "Play guess word", "Take turns drawing and guessing", function () {
@@ -10072,7 +10068,6 @@ DrawTogether.prototype.createModeSelector = function createModeSelector() {
 		}.bind(this));
 		ga("send", "event", "modeselector", "game");
 		this.selectWindow.style.display = "";
-		goog_report_join();
 	}.bind(this));
 };
 

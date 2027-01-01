@@ -178,7 +178,6 @@ Anondraw.prototype.createRegisterPage = function createRegisterPage () {
 				return;
 			}
 
-			goog_report_register();
 			ga("send", "event", "conversion", "register");
 
 			this.router.navigate("/new");

@@ -599,7 +599,8 @@ The client calls the account server over HTTPS with query parameters and
 `/declinefriendrequest`, `/cancelfriendrequest`, `/getfriendrequests`,
 `/friendlist`, `/getfavorites`, `/createfavorite`, `/getregionhistory`,
 `/getdiscordlink`, `/unlinkdiscord`, `/discord/oauth/start`,
-`/discord/oauth/callback`, plus the custom emote endpoints below). `/login`, `/register` and `/checklogin` include the account
+`/discord/oauth/callback`, `/getfeedback`, `/createfeedback`,
+`/deletefeedback`, plus the custom emote endpoints below). `/login`, `/register` and `/checklogin` include the account
 `role` (`user` or `admin`), and `/getmemberlevel` includes role, premium level,
 `premium`/`capacityBypass` capacity entitlements and `last_username` for the
 real-time server and load balancer. Feed post/comment bodies are sent as the
@@ -643,6 +644,36 @@ provides the compatibility `ga()` shim, respects Do Not Track / Global Privacy
 Control, and sends batches with `sendBeacon` (fetch fallback). Admins can read
 aggregated 30-day (or `days=1..365`) totals with
 `GET /adminanalytics?uKey=...&days=30`.
+
+### Public feedback
+
+Native public feedback is stored in `feedback_posts` and exposed through the
+`/feedback` page:
+
+- `GET /getfeedback?limit=20&offset=0[&uKey=<session>]` publicly returns
+  non-deleted feedback joined with the author's current username, ordered
+  newest first: `{ error, feedback: [...], hasMore, githubIssuesEnabled }`.
+  Each entry includes `id`, `userid`, `username`, `title`, `body`, `category`
+  (`general`, `bug`, `feature`, `design`, `community`, `other`), `created`,
+  optional `githubIssueNumber`/`githubIssueUrl`, a prefilled
+  `githubIssueDraftUrl` when no issue is linked, `isOwner` and `canDelete`.
+  Limit is capped at 50; `uKey` is optional and only adds viewer ownership /
+  admin moderation flags.
+- `POST /createfeedback?uKey=<session>` requires a logged-in account and a JSON
+  body `{ "title": "...", "body": "...", "category": "general" }`. Title is
+  required and capped at 120 characters, body at 2000 characters. In-memory
+  spam protection applies per account. The post is saved and returned as
+  `{ error, feedback, githubIssueError }`; when
+  `feedback.github.token` (or `ANONDRAW_FEEDBACK_GITHUB_TOKEN`) is configured,
+  the player server also creates a public GitHub issue in `feedback.github.repo`
+  (default `Squarific/Anondraw`) and stores its number/URL. If GitHub fails or
+  is not configured, the post still succeeds and the response/entry includes a
+  prefilled GitHub issue draft link. GitHub tokens are secrets and must never
+  be logged or committed.
+- `GET /deletefeedback?uKey=<session>&feedbackid=<id>` requires login and
+  soft-deletes the feedback (`deleted_at`) when the caller is the author or an
+  admin. Deleted feedback is excluded from public reads and retained for
+  moderation; an already-created GitHub issue is not deleted automatically.
 
 ### Public SEO pages and sitemaps
 

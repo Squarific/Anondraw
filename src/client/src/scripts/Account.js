@@ -232,6 +232,33 @@ Account.prototype.createPost = function createPost(story, callback) {
 	}, story, this.parseData.bind(this, callback));
 };
 
+Account.prototype.getFeedback = function getFeedback(options, callback) {
+	options = options || {};
+	this.request("/getfeedback", {
+		uKey: this.uKey,
+		offset: options.offset || 0,
+		limit: options.limit || 20
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.createFeedback = function createFeedback(options, callback) {
+	options = options || {};
+	this.request("/createfeedback", {
+		uKey: this.uKey
+	}, JSON.stringify({
+		title: options.title || "",
+		body: options.body || "",
+		category: options.category || "general"
+	}), this.parseData.bind(this, callback));
+};
+
+Account.prototype.deleteFeedback = function deleteFeedback(feedbackid, callback) {
+	this.request("/deletefeedback", {
+		uKey: this.uKey,
+		feedbackid: feedbackid
+	}, this.parseData.bind(this, callback));
+};
+
 Account.prototype.getDiscordLink = function getDiscordLink(callback) {
 	this.request("/getdiscordlink", {
 		uKey: this.uKey

@@ -80,6 +80,7 @@ var SpamGuard = require("../../common/spamGuard.js");
 var emoteValidation = require("../../common/customEmote.js");
 var SeoPages = require("./scripts/SeoPages.js");
 var Analytics = require("./scripts/Analytics.js");
+var Feedback = require("./scripts/Feedback.js");
 
 var EMPTY_PASS_HASH = crypto.createHash("sha256").update("").digest("base64");
 
@@ -88,6 +89,10 @@ var messageDatabase = new MessageDatabase(database);
 var contestManager = new ContestManager(database);
 contestManager.start(60 * 1000);
 var sessions = new Sessions();
+
+var feedbackGitHubConfig = (config.feedback && config.feedback.github) || {};
+var feedbackGitHubToken = process.env.ANONDRAW_FEEDBACK_GITHUB_TOKEN || feedbackGitHubConfig.token || "";
+var feedbackGitHubRepo = Feedback.normalizeRepo(feedbackGitHubConfig.repo);
 
 var discordActivity = null;
 var discordActivityConfig = config.discord && config.discord.activity;
@@ -218,6 +223,17 @@ var messageSpamGuard = new SpamGuard({
 			longWindowMs: 60 * 1000, longMax: 25,
 			duplicateWindowMs: 15 * 1000,
 			violationWindowMs: 10 * 1000, violationMax: 5, penaltyMs: 30 * 1000
+		}
+	}
+});
+var feedbackSpamGuard = new SpamGuard({
+	rules: {
+		account: {
+			minIntervalMs: 5000,
+			shortWindowMs: 60 * 1000, shortMax: 5,
+			longWindowMs: 60 * 60 * 1000, longMax: 15,
+			duplicateWindowMs: 5 * 60 * 1000,
+			violationWindowMs: 60 * 1000, violationMax: 5, penaltyMs: 5 * 60 * 1000
 		}
 	}
 });
@@ -728,6 +744,162 @@ var server = https.createServer(options, function (req, res) {
 			playerDatabase.trackAnalytics(events, function (err) {
 				if (err) console.log("ANALYTICS TRACK ERROR", err);
 				res.end(JSON.stringify({ error: err || null }));
+			});
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/getfeedback") {
+		var feedbackViewer = parsedUrl.query.uKey ? sessions.getUser("uKey", parsedUrl.query.uKey) : null;
+		function respondWithFeedbackRole(role) {
+			playerDatabase.getFeedbackList({
+				limit: parsedUrl.query.limit,
+				offset: parsedUrl.query.offset
+			}, function (err, data) {
+				var entries = [];
+				var rows = data && data.feedback ? data.feedback : [];
+				for (var f = 0; f < rows.length; f++) {
+					entries.push(Feedback.formatEntry(rows[f], feedbackViewer ? feedbackViewer.id : null, role === "admin", feedbackGitHubRepo));
+				}
+				res.end(JSON.stringify({
+					error: err || null,
+					feedback: entries,
+					hasMore: data ? data.hasMore : false,
+					githubIssuesEnabled: !!feedbackGitHubToken
+				}));
+			});
+		}
+		if (feedbackViewer) {
+			playerDatabase.getUserRole(feedbackViewer.id, function (roleErr, role) {
+				respondWithFeedbackRole(roleErr ? null : role);
+			});
+		} else {
+			respondWithFeedbackRole(null);
+		}
+		return;
+	}
+
+	if (parsedUrl.pathname == "/createfeedback") {
+		if (req.method !== "POST") {
+			res.statusCode = 405;
+			res.end(JSON.stringify({ error: "Method not allowed." }));
+			return;
+		}
+		var createFeedbackUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		if (!createFeedbackUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+
+		readSmallBody(req, MAX_SMALL_BODY, function (err, body) {
+			if (err) {
+				res.end(JSON.stringify({ error: err }));
+				return;
+			}
+			var payload;
+			try {
+				payload = JSON.parse(body || "{}");
+			} catch (e) {
+				res.end(JSON.stringify({ error: "Invalid feedback payload." }));
+				return;
+			}
+			if (!payload || typeof payload !== "object") {
+				res.end(JSON.stringify({ error: "Invalid feedback payload." }));
+				return;
+			}
+
+			var validated = Feedback.validateFeedback(payload.title, payload.body, payload.category);
+			if (validated.error) {
+				res.end(JSON.stringify({ error: validated.error }));
+				return;
+			}
+
+			var feedbackSignature = (validated.title + "\n" + validated.body).toLowerCase().replace(/\s+/g, " ").trim();
+			var feedbackSpam = feedbackSpamGuard.check([
+				{ type: "account", id: createFeedbackUser.id }
+			], feedbackSignature);
+			if (!feedbackSpam.allowed) {
+				var feedbackWaitSeconds = Math.max(1, Math.ceil(feedbackSpam.retryAfterMs / 1000));
+				res.end(JSON.stringify({
+					error: "You are sending feedback too fast. Please wait " + feedbackWaitSeconds + " second" + (feedbackWaitSeconds === 1 ? "" : "s") + " and try again."
+				}));
+				return;
+			}
+
+			playerDatabase.createFeedback(createFeedbackUser.id, validated.title, validated.body, validated.category, function (createErr, feedbackId) {
+				if (createErr || !feedbackId) {
+					res.end(JSON.stringify({ error: createErr || "Could not create feedback." }));
+					return;
+				}
+
+				playerDatabase.getFeedbackById(feedbackId, function (loadErr, entry) {
+					if (loadErr || !entry) {
+						res.end(JSON.stringify({ error: loadErr || "Could not load feedback." }));
+						return;
+					}
+
+					function respondWithFeedbackIssue(issueError) {
+						res.end(JSON.stringify({
+							error: null,
+							feedback: Feedback.formatEntry(entry, createFeedbackUser.id, false, feedbackGitHubRepo),
+							githubIssueError: issueError || null
+						}));
+					}
+
+					if (!feedbackGitHubToken) {
+						respondWithFeedbackIssue(null);
+						return;
+					}
+
+					Feedback.createGitHubIssue({
+						token: feedbackGitHubToken,
+						repo: feedbackGitHubRepo,
+						entry: {
+							id: entry.id,
+							userid: entry.userid,
+							username: entry.username,
+							title: entry.title,
+							body: entry.body,
+							category: entry.category,
+							created: entry.created
+						}
+					}, function (issueErr, issue) {
+						if (issueErr || !issue || !issue.url) {
+							console.log("FEEDBACK GITHUB ISSUE ERROR", issueErr || "missing issue URL", feedbackId);
+							respondWithFeedbackIssue("Could not create a GitHub issue automatically. Use the GitHub issue link on the post to open one.");
+							return;
+						}
+						entry.github_issue_number = issue.number;
+						entry.github_issue_url = issue.url;
+						playerDatabase.updateFeedbackGitHubIssue(feedbackId, issue.number, issue.url, function (updateErr) {
+							if (updateErr) console.log("FEEDBACK GITHUB ISSUE SAVE ERROR", updateErr, feedbackId);
+							respondWithFeedbackIssue(null);
+						});
+					});
+				});
+			});
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/deletefeedback") {
+		var deleteFeedbackUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		var deleteFeedbackId = parsePositiveInt(parsedUrl.query.feedbackid);
+		if (!deleteFeedbackUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		if (!deleteFeedbackId) {
+			res.end(JSON.stringify({ error: "Feedback not found." }));
+			return;
+		}
+		playerDatabase.getUserRole(deleteFeedbackUser.id, function (roleErr, role) {
+			if (roleErr) {
+				res.end(JSON.stringify({ error: roleErr }));
+				return;
+			}
+			playerDatabase.deleteFeedback(deleteFeedbackId, deleteFeedbackUser.id, role === "admin", function (deleteErr) {
+				res.end(JSON.stringify({ error: deleteErr || null }));
 			});
 		});
 		return;

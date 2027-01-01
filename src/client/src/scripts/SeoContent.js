@@ -569,13 +569,59 @@ var SeoContent = {
 			}, {
 				heading: "Get in touch",
 				paragraphs: [
-					"For bugs, feature ideas and feedback, open an issue on GitHub. For community updates and support, visit the project's GitHub page or join the community on the drawing canvas."
+					"For bugs, feature ideas and feedback, use the public feedback page, which can open or link a GitHub issue. For community updates and support, visit the project's GitHub page or join the community on the drawing canvas."
 				]
 			}],
 			related: [
+				{ href: "/feedback", label: "Public feedback", description: "Share bugs, feature ideas and feedback and follow linked GitHub issues." },
 				{ href: "https://github.com/Squarific/anondraw", label: "AnonDraw on GitHub", description: "View the open source code and report issues." },
 				{ href: "/guides", label: "Drawing guides", description: "Step-by-step guides for drawing online with friends." },
 				{ href: "/faq", label: "AnonDraw FAQ", description: "Answers about rules, licensing, tools and accounts." }
+			]
+		},
+
+		"/feedback": {
+			path: "/feedback",
+			title: "Feedback & Bug Reports | AnonDraw",
+			description: "Share public feedback, bug reports and feature ideas for AnonDraw. Logged-in accounts can post feedback that may be linked to a public GitHub issue.",
+			eyebrow: "Community feedback",
+			heading: "Feedback and bug reports",
+			lead: "Tell us what is working, what is broken and what you would like to see next. The feedback board is public so everyone can read and discuss ideas.",
+			highlights: [
+				"Public feedback board",
+				"Post bugs and feature ideas",
+				"Linked to GitHub issues"
+			],
+			sections: [{
+				heading: "How feedback works",
+				paragraphs: [
+					"Logged-in accounts can post feedback with a short title, a category and details. Everyone can read the feedback board without an account. Requiring an account to post keeps the board usable and helps us follow up on reports.",
+					"Each post may be linked to a public issue on the AnonDraw GitHub repository. You can delete your own feedback from the board, and admins can remove abusive or spam feedback."
+				]
+			}, {
+				heading: "What to include",
+				bullets: [
+					"Bug reports: what you did, what you expected to happen and what happened instead.",
+					"Feature ideas: the problem you want to solve and how the feature would help you draw or collaborate.",
+					"Context such as browser, device, room name or page URL when it helps reproduce an issue.",
+					"Do not include passwords, email addresses, private messages or other personal or sensitive information."
+				]
+			}, {
+				heading: "GitHub issue tracking",
+				paragraphs: [
+					"Feedback may be published as an issue on the project's public GitHub repository and linked from the feedback post. The issue includes your AnonDraw username, profile link, category, feedback text and a link back to the public feedback post.",
+					"GitHub processes issues and comments under its own terms and privacy policy. Deleting feedback on AnonDraw hides it from this board, but a linked GitHub issue may remain visible on GitHub unless it is also removed there."
+				]
+			}, {
+				heading: "Community guidelines",
+				paragraphs: [
+					"Follow the community rules when posting feedback. Keep posts constructive and on topic, and do not use the board for spam, advertising, harassment or sharing someone else's private information. For urgent safety or content moderation concerns, use the report tools on the relevant artwork or contact an admin."
+				]
+			}],
+			related: [
+				{ href: "/rules", label: "Community rules", description: "Behaviour rules for rooms, posts, chat and feedback." },
+				{ href: "https://github.com/Squarific/anondraw/issues", label: "GitHub issues", description: "Browse public bug reports and feature requests." },
+				{ href: "/privacy", label: "Privacy policy", description: "What data AnonDraw and linked services store." }
 			]
 		},
 
@@ -598,13 +644,14 @@ var SeoContent = {
 				],
 				bullets: [
 					"Content and activity: drawings on public and private canvases, posts and captions, images, likes, comments, contest entries and votes.",
+					"Public feedback: feedback title, details, category, author, timestamps and any linked GitHub issue URL and number. Feedback is public and may be mirrored to a public GitHub issue when you post it.",
 					"Social features: friends, friend requests, private messages, room chat history and optional custom emotes reviewed by admins.",
 					"Moderation and operations: reports, admin decisions, server logs (including IP addresses and request metadata for security, abuse prevention and debugging) and backups."
 				]
 			}, {
 				heading: "How we use information",
 				paragraphs: [
-					"We use this data to run the drawing canvas, accounts, profiles, friends, private messages, contests, Premium features and moderation. Public posts, profiles and contest pages are visible to everyone and may appear in search results, sitemaps and social preview cards. Private rooms and private messages are not published or indexed, but they are stored on our servers and may be reviewed to investigate abuse, security issues, legal requests or content reports.",
+					"We use this data to run the drawing canvas, accounts, profiles, friends, private messages, contests, Premium features and moderation. Public posts, profiles, contest pages and public feedback are visible to everyone and may appear in search results, sitemaps and social preview cards. Private rooms and private messages are not published or indexed, but they are stored on our servers and may be reviewed to investigate abuse, security issues, legal requests or content reports.",
 					"Your browser may use local storage to keep you signed in (including your session key and saved login details for automatic sign-in) and to remember display-name, chat, sound, animation and notification preferences. AnonDraw does not set advertising cookies for its own tracking."
 				]
 			}, {
@@ -615,12 +662,12 @@ var SeoContent = {
 			}, {
 				heading: "Third-party services",
 				paragraphs: [
-					"The page loads Google Fonts, an Idea Informer feedback widget and Google Ads conversion tracking. jQuery is self-hosted from this site instead of a third-party CDN. Discord widgets and OAuth linking may load when you open those features. Premium purchases are handled by PayPal or the payment provider shown at checkout; we do not receive or store your full card details. These providers receive standard request information such as your IP address and browser metadata under their own privacy policies."
+					"The page loads Google Fonts. jQuery is self-hosted from this site instead of a third-party CDN, and the feedback board is a native AnonDraw feature rather than a third-party widget. Discord widgets and OAuth linking may load when you open those features. Premium purchases are handled by PayPal or the payment provider shown at checkout; we do not receive or store your full card details. Public feedback may be published as a GitHub issue through GitHub's API, and opening GitHub links sends requests to GitHub. These providers receive standard request information such as your IP address and browser metadata under their own privacy policies."
 				]
 			}, {
 				heading: "Retention, security and your choices",
 				paragraphs: [
-					"We keep account and content data while needed to operate AnonDraw, resolve moderation matters and maintain backups. We take reasonable technical measures to protect data, but no internet service is completely secure. You can edit your profile, delete your posts and reports where the interface allows it, or ask for access, correction or deletion of account data by opening a minimal issue on the project's GitHub page without including sensitive details. We may need to verify ownership before acting. This policy may be updated as the service changes."
+					"We keep account and content data while needed to operate AnonDraw, resolve moderation matters and maintain backups. We take reasonable technical measures to protect data, but no internet service is completely secure. You can edit your profile and delete your posts, comments and feedback where the interface allows it, or ask for access, correction or deletion of account data by opening a minimal issue on the project's GitHub page without including sensitive details. Deleting a feedback post on AnonDraw hides it from the public board and marks it deleted in our database, but an already-created GitHub issue may remain visible on GitHub unless it is also removed there. We may need to verify ownership before acting. This policy may be updated as the service changes."
 				]
 			}],
 			related: [
@@ -650,7 +697,7 @@ var SeoContent = {
 			}, {
 				heading: "Your content and licence",
 				paragraphs: [
-					"You keep ownership of the drawings, posts, messages and other content you create. To host, display, back up, moderate and promote AnonDraw, you give us a non-exclusive, transferable right to display and modify content you create using the website. Public posts and contest entries may be shown in the gallery, feed, contest pages, social cards and search results.",
+					"You keep ownership of the drawings, posts, messages and other content you create. To host, display, back up, moderate and promote AnonDraw, you give us a non-exclusive, transferable right to display and modify content you create using the website. Public posts, contest entries and public feedback may be shown in the gallery, feed, feedback board, contest pages, GitHub issues, social cards and search results. Do not include confidential information in public feedback.",
 					"Content you share publicly may be used by others under a Creative Commons Attribution-NonCommercial-ShareAlike 4.0 licence. Do not upload content you do not have permission to share."
 				]
 			}, {
@@ -693,7 +740,7 @@ var SeoContent = {
 				heading: "Respect people and their artwork",
 				paragraphs: [
 					"Treat other players with respect. Harassment, hate speech, threats, doxxing, impersonation and discriminatory behaviour are not allowed. Do not intentionally destroy, cover or sabotage other people's drawings (griefing). Adding to a collaborative canvas is welcome when it is constructive, but respect protected regions, private rooms and requests to leave a drawing alone.",
-					"Spam, advertising, referral farming, scams and malware links are not allowed in profiles, posts, comments, chat or contests. Do not share someone else's private information or content without permission."
+					"Spam, advertising, referral farming, scams and malware links are not allowed in profiles, posts, comments, chat, contests or public feedback. Do not share someone else's private information or content without permission."
 				]
 			}, {
 				heading: "Keep content legal and safe",

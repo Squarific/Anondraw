@@ -102,8 +102,12 @@ checks:
   metadata/copy, required disclosures, prerender outputs, footer links, routes
   and sitemap entries.
 - `client-assets.test.js`: self-hosted jQuery asset/build wiring, removal of
-  CDN references, third-party embed audit inventory and documentation/privacy
-  policy consistency.
+  CDN, Idea Informer and Google Ads references, third-party embed audit
+  inventory and documentation/privacy policy consistency.
+- `feedback.test.js`: native public feedback validation, GitHub issue
+  title/body/draft-link generation, optional API issue creation, player
+  database create/list/update/soft-delete behavior, `/feedback` route,
+  prerender/sitemap wiring, account API methods and docs/schema consistency.
 
 These unit tests complement, rather than replace, the local verification steps
 in `AGENTS.md` (`docker compose config`, client builds, and targeted runtime/API

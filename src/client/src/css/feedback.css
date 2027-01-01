@@ -1,0 +1,154 @@
+.feedbackpagecontainer {
+	display: flex;
+	flex-direction: column;
+	min-height: 100%;
+}
+
+.feedback-header {
+	align-items: flex-start;
+}
+
+.feedback-heading {
+	flex: 1 1 24em;
+}
+
+.feedback-intro {
+	max-width: 48em;
+	margin: 0.4em 0 0;
+	line-height: 1.5;
+	color: var(--ui-dark);
+}
+
+.feedback-github-link {
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.feedback-composer input,
+.feedback-composer select {
+	width: 100%;
+	box-sizing: border-box;
+	padding: 0.6em;
+	border: 1px solid var(--ui-dark);
+	border-radius: 0.2em;
+	font: inherit;
+	background: #fff;
+	color: #1d2a36;
+}
+
+.feedback-label {
+	font-size: 0.85em;
+	font-weight: bold;
+	color: #e6eef5;
+}
+
+.feedback-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.8em;
+	align-items: flex-start;
+}
+
+.feedback-category-field {
+	flex: 0 1 12em;
+	min-width: 10em;
+	display: flex;
+	flex-direction: column;
+	gap: 0.3em;
+}
+
+.feedback-body-field {
+	flex: 1 1 20em;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 0.3em;
+}
+
+.feedback-body-field textarea {
+	min-height: 6em;
+}
+
+.feedback-public-note {
+	margin: 0;
+	font-size: 0.82em;
+	line-height: 1.4;
+	color: #becad6;
+}
+
+.feedback-login-note {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 0.8em;
+	padding: 1em;
+	margin-bottom: 1em;
+	border-radius: 0.2em;
+	background: var(--ui-panel);
+	color: var(--ui-light-ink);
+	box-shadow: 1px 1px 10px 0 #a5afb9;
+}
+
+.feedback-login-note a {
+	text-decoration: none;
+}
+
+.feedback-list {
+	display: flex;
+	flex-direction: column;
+	gap: 1em;
+}
+
+.feedback-item {
+	scroll-margin-top: 1em;
+}
+
+.feedback-item-header {
+	align-items: center;
+}
+
+.feedback-category {
+	display: inline-block;
+	padding: 0.2em 0.55em;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.15);
+	color: #e6eef5;
+	font-size: 0.8em;
+	font-weight: bold;
+	letter-spacing: 0.02em;
+}
+
+.feedback-item-title {
+	margin: 0.2em 0 0.5em;
+	font-size: 1.2em;
+	color: #ffffff;
+	word-break: break-word;
+}
+
+.feedback-item-body {
+	color: var(--ui-light-ink);
+	line-height: 1.45;
+	word-break: break-word;
+}
+
+.feedback-issue-link {
+	text-decoration: none;
+}
+
+.feedback-issue-link:hover {
+	text-decoration: underline;
+}
+
+@media (max-width: 640px) {
+	.feedback-header {
+		flex-direction: column;
+		gap: 0.8em;
+	}
+
+	.feedback-category-field,
+	.feedback-body-field {
+		flex: 1 1 100%;
+		min-width: 0;
+	}
+}

@@ -77,6 +77,7 @@ var SeoMarkup = {
 			'<a href="/feed" data-navigo>Feed</a>',
 			'<a href="/guides" data-navigo>Guides</a>',
 			'<a href="/faq" data-navigo>FAQ</a>',
+			'<a href="/feedback" data-navigo>Feedback</a>',
 			'<a href="/about" data-navigo>About</a>',
 			'<a href="/privacy" data-navigo>Privacy</a>',
 			'<a href="/terms" data-navigo>Terms</a>',

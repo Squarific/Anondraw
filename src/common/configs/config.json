@@ -78,6 +78,12 @@
             "siteUrl": "https://www.anondraw.com/"
         }
     },
+    "feedback": {
+        "github": {
+            "repo": "Squarific/Anondraw",
+            "token": ""
+        }
+    },
     "permfolder": "/etc/letsencrypt/live/direct.anondraw.com",
     "mysql": {
         "host": "database",

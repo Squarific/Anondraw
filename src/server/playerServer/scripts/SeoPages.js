@@ -29,6 +29,7 @@ var STATIC_PAGES = [
 	"/guides/drawing-games-for-virtual-team-building",
 	"/guides/how-to-draw-on-a-tablet",
 	"/about",
+	"/feedback",
 	"/privacy",
 	"/terms",
 	"/rules"

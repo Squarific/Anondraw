@@ -95,11 +95,14 @@ Anondraw.prototype.createSideMenu = function createSideMenu () {
 			navigo: true,
 			mobileOverflow: true
 		},
-		/*{
+		{
 			icon: "bullhorn",
 			text: "Feedback",
-			href: "javascript:MyOtziv.mo_show_box(); ga('send', 'event', 'feedback', 'open');;"
-		},*/
+			shortText: "Feedback",
+			href: "/feedback",
+			navigo: true,
+			mobileOverflow: true
+		},
 		{
 			icon: "github",
 			text: "Github",
@@ -232,6 +235,11 @@ Anondraw.prototype.createRouter = function createRouter () {
 	.on('/faq*', function () {
 		this.setContent(this.createFaqPage());
 		ga('set', 'page', '/faq');
+		ga('send', 'pageview');
+	}.bind(this))
+	.on('/feedback', function () {
+		this.setContent(this.createFeedbackPage());
+		ga('set', 'page', '/feedback');
 		ga('send', 'pageview');
 	}.bind(this))
 	.on('/draw-online', function () {

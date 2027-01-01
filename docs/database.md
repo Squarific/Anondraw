@@ -11,7 +11,7 @@ code and, where added by this audit, by natural primary/unique keys.
 | --- | --- |
 | `data/start/database.sql` | Main fresh-database initialization (accounts, social, feed, favorites, regions, messages, moderation, contest automation and seeded historical contest winners) |
 | `data/start/siteplugins.sql` | Brightfox `plugins`, `versions` and `plugin_upvotes` tables in the same database |
-| `data/migrations/*.sql` | Incremental changes for existing databases; apply in filename order. The current set covers favorite visibility, region creation/modification metadata and history, feed features, contest automation and linked members, schema constraints, friend requests, user roles and premium custom emotes, plugin-store metadata, custom images and upvotes for mods/modpacks, persisted room chat history, Discord activity notifier state and message metadata, Discord account links, server-side `capacityBypass` account flag, and removal of the obsolete Brightfox `versions.source` column |
+| `data/migrations/*.sql` | Incremental changes for existing databases; apply in filename order. The current set covers favorite visibility, region creation/modification metadata and history, feed features, contest automation and linked members, schema constraints, friend requests, user roles and premium custom emotes, plugin-store metadata, custom images and upvotes for mods/modpacks, persisted room chat history, Discord activity notifier state and message metadata, Discord account links, server-side `capacityBypass` account flag, privacy-friendly analytics aggregates, public feedback posts, post search/report moderation fields, and removal of the obsolete Brightfox `versions.source` column |
 
 Docker's MySQL entrypoint runs `data/start/*.sql` only when initializing an
 empty data directory. It does **not** run `data/migrations/`. The Brightfox
@@ -50,6 +50,7 @@ fresh initialization copy is the one under this repository's `data/start/`.
 | `imagepost_comment_revisions` | `id` PK; `(commentid, id)` index | Full replaced comment text per edit. |
 | `imagepost_reports` | `id` PK; unique `(postid, userid)`; indexes `(resolved_at, created)` and `(postid)` | User reports on public feed/artwork posts. Open reports (`resolved_at IS NULL`) drive the admin review queue; reporting also sets `imageposts.search_indexable = 0` pending review. `resolved_at`/`resolved_by` are set when an admin moderates the post, and resolved reports stay in the table so the admin review UI can show previous reports when a post is reported again. |
 | `analytics_daily` | PK `(stat_date, metric, dimension)`; `(metric, stat_date)` index | Privacy-friendly first-party analytics aggregates written by the player server. Stores only UTC date, metric (`pageview`, `traffic_source`, `event`), normalized path/source/event name and count; no cookies, user ids, IP addresses or raw referrer URLs. |
+| `feedback_posts` | `id` PK; `(deleted_at, created)` and `userid` indexes | Native public feedback posts: title, body, category, author, timestamps and optional linked GitHub issue number/URL. Soft-deleted with `deleted_at`; public reads exclude deleted rows. |
 
 Feed deletion is intentionally not a cascading SQL delete. Posts, comments,
 likes and revision rows are retained for moderation; normal queries filter

@@ -520,6 +520,103 @@ PlayerDatabase.prototype.getFeed = function getFeed(options, callback) {
 	});
 };
 
+PlayerDatabase.prototype.createFeedback = function createFeedback(userid, title, body, category, callback) {
+	this.database.query(
+		"INSERT INTO feedback_posts (userid, title, body, category, created) VALUES (?, ?, ?, ?, ?)",
+		[userid, title, body, category, new Date()],
+		function (err, result) {
+			if (err) {
+				console.log("CREATEFEEDBACK DB ERROR", err, userid);
+				callback("Could not create feedback, a database error occured.");
+				return;
+			}
+			callback(null, result.insertId);
+		}
+	);
+};
+
+PlayerDatabase.prototype.getFeedbackById = function getFeedbackById(feedbackid, callback) {
+	this.database.query(
+		"SELECT f.id, f.userid, u.last_username AS username, f.title, f.body, f.category, f.created, " +
+		"f.github_issue_number, f.github_issue_url FROM feedback_posts f JOIN users u ON f.userid = u.id " +
+		"WHERE f.id = ? AND f.deleted_at IS NULL",
+		[feedbackid],
+		function (err, rows) {
+			if (err) {
+				console.log("GETFEEDBACKBYID DB ERROR", err, feedbackid);
+				callback("Could not load feedback.");
+				return;
+			}
+			if (!rows || !rows[0]) {
+				callback("Feedback not found.");
+				return;
+			}
+			callback(null, rows[0]);
+		}
+	);
+};
+
+PlayerDatabase.prototype.getFeedbackList = function getFeedbackList(options, callback) {
+	options = options || {};
+	var limit = parseInt(options.limit, 10);
+	if (isNaN(limit) || limit < 1) limit = 20;
+	if (limit > 50) limit = 50;
+	var offset = parseInt(options.offset, 10);
+	if (isNaN(offset) || offset < 0) offset = 0;
+
+	this.database.query(
+		"SELECT f.id, f.userid, u.last_username AS username, f.title, f.body, f.category, f.created, " +
+		"f.github_issue_number, f.github_issue_url FROM feedback_posts f JOIN users u ON f.userid = u.id " +
+		"WHERE f.deleted_at IS NULL ORDER BY f.created DESC, f.id DESC LIMIT " + (limit + 1) + " OFFSET " + offset,
+		[],
+		function (err, rows) {
+			if (err) {
+				console.log("GETFEEDBACKLIST DB ERROR", err);
+				callback("Could not load feedback.");
+				return;
+			}
+			rows = rows || [];
+			var hasMore = rows.length > limit;
+			if (hasMore) rows = rows.slice(0, limit);
+			callback(null, { feedback: rows, hasMore: hasMore });
+		}
+	);
+};
+
+PlayerDatabase.prototype.updateFeedbackGitHubIssue = function updateFeedbackGitHubIssue(feedbackid, issueNumber, issueUrl, callback) {
+	this.database.query(
+		"UPDATE feedback_posts SET github_issue_number = ?, github_issue_url = ? WHERE id = ? AND deleted_at IS NULL",
+		[issueNumber || null, issueUrl || null, feedbackid],
+		function (err) {
+			if (err) {
+				console.log("UPDATEFEEDBACKISSUE DB ERROR", err, feedbackid);
+				callback("Could not update feedback GitHub issue.");
+				return;
+			}
+			callback(null);
+		}
+	);
+};
+
+PlayerDatabase.prototype.deleteFeedback = function deleteFeedback(feedbackid, userid, isAdmin, callback) {
+	this.database.query(
+		"UPDATE feedback_posts SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL AND (userid = ? OR ? = 1)",
+		[new Date(), feedbackid, userid, isAdmin ? 1 : 0],
+		function (err, result) {
+			if (err) {
+				console.log("DELETEFEEDBACK DB ERROR", err, feedbackid, userid);
+				callback("Could not delete feedback, a database error occured.");
+				return;
+			}
+			if (!result || !result.affectedRows) {
+				callback("Feedback not found or you cannot delete it.");
+				return;
+			}
+			callback(null);
+		}
+	);
+};
+
 PlayerDatabase.prototype.getImagePost = function getImagePost(postid, callback) {
 	this.database.query(
 		"SELECT p.id, p.userid, u.last_username, p.image, p.story, p.posttype, p.created, p.edited_at, p.nsfw, p.search_indexable, " +

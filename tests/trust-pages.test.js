@@ -85,8 +85,9 @@ test("privacy policy covers accounts, messages, analytics, third parties and cho
 	assert.match(text, /daily aggregate counts/i);
 	assert.match(text, /IP addresses/i);
 	assert.match(text, /Google Fonts/i);
-	assert.match(text, /Idea Informer/i);
-	assert.match(text, /Google Ads/i);
+	assert.doesNotMatch(text, /Idea Informer/i);
+	assert.doesNotMatch(text, /Google Ads/i);
+	assert.match(text, /public feedback/i);
 	assert.match(text, /Discord/i);
 	assert.match(text, /PayPal/i);
 	assert.match(text, /GitHub/i);
