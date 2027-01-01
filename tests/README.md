@@ -59,7 +59,31 @@ checks:
   caching and rendering with a mocked canvas, plus profile card URL wiring.
 - `seo-guides.test.js`: guide and About page metadata/copy, internal/external
   links, guide routes, prerender outputs and sitemap entries.
+- `artwork-pages.test.js`: public post/artwork page metadata, schema, image
+  and caption fallback, NSFW/non-indexable noindex + generic card behavior,
+  artwork sitemap/image entries, and API/route/feed/migration wiring.
 
 These unit tests complement, rather than replace, the local verification steps
 in `AGENTS.md` (`docker compose config`, client builds, and targeted runtime/API
 smoke tests).
+
+## CI and browser smoke
+
+`.github/workflows/ci.yml` runs the unit suite, builds the client, serves the
+built files with the repository nginx config, and runs a dependency-free
+Chrome/Chromium smoke test across the public SEO routes at desktop and mobile
+widths.
+
+You can run the browser smoke locally after serving `src/client/dist` on
+`http://localhost:4300`:
+
+```sh
+node tests/browser-smoke.mjs
+```
+
+Environment variables:
+
+- `ANONDRAW_BASE_URL` overrides the target URL (default `http://127.0.0.1:4300`).
+- `ANONDRAW_SMOKE_FULL=1` also checks `/search` and `/collab#main` (requires the
+  full local stack).
+- `CHROME_BIN` overrides Chrome/Chromium auto-detection.

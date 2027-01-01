@@ -122,6 +122,18 @@ var Seo = {
 			return meta;
 		}
 
+		var post = path.match(/^\/post\/\d+$/);
+		if (post) {
+			setMeta(meta, "Artwork on AnonDraw | AnonDraw", "View drawings, posts and artwork shared by the AnonDraw community.");
+			return meta;
+		}
+
+		if (path === "/post") {
+			setMeta(meta, "Artwork on AnonDraw | AnonDraw", "View drawings, posts and artwork shared by the AnonDraw community.");
+			meta.robots = "noindex, follow";
+			return meta;
+		}
+
 		if (path === "/login") {
 			setMeta(meta, "Log in | AnonDraw", "Log in to your AnonDraw account to access your profile, friends, messages and drawing canvas.");
 			meta.robots = "noindex, follow";

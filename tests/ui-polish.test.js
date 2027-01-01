@@ -152,6 +152,7 @@ test("user search syncs ?q=, clears the query, and renders avatar initials", fun
 	};
 
 	const page = anondraw.createUserSearchPage();
+	assert.equal(findByClass(page, "user-search-page").tagName, "MAIN");
 	const input = findByClass(page, "user-search-input");
 	const clear = findByClass(page, "user-search-clear");
 	const items = fakeDom.findAllByClass(page, "user-search-item");
@@ -700,6 +701,7 @@ test("feed composer and comment controls support keyboard submit and empty-state
 		}
 	};
 	const page = anondraw.createFeedPage({ title: "Feed", initialScope: "public" });
+	assert.equal(findByClass(page, "feedpage").tagName, "MAIN");
 	const composer = findByClass(page, "feed-composer");
 	const textarea = composer.querySelector("textarea");
 	const postButton = findByClass(composer, "feed-composer-button");

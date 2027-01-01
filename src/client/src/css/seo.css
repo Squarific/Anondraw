@@ -364,6 +364,116 @@
 	margin: 0 0 0.6rem;
 }
 
+.post-page-container {
+	min-height: 100%;
+	background: #f7f9fb;
+	color: #1f2a35;
+}
+
+.post-main {
+	padding-top: 1rem;
+}
+
+.post-article {
+	max-width: 56rem;
+	margin: 0 auto;
+	padding: clamp(1.1rem, 3vw, 2rem);
+	border: 1px solid #dce4eb;
+	border-radius: 1rem;
+	background: #ffffff;
+	box-shadow: 0 0.6rem 1.6rem rgba(31, 42, 53, 0.08);
+}
+
+.post-header h1 {
+	margin: 0.9rem 0 0.5rem;
+	color: #1f2a35;
+	font-size: clamp(1.6rem, 3.6vw, 2.4rem);
+	letter-spacing: -0.02em;
+}
+
+.post-meta,
+.post-counts {
+	margin: 0.35rem 0;
+	color: #526475;
+	font-size: 0.95rem;
+}
+
+.post-meta a {
+	color: #2f4e6b;
+	font-weight: 600;
+}
+
+.post-caption {
+	margin-top: 1rem;
+	color: #36495b;
+	line-height: 1.65;
+}
+
+.post-caption p {
+	margin: 0 0 0.7rem;
+}
+
+.post-image {
+	margin: 1.25rem auto;
+	text-align: center;
+}
+
+.post-image img {
+	display: block;
+	max-width: 100%;
+	max-height: 75vh;
+	margin: 0 auto;
+	border-radius: 0.75rem;
+	background: #edf2f6;
+}
+
+.post-actions {
+	margin-top: 1.25rem;
+}
+
+.post-related {
+	margin-top: 1.6rem;
+	padding-top: 1.2rem;
+	border-top: 1px solid #dce4eb;
+}
+
+.post-related h2 {
+	margin: 0 0 0.5rem;
+	color: #1f2a35;
+	font-size: 1.2rem;
+}
+
+.post-related p {
+	margin: 0 0 0.75rem;
+	color: #526475;
+	line-height: 1.55;
+}
+
+.post-related ul {
+	margin: 0;
+	padding-left: 1.25rem;
+	line-height: 1.7;
+}
+
+.post-related a {
+	color: #2f4e6b;
+}
+
+.post-status {
+	max-width: 56rem;
+	margin: 1rem auto;
+	padding: 1.5rem;
+	color: #36495b;
+}
+
+.post-status.error {
+	color: #8a2f2f;
+}
+
+.feed-post-actions a.feed-action {
+	text-decoration: none;
+}
+
 @media (max-width: 640px) {
 	.seo-main,
 	.seo-page-topbar,

@@ -510,12 +510,28 @@ and `last_username` for the real-time server. Feed post/comment bodies are sent 
 request body for create/edit operations; the server
 enforces the length limits in `playerserver.js`.
 
+### Artwork posts and moderation
+
+`GET /getpost?id=<id>` publicly returns a non-deleted feed post
+(`imageposts` with `posttype='story'`) joined with the author's username and
+like/comment counts. `imageposts.nsfw` and `imageposts.search_indexable`
+(default 0/1) flag artwork pages for search/safe-search handling; admins can
+update them with `GET /setpostvisibility?uKey=...&postid=...&nsfw=0|1&search_indexable=0|1`.
+Deleted posts (`deleted_at`) and flagged posts remain visible only through the
+normal feed rules, while public `/post/:id` and sitemap pages exclude deleted
+posts and respect the search/moderation flags.
+
 ### Public SEO pages and sitemaps
 
 The public nginx site proxies `/profile/:id`, `/sitemap.xml`,
 `/sitemap-pages.xml` and `/sitemap-profiles-N.xml` to the player server's
 `/seo/*` handlers. These are public, unauthenticated GET endpoints:
 
+- `GET /seo/post/:id` returns the public artwork page HTML with post-specific
+  title, description, canonical, Open Graph/Twitter metadata, `VisualArtwork`
+  or `SocialMediaPosting` JSON-LD, image/caption fallback content and share
+  links. Deleted/unknown posts return `404`; `nsfw` or `search_indexable=0`
+  posts return `200` with `noindex, nofollow` and a generic OG image.
 - `GET /seo/profile/:id` returns an HTML shell with profile-specific title,
   description, canonical, Open Graph/Twitter metadata, `ProfilePage` JSON-LD
   and fallback profile content. It reads the built client `index.html` template
@@ -526,6 +542,8 @@ The public nginx site proxies `/profile/:id`, `/sitemap.xml`,
   profile sitemap chunks of 5000 profiles (`sitemap-profiles-1.xml`, ...).
 - `GET /seo/sitemap-pages.xml` lists the public static routes.
 - `GET /seo/sitemap-profiles-N.xml` lists public profiles with usernames.
+- `GET /seo/sitemap-posts-N.xml` lists indexable, non-NSFW public posts with
+  image-sitemap entries for their artwork.
 
 Profile lookups use `PlayerDatabase.getProfileData(id, null, ...)`; sitemap
 queries use `countPublicProfiles` and `getPublicProfilesForSitemap`. The

@@ -42,7 +42,7 @@ fresh initialization copy is the one under this repository's `data/start/`.
 
 | Table | Key columns | Purpose / notes |
 | --- | --- | --- |
-| `imageposts` | `id` PK; indexes on `image`, `(userid, created)`, `created` | Feed posts and legacy profile/header upload rows. `posttype` separates `story` from `profile`/`header`; `deleted_at` is a soft-delete timestamp; `edited_at` marks edits. Deleted posts stay in MySQL for moderation. |
+| `imageposts` | `id` PK; indexes on `image`, `(userid, created)`, `created` | Feed posts and legacy profile/header upload rows. `posttype` separates `story` from `profile`/`header`; `deleted_at` is a soft-delete timestamp; `edited_at` marks edits. `nsfw` and `search_indexable` are moderation/search flags for public artwork pages; deleted/NSFW/non-indexable posts stay in MySQL for moderation but are excluded from search pages and sitemaps. |
 | `imagepost_revisions` | `id` PK; `(postid, id)` index | Full replaced post text per edit, including editor id and archive timestamp. |
 | `imagepost_likes` | PK `(postid, userid)`; `userid` index | One like per user/post and fast counts per post. |
 | `imagepost_comments` | `id` PK; `(postid, created)` and `userid` indexes | Comments; soft-deleted with `deleted_at` and edited with `edited_at`. Queries exclude deleted comments/posts for all viewers. |

@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: false
+
+      - name: Checkout submodules over HTTPS
+        run: |
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git submodule update --init --recursive
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26.15.1"
+
+      - name: Run unit tests
+        run: node --test tests/
+
+  browser-smoke:
+    name: Client build and browser smoke
+    runs-on: ubuntu-latest
+    needs: test
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: false
+
+      - name: Checkout submodules over HTTPS
+        run: |
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git submodule update --init --recursive
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26.15.1"
+
+      - name: Build client
+        working-directory: src/client
+        run: node .yarn/releases/yarn-4.19.0.cjs run build
+
+      - name: Serve built client
+        run: |
+          docker run -d --name anondraw-smoke \
+            -p 4300:80 \
+            -v "$PWD/docker/nginx.default.conf:/etc/nginx/conf.d/default.conf:ro" \
+            -v "$PWD/src/client/dist:/usr/share/nginx/html:ro" \
+            nginx:1.30.9-trixie
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4300/ >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs anondraw-smoke
+          exit 1
+
+      - name: Run browser smoke checks
+        run: node tests/browser-smoke.mjs
+        env:
+          ANONDRAW_BASE_URL: http://127.0.0.1:4300
+
+      - name: Stop smoke server
+        if: always()
+        run: docker rm -f anondraw-smoke || true
