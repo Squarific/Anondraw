@@ -3997,7 +3997,7 @@ button.drawtogether-player-button {
   max-width:min(66rem, calc(100vw - 2em));
 }
 .gui-window.ban-admin-window .content.ban-admin-content {
-  width:100%;
+  width:auto;
   min-width:0;
   max-width:none;
   max-height:min(78vh, 48rem);
