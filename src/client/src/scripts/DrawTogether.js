@@ -113,8 +113,10 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.clientUpdateCheckPending = false;
 	this.latestClientVersion = "";
 	this.clientUpdateWarningDismissedVersion = "";
+	this.minimumClientVersion = 0;
 	this.clientVersionWarning = null;
 	this.clientVersionWarningText = null;
+	this.clientVersionWarningDismiss = null;
 
 	this.editHistoryWindow = null;
 	this.editHistoryContainer = null;
@@ -272,7 +274,7 @@ DrawTogether.prototype.requirePremium = function requirePremium(featureName) {
 DrawTogether.prototype.BIG_BRUSH_MIN_REP = 5;
 DrawTogether.prototype.GRID_MIN_REP = 5;
 DrawTogether.prototype.ZOOMED_OUT_MIN_REP = 2;
-DrawTogether.prototype.CLIENT_VERSION = 14;
+DrawTogether.prototype.CLIENT_VERSION = 15;
 DrawTogether.prototype.CLIENT_UPDATE_CHECK_INTERVAL = 5 * 60 * 1000;
 DrawTogether.prototype.CLIENT_UPDATE_MIN_CHECK_INTERVAL = 5 * 60 * 1000;
 DrawTogether.prototype.ONBOARDING_STORAGE_KEY = "anondraw-onboarding-version";
@@ -1393,6 +1395,10 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 		if (path) self.recordRecentDrawing(id, path, Date.now());
 	});
 
+	this.network.on("minclientversion", function (version) {
+		self.setMinimumClientVersion(version);
+	});
+
 	this.network.on("pp", function (id, point) {
 		self.paint.addPathPoint(id, point);
 		if (self.paint.paths[id]) self.recordRecentDrawing(id, self.paint.paths[id], Date.now());
@@ -2107,8 +2113,7 @@ DrawTogether.prototype.getClientVersionInfo = function getClientVersionInfo() {
 		version: buildSettings.version ? String(buildSettings.version) : "",
 		commit: buildSettings.commit ? String(buildSettings.commit) : "",
 		builtAt: buildSettings.builtAt ? String(buildSettings.builtAt) : "",
-		clientVersion: this.CLIENT_VERSION,
-		capabilities: ["ppbatch"]
+		clientVersion: this.CLIENT_VERSION
 	};
 };
 
@@ -2149,15 +2154,35 @@ DrawTogether.prototype.checkForClientUpdate = function checkForClientUpdate() {
 		}.bind(this));
 };
 
+DrawTogether.prototype.setMinimumClientVersion = function setMinimumClientVersion(value) {
+	var minimum = (typeof value === "number" && isFinite(value)) ? Math.trunc(value) : parseInt(value, 10);
+	if (!isFinite(minimum) || minimum < 0) return;
+	this.minimumClientVersion = minimum;
+	this.evaluateClientVersion();
+};
+
+DrawTogether.prototype.isClientOutdated = function isClientOutdated() {
+	var minimum = (typeof this.minimumClientVersion === "number" && isFinite(this.minimumClientVersion)) ? this.minimumClientVersion : 0;
+	return minimum > 0 && (this.CLIENT_VERSION || 0) < minimum;
+};
+
 DrawTogether.prototype.evaluateClientVersion = function evaluateClientVersion() {
+	var outdated = this.isClientOutdated();
 	var current = this.getClientVersionInfo().version;
 	var latest = this.latestClientVersion;
-	if (!this.clientVersionWarning) return;
+	if (!this.clientVersionWarning) {
+		if (outdated || (current && latest && current !== latest)) this.createVersionWarning();
+		else return;
+	}
+	if (outdated) {
+		this.showVersionWarning(current, latest, true);
+		return;
+	}
 	if (!current || !latest || current === latest) {
 		this.clientVersionWarning.style.display = "none";
 		return;
 	}
-	this.showVersionWarning(current, latest);
+	this.showVersionWarning(current, latest, false);
 };
 
 DrawTogether.prototype.setupPrivateMessageWarning = function setupPrivateMessageWarning () {
@@ -2282,11 +2307,26 @@ DrawTogether.prototype.createVersionWarning = function createVersionWarning() {
 
 	this.clientVersionWarning = warning;
 	this.clientVersionWarningText = text;
+	this.clientVersionWarningDismiss = dismissButton;
 };
 
-DrawTogether.prototype.showVersionWarning = function showVersionWarning(current, latest) {
+DrawTogether.prototype.showVersionWarning = function showVersionWarning(current, latest, outdated) {
 	if (!this.clientVersionWarning) this.createVersionWarning();
 	if (!this.clientVersionWarning) return;
+	if (outdated) {
+		if (this.clientVersionWarningText) {
+			this.clientVersionWarningText.textContent = "Your client is outdated. Refresh the page to continue drawing.";
+		}
+		if (this.clientVersionWarningDismiss) this.clientVersionWarningDismiss.style.display = "none";
+		this.clientVersionWarning.title = "Minimum client version required: " + this.minimumClientVersion +
+			(current ? " · Your version: " + current : "");
+		this.clientVersionWarning.style.display = "flex";
+		return;
+	}
+	if (this.clientVersionWarningText) {
+		this.clientVersionWarningText.textContent = "A newer version of Anondraw is available. Refreshing the page is recommended.";
+	}
+	if (this.clientVersionWarningDismiss) this.clientVersionWarningDismiss.style.display = "";
 	if (this.clientUpdateWarningDismissedVersion === latest) return;
 	this.clientVersionWarning.title = "Your version: " + current + " · Latest version: " + latest;
 	this.clientVersionWarning.style.display = "flex";

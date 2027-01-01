@@ -39,7 +39,7 @@ function loadDrawTogether() {
 	};
 }
 
-test("client capability metadata advertises ppbatching", function () {
+test("client feature version and minimum-version outdated checks", function () {
 	const { DrawTogether } = loadDrawTogether();
 	const dt = Object.create(DrawTogether.prototype);
 	dt.settings = {
@@ -49,15 +49,26 @@ test("client capability metadata advertises ppbatching", function () {
 			builtAt: "2026-12-31T00:00:00.000Z"
 		}
 	};
-	dt.CLIENT_VERSION = 14;
+	dt.CLIENT_VERSION = 15;
 	const info = dt.getClientVersionInfo();
 	assert.deepEqual(plain(info), {
 		version: "abc123-xyz",
 		commit: "abc123",
 		builtAt: "2026-12-31T00:00:00.000Z",
-		clientVersion: 14,
-		capabilities: ["ppbatch"]
+		clientVersion: 15
 	});
+
+	dt.minimumClientVersion = 0;
+	assert.equal(dt.isClientOutdated(), false);
+	dt.minimumClientVersion = 15;
+	assert.equal(dt.isClientOutdated(), false);
+	dt.minimumClientVersion = 16;
+	assert.equal(dt.isClientOutdated(), true);
+	let evaluateCalls = 0;
+	dt.evaluateClientVersion = function () { evaluateCalls++; };
+	dt.setMinimumClientVersion("17");
+	assert.equal(dt.minimumClientVersion, 17);
+	assert.equal(evaluateCalls, 1);
 });
 
 test("client version normalization and formatting handles valid and missing data", function () {

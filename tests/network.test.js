@@ -122,32 +122,9 @@ test("isInSpawnRegion caches spawn boxes for objects inside spawn areas", functi
 	assert.equal(stats.polygons, polygonsAfterFirst, "spawn boxes should be reused");
 });
 
-test("normalizeCapabilities keeps only supported unique capabilities", function () {
-	const { sandbox } = loadNetwork();
-	assert.deepEqual(Array.from(sandbox.normalizeCapabilities(null)), []);
-	assert.deepEqual(Array.from(sandbox.normalizeCapabilities(["ppbatch", "ppbatch", "unknown", 123])), ["ppbatch"]);
-	assert.deepEqual(Array.from(sandbox.normalizeCapabilities("ppbatch")), []);
-});
-
-test("pp room membership follows client capabilities", function () {
+test("server advertises its minimum required client version", function () {
 	const { Protocol } = loadNetwork();
-	const protocol = Object.create(Protocol.prototype);
-	const joined = [];
-	const left = [];
-	const socket = {
-		join: function (room) { joined.push(room); },
-		leave: function (room) { left.push(room); }
-	};
-
-	socket.ppBatchEnabled = false;
-	protocol.joinPpRoom(socket, "main");
-	assert.deepEqual(joined, ["main:pp"]);
-	socket.ppBatchEnabled = true;
-	protocol.refreshPpRoomMembership(socket, "main");
-	assert.deepEqual(left, ["main:ppb", "main:pp"]);
-	assert.deepEqual(joined, ["main:pp", "main:ppb"]);
-	protocol.leavePpRoom(socket, "main");
-	assert.deepEqual(left.slice(2), ["main:ppb", "main:pp"]);
+	assert.equal(Protocol.MIN_CLIENT_VERSION, 15);
 });
 
 test("queuePpBroadcast batches multiple senders and flushes one ppb event", function () {
@@ -174,78 +151,8 @@ test("queuePpBroadcast batches multiple senders and flushes one ppb event", func
 
 	assert.equal(protocol.ppBatchTimers.main, undefined);
 	assert.deepEqual(JSON.parse(JSON.stringify(emitted)), [
-		["main:ppb", "ppb", [["a", [[1, 2], [2, 3]]], ["b", [[4, 5]]]]]
+		["main", "ppb", [["a", [[1, 2], [2, 3]]], ["b", [[4, 5]]]]]
 	]);
-});
-
-test("broadcastPathPoint sends legacy pp only to legacy sockets and batches capable sockets", function () {
-	const { Protocol } = loadNetwork();
-	const protocol = Object.create(Protocol.prototype);
-	const legacyEmits = [];
-	const capableEmits = [];
-	const rooms = {
-		"main:pp": new Set(["legacy-sender", "legacy-recipient"]),
-		"main:ppb": new Set(["capable-sender", "capable-recipient"])
-	};
-	protocol.io = {
-		to: function (room) {
-			return {
-				emit: function () {
-					capableEmits.push(room);
-				}
-			};
-		},
-		sockets: {
-			adapter: { rooms: new Map(Object.keys(rooms).map(function (name) { return [name, rooms[name]]; })) }
-		}
-	};
-	const queued = [];
-	protocol.queuePpBroadcast = function (room, id, point) {
-		queued.push([room, id, point]);
-	};
-	protocol.ppBatches = {};
-	protocol.ppBatchTimers = {};
-
-	const legacySender = {
-		id: "legacy-sender",
-		ppBatchEnabled: false,
-		broadcast: {
-			to: function (room) {
-				return {
-					emit: function (event, id, point) {
-						legacyEmits.push([room, event, id, point]);
-					}
-				};
-			}
-		}
-	};
-	protocol.broadcastPathPoint(legacySender, "main", [1, 2]);
-	assert.deepEqual(legacyEmits, [["main:pp", "pp", "legacy-sender", [1, 2]]]);
-	assert.deepEqual(queued, [["main", "legacy-sender", [1, 2]]]);
-
-	const capableSender = {
-		id: "capable-sender",
-		ppBatchEnabled: true,
-		broadcast: {
-			to: function (room) {
-				return {
-					emit: function (event, id, point) {
-						legacyEmits.push([room, event, id, point]);
-					}
-				};
-			}
-		}
-	};
-	protocol.broadcastPathPoint(capableSender, "main", [3, 4]);
-	assert.deepEqual(legacyEmits, [
-		["main:pp", "pp", "legacy-sender", [1, 2]],
-		["main:pp", "pp", "capable-sender", [3, 4]]
-	]);
-	assert.deepEqual(queued, [
-		["main", "legacy-sender", [1, 2]],
-		["main", "capable-sender", [3, 4]]
-	]);
-	protocol.clearPpBatch("main");
 });
 
 test("isBrushInsideProtectedRegion fast-rejects far brushes without SAT allocations", function () {

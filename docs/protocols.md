@@ -239,17 +239,20 @@ Important connection flow:
    `socket.broadcast.to(room)`, so a client only receives broadcasts for its
    current room.
 
-Clients send `clientversion({version, commit, builtAt, clientVersion, capabilities})` on
+Clients send `clientversion({version, commit, builtAt, clientVersion})` on
 connect so other players in the room can inspect their build. The realtime
 server validates and truncates the fields, stores them on the socket, includes
 the sanitized object as `clientversion` in `playerlist` and `join` payloads, and
 broadcasts `playerlist` when it changes. Older clients that do not send it are
-listed with `clientversion: null`. The optional `capabilities` array currently
-supports `"ppbatch"`: capable clients join an internal `room + ":ppb"` subroom
-and receive live path points in batched `ppb` events, while legacy clients stay
-in a `room + ":pp"` fallback subroom and keep receiving individual `pp` events.
-The realtime server keeps both paths, so it can be deployed before the client
-build; until clients load the new build they continue using legacy `pp`.
+listed with `clientversion: null`.
+
+The realtime server also sends a dedicated `minclientversion` event with its
+minimum required numeric client feature version (`15` as of the path-batching
+release) on connect and after every `clientversion` message. New clients compare
+their own `CLIENT_VERSION` with that value and show a non-dismissible “Your
+client is outdated” refresh warning when they are below the minimum. This lets
+future server protocol changes raise the required version without relying on
+the client-side manifest update check.
 
 Event groups handled by `Network.js`:
 
@@ -261,9 +264,10 @@ Event groups handled by `Network.js`:
   (read-only current-room save status)
 - Drawing/live collaboration: `drawing`, `sp`, `pp`, `ep`, `layerid`,
   `addlayer`; the server emits `finalize` to the room. Live path points are
-  normally batched for capable clients into a server `ppb` event (about 33 ms
-  batches keyed by socket id); pending batches are flushed before `sp`/`ep`,
-  undo, room changes and disconnects, while legacy clients receive `pp`.
+  batched into server `ppb` events (about 33 ms batches keyed by socket id);
+  pending batches are flushed before `sp`/`ep`, undo, room changes and
+  disconnects. The server no longer sends legacy per-point `pp` broadcasts;
+  clients older than the minimum version should refresh when warned.
 - Chat/moderation: `chatmessage`, `chatanimation`, `getchathistory`, `upvote`,
   `kickban`, `setpermission`; the server emits `emote` and `setreputation`
 - Protected regions: `createprotectedregion`, `resetprotectedregions`,
