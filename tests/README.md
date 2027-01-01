@@ -98,6 +98,9 @@ checks:
 - `trust-pages.test.js`: privacy policy, terms of use and community rules
   metadata/copy, required disclosures, prerender outputs, footer links, routes
   and sitemap entries.
+- `client-assets.test.js`: self-hosted jQuery asset/build wiring, removal of
+  CDN references, third-party embed audit inventory and documentation/privacy
+  policy consistency.
 
 These unit tests complement, rather than replace, the local verification steps
 in `AGENTS.md` (`docker compose config`, client builds, and targeted runtime/API

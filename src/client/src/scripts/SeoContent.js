@@ -615,7 +615,7 @@ var SeoContent = {
 			}, {
 				heading: "Third-party services",
 				paragraphs: [
-					"The page loads Google Fonts, Google's jQuery CDN, an Idea Informer feedback widget and Google Ads conversion tracking. Discord widgets and OAuth linking may load when you open those features. Premium purchases are handled by PayPal or the payment provider shown at checkout; we do not receive or store your full card details. These providers receive standard request information such as your IP address and browser metadata under their own privacy policies."
+					"The page loads Google Fonts, an Idea Informer feedback widget and Google Ads conversion tracking. jQuery is self-hosted from this site instead of a third-party CDN. Discord widgets and OAuth linking may load when you open those features. Premium purchases are handled by PayPal or the payment provider shown at checkout; we do not receive or store your full card details. These providers receive standard request information such as your IP address and browser metadata under their own privacy policies."
 				]
 			}, {
 				heading: "Retention, security and your choices",

@@ -201,9 +201,19 @@ start().catch(function (err) {
 	process.exitCode = 1;
 });
 
+function copyVendorAssets() {
+	var vendorJquery = path.join(__dirname, "vendor", "jquery-3.7.1.min.js");
+	if (!fs.existsSync(vendorJquery)) {
+		throw new Error("Missing vendored jQuery asset: " + vendorJquery);
+	}
+	fs.mkdirSync(path.join(__dirname, "dist"), { recursive: true });
+	fs.copyFileSync(vendorJquery, path.join(__dirname, "dist", "jquery-3.7.1.min.js"));
+}
+
 async function build() {
 	lastBuild = Date.now();
 	if (building !== 0) return console.log("ALREADY BUILDING", building);
+	copyVendorAssets();
 	buildVendoredPaint();
 
 	console.log("=== Starting a build ===");
