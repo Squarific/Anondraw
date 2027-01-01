@@ -1122,6 +1122,101 @@
 	font-size: 0.86rem;
 }
 
+.admin-settings-content {
+	min-width: min(58rem, 94vw);
+}
+
+.admin-settings-rows {
+	margin-bottom: 0.6rem;
+}
+
+.admin-settings-row {
+	margin-bottom: 0.45rem;
+	padding: 0.5rem 0.65rem;
+	border: 1px solid #d9e3ee;
+	border-radius: 0.45rem;
+	background: #ffffff;
+}
+
+.admin-settings-label {
+	display: block;
+	color: #1f2a35;
+	font-size: 0.86rem;
+	font-weight: 600;
+}
+
+.admin-settings-description {
+	margin: 0.15rem 0 0.35rem;
+	color: #526475;
+	font-size: 0.78rem;
+}
+
+.admin-settings-input {
+	width: 7rem;
+	padding: 0.35rem 0.45rem;
+	border: 1px solid #c7d3dd;
+	border-radius: 0.35rem;
+	font: inherit;
+}
+
+.admin-settings-save-row,
+.admin-settings-account-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.admin-settings-reason,
+.admin-account-query,
+.admin-bypass-reason {
+	padding: 0.4rem 0.5rem;
+	border: 1px solid #c7d3dd;
+	border-radius: 0.35rem;
+	font: inherit;
+	font-size: 0.85rem;
+}
+
+.admin-settings-reason {
+	flex: 1 1 16rem;
+}
+
+.admin-account-query {
+	flex: 1 1 11rem;
+}
+
+.admin-bypass-reason {
+	flex: 1 1 14rem;
+}
+
+.admin-account-result {
+	margin-top: 0.55rem;
+}
+
+.admin-account-card {
+	display: flex;
+	flex-direction: column;
+	gap: 0.35rem;
+	padding: 0.55rem 0.65rem;
+	border: 1px solid #c7d3dd;
+	border-radius: 0.5rem;
+	background: #ffffff;
+}
+
+.admin-account-details {
+	color: #526475;
+	font-size: 0.84rem;
+}
+
+.admin-account-choice {
+	margin-bottom: 0.35rem;
+}
+
+.admin-audit-table td {
+	font-size: 0.78rem;
+	overflow-wrap: anywhere;
+}
+
 @media (max-width: 640px) {
 	.observability-grid {
 		grid-template-columns: 1fr;

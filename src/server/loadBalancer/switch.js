@@ -19,13 +19,9 @@ var Servers = require("./scripts/Servers.js");
 var UpdatePayload = require("./scripts/UpdatePayload.js");
 var RateLimiter = require("./scripts/RateLimiter.js");
 var PlayerEntitlements = require("./scripts/PlayerEntitlements.js");
+var RuntimeSettingsClient = require("../../common/runtimeSettingsClient.js");
 var servers = new Servers(JOIN_CODE);
 var MAX_UPDATE_BODY_BYTES = 1024 * 1024;
-
-// Soft capacity limit for public room placement; premium accounts may fill up
-// to the hard limit and server-flagged capacityBypass accounts are unlimited.
-var MAX_USERS_PER_ROOM = 25;
-var MAX_USERS_PER_ROOM_HARD = 40;
 
 var playerConfig = (config.service && config.service.player) || {};
 var playerEntitlements = new PlayerEntitlements({
@@ -35,6 +31,15 @@ var playerEntitlements = new PlayerEntitlements({
 	request: https && typeof https.request === "function" ? https.request.bind(https) : undefined,
 	now: function () { return Date.now(); }
 });
+var runtimeSettings = new RuntimeSettingsClient({
+	host: playerConfig.host,
+	port: playerConfig.port,
+	key: playerConfig.password && playerConfig.password.kickban,
+	rejectUnauthorized: config.insecure,
+	refreshIntervalMs: 15000,
+	retryIntervalMs: 3000
+});
+runtimeSettings.start();
 
 var ROOMS_CACHE_MS = 1000;
 var roomsCache = { at: 0, body: null };
@@ -115,11 +120,13 @@ function unavailable (res, message) {
 }
 
 function entitlementUnavailable (res) {
+	var retryAfterMs = runtimeSettings.get().entitlementUnavailableRetryAfterMs;
+	var retryAfterSeconds = Math.max(1, Math.ceil(retryAfterMs / 1000));
 	sendJson(res, 503, errorPayload(
 		"entitlement_unavailable",
 		"Could not verify account capacity. Please try again.",
-		{ retryAfterMs: 2000 }
-	), { "Retry-After": "2" });
+		{ retryAfterMs: retryAfterMs }
+	), { "Retry-After": String(retryAfterSeconds) });
 }
 
 // Tor ip adresses
@@ -203,8 +210,11 @@ var server = https.createServer(options, function (req, res) {
 
 		// Client-supplied capacity flags are intentionally ignored; only the
 		// player server's account lookup can lift the public limits.
+		var currentRuntimeSettings = runtimeSettings.get();
+		var softCap = currentRuntimeSettings.roomSoftCap;
+		var hardCap = currentRuntimeSettings.roomHardCap;
 		var roomUsers = server.rooms && typeof server.rooms[room] === "number" ? server.rooms[room] : 0;
-		if (roomUsers < MAX_USERS_PER_ROOM) {
+		if (roomUsers < softCap) {
 			placementMetrics.belowSoftAllowed++;
 			sendJson(res, 200, { server: server.url });
 			return;
@@ -228,7 +238,7 @@ var server = https.createServer(options, function (req, res) {
 				sendJson(res, 200, { server: server.url });
 				return;
 			}
-			if (entitlements && entitlements.premium && roomUsers < MAX_USERS_PER_ROOM_HARD) {
+			if (entitlements && entitlements.premium && roomUsers < hardCap) {
 				placementMetrics.premiumAllowed++;
 				sendJson(res, 200, { server: server.url });
 				return;
@@ -412,7 +422,8 @@ var server = https.createServer(options, function (req, res) {
 				placement: placementMetricsSnapshot(),
 				entitlements: playerEntitlements.getMetrics(),
 				handoff: handoffObservability.metrics || {},
-				recentEvents: handoffObservability.recentEvents || []
+				recentEvents: handoffObservability.recentEvents || [],
+				runtimeSettings: typeof runtimeSettings.getMetrics === "function" ? runtimeSettings.getMetrics() : {}
 			}
 		});
 		return;

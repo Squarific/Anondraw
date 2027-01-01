@@ -85,6 +85,7 @@ var SeoPages = require("./scripts/SeoPages.js");
 var Analytics = require("./scripts/Analytics.js");
 var Feedback = require("./scripts/Feedback.js");
 var AdminObservability = require("./scripts/AdminObservability.js");
+var AdminSettings = require("./scripts/AdminSettings.js");
 
 var playerDatabase = new PlayerDatabase(database);
 var messageDatabase = new MessageDatabase(database);
@@ -95,6 +96,7 @@ var adminObservability = new AdminObservability({
 	config: config,
 	getSessions: function () { return sessions.loggedInUsers; }
 });
+var adminSettings = new AdminSettings({ database: database });
 
 var feedbackGitHubConfig = (config.feedback && config.feedback.github) || {};
 var feedbackGitHubToken = process.env.ANONDRAW_FEEDBACK_GITHUB_TOKEN || feedbackGitHubConfig.token || "";
@@ -349,6 +351,7 @@ var appealLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 20 });
 var analyticsLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 60 });
 var feedbackLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 20 });
 var reportLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 30 });
+var adminSettingsLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 120 });
 var MAX_STORY_LENGTH = 4096;
 var MAX_COMMENT_LENGTH = 2000;
 var MAX_ROOM_CHAT_MESSAGE_LENGTH = 4096;
@@ -1192,6 +1195,132 @@ var server = https.createServer(options, function (req, res) {
 					return;
 				}
 				res.end(JSON.stringify({ error: null, snapshot: snapshot }));
+			});
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/getsettings") {
+		if (req.method !== "GET") {
+			res.statusCode = 405;
+			res.end(JSON.stringify({ error: "Method not allowed." }));
+			return;
+		}
+		if (!safeEqual(parsedUrl.query.key, kickbancode)) {
+			res.statusCode = 403;
+			res.end(JSON.stringify({ error: "Unauthorized settings request." }));
+			return;
+		}
+		res.setHeader("Cache-Control", "no-store");
+		adminSettings.getEffective(function (err, settings) {
+			if (err) {
+				res.statusCode = 500;
+				res.end(JSON.stringify({ error: err }));
+				return;
+			}
+			res.end(JSON.stringify({ error: null, settings: settings, generatedAt: Date.now() }));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/adminsettings") {
+		if (enforceRateLimit(req, res, adminSettingsLimiter, "Too many admin settings requests.")) return;
+		requireAdminUser(parsedUrl.query.uKey, res, function (adminUser) {
+			res.setHeader("Cache-Control", "no-store");
+			if (req.method === "GET") {
+				adminSettings.getAdminState(function (err, state) {
+					if (err) {
+						res.end(JSON.stringify({ error: err }));
+						return;
+					}
+					adminSettings.getAuditLog(20, function (auditErr, audit) {
+						res.end(JSON.stringify({
+							error: auditErr || null,
+							settings: state.settings,
+							audit: audit || []
+						}));
+					});
+				});
+				return;
+			}
+			if (req.method !== "POST") {
+				res.statusCode = 405;
+				res.end(JSON.stringify({ error: "Method not allowed." }));
+				return;
+			}
+			readJsonBody(req, res, MAX_SMALL_BODY, function (payload) {
+				adminSettings.updateSettings(payload.changes, adminUser, payload.reason, function (err, result) {
+					if (err) {
+						res.end(JSON.stringify({ error: err }));
+						return;
+					}
+					adminSettings.getAdminState(function (stateErr, state) {
+						if (stateErr) {
+							res.end(JSON.stringify({ error: stateErr }));
+							return;
+						}
+						adminSettings.getAuditLog(20, function (auditErr, audit) {
+							res.end(JSON.stringify({
+								error: auditErr || null,
+								changed: result.changed,
+								settings: state.settings,
+								audit: audit || []
+							}));
+						});
+					});
+				});
+			});
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/adminaccount") {
+		if (enforceRateLimit(req, res, adminSettingsLimiter, "Too many admin account requests.")) return;
+		requireAdminUser(parsedUrl.query.uKey, res, function () {
+			res.setHeader("Cache-Control", "no-store");
+			adminSettings.lookupAccount(parsedUrl.query.query || parsedUrl.query.id, function (err, accounts) {
+				if (err) {
+					res.end(JSON.stringify({ error: err }));
+					return;
+				}
+				res.end(JSON.stringify({ error: null, accounts: accounts }));
+			});
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/admincapacitybypass") {
+		if (enforceRateLimit(req, res, adminSettingsLimiter, "Too many capacity bypass requests.")) return;
+		requireAdminUser(parsedUrl.query.uKey, res, function (adminUser) {
+			res.setHeader("Cache-Control", "no-store");
+			if (req.method !== "POST") {
+				res.statusCode = 405;
+				res.end(JSON.stringify({ error: "Method not allowed." }));
+				return;
+			}
+			readJsonBody(req, res, MAX_SMALL_BODY, function (payload) {
+				adminSettings.setCapacityBypass(payload.userid, payload.enabled, adminUser, payload.reason, function (err, result) {
+					if (err) {
+						res.end(JSON.stringify({ error: err }));
+						return;
+					}
+					res.end(JSON.stringify({ error: null, result: result }));
+				});
+			});
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/adminaudit") {
+		if (enforceRateLimit(req, res, adminSettingsLimiter, "Too many admin audit requests.")) return;
+		requireAdminUser(parsedUrl.query.uKey, res, function () {
+			res.setHeader("Cache-Control", "no-store");
+			adminSettings.getAuditLog(parsedUrl.query.limit, function (err, audit) {
+				if (err) {
+					res.end(JSON.stringify({ error: err }));
+					return;
+				}
+				res.end(JSON.stringify({ error: null, audit: audit || [] }));
 			});
 		});
 		return;

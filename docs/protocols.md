@@ -63,8 +63,9 @@ Notes on load-balancer behavior:
   (`/register`, `/update`, `/isourroom`, `/status`, `/closeroom`) are isolated
   from public rate limits; `/update` keeps its legacy response bodies but
   requires the join key.
-- Room placement enforces a soft cap of 25 users and a hard cap of 40 users for
-  regular accounts uniformly across all room types (`main`, `member_*`,
+- Room placement enforces a soft cap of 25 users and a hard cap of 40 users by
+  default (runtime-editable through admin settings) for regular accounts
+  uniformly across all room types (`main`, `member_*`,
   `user_*`, `private_*`, `game_*` and `private_game_*`), ignoring
   client-supplied `maxoverride`/`specificoverride` and other capacity flags.
   When a room is at or above 25 users and the request includes a `uKey`, the
@@ -136,7 +137,8 @@ without network filtering.
 
 ### Adaptive overload protection
 
-The real-time server protects its event loop and memory without restarting:
+The real-time server protects its event loop and memory without restarting
+(thresholds/limits are runtime-editable through admin settings; defaults below):
 - Enter load-shedding mode when two consecutive 1-second event-loop lag samples
   are at least 150 ms, or when process RSS exceeds 1024 MB.
 - While overloaded, new room joins are accepted only while the room has fewer
@@ -715,6 +717,35 @@ returned; status passwords, draw codes, session keys, emails and other secrets
 are never included. Individual unreachable services are reported as degraded
 inside the snapshot instead of failing the whole response. The client exposes
 this through the admin account window's **Server status** button.
+
+### Admin runtime settings and audit
+
+Allowlisted runtime settings are stored in `admin_settings` (overrides of the
+validated defaults in `src/common/runtimeSettings.js`) and every privileged
+change is appended to `admin_audit_log` with actor, action, target, old/new
+values, reason and timestamp. Initial tunables are room soft/hard caps, the
+overloaded room limit, overload lag/memory/cooldown thresholds, and the
+server-busy, room-unavailable and entitlement-unavailable retry delays.
+Updates are validated server-side (integer ranges plus soft cap <= hard cap and
+overload limit <= hard cap).
+
+| Endpoint | Parameters | Response / effect |
+| --- | --- | --- |
+| `GET /getsettings` | `key=<kickbancode>` | Internal read-only settings feed for the load balancer and realtime servers. Returns `{error, settings, generatedAt}` with only allowlisted settings; wrong/missing key returns HTTP 403. |
+| `GET /adminsettings` | `uKey` (admin) | Returns `{error, settings:[{key,label,description,defaultValue,min,max,value,source,updatedAt,updatedBy,updatedByName}], audit}`. |
+| `POST /adminsettings` | `uKey` (admin), JSON body `{changes:{key:value,...},reason}` | Validates and saves setting overrides in a transaction, writes `setting.update` audit rows, and returns `{error,changed,settings,audit}`. |
+| `GET /adminaccount` | `uKey` (admin), `query` (account id or exact username) | Returns `{error, accounts:[{id,username,role,premium,capacityBypass}]}` without exposing email, session keys or credentials. |
+| `POST /admincapacitybypass` | `uKey` (admin), JSON body `{userid,enabled,reason}` | Grants/revokes `users.capacityBypass` in a transaction, writes `capacity_bypass.grant`/`capacity_bypass.revoke` audit rows, and returns `{error,result:{changed,account}}`. |
+| `GET /adminaudit` | `uKey` (admin), optional `limit` (1-100, default 30) | Returns `{error,audit}` newest-first with actor names, target, old/new values and reasons. |
+
+Admin settings endpoints are admin-role authenticated and rate-limited per IP
+(120 requests/minute). The load balancer and realtime servers poll
+`/getsettings` every 15 seconds (retrying every 3 seconds on failure), apply
+values without restarting, and keep their last known values or validated
+defaults if the player server is unavailable. Capacity-bypass entitlement
+changes obey the existing short load-balancer entitlement cache (up to 15
+seconds for valid sessions). The client **Admin settings** window exposes the
+settings form, account lookup, bypass grant/revoke controls and recent audit.
 
 ### Public feedback
 

@@ -47,6 +47,11 @@ var IMAGE_CACHE_KEYS = [
 	"bytes", "entries", "maxBytes", "maxEntryBytes", "hits", "misses",
 	"evictions", "invalidations"
 ];
+var RUNTIME_SETTING_KEYS = [
+	"roomSoftCap", "roomHardCap", "overloadRoomLimit", "overloadLagThresholdMs",
+	"overloadMemoryLimitMb", "overloadCooldownMs", "serverBusyRetryAfterMs",
+	"roomUnavailableRetryAfterMs", "entitlementUnavailableRetryAfterMs"
+];
 
 function finiteNumber(value, fallback) {
 	if (value === undefined || value === null || value === "") return fallback;
@@ -119,6 +124,21 @@ function sanitizeRecentEvents(events) {
 	return result;
 }
 
+function sanitizeRuntimeSettingsMetrics(raw) {
+	var source = raw && typeof raw === "object" ? raw : {};
+	return {
+		loaded: booleanValue(source.loaded),
+		lastSuccessAt: Math.max(0, finiteNumber(source.lastSuccessAt, 0)),
+		lastError: textValue(source.lastError, 160),
+		fetchCount: Math.max(0, finiteNumber(source.fetchCount, 0)),
+		successCount: Math.max(0, finiteNumber(source.successCount, 0)),
+		failureCount: Math.max(0, finiteNumber(source.failureCount, 0)),
+		refreshIntervalMs: Math.max(0, finiteNumber(source.refreshIntervalMs, 0)),
+		retryIntervalMs: Math.max(0, finiteNumber(source.retryIntervalMs, 0)),
+		settings: pickNumbers(source.settings, RUNTIME_SETTING_KEYS)
+	};
+}
+
 function sanitizeLoadBalancerStatus(raw, now) {
 	var source = raw && typeof raw === "object" ? raw : {};
 	var rawMetrics = source.metrics && typeof source.metrics === "object" ? source.metrics : {};
@@ -149,7 +169,8 @@ function sanitizeLoadBalancerStatus(raw, now) {
 		metrics: {
 			placement: pickNumbers(rawMetrics.placement, PLACEMENT_KEYS),
 			entitlements: pickNumbers(rawMetrics.entitlements, ENTITLEMENT_CACHE_KEYS),
-			handoff: pickNumbers(rawMetrics.handoff, HANDOFF_KEYS)
+			handoff: pickNumbers(rawMetrics.handoff, HANDOFF_KEYS),
+			runtimeSettings: sanitizeRuntimeSettingsMetrics(rawMetrics.runtimeSettings)
 		},
 		recentEvents: sanitizeRecentEvents(rawMetrics.recentEvents)
 	};
@@ -170,6 +191,7 @@ function sanitizeRealtimeMetrics(raw) {
 	result.overload.reason = textValue(overload.reason, 60);
 	result.eventLoopLagMs = pickNumbers(metrics.eventLoopLagMs, REALTIME_LAG_KEYS);
 	result.memoryMB = pickNumbers(metrics.memoryMB, REALTIME_MEMORY_KEYS);
+	result.runtimeSettings = sanitizeRuntimeSettingsMetrics(metrics.runtimeSettings);
 	return result;
 }
 
@@ -494,6 +516,7 @@ AdminObservability.prototype.getSnapshot = function getSnapshot(callback) {
 
 AdminObservability.sanitizeLoadBalancerStatus = sanitizeLoadBalancerStatus;
 AdminObservability.sanitizeRealtimeMetrics = sanitizeRealtimeMetrics;
+AdminObservability.sanitizeRuntimeSettingsMetrics = sanitizeRuntimeSettingsMetrics;
 AdminObservability.sanitizeImageStatus = sanitizeImageStatus;
 AdminObservability.sanitizeRecentEvents = sanitizeRecentEvents;
 

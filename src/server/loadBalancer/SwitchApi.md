@@ -157,13 +157,22 @@ while one request is in flight and send the latest snapshot afterward.
   "timeoutMs"}, "handoff": {"rebalanceChecks", "rebalancesTriggered",
   "activeRoomsSkipped", "emptyRoomsRetargeted", "activeRoomKeeps",
   "closeRoomActiveSkips", "closeRoomRequests", "closeRoomSuccesses",
-  "closeRoomErrors"}, "recentEvents": [{"at", "type", "message"}]}}`.
+  "closeRoomErrors"}, "runtimeSettings": {"loaded", "lastSuccessAt",
+  "lastError", "fetchCount", "successCount", "failureCount",
+  "refreshIntervalMs", "retryIntervalMs", "settings": {"roomSoftCap",
+  "roomHardCap", "overloadRoomLimit", "overloadLagThresholdMs",
+  "overloadMemoryLimitMb", "overloadCooldownMs", "serverBusyRetryAfterMs",
+  "roomUnavailableRetryAfterMs", "entitlementUnavailableRetryAfterMs"}},
+  "recentEvents": [{"at", "type", "message"}]}}`.
   Operator-only internal status; the placement counters track `/getserver`
   outcomes, the entitlement counters track the bounded player-server cache, and
   the handoff counters/events track rebalancing and close-room outcomes. The
-  player server's admin-only `GET /adminobservability?uKey=...` aggregates this
-  with realtime, image-server and player health into a sanitized read-only
-  snapshot.
+  load balancer polls the player server's internal `GET /getsettings` feed
+  (same `kickbancode` shared secret as other internal calls) every 15 seconds
+  and falls back to last-known/default values if it is unavailable; capacity
+  caps and retry delays therefore take effect without restarting. The player
+  server's admin-only `GET /adminobservability?uKey=...` aggregates this with
+  realtime, image-server and player health into a sanitized read-only snapshot.
 - `GET /closeroom?room=ROOM&code=JOINKEY` -> sent by the load balancer to a
   real-time server to disconnect an idle duplicate room claim and clear its
   in-memory caches. Active rooms (reported player count > 0) are never moved,

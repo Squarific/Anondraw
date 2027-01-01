@@ -99,6 +99,25 @@ function loadSwitch() {
 			if (id === "./scripts/UpdatePayload.js") return UpdatePayload;
 			if (id === "./scripts/RateLimiter.js") return RateLimiter;
 			if (id === "./scripts/PlayerEntitlements.js") return PlayerEntitlements;
+			if (id === "../../common/runtimeSettingsClient.js") {
+				return function FakeRuntimeSettingsClient() {
+					this.get = function () {
+						return {
+							roomSoftCap: 25,
+							roomHardCap: 40,
+							overloadRoomLimit: 15,
+							overloadLagThresholdMs: 150,
+							overloadMemoryLimitMb: 1024,
+							overloadCooldownMs: 30000,
+							serverBusyRetryAfterMs: 5000,
+							roomUnavailableRetryAfterMs: 2000,
+							entitlementUnavailableRetryAfterMs: 2000
+						};
+					};
+					this.getMetrics = function () { return { loaded: false, settings: this.get() }; };
+					this.start = function () {};
+				};
+			}
 			if (id === "config") return fakeConfig;
 			if (id === "fs") return fakeFs;
 			if (id === "https") return fakeHttps;

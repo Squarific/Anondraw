@@ -40,8 +40,20 @@ var drawTogether = new DrawTogether(background);
 var createImgurClient = require("./scripts/Imgur.js").createImgurClient;
 var imgur = createImgurClient(config.service.realtime.imgur);
 
+var RuntimeSettingsClient = require("../../common/runtimeSettingsClient.js");
+var runtimeSettingsClient = new RuntimeSettingsClient({
+	host: config.service.player.host,
+	port: config.service.player.port,
+	key: config.service.player.password && config.service.player.password.kickban,
+	rejectUnauthorized: config.insecure,
+	refreshIntervalMs: 15000,
+	retryIntervalMs: 3000
+});
+runtimeSettingsClient.start();
+
 var Protocol = require("./scripts/Network.js");
 var protocol = new Protocol(io, drawTogether, imgur, players, register, saveAndShutdown);
+protocol.runtimeSettingsClient = runtimeSettingsClient;
 register.protocol = protocol;
 
 function roomSavedCallbackSync(rooms, attempts, err) {

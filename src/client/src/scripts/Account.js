@@ -307,6 +307,34 @@ Account.prototype.getAdminObservability = function getAdminObservability(callbac
 	}, this.parseData.bind(this, callback));
 };
 
+Account.prototype.getAdminSettings = function getAdminSettings(callback) {
+	this.request("/adminsettings", {
+		uKey: this.uKey
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.updateAdminSettings = function updateAdminSettings(changes, reason, callback) {
+	this.postJSON("/adminsettings?uKey=" + encodeURIComponent(this.uKey), {
+		changes: changes,
+		reason: reason
+	}, callback);
+};
+
+Account.prototype.lookupAdminAccount = function lookupAdminAccount(query, callback) {
+	this.request("/adminaccount", {
+		uKey: this.uKey,
+		query: query
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.adminSetCapacityBypass = function adminSetCapacityBypass(userid, enabled, reason, callback) {
+	this.postJSON("/admincapacitybypass?uKey=" + encodeURIComponent(this.uKey), {
+		userid: userid,
+		enabled: !!enabled,
+		reason: reason
+	}, callback);
+};
+
 Account.prototype.createPost = function createPost(story, callback) {
 	this.request("/createpost", {
 		uKey: this.uKey

@@ -9137,6 +9137,12 @@ DrawTogether.prototype.createAccountWindow = function createAccountWindow() {
 					this.closeAccountWindow();
 					this.openObservabilityWindow();
 				}.bind(this));
+
+				var adminSettingsButton = formContainer.appendChild(this.createDialogActionButton("Admin settings", "drawtogether-button"));
+				adminSettingsButton.addEventListener("click", function () {
+					this.closeAccountWindow();
+					this.openAdminSettingsWindow();
+				}.bind(this));
 			}
 
 			var logoutButton = formContainer.appendChild(this.createDialogActionButton("Logout", "drawtogether-button drawtogether-logout-button"));
@@ -10373,7 +10379,9 @@ DrawTogether.prototype.openObservabilityWindow = function openObservabilityWindo
 			["Entitlement cache misses", data.metrics.entitlements.cacheMisses],
 			["Entitlement upstream requests", data.metrics.entitlements.upstreamRequests],
 			["Entitlement upstream errors", data.metrics.entitlements.upstreamErrors],
-			["Entitlement cache entries", data.metrics.entitlements.cacheEntries]
+			["Entitlement cache entries", data.metrics.entitlements.cacheEntries],
+			["Runtime settings loaded", data.metrics.runtimeSettings.loaded],
+			["Runtime room caps (soft/hard)", data.metrics.runtimeSettings.settings.roomSoftCap + " / " + data.metrics.runtimeSettings.settings.roomHardCap]
 		]);
 
 		var handoffSection = section.appendChild(document.createElement("div"));
@@ -10449,6 +10457,7 @@ DrawTogether.prototype.openObservabilityWindow = function openObservabilityWindo
 				var entitlements = metrics.entitlements || {};
 				var cleanup = metrics.roomCleanup || {};
 				var roomProtection = metrics.roomProtection || {};
+				var appliedSettings = metrics.runtimeSettings || {};
 				createStats(card, [
 					["Active sockets", metrics.activeSockets],
 					["Active rooms", metrics.activeRooms],
@@ -10475,6 +10484,7 @@ DrawTogether.prototype.openObservabilityWindow = function openObservabilityWindo
 					["Protected-region retries", roomProtection.retries],
 					["Pending protected-region retries", roomProtection.pendingRetries],
 					["Room cleanup errors", cleanup.errors],
+					["Runtime settings loaded", appliedSettings.loaded],
 					["Connections total", metrics.connectionsTotal],
 					["Disconnections total", metrics.disconnectionsTotal]
 				]);
@@ -10560,6 +10570,313 @@ DrawTogether.prototype.openObservabilityWindow = function openObservabilityWindo
 	}
 
 	refreshButton.addEventListener("click", load);
+	load();
+};
+
+DrawTogether.prototype.openAdminSettingsWindow = function openAdminSettingsWindow() {
+	var self = this;
+	if (!this.account.isAdmin()) {
+		this.warnUser("Admin only.");
+		return;
+	}
+
+	var existing = this.gui.container.querySelector(".admin-settings-window");
+	if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+	var windowDom = this.gui.createWindow({ title: "Admin settings" });
+	windowDom.classList.add("admin-settings-window");
+	var content = windowDom.appendChild(document.createElement("div"));
+	content.className = "content observability-content admin-settings-content";
+
+	var toolbar = content.appendChild(document.createElement("div"));
+	toolbar.className = "observability-toolbar";
+	var refreshButton = toolbar.appendChild(document.createElement("button"));
+	refreshButton.type = "button";
+	refreshButton.className = "drawtogether-button admin-settings-refresh";
+	refreshButton.textContent = "Refresh settings";
+	var updatedLabel = toolbar.appendChild(document.createElement("span"));
+	updatedLabel.className = "observability-updated";
+
+	var status = content.appendChild(document.createElement("div"));
+	status.className = "observability-status admin-settings-status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
+
+	var body = content.appendChild(document.createElement("div"));
+	body.className = "admin-settings-body";
+
+	var settingsSection = body.appendChild(document.createElement("section"));
+	settingsSection.className = "observability-section admin-settings-section";
+	var settingsHeading = settingsSection.appendChild(document.createElement("h3"));
+	settingsHeading.textContent = "Runtime settings";
+	var settingsNote = settingsSection.appendChild(document.createElement("p"));
+	settingsNote.className = "observability-empty";
+	settingsNote.textContent = "Changes apply to the load balancer and realtime servers within about 15 seconds without restarting them. Bypass changes may take up to 15 seconds to reach capacity caches.";
+	var settingsRows = settingsSection.appendChild(document.createElement("div"));
+	settingsRows.className = "admin-settings-rows";
+	var saveRow = settingsSection.appendChild(document.createElement("div"));
+	saveRow.className = "admin-settings-save-row";
+	var saveReason = saveRow.appendChild(document.createElement("input"));
+	saveReason.type = "text";
+	saveReason.maxLength = 500;
+	saveReason.placeholder = "Reason for settings change (required)";
+	saveReason.className = "admin-settings-reason";
+	saveReason.setAttribute("aria-label", "Reason for settings change");
+	var saveButton = saveRow.appendChild(document.createElement("button"));
+	saveButton.type = "button";
+	saveButton.className = "drawtogether-button admin-settings-save";
+	saveButton.textContent = "Save settings";
+
+	var accountSection = body.appendChild(document.createElement("section"));
+	accountSection.className = "observability-section admin-settings-section";
+	var accountHeading = accountSection.appendChild(document.createElement("h3"));
+	accountHeading.textContent = "Capacity bypass accounts";
+	var accountRow = accountSection.appendChild(document.createElement("div"));
+	accountRow.className = "admin-settings-account-row";
+	var accountQuery = accountRow.appendChild(document.createElement("input"));
+	accountQuery.type = "text";
+	accountQuery.maxLength = 128;
+	accountQuery.placeholder = "Account ID or exact username";
+	accountQuery.className = "admin-account-query";
+	accountQuery.setAttribute("aria-label", "Account ID or username");
+	var lookupButton = accountRow.appendChild(document.createElement("button"));
+	lookupButton.type = "button";
+	lookupButton.className = "drawtogether-button admin-account-lookup";
+	lookupButton.textContent = "Look up account";
+	var bypassReason = accountRow.appendChild(document.createElement("input"));
+	bypassReason.type = "text";
+	bypassReason.maxLength = 500;
+	bypassReason.placeholder = "Reason for bypass change (required)";
+	bypassReason.className = "admin-bypass-reason";
+	bypassReason.setAttribute("aria-label", "Reason for capacity bypass change");
+	var accountResult = accountSection.appendChild(document.createElement("div"));
+	accountResult.className = "admin-account-result";
+
+	var auditSection = body.appendChild(document.createElement("section"));
+	auditSection.className = "observability-section admin-settings-section";
+	var auditHeading = auditSection.appendChild(document.createElement("h3"));
+	auditHeading.textContent = "Recent admin audit";
+	var auditContainer = auditSection.appendChild(document.createElement("div"));
+	auditContainer.className = "admin-audit-container";
+
+	var currentInputs = {};
+
+	function setStatus(message, isError) {
+		status.textContent = message || "";
+		status.className = "observability-status admin-settings-status" + (isError ? " error" : "");
+	}
+
+	function formatDate(value) {
+		if (!value) return "-";
+		var date = new Date(value);
+		if (isNaN(date.getTime())) return "-";
+		return date.toISOString().replace("T", " ").slice(0, 19) + " UTC";
+	}
+
+	function renderSettings(settings) {
+		settingsRows.textContent = "";
+		currentInputs = {};
+		for (var k = 0; k < (settings || []).length; k++) {
+			(function (setting) {
+				var row = settingsRows.appendChild(document.createElement("div"));
+				row.className = "admin-settings-row";
+				var label = row.appendChild(document.createElement("label"));
+				label.className = "admin-settings-label";
+				label.textContent = setting.label + " (" + setting.key + ")";
+				var description = row.appendChild(document.createElement("div"));
+				description.className = "admin-settings-description";
+				description.textContent = setting.description + " Default: " + setting.defaultValue + ", range " + setting.min + "-" + setting.max + ". Source: " + setting.source + ".";
+				var input = row.appendChild(document.createElement("input"));
+				input.type = "number";
+				input.min = String(setting.min);
+				input.max = String(setting.max);
+				input.step = "1";
+				input.value = String(setting.value);
+				input.className = "admin-settings-input";
+				input.setAttribute("aria-label", setting.label);
+				currentInputs[setting.key] = { input: input, setting: setting };
+			})(settings[k]);
+		}
+	}
+
+	function renderAudit(audit) {
+		auditContainer.textContent = "";
+		if (!audit || !audit.length) {
+			var empty = auditContainer.appendChild(document.createElement("p"));
+			empty.className = "observability-empty";
+			empty.textContent = "No admin audit entries yet.";
+			return;
+		}
+		var table = auditContainer.appendChild(document.createElement("table"));
+		table.className = "observability-table admin-audit-table";
+		var head = table.appendChild(document.createElement("thead"));
+		var headRow = head.appendChild(document.createElement("tr"));
+		var headers = ["Time", "Admin", "Action", "Target", "Change", "Reason"];
+		for (var h = 0; h < headers.length; h++) {
+			var th = headRow.appendChild(document.createElement("th"));
+			th.textContent = headers[h];
+		}
+		var tbody = table.appendChild(document.createElement("tbody"));
+		for (var k = 0; k < audit.length; k++) {
+			var entry = audit[k];
+			var row = tbody.appendChild(document.createElement("tr"));
+			var values = [
+				formatDate(entry.createdAt),
+				entry.actorName + " (#" + entry.actorId + ")",
+				entry.action,
+				entry.targetType + ":" + (entry.targetId || "-"),
+				(entry.oldValue === null || entry.oldValue === undefined ? "-" : entry.oldValue) + " -> " + (entry.newValue === null || entry.newValue === undefined ? "-" : entry.newValue),
+				entry.reason || ""
+			];
+			for (var c = 0; c < values.length; c++) {
+				var cell = row.appendChild(document.createElement("td"));
+				cell.textContent = String(values[c]);
+			}
+		}
+	}
+
+	function renderAccount(account) {
+		accountResult.textContent = "";
+		if (!account) return;
+		var card = accountResult.appendChild(document.createElement("div"));
+		card.className = "admin-account-card";
+		var heading = card.appendChild(document.createElement("strong"));
+		heading.textContent = "#" + account.id + " " + account.username;
+		var details = card.appendChild(document.createElement("div"));
+		details.className = "admin-account-details";
+		details.textContent = "Role: " + account.role + " | Premium: " + (account.premium ? "yes" : "no") + " | Capacity bypass: " + (account.capacityBypass ? "enabled" : "disabled");
+		var button = card.appendChild(document.createElement("button"));
+		button.type = "button";
+		button.className = "drawtogether-button admin-bypass-action";
+		button.textContent = account.capacityBypass ? "Revoke capacity bypass" : "Grant capacity bypass";
+		button.addEventListener("click", function () {
+			var reason = bypassReason.value.trim();
+			if (!reason) {
+				setStatus("Enter a reason for the capacity bypass change.", true);
+				return;
+			}
+			button.disabled = true;
+			setStatus("Saving capacity bypass...", false);
+			self.account.adminSetCapacityBypass(account.id, !account.capacityBypass, reason, function (err, data) {
+				button.disabled = false;
+				if (err || !data || data.error) {
+					setStatus(err || (data && data.error) || "Could not update capacity bypass.", true);
+					return;
+				}
+				var updated = data.result && data.result.account ? data.result.account : account;
+				renderAccount(updated);
+				setStatus(data.result && data.result.changed ? "Capacity bypass updated for #" + updated.id + "." : "Capacity bypass was already in that state.", false);
+				bypassReason.value = "";
+				self.account.getAdminSettings(function (auditErr, stateData) {
+					if (!auditErr && stateData && !stateData.error) renderAudit(stateData.audit || []);
+				});
+			});
+		});
+		accountResult.appendChild(card);
+	}
+
+	function saveSettings() {
+		var changes = {};
+		var changeCount = 0;
+		for (var key in currentInputs) {
+			if (!Object.prototype.hasOwnProperty.call(currentInputs, key)) continue;
+			var entry = currentInputs[key];
+			var rawValue = entry.input.value.trim();
+			var parsedValue = Number(rawValue);
+			if (!rawValue || !isFinite(parsedValue) || Math.floor(parsedValue) !== parsedValue) {
+				setStatus("Enter a whole number for " + entry.setting.label + ".", true);
+				entry.input.focus();
+				return;
+			}
+			if (parsedValue !== Number(entry.setting.value)) {
+				changes[key] = parsedValue;
+				changeCount++;
+			}
+		}
+		if (!changeCount) {
+			setStatus("No setting values changed.", false);
+			return;
+		}
+		var reason = saveReason.value.trim();
+		if (!reason) {
+			setStatus("Enter a reason for the settings change.", true);
+			return;
+		}
+		saveButton.disabled = true;
+		setStatus("Saving runtime settings...", false);
+		self.account.updateAdminSettings(changes, reason, function (err, data) {
+			saveButton.disabled = false;
+			if (err || !data || data.error) {
+				setStatus(err || (data && data.error) || "Could not save runtime settings.", true);
+				return;
+			}
+			renderSettings(data.settings || []);
+			renderAudit(data.audit || []);
+			saveReason.value = "";
+			setStatus("Saved " + changeCount + " runtime setting(s). Services refresh within about 15 seconds.", false);
+		});
+	}
+
+	function lookupAccount() {
+		var query = accountQuery.value.trim();
+		if (!query) {
+			setStatus("Enter an account ID or username.", true);
+			return;
+		}
+		lookupButton.disabled = true;
+		setStatus("Looking up account...", false);
+		self.account.lookupAdminAccount(query, function (err, data) {
+			lookupButton.disabled = false;
+			if (err || !data || data.error) {
+				setStatus(err || (data && data.error) || "Could not look up account.", true);
+				return;
+			}
+			accountResult.textContent = "";
+			var accounts = data.accounts || [];
+			if (!accounts.length) {
+				setStatus("No matching account found.", true);
+				return;
+			}
+			setStatus("", false);
+			for (var k = 0; k < accounts.length; k++) {
+				if (accounts.length === 1) {
+					renderAccount(accounts[k]);
+				} else {
+					var row = accountResult.appendChild(document.createElement("div"));
+					row.className = "admin-account-choice";
+					var button = row.appendChild(document.createElement("button"));
+					button.type = "button";
+					button.className = "drawtogether-button";
+					button.textContent = "#" + accounts[k].id + " " + accounts[k].username;
+					button.addEventListener("click", renderAccount.bind(null, accounts[k]));
+					row.appendChild(button);
+				}
+			}
+		});
+	}
+
+	function load() {
+		setStatus("Loading admin settings...", false);
+		refreshButton.disabled = true;
+		self.account.getAdminSettings(function (err, data) {
+			refreshButton.disabled = false;
+			if (err || !data || data.error) {
+				setStatus(err || (data && data.error) || "Could not load admin settings.", true);
+				return;
+			}
+			renderSettings(data.settings || []);
+			renderAudit(data.audit || []);
+			updatedLabel.textContent = "Updated " + new Date().toISOString().slice(11, 19);
+			setStatus("", false);
+		});
+	}
+
+	refreshButton.addEventListener("click", load);
+	saveButton.addEventListener("click", saveSettings);
+	lookupButton.addEventListener("click", lookupAccount);
+	accountQuery.addEventListener("keydown", function (event) {
+		if (event.key === "Enter") lookupAccount();
+	});
 	load();
 };
 

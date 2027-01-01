@@ -8,6 +8,7 @@ const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "..");
 const networkPath = path.join(root, "src", "server", "realTime", "scripts", "Network.js");
+const runtimeSettingsModule = require("../src/common/runtimeSettings.js");
 
 function loadNetwork() {
 	const stats = { polygons: 0, circles: 0 };
@@ -87,6 +88,7 @@ function loadNetwork() {
 				};
 			}
 			if (id === "../../../common/spamGuard.js") return function SpamGuard() {};
+			if (id === "../../../common/runtimeSettings.js") return runtimeSettingsModule;
 			if (id === "rbush") {
 				const RBush = class RBush {
 					constructor() {
@@ -577,6 +579,14 @@ function createRealtimeJoinHarness(options) {
 	options = options || {};
 	const { Protocol } = loadNetwork();
 	const protocol = Object.create(Protocol.prototype);
+	if (options.runtimeSettings) {
+		const defaults = runtimeSettingsModule.toRuntime(runtimeSettingsModule.normalize({}));
+		const current = Object.assign({}, defaults, options.runtimeSettings);
+		protocol.runtimeSettingsClient = {
+			get: function () { return Object.assign({}, current); },
+			getMetrics: function () { return { loaded: true, settings: Object.assign({}, current) }; }
+		};
+	}
 	protocol.protectedRegions = {};
 	protocol.clickableAreas = {};
 	protocol.gameRooms = {};
@@ -905,6 +915,7 @@ test("realtime enforces capacity and capacityBypass consistently across all room
 test("realtime joins wait for protected regions and fail retryably without crashing", async function () {
 	const regionRequests = [];
 	const harness = createRealtimeJoinHarness({
+		runtimeSettings: { roomUnavailableRetryAfterMs: 1700 },
 		onProtectedRegions: function (args, callback) {
 			regionRequests.push({ room: args.room, callback: callback });
 		}
@@ -925,7 +936,7 @@ test("realtime joins wait for protected regions and fail retryably without crash
 	// cache a room without protected-region checks.
 	regionRequests[0].callback("connect ECONNREFUSED 127.0.0.1:4552");
 	assert.equal(joinResult.code, "server_unavailable");
-	assert.equal(joinResult.retryAfterMs, 2000);
+	assert.equal(joinResult.retryAfterMs, 1700);
 	assert.equal(socket.room, undefined);
 	assert.equal(harness.rooms.has("fresh"), false);
 	assert.equal(harness.protocol.metrics.protectedRegionLoads, 1);
@@ -970,6 +981,50 @@ test("realtime joins wait for protected regions and fail retryably without crash
 	assert.equal(malformedResult.code, "server_unavailable");
 	assert.equal(malformedSocket.room, undefined);
 	assert.equal(malformedHarness.protocol.metrics.protectedRegionFailures, 1);
+});
+
+test("realtime applies runtime capacity, overload and retry settings", function () {
+	const harness = createRealtimeJoinHarness({
+		roomCounts: { near: 49, full: 50 },
+		runtimeSettings: {
+			roomHardCap: 50,
+			overloadRoomLimit: 18,
+			overloadLagThresholdMs: 100,
+			overloadCooldownMs: 5000,
+			serverBusyRetryAfterMs: 3500
+		}
+	});
+	const protocol = harness.protocol;
+	assert.equal(protocol.getEffectiveMaxUsersInRoom(1000), 50);
+	const near = harness.connectSocket();
+	let nearResult = "pending";
+	near.handlers.changeroom("near", function (err) { nearResult = err === null ? "joined" : err; });
+	assert.equal(nearResult, "joined", "configured hard cap 50 allows 49 users");
+	const full = harness.connectSocket();
+	let fullResult = "pending";
+	full.handlers.changeroom("full", function (err) { fullResult = err === null ? "joined" : err; });
+	assert.equal(fullResult, "Too many users", "configured hard cap 50 rejects 50 users");
+
+	protocol.activateOverload("event_loop_lag", 1000);
+	assert.equal(protocol.getEffectiveMaxUsersInRoom(1500), 18);
+	const overloadMetrics = protocol.getRuntimeMetrics();
+	assert.equal(overloadMetrics.overload.normalRoomLimit, 50);
+	assert.equal(overloadMetrics.overload.lagThresholdMs, 100);
+	assert.equal(overloadMetrics.overload.cooldownMs, 5000);
+	assert.equal(overloadMetrics.runtimeSettings.loaded, true);
+
+	const overloadHarness = createRealtimeJoinHarness({
+		roomCounts: { crowded: 18 },
+		runtimeSettings: { overloadRoomLimit: 18, serverBusyRetryAfterMs: 3500 }
+	});
+	overloadHarness.protocol.activateOverload("event_loop_lag", Date.now());
+	const rejected = overloadHarness.connectSocket();
+	let rejectedResult = "pending";
+	rejected.handlers.changeroom("crowded", function (err) {
+		rejectedResult = err === null ? "joined" : err;
+	});
+	assert.equal(rejectedResult.code, "server_unavailable");
+	assert.equal(rejectedResult.retryAfterMs, 3500);
 });
 
 test("protected-region refresh failures keep old data and schedule bounded retries", async function () {

@@ -136,6 +136,10 @@ checks:
   load balancer, realtime, image and player status endpoints, secret/session
   redaction, degraded/partial-failure handling, service metrics, recent event
   sanitization and client/admin dashboard wiring.
+- `admin-settings.test.js`: runtime setting defaults/ranges/cross-field
+  validation, admin settings persistence and audit rows, capacity-bypass
+  account lookup/grant/revoke with audit, settings-client fetch/last-known
+  fallback/metrics, plus migration/schema/route/service/client/docs wiring.
 - `trust-pages.test.js`: privacy policy, terms of use and community rules
   metadata/copy, required disclosures, prerender outputs, footer links, routes
   and sitemap entries.
