@@ -169,6 +169,33 @@ test("queuePpBroadcast batches multiple senders and flushes one ppb event", func
 	assert.equal(protocol.metrics.ppBatchMaxEntries, 2);
 });
 
+test("overload mode lowers room limits and recovers after cooldown", function () {
+	const { Protocol } = loadNetwork();
+	const protocol = Object.create(Protocol.prototype);
+	protocol.metrics = { overloadActivations: 0, overloadRejectedJoins: 0 };
+	protocol.overload = { active: false, until: 0, reason: "", activations: 0, rejectedJoins: 0 };
+
+	const now = Date.now();
+	assert.equal(protocol.isOverloaded(now), false);
+	assert.equal(protocol.getEffectiveMaxUsersInRoom(now), 40);
+
+	protocol.activateOverload("event_loop_lag", now);
+	assert.equal(protocol.isOverloaded(now), true);
+	assert.equal(protocol.getEffectiveMaxUsersInRoom(now), 15);
+	assert.equal(protocol.overload.reason, "event_loop_lag");
+	assert.equal(protocol.metrics.overloadActivations, 1);
+
+	protocol.activateOverload("event_loop_lag", now + 1000);
+	assert.equal(protocol.metrics.overloadActivations, 1, "sustained overload should extend, not recount");
+
+	const runtime = protocol.getRuntimeMetrics();
+	assert.equal(runtime.overload.active, true);
+	assert.equal(runtime.overload.roomLimit, 15);
+
+	assert.equal(protocol.isOverloaded(now + 31000), false);
+	assert.equal(protocol.getEffectiveMaxUsersInRoom(now + 31000), 40);
+});
+
 test("getRuntimeMetrics reports connections, ppb queue and event-loop data", function () {
 	const { Protocol } = loadNetwork();
 	const protocol = Object.create(Protocol.prototype);

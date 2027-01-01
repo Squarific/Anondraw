@@ -94,8 +94,23 @@ The real-time HTTPS server also exposes an internal operator endpoint
 `GET /status?pass=<load-balancer status password>` on its Socket.IO port. It
 returns runtime metrics under `metrics`: active sockets/rooms, connection and
 disconnection totals, outdated-client counts, accepted path points, `ppb`
-batch/flush/pending statistics, idle room cleanup counts, event-loop lag, and
-heap/RSS memory. Do not expose this endpoint publicly without network filtering.
+batch/flush/pending statistics, idle room cleanup counts, load-shedding state,
+event-loop lag, and heap/RSS memory. Do not expose this endpoint publicly
+without network filtering.
+
+### Adaptive overload protection
+
+The real-time server protects its event loop and memory without restarting:
+- Enter load-shedding mode when two consecutive 1-second event-loop lag samples
+  are at least 150 ms, or when process RSS exceeds 1024 MB.
+- While overloaded, new room joins are accepted only while the room has fewer
+  than 15 connected users (down from 40). Existing clients remain connected.
+- Overload state stays active for a 30-second cooldown after the last trigger
+  and is extended while pressure continues.
+- Rejected joins receive a structured `server_unavailable` error with
+  `retryAfterMs: 5000`, which the client already handles with jittered retry
+  and a user-visible warning. Normal full rooms still return `Too many users`
+  so clients can try the next numbered room.
 
 ## 3. Real-time server -> player/account server
 

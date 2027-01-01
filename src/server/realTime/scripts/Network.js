@@ -408,6 +408,12 @@ var DRAWING_SESSION_GAP_MS = 30 * 1000;
 var DRAWING_ACTIVITY_REPORT_INTERVAL_MS = 15 * 1000;
 var PP_BATCH_INTERVAL_MS = 33;
 var MIN_CLIENT_VERSION = 15;
+var OVERLOAD_LAG_THRESHOLD_MS = 150;
+var OVERLOAD_LAG_CONSECUTIVE_SAMPLES = 2;
+var OVERLOAD_MEMORY_LIMIT_MB = 1024;
+var OVERLOAD_COOLDOWN_MS = 30 * 1000;
+var OVERLOAD_ROOM_LIMIT = 15;
+var SERVER_BUSY_RETRY_AFTER_MS = 5000;
 // Idle rooms keep their caches for a short grace period, then unsaved drawings
 // are flushed and room-scoped caches are released.
 var ROOM_IDLE_CLEANUP_MS = 60 * 1000;
@@ -494,10 +500,20 @@ function Protocol (io, drawtogether, imgur, players, register, saveAndShutdown) 
 		ppBatchMaxEntries: 0,
 		roomCleanups: 0,
 		roomCleanupErrors: 0,
+		overloadActivations: 0,
+		overloadRejectedJoins: 0,
 		eventLoopLagLastMs: 0,
 		eventLoopLagMaxMs: 0,
 		eventLoopLagTotalMs: 0,
-		eventLoopLagSamples: 0
+		eventLoopLagSamples: 0,
+		eventLoopLagHighSamples: 0
+	};
+	this.overload = {
+		active: false,
+		until: 0,
+		reason: "",
+		activations: 0,
+		rejectedJoins: 0
 	};
 	setInterval(this.inkTick.bind(this), 5 * 1000);
 	setInterval(this.clearLeftTick.bind(this, 180 * 1000));
@@ -517,9 +533,55 @@ Protocol.prototype.startEventLoopMonitor = function startEventLoopMonitor () {
 		if (lag > self.metrics.eventLoopLagMaxMs) self.metrics.eventLoopLagMaxMs = lag;
 		self.metrics.eventLoopLagTotalMs += lag;
 		self.metrics.eventLoopLagSamples++;
+		if (lag >= OVERLOAD_LAG_THRESHOLD_MS) {
+			self.metrics.eventLoopLagHighSamples++;
+			if (self.metrics.eventLoopLagHighSamples >= OVERLOAD_LAG_CONSECUTIVE_SAMPLES) {
+				self.activateOverload("event_loop_lag", now);
+			}
+		} else {
+			self.metrics.eventLoopLagHighSamples = 0;
+		}
+		if (typeof process !== "undefined" && typeof process.memoryUsage === "function") {
+			var rss = process.memoryUsage().rss;
+			if (rss > OVERLOAD_MEMORY_LIMIT_MB * 1024 * 1024) {
+				self.activateOverload("memory", now);
+			}
+		}
 	}, 1000);
 	if (timer && typeof timer.unref === "function") timer.unref();
 	this.eventLoopMonitor = timer;
+};
+
+Protocol.prototype.activateOverload = function activateOverload (reason, now) {
+	if (!this.overload) {
+		this.overload = { active: false, until: 0, reason: "", activations: 0, rejectedJoins: 0 };
+	}
+	now = (typeof now === "number" && isFinite(now)) ? now : Date.now();
+	var wasActive = this.overload.active && now < this.overload.until;
+	this.overload.active = true;
+	this.overload.until = now + OVERLOAD_COOLDOWN_MS;
+	this.overload.reason = reason || "load";
+	if (!wasActive) {
+		this.overload.activations++;
+		if (this.metrics) this.metrics.overloadActivations = (this.metrics.overloadActivations || 0) + 1;
+		console.log("[OVERLOAD] Entering load-shedding mode:", this.overload.reason, "roomLimit=" + OVERLOAD_ROOM_LIMIT);
+	}
+};
+
+Protocol.prototype.isOverloaded = function isOverloaded (now) {
+	if (!this.overload || !this.overload.active) return false;
+	now = (typeof now === "number" && isFinite(now)) ? now : Date.now();
+	if (now >= this.overload.until) {
+		this.overload.active = false;
+		this.overload.reason = "";
+		console.log("[OVERLOAD] Recovered; restoring normal room limits");
+		return false;
+	}
+	return true;
+};
+
+Protocol.prototype.getEffectiveMaxUsersInRoom = function getEffectiveMaxUsersInRoom (now) {
+	return this.isOverloaded(now) ? Math.min(MAX_USERS_IN_ROOM, OVERLOAD_ROOM_LIMIT) : MAX_USERS_IN_ROOM;
 };
 
 Protocol.prototype.getRuntimeMetrics = function getRuntimeMetrics () {
@@ -578,6 +640,18 @@ Protocol.prototype.getRuntimeMetrics = function getRuntimeMetrics () {
 		roomCleanup: {
 			unloaded: metrics.roomCleanups || 0,
 			errors: metrics.roomCleanupErrors || 0
+		},
+		overload: {
+			active: this.isOverloaded(),
+			reason: this.overload ? this.overload.reason : "",
+			until: this.overload && this.overload.until ? this.overload.until : 0,
+			activations: metrics.overloadActivations || 0,
+			rejectedJoins: metrics.overloadRejectedJoins || 0,
+			roomLimit: this.getEffectiveMaxUsersInRoom(),
+			normalRoomLimit: MAX_USERS_IN_ROOM,
+			lagThresholdMs: OVERLOAD_LAG_THRESHOLD_MS,
+			memoryLimitMB: OVERLOAD_MEMORY_LIMIT_MB,
+			cooldownMs: OVERLOAD_COOLDOWN_MS
 		},
 		eventLoopLagMs: {
 			last: metrics.eventLoopLagLastMs || 0,
@@ -2666,8 +2740,21 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 
-			if (protocol.getUserCount(room) >= MAX_USERS_IN_ROOM && socket.name.toLowerCase() !== "uberlord") {
-				callback("Too many users");
+			var roomUserCount = protocol.getUserCount(room);
+			var overloaded = protocol.isOverloaded();
+			var roomUserLimit = protocol.getEffectiveMaxUsersInRoom();
+			if (roomUserCount >= roomUserLimit && socket.name.toLowerCase() !== "uberlord") {
+				if (overloaded && roomUserLimit < MAX_USERS_IN_ROOM) {
+					protocol.metrics.overloadRejectedJoins = (protocol.metrics.overloadRejectedJoins || 0) + 1;
+					if (protocol.overload) protocol.overload.rejectedJoins = (protocol.overload.rejectedJoins || 0) + 1;
+					callback({
+						message: "The server is busy right now. Please try again shortly.",
+						code: "server_unavailable",
+						retryAfterMs: SERVER_BUSY_RETRY_AFTER_MS
+					});
+				} else {
+					callback("Too many users");
+				}
 				return;
 			}
 
