@@ -40,6 +40,9 @@ checks:
   caching, empty tiles, invalid request validation and ancestor invalidation.
 - `overview-map.test.js`: client overview tile positioning/layer/zoom
   visibility, pending retries, empty tiles and bundle/CSS/docs wiring.
+- `overview-backfill.test.js`: background overview pyramid backfill worker
+  option parsing, shard partitioning, resume/retry behavior and aggregated
+  `/overview-backfill-status` progress/ETA/stale-worker reporting.
 - `draw-together.test.js`: client version formatting, cursor text/dirty-rect
   tracking, cursor overlay clearing, and player-list update coalescing.
 - `recent-drawings.test.js`: recent-drawing bounds/clustering/store tracking,

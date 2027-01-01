@@ -522,6 +522,47 @@ function createOverviewTiles(options) {
 		}
 	}
 
+	async function waitForOccupancy(room, layerId) {
+		for (;;) {
+			var entry = getOccupancy(room, layerId);
+			if (entry) {
+				if (entry.promise) await entry.promise;
+				if (entry.status === "error") throw entry.error || new Error("Could not scan room chunks");
+				if (entry.status === "ready") return entry;
+			}
+			await new Promise(function (resolve) { setTimeout(resolve, 25); });
+		}
+	}
+
+	async function getOccupiedTiles(room, layerId, level) {
+		if (!isValidRoom(room) || !Number.isInteger(layerId) || layerId < 0 ||
+			!Number.isInteger(level) || level < 1 || level > maxLevel) {
+			return [];
+		}
+		var entry = await waitForOccupancy(room, layerId);
+		var tileSet = entry.sets && entry.sets[level];
+		if (!tileSet) return [];
+		var tiles = [];
+		for (var key of tileSet) {
+			var separator = key.indexOf(":");
+			if (separator === -1) continue;
+			tiles.push([parseInt(key.slice(0, separator), 10), parseInt(key.slice(separator + 1), 10)]);
+		}
+		return tiles;
+	}
+
+	async function buildTile(room, layerId, level, x, y) {
+		if (!isValidRoom(room) || !Number.isInteger(layerId) || layerId < 0 ||
+			!Number.isInteger(level) || level < 1 || level > maxLevel ||
+			!Number.isInteger(x) || !Number.isInteger(y)) {
+			return false;
+		}
+		var entry = await waitForOccupancy(room, layerId);
+		if (!isOccupied(entry, level, x, y)) return false;
+		await ensureTile(room, layerId, level, x, y);
+		return true;
+	}
+
 	function getStats() {
 		return {
 			occupancyEntries: occupancyCache.size,
@@ -538,6 +579,9 @@ function createOverviewTiles(options) {
 		requestTile: requestTile,
 		invalidateBaseChunks: invalidateBaseChunks,
 		noteBaseChunks: noteBaseChunks,
+		getOccupiedTiles: getOccupiedTiles,
+		buildTile: buildTile,
+		getOverviewPath: overviewPath,
 		getStats: getStats,
 		MAX_LEVEL: maxLevel,
 		TILE_SIZE: tileSize

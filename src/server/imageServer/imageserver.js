@@ -3,6 +3,8 @@ const environment = require("./environment.js")
 const config = require(environment.config);
 
 var https = require("https");
+var os = require("os");
+var path = require("path");
 var drawcode = config.service.image.password.draw;
 
 var Canvas = require("canvas");
@@ -24,8 +26,10 @@ var options = {
 var currentlyDrawing = Object.create(null);
 var ChunkFile = require("./scripts/ChunkFile.js");
 var OverviewTiles = require("./scripts/OverviewTiles.js");
+var OverviewBackfillStatus = require("./scripts/OverviewBackfillStatus.js");
 var sendEmptyChunk = ChunkFile.sendEmptyChunk;
 var overviewTiles = OverviewTiles.create({ Canvas: Canvas });
+var overviewBackfillStatusDir = process.env.ANONDRAW_OVERVIEW_BACKFILL_STATUS_DIR || path.join(os.homedir(), "overview-backfill-status");
 var socialCardLimiters = SocialCardLimiter.createSocialCardLimiters();
 var randomDrawingLimiters = SocialCardLimiter.createRandomDrawingLimiters();
 var roomMetadataLimiters = SocialCardLimiter.createEndpointLimiters({
@@ -308,6 +312,32 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 				overviewTiles: overviewTiles.getStats(),
 				uptimeMs: Math.round(process.uptime() * 1000)
 			}));
+			return;
+		}
+
+		if (parsedUrl.pathname == "/overview-backfill-status") {
+			if (req.method !== "GET" && req.method !== "HEAD") {
+				res.writeHead(405, { "Content-Type": "application/json", "Allow": "GET, HEAD" });
+				res.end(JSON.stringify({ error: "Method not allowed." }));
+				return;
+			}
+			OverviewBackfillStatus.readStatus(overviewBackfillStatusDir).then(function (status) {
+				var body = JSON.stringify(status, null, 2);
+				res.writeHead(200, {
+					"Content-Type": "application/json; charset=utf-8",
+					"Cache-Control": "no-store",
+					"Content-Length": Buffer.byteLength(body)
+				});
+				if (req.method === "HEAD") res.end();
+				else res.end(body);
+			}).catch(function (err) {
+				console.log("OVERVIEW BACKFILL STATUS ERROR", err && err.message ? err.message : err);
+				res.writeHead(500, {
+					"Content-Type": "application/json",
+					"Cache-Control": "no-store"
+				});
+				res.end(JSON.stringify({ error: "Could not read overview backfill status." }));
+			});
 			return;
 		}
 
