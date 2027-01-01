@@ -64,6 +64,7 @@ AnonMods.registerMod({
 			"html.ps-look-theme .drawtogether-control-container .control-button { height: 1.65rem !important; min-height: 1.65rem !important; line-height: 1 !important; margin: 0 !important; padding: 0 0.48rem !important; border: 1px solid transparent !important; border-radius: 0.2rem !important; background: transparent !important; color: #d4d4d4 !important; box-shadow: none !important; font-size: 0.73rem !important; font-weight: 500 !important; letter-spacing: 0 !important; }",
 			"html.ps-look-theme .drawtogether-control-container .control-button:hover { background: #45454a !important; border-color: #5a5a5a !important; color: #ffffff !important; transform: none !important; box-shadow: none !important; }",
 			"html.ps-look-theme .drawtogether-control-container .control-button:active { background: #094771 !important; border-color: var(--ps-accent) !important; color: #ffffff !important; }",
+			"html.ps-look-theme .drawtogether-control-container [data-control-name='mods'] { display: inline-flex !important; }",
 			/* Tool options bar */
 			"html.ps-look-theme .drawtogether-paint-container .control-container { background: #2b2b2b !important; border-bottom: 1px solid #111 !important; color: #d4d4d4 !important; box-shadow: 0 1px 4px rgba(0,0,0,0.45) !important; }",
 			"html.ps-look-theme .drawtogether-paint-container .control-container .control-button { background: #3c3c3c !important; border: 1px solid #4a4a4a !important; border-radius: 0.22rem !important; color: #d4d4d4 !important; box-shadow: none !important; font-weight: 500 !important; }",
@@ -106,6 +107,20 @@ AnonMods.registerMod({
 			"html.ps-look-theme .mouse-coords .control-button.activated:hover { background: #094771 !important; border-color: var(--ps-accent) !important; color: #ffffff !important; }",
 			"html.ps-look-theme .mouse-coords .control-button img { filter: brightness(0) invert(0.85); }",
 			"html.ps-look-theme .mouse-coords .control-button.activated img { filter: brightness(0) invert(1); }",
+			/* Built-in left tool rail and grouped stamp flyout */
+			"html.ps-look-theme .drawtogether-tool-rail { background: linear-gradient(180deg, #2f2f33 0%, #252526 100%) !important; border-right: 1px solid #111 !important; box-shadow: 2px 0 8px rgba(0,0,0,0.3) !important; scrollbar-color: #555555 #1e1e1e !important; }",
+			"html.ps-look-theme .drawtogether-tool-rail .control-button { background: transparent !important; border: 1px solid transparent !important; border-radius: 0.22rem !important; color: #d4d4d4 !important; box-shadow: none !important; }",
+			"html.ps-look-theme .drawtogether-tool-rail .control-button:hover { background: #3e3e42 !important; border-color: #56565c !important; color: #ffffff !important; }",
+			"html.ps-look-theme .drawtogether-tool-rail .control-button.paint-selected-tool { background: #094771 !important; border-color: var(--ps-accent) !important; box-shadow: inset 2px 0 0 var(--ps-accent) !important; }",
+			"html.ps-look-theme .drawtogether-tool-rail .control-button img { filter: brightness(0) invert(0.82); opacity: 0.95; }",
+			"html.ps-look-theme .drawtogether-tool-rail .control-button.paint-selected-tool img { filter: brightness(0) invert(1); opacity: 1; }",
+			"html.ps-look-theme .drawtogether-tool-rail .control-button.stamp-button,",
+			"html.ps-look-theme .drawtogether-tool-rail .drawtogether-stamp-trigger { font-family: \"Segoe UI Emoji\", \"Apple Color Emoji\", \"Noto Color Emoji\", sans-serif; }",
+			"html.ps-look-theme .drawtogether-stamp-picker { border-top-color: #3c3c3c !important; }",
+			"html.ps-look-theme .drawtogether-stamp-menu { background: #2d2d30 !important; border: 1px solid #4a4a4a !important; box-shadow: 0 10px 28px rgba(0,0,0,0.6) !important; }",
+			"html.ps-look-theme .drawtogether-stamp-menu .control-button { background: #3c3c3c !important; border: 1px solid #4a4a4a !important; color: #d4d4d4 !important; }",
+			"html.ps-look-theme .drawtogether-stamp-menu .control-button:hover { background: #4a4a4a !important; border-color: #5f5f5f !important; color: #ffffff !important; }",
+			"html.ps-look-theme .drawtogether-stamp-menu .control-button.paint-selected-tool { background: #094771 !important; border-color: var(--ps-accent) !important; color: #ffffff !important; }",
 			/* Info / player panel */
 			"html.ps-look-theme .drawtogether-info-container { background: #252526 !important; color: #d4d4d4 !important; }",
 			"html.ps-look-theme .drawtogether-info-container::before { content: \"PLAYERS\"; display: flex; align-items: center; height: 1.65rem; padding: 0 0.6rem; box-sizing: border-box; background: #333337; border-bottom: 1px solid #111; color: #bdbdbd; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.09em; }",

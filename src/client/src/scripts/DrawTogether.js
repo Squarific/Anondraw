@@ -338,6 +338,27 @@ DrawTogether.prototype.paintToolbarOrder = [
 	"grab",
 	"toggle-grid"
 ];
+DrawTogether.prototype.paintToolRailOrder = [
+	"brush",
+	"eraser",
+	"fill",
+	"line",
+	"curve",
+	"text",
+	"picker",
+	"pressure",
+	"blend",
+	"spray",
+	"select",
+	"zoom",
+	"grab"
+];
+DrawTogether.prototype.paintStampToolNames = [
+	"stamp_ok",
+	"stamp_up",
+	"stamp_down",
+	"stamp_smile"
+];
 
 DrawTogether.getReputationBenefitsText = function getReputationBenefitsText () {
 	if (typeof ReputationBenefits !== "undefined" && ReputationBenefits && typeof ReputationBenefits.getText === "function") {
@@ -10222,6 +10243,8 @@ DrawTogether.prototype.createRoomWindow = function createRoomWindow() {
 
 DrawTogether.prototype.setupPaintToolbarOrder = function setupPaintToolbarOrder() {
 	if (!this.paint || !this.paint.controlContainer) return;
+	this.setupPaintToolRailBreakpoint();
+	this.restorePaintToolRail();
 	var container = this.paint.controlContainer;
 	var children = Array.prototype.slice.call(container.children);
 	var byName = {};
@@ -10246,6 +10269,185 @@ DrawTogether.prototype.setupPaintToolbarOrder = function setupPaintToolbarOrder(
 		if (ordered.indexOf(children[k]) === -1) ordered.push(children[k]);
 	}
 	for (k = 0; k < ordered.length; k++) container.appendChild(ordered[k]);
+	this.applyPaintToolRail();
+};
+
+DrawTogether.prototype.setupPaintToolRailBreakpoint = function setupPaintToolRailBreakpoint() {
+	if (this._paintToolRailMediaQuery || typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+	var self = this;
+	this._paintToolRailMediaQuery = window.matchMedia("(min-width: 1025px)");
+	this._paintToolRailMediaHandler = function () {
+		self.setupPaintToolbarOrder();
+	};
+	if (this._paintToolRailMediaQuery.addEventListener) {
+		this._paintToolRailMediaQuery.addEventListener("change", this._paintToolRailMediaHandler);
+	} else if (this._paintToolRailMediaQuery.addListener) {
+		this._paintToolRailMediaQuery.addListener(this._paintToolRailMediaHandler);
+	}
+};
+
+DrawTogether.prototype.usesDesktopPaintToolRail = function usesDesktopPaintToolRail() {
+	if (this._paintToolRailMediaQuery) return !!this._paintToolRailMediaQuery.matches;
+	if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+	return !!window.matchMedia("(min-width: 1025px)").matches;
+};
+
+DrawTogether.prototype.restorePaintToolRail = function restorePaintToolRail() {
+	var container = this.paint && this.paint.controlContainer;
+	var byName = this.paint && this.paint.controls && this.paint.controls.byName;
+	if (this.paintToolRail && this.paintToolRail.parentNode) this.paintToolRail.parentNode.removeChild(this.paintToolRail);
+	if (this.stampMenu && this.stampMenu.parentNode) this.stampMenu.parentNode.removeChild(this.stampMenu);
+	if (this.stampPicker && this.stampPicker.parentNode) this.stampPicker.parentNode.removeChild(this.stampPicker);
+	if (container && byName) {
+		var names = this.paintToolRailOrder.concat(this.paintStampToolNames || []);
+		for (var k = 0; k < names.length; k++) {
+			var control = byName[names[k]];
+			if (control && control.containerAppend && control.containerAppend.parentNode !== container)
+				container.appendChild(control.containerAppend);
+		}
+	}
+	if (this._paintStampOutsideHandler) {
+		document.removeEventListener("click", this._paintStampOutsideHandler);
+		this._paintStampOutsideHandler = null;
+	}
+	if (this._paintStampKeyHandler) {
+		document.removeEventListener("keydown", this._paintStampKeyHandler);
+		this._paintStampKeyHandler = null;
+	}
+	this.paintToolRail = null;
+	this.stampPicker = null;
+	this.stampMenu = null;
+	this.stampTrigger = null;
+	if (this.paintContainer) this.paintContainer.classList.remove("drawtogether-has-tool-rail");
+};
+
+DrawTogether.prototype.applyPaintToolRail = function applyPaintToolRail() {
+	if (!this.usesDesktopPaintToolRail() || !this.paint || !this.paint.controlContainer || !this.paintContainer) return;
+	var byName = this.paint.controls && this.paint.controls.byName;
+	if (!byName) return;
+	var rail = document.createElement("div");
+	rail.className = "drawtogether-tool-rail";
+	rail.setAttribute("aria-label", "Drawing tools");
+	for (var k = 0; k < this.paintToolRailOrder.length; k++) {
+		var control = byName[this.paintToolRailOrder[k]];
+		if (control && control.containerAppend) rail.appendChild(control.containerAppend);
+	}
+	this.paintToolRail = rail;
+	this.paintContainer.appendChild(rail);
+	this.setupPaintStampPicker(rail);
+	this.paintContainer.classList.add("drawtogether-has-tool-rail");
+	if (this.paint && typeof this.paint.addEventListener === "function" && !this._paintStampListenerBound) {
+		this._paintStampListenerBound = true;
+		this.paint.addEventListener("cursorstatechange", this.updatePaintStampPicker.bind(this));
+	}
+	this.updatePaintStampPicker();
+};
+
+DrawTogether.prototype.setupPaintStampPicker = function setupPaintStampPicker(rail) {
+	var byName = this.paint && this.paint.controls && this.paint.controls.byName;
+	if (!byName || !rail) return;
+	var available = [];
+	for (var k = 0; k < this.paintStampToolNames.length; k++) {
+		var name = this.paintStampToolNames[k];
+		if (byName[name] && byName[name].containerAppend) available.push(name);
+	}
+	if (!available.length) return;
+	var self = this;
+	var picker = document.createElement("div");
+	picker.className = "drawtogether-stamp-picker";
+	var trigger = document.createElement("button");
+	trigger.type = "button";
+	trigger.className = "control-button drawtogether-stamp-trigger";
+	trigger.setAttribute("aria-haspopup", "true");
+	trigger.setAttribute("aria-expanded", "false");
+	trigger.title = "Stamps";
+	var menu = document.createElement("div");
+	menu.className = "drawtogether-stamp-menu";
+	menu.setAttribute("role", "menu");
+	menu.hidden = true;
+	for (var i = 0; i < available.length; i++) {
+		var control = byName[available[i]];
+		var element = control.containerAppend;
+		if (element.getAttribute) {
+			element.setAttribute("role", "menuitem");
+			if (!element.getAttribute("aria-label") && element.title) element.setAttribute("aria-label", element.title);
+		}
+		menu.appendChild(element);
+	}
+	menu.addEventListener("click", function () {
+		self.setPaintStampMenuOpen(false);
+	});
+	trigger.addEventListener("click", function (event) {
+		if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+		self.setPaintStampMenuOpen(menu.hidden);
+	});
+	picker.appendChild(trigger);
+	picker.appendChild(menu);
+	rail.appendChild(picker);
+	this.stampPicker = picker;
+	this.stampTrigger = trigger;
+	this.stampMenu = menu;
+	this._paintStampOutsideHandler = function (event) {
+		if (!self.stampMenu || self.stampMenu.hidden) return;
+		var target = event && event.target;
+		if (self.stampPicker && self.stampPicker.contains && self.stampPicker.contains(target)) return;
+		if (self.stampMenu.contains && self.stampMenu.contains(target)) return;
+		self.setPaintStampMenuOpen(false);
+	};
+	document.addEventListener("click", this._paintStampOutsideHandler);
+	this._paintStampKeyHandler = function (event) {
+		if (!self.stampMenu || self.stampMenu.hidden) return;
+		if (event && (event.key === "Escape" || event.key === "Esc" || event.keyCode === 27)) {
+			self.setPaintStampMenuOpen(false);
+			if (self.stampTrigger && typeof self.stampTrigger.focus === "function") self.stampTrigger.focus();
+		}
+	};
+	document.addEventListener("keydown", this._paintStampKeyHandler);
+	this.paintContainer.appendChild(menu);
+};
+
+DrawTogether.prototype.setPaintStampMenuOpen = function setPaintStampMenuOpen(open) {
+	if (!this.stampMenu || !this.stampTrigger) return;
+	this.stampMenu.hidden = !open;
+	this.stampTrigger.setAttribute("aria-expanded", open ? "true" : "false");
+	if (!open) return;
+	this.stampMenu.style.position = "fixed";
+	var rect = this.stampTrigger.getBoundingClientRect();
+	var menuWidth = this.stampMenu.offsetWidth || 160;
+	var menuHeight = this.stampMenu.offsetHeight || 180;
+	var left = rect.right + 6;
+	var top = rect.top;
+	if (typeof window !== "undefined") {
+		if (top + menuHeight > window.innerHeight - 8) top = Math.max(8, window.innerHeight - menuHeight - 8);
+		if (left + menuWidth > window.innerWidth - 8) left = Math.max(8, rect.left - menuWidth - 6);
+	}
+	this.stampMenu.style.left = left + "px";
+	this.stampMenu.style.top = top + "px";
+};
+
+DrawTogether.prototype.updatePaintStampPicker = function updatePaintStampPicker() {
+	if (!this.stampTrigger || !this.paint) return;
+	var names = this.paintStampToolNames || [];
+	var current = this.paint.current_tool;
+	var isStamp = names.indexOf(current) !== -1;
+	if (isStamp) this.selectedPaintStamp = current;
+	if (!this.selectedPaintStamp || names.indexOf(this.selectedPaintStamp) === -1) this.selectedPaintStamp = names[0];
+	var control = this.paint.controls && this.paint.controls.byName && this.paint.controls.byName[this.selectedPaintStamp];
+	if (control && control.input) {
+		var icon = control.input.textContent || "";
+		if (this.stampTrigger.textContent !== icon) this.stampTrigger.textContent = icon;
+		var stampName = control.input.title || "Stamp";
+		var title = isStamp ? "Stamps (current: " + stampName + ")" : "Choose a stamp tool";
+		this.stampTrigger.title = title;
+		this.stampTrigger.setAttribute("aria-label", title);
+		if (this.stampTrigger.classList) this.stampTrigger.classList.toggle("paint-selected-tool", isStamp);
+	}
+	for (var k = 0; k < names.length; k++) {
+		var option = this.paint.controls && this.paint.controls.byName && this.paint.controls.byName[names[k]];
+		if (option && option.input && option.input.classList) {
+			option.input.classList.toggle("drawtogether-stamp-active", names[k] === this.selectedPaintStamp);
+		}
+	}
 };
 
 DrawTogether.prototype.createControls = function createControls() {
@@ -10997,7 +11199,8 @@ DrawTogether.prototype.setAdvancedToolsEnabled = function setAdvancedToolsEnable
 		this.paint.current_tool === "pressure" ||
 		this.paint.current_tool === "blend" ||
 		this.paint.current_tool === "spray" ||
-		this.paint.current_tool === "select")) {
+		this.paint.current_tool === "select" ||
+		this.paintStampToolNames.indexOf(this.paint.current_tool) !== -1)) {
 		this.paint.changeTool("brush");
 	}
 	this.updateWorkspaceModeButton();

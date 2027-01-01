@@ -280,3 +280,79 @@ test("top-bar All tools button toggles and persists the simplified workspace", f
 	assert.equal(button.getAttribute("aria-pressed"), "false");
 	assert.equal(dt.container.classList.contains("drawtogether-simple-tools"), true);
 });
+
+test("desktop paint tools use a left rail and stamps share one flyout button", function () {
+	const { DrawTogether, document } = loadDrawTogether();
+	const dt = Object.create(DrawTogether.prototype);
+	dt.paintContainer = document.createElement("div");
+	dt.paintContainer.className = "drawtogether-paint-container";
+	document.body.appendChild(dt.paintContainer);
+	const controlContainer = dt.paintContainer.appendChild(document.createElement("div"));
+	controlContainer.className = "control-container";
+
+	const stampIcons = { stamp_ok: "\u2705", stamp_up: "\uD83D\uDC4D", stamp_down: "\uD83D\uDC4E", stamp_smile: "\uD83D\uDE42" };
+	const byName = {};
+	dt.paintToolbarOrder.forEach(function (name) {
+		const element = document.createElement("div");
+		element.className = "control-button" + (stampIcons[name] ? " stamp-button" : "");
+		element.setAttribute("data-control-name", name);
+		element.title = name;
+		if (stampIcons[name]) element.textContent = stampIcons[name];
+		controlContainer.appendChild(element);
+		byName[name] = { input: element, containerAppend: element };
+	});
+	dt.paint = {
+		controlContainer: controlContainer,
+		controls: { byName: byName },
+		current_tool: "brush",
+		addEventListener: function (type, handler) { this.cursorHandler = handler; },
+		setControlVisible: function () {},
+		changeTool: function (tool) { this.current_tool = tool; }
+	};
+	dt._paintToolRailMediaQuery = { matches: true };
+	dt.setupPaintToolbarOrder();
+
+	const rail = fakeDom.findByClass(dt.paintContainer, "drawtogether-tool-rail");
+	assert.ok(rail);
+	dt.paintToolRailOrder.forEach(function (name) {
+		assert.equal(byName[name].containerAppend.parentNode, rail, name + " should be in the left rail");
+	});
+	assert.equal(byName["tool-size"].containerAppend.parentNode, controlContainer);
+	assert.equal(byName["undo"].containerAppend.parentNode, controlContainer);
+	const picker = fakeDom.findByClass(dt.paintContainer, "drawtogether-stamp-picker");
+	const menu = fakeDom.findByClass(dt.paintContainer, "drawtogether-stamp-menu");
+	const trigger = fakeDom.findByClass(dt.paintContainer, "drawtogether-stamp-trigger");
+	assert.ok(picker);
+	assert.ok(menu);
+	assert.ok(trigger);
+	assert.equal(menu.hidden, true);
+	assert.equal(trigger.textContent, stampIcons.stamp_ok);
+	dt.paintStampToolNames.forEach(function (name) {
+		assert.equal(byName[name].containerAppend.parentNode, menu);
+	});
+	trigger.dispatchEvent("click", fakeDom.createEvent());
+	assert.equal(menu.hidden, false);
+	document.dispatchDocumentEvent("keydown", fakeDom.createEvent({ key: "Escape", keyCode: 27 }));
+	assert.equal(menu.hidden, true);
+
+	dt.container = document.createElement("div");
+	dt.paint.current_tool = "stamp_up";
+	dt.paint.changeTool = function (tool) { this.current_tool = tool; };
+	dt.setAdvancedToolsEnabled(false);
+	assert.equal(dt.paint.current_tool, "brush");
+
+	dt._paintToolRailMediaQuery.matches = false;
+	dt.setupPaintToolbarOrder();
+	assert.equal(fakeDom.findByClass(dt.paintContainer, "drawtogether-tool-rail"), null);
+	dt.paintStampToolNames.forEach(function (name) {
+		assert.equal(byName[name].containerAppend.parentNode, controlContainer);
+	});
+	dt.paintToolRailOrder.forEach(function (name) {
+		assert.equal(byName[name].containerAppend.parentNode, controlContainer);
+	});
+
+	const css = fs.readFileSync(path.join(root, "src", "client", "src", "css", "drawtogether.css"), "utf8");
+	assert.match(css, /\.drawtogether-tool-rail\s*\{/);
+	assert.match(css, /\.drawtogether-stamp-menu\s*\{/);
+	assert.doesNotMatch(css, /\.drawtogether-simple-tools \.drawtogether-control-container \[data-control-name="mods"\]/);
+});

@@ -22,6 +22,7 @@ AnonMods.registerMod({
 			/* Compact Photoshop-style menu / options / dock geometry */
 			"html.ps-look-workspace .drawtogether-control-container { height: 2.15rem !important; padding: 0 0.4rem !important; gap: 0.15rem !important; }",
 			"html.ps-look-workspace .drawtogether-control-container::before { content: \"Ps\"; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 1.42rem; height: 1.42rem; margin: 0 0.25rem 0 0.1rem; border: 1px solid #31a8ff; border-radius: 0.24rem; background: #001e36; color: #31a8ff; font-size: 0.78rem; font-weight: 800; line-height: 1; letter-spacing: -0.04em; }",
+			"html.ps-look-workspace .drawtogether-control-container [data-control-name='mods'] { display: inline-flex !important; }",
 			"html.ps-look-workspace .drawtogether-control-container::after { content: \"AnonDraw  ·  RGB/8\"; flex: 0 0 auto; margin-left: auto; padding-left: 1rem; color: #8f8f8f; font-size: 0.66rem; letter-spacing: 0.03em; white-space: nowrap; }",
 			"html.ps-look-workspace .drawtogether-paint-container { top: 2.15rem !important; }",
 			"html.ps-look-workspace .drawtogether-chat-container,",
@@ -50,6 +51,8 @@ AnonMods.registerMod({
 			"  html.ps-look-workspace .ps-tool-rail .stamp-button { font-size: 0.95rem !important; line-height: 1 !important; }",
 			"  html.ps-look-workspace .ps-status-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 125; display: flex; align-items: center; justify-content: space-between; height: 1.35rem; padding: 0 0.7rem 0 calc(2.55rem + 0.7rem); box-sizing: border-box; background: #2b2b2b; border-top: 1px solid #111; color: #9b9b9b; font-size: 0.66rem; letter-spacing: 0.02em; pointer-events: none; }",
 			"  html.ps-look-workspace .ps-status-bar span:last-child { color: #7f7f7f; }",
+			"  html.ps-look-workspace.ps-app-tool-rail .ps-status-bar { padding-left: calc(3.05rem + 0.7rem); }",
+			"  html.ps-look-workspace.ps-app-tool-rail .drawtogether-paint-container .control-container { height: 2.85rem !important; min-height: 2.85rem !important; }",
 			"  html.ps-look-workspace.ps-no-rail .ps-status-bar { padding-left: 0.7rem; }",
 			"  html.ps-look-workspace.ps-no-rail .drawtogether-paint-container .control-container { padding-left: 0.55rem !important; }",
 			"}",
@@ -151,15 +154,23 @@ AnonMods.registerMod({
 		}
 
 		function syncRail() {
-			var useRail = shouldUseRail() && paintContainer && controlContainer;
-			if (useRail) {
-				if (!rail) moveToolsToRail();
-				root.classList.add("ps-has-rail");
+			var appRail = paintContainer ? paintContainer.querySelector(".drawtogether-tool-rail") : null;
+			if (appRail) {
+				restoreTools();
+				root.classList.add("ps-has-rail", "ps-app-tool-rail");
 				root.classList.remove("ps-no-rail");
 			} else {
-				restoreTools();
-				root.classList.remove("ps-has-rail");
-				root.classList.add("ps-no-rail");
+				root.classList.remove("ps-app-tool-rail");
+				var useRail = shouldUseRail() && paintContainer && controlContainer;
+				if (useRail) {
+					if (!rail) moveToolsToRail();
+					root.classList.add("ps-has-rail");
+					root.classList.remove("ps-no-rail");
+				} else {
+					restoreTools();
+					root.classList.remove("ps-has-rail");
+					root.classList.add("ps-no-rail");
+				}
 			}
 			if (statusBar) statusBar.style.display = isDesktop() ? "" : "none";
 		}
@@ -313,7 +324,7 @@ AnonMods.registerMod({
 			}
 			restoreTools();
 			removeStatusBar();
-			root.classList.remove("ps-look-workspace", "ps-has-rail", "ps-no-rail");
+			root.classList.remove("ps-look-workspace", "ps-has-rail", "ps-no-rail", "ps-app-tool-rail");
 			root.style.removeProperty("--ps-dock-width");
 			if (existingWindow && existingWindow.parentNode) existingWindow.parentNode.removeChild(existingWindow);
 			existingWindow = null;

@@ -139,10 +139,11 @@ input.paint-texttool {
 }
 
 .drawtogether-simple-tools .drawtogether-control-container [data-control-name="discord"],
-.drawtogether-simple-tools .drawtogether-control-container [data-control-name="github"],
-.drawtogether-simple-tools .drawtogether-control-container [data-control-name="mods"] {
+.drawtogether-simple-tools .drawtogether-control-container [data-control-name="github"] {
   display:none !important;
 }
+
+/* Keep Mods reachable in simple mode so users can always manage installed mods. */
 
 .drawtogether-control-container .control-button[data-control-name="workspace-mode"] {
   background:#eaf5ee;
@@ -4405,4 +4406,173 @@ button.region-window-permission-button {
 }
 button.contest-user-suggestion {
   text-align: left;
+}
+
+/* Desktop tool rail: paint tools live in a vertical strip on the left while
+   the options bar keeps only the current tool's settings. */
+@media (min-width: 1025px) {
+  html .drawtogether-paint-container.drawtogether-has-tool-rail .control-container {
+    display: flex !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 2.85rem !important;
+    min-height: 2.85rem !important;
+    padding: 0.35rem 0.55rem !important;
+    border-radius: 0 !important;
+    box-sizing: border-box !important;
+    align-items: center;
+  }
+
+  .drawtogether-tool-rail {
+    position: absolute;
+    top: 2.85rem;
+    left: 0;
+    bottom: 0;
+    z-index: 110;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    width: 3.05rem;
+    padding: 0.35rem 0.3rem 0.45rem;
+    box-sizing: border-box;
+    overflow-y: auto;
+    overflow-x: hidden;
+    background: linear-gradient(180deg, #ffffff 0%, #eef4f9 100%);
+    border-right: 1px solid #d2dee8;
+    box-shadow: 2px 0 8px rgba(24, 42, 60, 0.18);
+    scrollbar-width: none;
+  }
+
+  .drawtogether-tool-rail::-webkit-scrollbar {
+    display: none;
+  }
+
+  .drawtogether-tool-rail .control-button {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.35rem;
+    height: 2.35rem;
+    min-width: 2.35rem;
+    min-height: 2.35rem;
+    margin: 0 !important;
+    padding: 0.48rem !important;
+    box-sizing: border-box;
+    border-radius: 0.45rem !important;
+  }
+
+  .drawtogether-tool-rail .control-button img {
+    width: 1.1rem;
+    height: 1.1rem;
+    margin: 0;
+    vertical-align: middle;
+    pointer-events: none;
+  }
+
+  .drawtogether-tool-rail .control-button.stamp-button,
+  .drawtogether-tool-rail .drawtogether-stamp-trigger {
+    font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+    font-size: 1rem;
+    line-height: 1;
+  }
+
+  .drawtogether-stamp-picker {
+    width: 100%;
+    margin-top: 0.1rem;
+    padding-top: 0.35rem;
+    border-top: 1px solid #d2dee8;
+    display: flex;
+    justify-content: center;
+  }
+
+  .drawtogether-stamp-trigger {
+    position: relative;
+  }
+
+  .drawtogether-stamp-trigger::after {
+    content: "";
+    position: absolute;
+    right: 0.18rem;
+    bottom: 0.18rem;
+    width: 0.28rem;
+    height: 0.28rem;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(45deg);
+    opacity: 0.85;
+  }
+
+  .drawtogether-simple-tools .drawtogether-stamp-picker {
+    display: none !important;
+  }
+
+  .drawtogether-stamp-menu {
+    position: fixed;
+    z-index: 350;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 9.5rem;
+    padding: 0.35rem;
+    box-sizing: border-box;
+    border: 1px solid #c7d6e3;
+    border-radius: 0.6rem;
+    background: #ffffff;
+    box-shadow: 0 8px 24px rgba(17, 25, 33, 0.25);
+  }
+
+  .drawtogether-stamp-menu[hidden] {
+    display: none !important;
+  }
+
+  .drawtogether-stamp-menu .control-button {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.5rem;
+    width: 100%;
+    height: auto;
+    min-height: 2.05rem;
+    margin: 0;
+    padding: 0.35rem 0.55rem;
+    box-sizing: border-box;
+    border-radius: 0.4rem;
+    font-family: "Noto Sans", sans-serif;
+    font-size: 0.82rem;
+    line-height: 1.2;
+    text-align: left;
+  }
+
+  .drawtogether-stamp-menu .stamp-button {
+    font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+    font-size: 1.02rem;
+    line-height: 1;
+  }
+
+  .drawtogether-stamp-menu .stamp-button::after {
+    font-family: "Noto Sans", sans-serif;
+    font-size: 0.82rem;
+  }
+
+  .drawtogether-stamp-menu .stamp-button[data-control-name="stamp_ok"]::after {
+    content: "Stamp OK";
+  }
+
+  .drawtogether-stamp-menu .stamp-button[data-control-name="stamp_up"]::after {
+    content: "Stamp thumbs up";
+  }
+
+  .drawtogether-stamp-menu .stamp-button[data-control-name="stamp_down"]::after {
+    content: "Stamp thumbs down";
+  }
+
+  .drawtogether-stamp-menu .stamp-button[data-control-name="stamp_smile"]::after {
+    content: "Stamp smile";
+  }
+
+  .drawtogether-stamp-menu .control-button.paint-selected-tool {
+    background: #4c6f90 !important;
+  }
 }
