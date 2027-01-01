@@ -3,8 +3,6 @@ const environment = require("./environment.js")
 const config = require(environment.config);
 
 var https = require("https");
-var os = require("os");
-var path = require("path");
 var drawcode = config.service.image.password.draw;
 
 var Canvas = require("canvas");
@@ -29,7 +27,7 @@ var OverviewTiles = require("./scripts/OverviewTiles.js");
 var OverviewBackfillStatus = require("./scripts/OverviewBackfillStatus.js");
 var sendEmptyChunk = ChunkFile.sendEmptyChunk;
 var overviewTiles = OverviewTiles.create({ Canvas: Canvas });
-var overviewBackfillStatusDir = process.env.ANONDRAW_OVERVIEW_BACKFILL_STATUS_DIR || path.join(os.homedir(), "overview-backfill-status");
+var overviewBackfillStatusDir = OverviewBackfillStatus.resolveDefaultStatusDir("./images");
 var socialCardLimiters = SocialCardLimiter.createSocialCardLimiters();
 var randomDrawingLimiters = SocialCardLimiter.createRandomDrawingLimiters();
 var roomMetadataLimiters = SocialCardLimiter.createEndpointLimiters({

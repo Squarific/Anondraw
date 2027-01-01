@@ -5,6 +5,15 @@ var path = require("path");
 
 var WORKER_FILE_PATTERN = /^worker-(\d+)-of-(\d+)\.json$/;
 
+function resolveDefaultStatusDir(imagesDir) {
+	if (process.env.ANONDRAW_OVERVIEW_BACKFILL_STATUS_DIR) return process.env.ANONDRAW_OVERVIEW_BACKFILL_STATUS_DIR;
+	var resolvedImages = path.resolve(imagesDir || "./images");
+	try {
+		resolvedImages = fs.realpathSync(resolvedImages);
+	} catch (e) {}
+	return path.join(path.dirname(resolvedImages), "overview-backfill-status");
+}
+
 function numberOrZero(value) {
 	var number = Number(value);
 	return isFinite(number) && number > 0 ? number : 0;
@@ -222,6 +231,7 @@ async function readStatus(statusDir, options) {
 
 module.exports = {
 	WORKER_FILE_PATTERN: WORKER_FILE_PATTERN,
+	resolveDefaultStatusDir: resolveDefaultStatusDir,
 	aggregateStatuses: aggregateStatuses,
 	readStatus: readStatus,
 	defaultIsProcessAlive: defaultIsProcessAlive

@@ -1,11 +1,11 @@
 "use strict";
 
 var fs = require("fs");
-var os = require("os");
 var path = require("path");
 var OverviewTiles = require("./OverviewTiles.js");
+var OverviewBackfillStatus = require("./OverviewBackfillStatus.js");
 
-var DEFAULT_STATUS_DIR = path.join(os.homedir(), "overview-backfill-status");
+var DEFAULT_STATUS_DIR = OverviewBackfillStatus.resolveDefaultStatusDir("./images");
 
 function parseInteger(value, name) {
 	var parsed = parseInt(value, 10);
