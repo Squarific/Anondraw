@@ -196,6 +196,55 @@ test("overload mode lowers room limits and recovers after cooldown", function ()
 	assert.equal(protocol.getEffectiveMaxUsersInRoom(now + 31000), 40);
 });
 
+test("event-loop monitor measures each interval and recovers after delayed startup samples", function () {
+	const { Protocol } = loadNetwork();
+	const protocol = Object.create(Protocol.prototype);
+	protocol.metrics = {
+		eventLoopLagLastMs: 0,
+		eventLoopLagMaxMs: 0,
+		eventLoopLagTotalMs: 0,
+		eventLoopLagSamples: 0,
+		eventLoopLagHighSamples: 0,
+		overloadActivations: 0,
+		overloadRejectedJoins: 0
+	};
+	protocol.overload = {
+		active: false,
+		until: 0,
+		reason: "",
+		activations: 0,
+		rejectedJoins: 0
+	};
+
+	assert.equal(protocol.recordEventLoopSample(0), 0);
+	assert.equal(protocol.recordEventLoopSample(1600), 600);
+	assert.equal(protocol.metrics.eventLoopLagHighSamples, 1);
+	assert.equal(protocol.isOverloaded(1600), false);
+	// The next normal interval reports zero lag and clears the high sample count.
+	assert.equal(protocol.recordEventLoopSample(2600), 0);
+	assert.equal(protocol.metrics.eventLoopLagLastMs, 0);
+	assert.equal(protocol.metrics.eventLoopLagHighSamples, 0);
+	assert.equal(protocol.recordEventLoopSample(4200), 600);
+	assert.equal(protocol.recordEventLoopSample(5200), 0);
+	assert.equal(protocol.isOverloaded(5200), false);
+
+	// Two genuinely consecutive slow samples still activate load shedding.
+	assert.equal(protocol.recordEventLoopSample(6600), 400);
+	assert.equal(protocol.recordEventLoopSample(7800), 200);
+	assert.equal(protocol.metrics.eventLoopLagHighSamples, 2);
+	assert.equal(protocol.overload.activations, 1);
+	assert.equal(protocol.isOverloaded(7800), true);
+	assert.equal(protocol.isOverloaded(7800 + 30 * 1000), false);
+	let now = 8800;
+	for (let i = 0; i < 30; i++) {
+		assert.equal(protocol.recordEventLoopSample(now), 0);
+		now += 1000;
+	}
+	assert.equal(protocol.metrics.eventLoopLagHighSamples, 0);
+	assert.equal(protocol.overload.activations, 1);
+	assert.equal(protocol.isOverloaded(now), false);
+});
+
 test("getRuntimeMetrics reports connections, ppb queue and event-loop data", function () {
 	const { Protocol } = loadNetwork();
 	const protocol = Object.create(Protocol.prototype);

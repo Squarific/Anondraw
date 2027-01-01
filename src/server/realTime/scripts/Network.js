@@ -554,33 +554,42 @@ function Protocol (io, drawtogether, imgur, players, register, saveAndShutdown) 
 	this.startEventLoopMonitor();
 }
 
+Protocol.prototype.recordEventLoopSample = function recordEventLoopSample (now) {
+	now = (typeof now === "number" && isFinite(now)) ? now : Date.now();
+	var last = this.lastEventLoopSampleAt;
+	this.lastEventLoopSampleAt = now;
+	if (typeof last !== "number" || !isFinite(last)) return 0;
+	var elapsed = Math.max(0, now - last);
+	// Measure each interval independently so a single startup pause cannot
+	// leave a permanent synthetic lag offset that never recovers.
+	var lag = Math.max(0, elapsed - 1000);
+	if (!this.metrics) return lag;
+	this.metrics.eventLoopLagLastMs = lag;
+	if (lag > this.metrics.eventLoopLagMaxMs) this.metrics.eventLoopLagMaxMs = lag;
+	this.metrics.eventLoopLagTotalMs += lag;
+	this.metrics.eventLoopLagSamples++;
+	if (lag >= OVERLOAD_LAG_THRESHOLD_MS) {
+		this.metrics.eventLoopLagHighSamples++;
+		if (this.metrics.eventLoopLagHighSamples >= OVERLOAD_LAG_CONSECUTIVE_SAMPLES) {
+			this.activateOverload("event_loop_lag", now);
+		}
+	} else {
+		this.metrics.eventLoopLagHighSamples = 0;
+	}
+	if (typeof process !== "undefined" && typeof process.memoryUsage === "function") {
+		var rss = process.memoryUsage().rss;
+		if (rss > OVERLOAD_MEMORY_LIMIT_MB * 1024 * 1024) {
+			this.activateOverload("memory", now);
+		}
+	}
+	return lag;
+};
+
 Protocol.prototype.startEventLoopMonitor = function startEventLoopMonitor () {
 	var self = this;
-	var expected = Date.now() + 1000;
+	this.lastEventLoopSampleAt = Date.now();
 	var timer = setInterval(function () {
-		var now = Date.now();
-		var lag = Math.max(0, now - expected);
-		expected += 1000;
-		if (lag > 1000) expected = now + 1000;
-		if (!self.metrics) return;
-		self.metrics.eventLoopLagLastMs = lag;
-		if (lag > self.metrics.eventLoopLagMaxMs) self.metrics.eventLoopLagMaxMs = lag;
-		self.metrics.eventLoopLagTotalMs += lag;
-		self.metrics.eventLoopLagSamples++;
-		if (lag >= OVERLOAD_LAG_THRESHOLD_MS) {
-			self.metrics.eventLoopLagHighSamples++;
-			if (self.metrics.eventLoopLagHighSamples >= OVERLOAD_LAG_CONSECUTIVE_SAMPLES) {
-				self.activateOverload("event_loop_lag", now);
-			}
-		} else {
-			self.metrics.eventLoopLagHighSamples = 0;
-		}
-		if (typeof process !== "undefined" && typeof process.memoryUsage === "function") {
-			var rss = process.memoryUsage().rss;
-			if (rss > OVERLOAD_MEMORY_LIMIT_MB * 1024 * 1024) {
-				self.activateOverload("memory", now);
-			}
-		}
+		self.recordEventLoopSample(Date.now());
 	}, 1000);
 	if (timer && typeof timer.unref === "function") timer.unref();
 	this.eventLoopMonitor = timer;
