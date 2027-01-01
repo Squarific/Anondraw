@@ -117,14 +117,12 @@ test("Paint allows deeper zoom out while keeping a new minimum floor", function 
 	assert.equal(paint.clampZoom(1000), 10);
 });
 
-test("momentum zoom out asks for confirmation before crossing the deep zoom threshold", function () {
+test("zooming out below the drawing threshold applies immediately without a prompt", function () {
 	const Paint = loadPaint();
 	const paint = makePaint(Paint);
-	const requests = [];
 	const transforms = [];
-	paint.onDeepZoomOut = function (request, callback) {
-		requests.push({ request: request, callback: callback });
-	};
+	let prompts = 0;
+	paint.onDeepZoomOut = function () { prompts++; };
 	const originalApply = paint.applyViewTransform;
 	paint.applyViewTransform = function (zoom, leftTopX, leftTopY) {
 		transforms.push([zoom, leftTopX, leftTopY]);
@@ -132,72 +130,34 @@ test("momentum zoom out asks for confirmation before crossing the deep zoom thre
 	};
 
 	paint.zoomToPoint(0.05, 100, 100);
-	assert.equal(requests.length, 1);
-	assert.equal(requests[0].request.currentZoom, 1);
-	assert.equal(requests[0].request.targetZoom, 0.05);
-	assert.equal(requests[0].request.threshold, 0.1);
-	assert.equal(transforms.length, 0);
-
-	requests[0].callback(false);
-	assert.equal(transforms.length, 0);
+	assert.equal(prompts, 0);
+	assert.equal(transforms.length, 1);
+	assert.equal(transforms[0][0], 0.05);
+	assert.equal(typeof paint.guardZoomOut, "undefined");
 
 	paint.zoomToPoint(0.04, 200, 100);
-	assert.equal(requests.length, 2);
-	requests[1].callback(true);
-	assert.equal(transforms.length, 1);
-	assert.equal(transforms[0][0], 0.04);
-	assert.equal(paint.public.zoom, 0.04);
-	assert.equal(Math.round(transforms[0][1]), -4800);
-	assert.equal(Math.round(transforms[0][2]), -2400);
-
-	// Once already below the threshold, further zooming does not ask again.
-	paint.zoomToPoint(0.035, 100, 100);
-	assert.equal(requests.length, 2);
 	assert.equal(transforms.length, 2);
-	assert.equal(transforms[1][0], 0.035);
+	assert.equal(transforms[1][0], 0.04);
+	assert.equal(paint.public.zoom, 0.04);
 });
 
-test("zoom buttons and absolute zoom use the same deep zoom guard", function () {
+test("zoom buttons and absolute zoom apply deep zoom immediately", function () {
 	const Paint = loadPaint();
 	const paint = makePaint(Paint);
-	const requests = [];
 	const transforms = [];
-	paint.onDeepZoomOut = function (request, callback) {
-		requests.push({ request: request, callback: callback });
-	};
 	paint.applyViewTransform = function (zoom, leftTopX, leftTopY) {
 		transforms.push([zoom, leftTopX, leftTopY]);
 	};
 
 	paint.zoomAbsolute(0.03);
-	assert.equal(requests.length, 1);
-	assert.equal(requests[0].request.targetZoom, 0.03);
-	assert.equal(transforms.length, 0);
-	requests[0].callback(false);
-	assert.equal(transforms.length, 0);
-
-	paint.zoomAbsolute(0.03);
-	requests[1].callback(true);
 	assert.equal(transforms.length, 1);
 	assert.equal(transforms[0][0], 0.03);
 });
 
-test("touch pinch zoom out uses the deep zoom confirmation hook", function () {
+test("touch pinch zoom out applies deep zoom immediately", function () {
 	const Paint = loadPaint();
 	const paint = makePaint(Paint);
-	const requests = [];
 	const transforms = [];
-	paint.controls = null;
-	paint.effectsCanvas.style = {};
-	paint.effectsCanvasCtx = {
-		clearRect: function () {},
-		canvas: paint.effectsCanvas
-	};
-	paint.pathCanvas = { width: 100, height: 100 };
-	paint.pathContext = { clearRect: function () {} };
-	paint.onDeepZoomOut = function (request, callback) {
-		requests.push({ request: request, callback: callback });
-	};
 	paint.applyViewTransform = function (zoom, leftTopX, leftTopY) {
 		transforms.push([zoom, leftTopX, leftTopY]);
 		paint.layerStates[0].public.zoom = zoom;
@@ -208,17 +168,6 @@ test("touch pinch zoom out uses the deep zoom confirmation hook", function () {
 	paint.touchGesture = {};
 	paint.beginTouchGesture([100, 100], [200, 100]);
 	paint.updateTouchGesture([100, 100], [105, 100]);
-	assert.equal(requests.length, 1);
-	assert.equal(requests[0].request.targetZoom, 0.05);
-	assert.equal(transforms.length, 0);
-	assert.equal(paint.touchGesture.lastZoom, 1);
-
-	requests[0].callback(false);
-	assert.equal(transforms.length, 0);
-
-	paint.updateTouchGesture([100, 100], [105, 100]);
-	assert.equal(requests.length, 2);
-	requests[1].callback(true);
 	assert.equal(transforms.length, 1);
 	assert.equal(transforms[0][0], 0.05);
 	assert.equal(paint.touchGesture.lastZoom, 0.05);
@@ -308,20 +257,17 @@ test("Paint blocks drawing tools below the minimum drawing zoom", function () {
 	assert.equal(brushCalls, 1);
 });
 
-test("DrawTogether wires the deep zoom warning prompt and persistent notice", function () {
+test("DrawTogether wires the deep zoom overview notice without a confirmation prompt", function () {
 	const source = fs.readFileSync(path.join(root, "src", "client", "src", "scripts", "DrawTogether.js"), "utf8");
-	assert.match(source, /this\.paint\.onDeepZoomOut = this\.handleDeepZoomOutRequest\.bind\(this\)/);
+	assert.doesNotMatch(source, /onDeepZoomOut/);
+	assert.doesNotMatch(source, /handleDeepZoomOutRequest/);
+	assert.doesNotMatch(source, /Zoom out anyway/);
+	assert.doesNotMatch(source, /Zoom out below /);
 	assert.match(source, /addEventListener\("zoomchange", this\.updateDeepZoomNotice\.bind\(this\)\)/);
-	assert.match(source, /"Zoom out below " \+[\s\S]*canvas chunks/);
-	assert.match(source, /canvas chunks across visible layers/);
-	assert.match(source, /still loads a lot of area/);
-	assert.match(source, /Drawing is disabled below/);
-	assert.match(source, /lower-resolution overview tiles/);
-	assert.match(source, /"Cancel", "Zoom out anyway"/);
 	assert.match(source, /drawtogether-deep-zoom-notice/);
 	assert.match(source, /showing low-resolution overview tiles/);
+	assert.match(source, /Drawing is disabled\./);
 	assert.match(source, /Back to .*% zoom/);
-	assert.match(source, /getVisibleChunkCount/);
 	assert.match(source, /warnDeepZoomDrawingDisabled/);
 	assert.match(source, /isDeepZoomDrawingDisabled/);
 	assert.match(source, /addEventListener\("drawingdisabled"/);

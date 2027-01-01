@@ -31,10 +31,10 @@ checks:
 - `touch-gestures.test.js`: two-finger pinch/pan math, zoom limits, cancelling an
   active touch stroke without finalizing it, leftover-finger suppression,
   canvas `touch-action` and path-cancellation wiring.
-- `deep-zoom.test.js`: deeper zoom floor, confirmation hook across wheel/buttons/
+- `deep-zoom.test.js`: deeper zoom floor applied immediately across wheel/buttons/
   pinch zoom paths, visible-chunk estimation, overview-level activation,
   drawing disabled at deep zoom, `zoomchange` events and the DrawTogether
-  warning/notice wiring.
+  overview notice wiring.
 - `overview-tiles.test.js`: server-side overview tile pyramid building,
   caching, empty tiles, invalid request validation and ancestor invalidation.
 - `overview-map.test.js`: client overview tile positioning/layer/zoom

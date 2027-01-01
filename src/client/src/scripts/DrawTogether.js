@@ -52,8 +52,6 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.lastInkWarning = 0;        // Last time we showed that we are out of ink
 	this.lastBrushSizeWarning = 0;  // Last time we showed the warning that our brush is too big
 	this.lastZoomWarning = 0;       // Last time we showed the zoom warning
-	this.deepZoomPromptOpen = false;
-	this.pendingDeepZoomAllow = null;
 	this.deepZoomNotice = null;
 	this.deepZoomNoticeText = null;
 	this.deepZoomNoticeButton = null;
@@ -3279,38 +3277,6 @@ DrawTogether.prototype.getDeepZoomThreshold = function getDeepZoomThreshold() {
 		: 0.1;
 };
 
-DrawTogether.prototype.formatChunkCount = function formatChunkCount(count) {
-	var value = Math.max(0, Math.round(Number(count) || 0));
-	return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-};
-
-DrawTogether.prototype.handleDeepZoomOutRequest = function handleDeepZoomOutRequest(request, callback) {
-	if (typeof callback !== "function") return;
-	if (this.deepZoomPromptOpen) return;
-	this.pendingDeepZoomAllow = callback;
-
-	var targetZoom = request && typeof request.targetZoom === "number" ? request.targetZoom : 0.09;
-	var threshold = request && typeof request.threshold === "number" ? request.threshold : this.getDeepZoomThreshold();
-	var percent = Math.max(1, Math.round(targetZoom * 100));
-	var chunkCount = this.paint && typeof this.paint.getVisibleChunkCount === "function"
-		? this.paint.getVisibleChunkCount(targetZoom)
-		: 0;
-	var chunkText = chunkCount > 0
-		? "At " + percent + "% zoom this view would load about " + this.formatChunkCount(chunkCount) + " canvas chunks across visible layers"
-		: "At " + percent + "% zoom the canvas covers a very large area";
-	var question = "Zoom out below " + Math.round(threshold * 100) + "%? " + chunkText +
-		". The server will render lower-resolution overview tiles, but zooming out still loads a lot of area. Drawing is disabled below " +
-		Math.round(threshold * 100) + "%. You can zoom back in or reset zoom at any time.";
-
-	this.deepZoomPromptOpen = true;
-	this.gui.prompt(question, ["Cancel", "Zoom out anyway"], function (answer) {
-		this.deepZoomPromptOpen = false;
-		var allow = this.pendingDeepZoomAllow;
-		this.pendingDeepZoomAllow = null;
-		if (typeof allow === "function") allow(answer === "Zoom out anyway");
-	}.bind(this));
-};
-
 DrawTogether.prototype.warnDeepZoomDrawingDisabled = function warnDeepZoomDrawingDisabled() {
 	if (Date.now() - this.lastDeepZoomDrawingWarning < 3000) return;
 	this.lastDeepZoomDrawingWarning = Date.now();
@@ -3359,20 +3325,8 @@ DrawTogether.prototype.updateDeepZoomNotice = function updateDeepZoomNotice(even
 	if (!this.deepZoomNotice) this.createDeepZoomNotice();
 	if (!this.deepZoomNotice) return;
 
-	var chunks = typeof this.paint.getVisibleChunkCount === "function"
-		? this.paint.getVisibleChunkCount(zoom)
-		: 0;
 	var percent = Math.max(1, Math.round(zoom * 100));
-	var overviewActive = typeof this.paint.getOverviewLevel === "function"
-		? this.paint.getOverviewLevel(zoom) > 0
-		: !!this.paint.chunkLoadingPaused;
-	var noticeText;
-	if (overviewActive) {
-		noticeText = "Zoomed out to " + percent + "% — showing low-resolution overview tiles. Drawing is disabled.";
-	} else {
-		var chunkText = chunks > 0 ? "about " + this.formatChunkCount(chunks) + " canvas chunks visible; " : "";
-		noticeText = "Zoomed out to " + percent + "% — " + chunkText + "this may use a lot of memory. Drawing is disabled.";
-	}
+	var noticeText = "Zoomed out to " + percent + "% — showing low-resolution overview tiles. Drawing is disabled.";
 	if (this.deepZoomNoticeText) {
 		this.deepZoomNoticeText.textContent = noticeText;
 	}
@@ -4308,7 +4262,6 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 			colorModel: "anondraw-color-model"
 		}
 	});
-	this.paint.onDeepZoomOut = this.handleDeepZoomOutRequest.bind(this);
 	this.paint.addEventListener("zoomchange", this.updateDeepZoomNotice.bind(this));
 	if (typeof OverviewMap === "function") {
 		this.overviewMap = new OverviewMap(drawContainer, {

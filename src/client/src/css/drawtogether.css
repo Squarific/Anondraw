@@ -550,9 +550,9 @@ input.paint-texttool {
   align-items:center;
   gap:.6em;
   padding:.55em .75em;
-  background:#5b3b08;
+  background:#24435f;
   color:#fff;
-  border:1px solid #f0c36d;
+  border:1px solid #9cc5eb;
   border-radius:.35em;
   box-shadow:0 .15em .6em rgba(0, 0, 0, 0.4);
   font-family:"Noto Sans", sans-serif;
@@ -575,13 +575,13 @@ input.paint-texttool {
 
 .drawtogether-deep-zoom-notice .drawtogether-deep-zoom-safe-button {
   background:#fff;
-  color:#5b3b08;
+  color:#24435f;
   font-weight:700;
   white-space:nowrap;
 }
 
 .drawtogether-deep-zoom-notice .drawtogether-deep-zoom-safe-button:hover {
-  background:#ffe9c2;
+  background:#dcecff;
 }
 
 .drawtogether-overview-map {
