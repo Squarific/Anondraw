@@ -1,6 +1,10 @@
 var https = require("https");
 var url = require('url');
 var TIMEOUT = 140 * 1000;
+// Public game matchmaking prefers rooms below this size and creates a fresh
+// game room instead of rejecting when every room is at or above it. It is a
+// matchmaking fill target, not a hard capacity limit; explicit game-room joins
+// go through the normal room capacity rules in switch.js.
 var MAX_GAME_MEMBERS = 8;
 
 const environment = require("../environment.js");

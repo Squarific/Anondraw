@@ -350,6 +350,46 @@ test("load balancer grants capacity entitlements from the player server and enfo
 	assert.equal(premiumLookups.length, 1);
 });
 
+test("load balancer applies capacity rules uniformly across all room types", function () {
+	const roomNames = ["main", "member_main", "user_5", "private_abc", "game_abc123", "private_game_abc1"];
+	const fullServer = { id: "srv1", url: "rt1.test:2556", rooms: {}, activity: {}, load: 0 };
+	const playerRequests = [];
+	const playerResponses = {
+		premium: { body: { memberlevel: 1, premium: true, capacityBypass: false } },
+		bypass: { body: { memberlevel: 0, premium: false, capacityBypass: true } }
+	};
+	const harness = loadSwitch({
+		now: 1000,
+		servers: [fullServer],
+		playerRequest: createPlayerLookup(playerResponses, playerRequests)
+	});
+	let ipCounter = 0;
+	function getServer(room, uKey) {
+		ipCounter++;
+		const path = "/getserver?room=" + room + (uKey ? "&uKey=" + uKey : "");
+		return request(harness, path, "198.51.100." + ipCounter);
+	}
+
+	for (const room of roomNames) {
+		fullServer.rooms[room] = 24;
+		assert.equal(getServer(room, "premium").json.server, "rt1.test:2556", room + " below soft cap");
+
+		fullServer.rooms[room] = 25;
+		assert.equal(getServer(room).json.code, "room_full", room + " guest at soft cap");
+		assert.equal(getServer(room, "premium").json.server, "rt1.test:2556", room + " premium at soft cap");
+
+		fullServer.rooms[room] = 39;
+		assert.equal(getServer(room, "premium").json.server, "rt1.test:2556", room + " premium at 39 users");
+
+		fullServer.rooms[room] = 40;
+		assert.equal(getServer(room, "premium").json.code, "room_full", room + " premium at hard cap");
+		assert.equal(getServer(room, "bypass").json.server, "rt1.test:2556", room + " bypass at hard cap");
+
+		fullServer.rooms[room] = 120;
+		assert.equal(getServer(room, "bypass").json.server, "rt1.test:2556", room + " bypass above hard cap");
+	}
+});
+
 test("load balancer caches entitlement replies briefly and retries transient failures", function () {
 	const fullServer = { id: "srv1", url: "rt1.test:2556", rooms: { main: 25 }, activity: {}, load: 0 };
 	const playerRequests = [];

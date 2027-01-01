@@ -64,7 +64,21 @@ function loadNetwork() {
 		exports: {},
 		require: function (id) {
 			if (id === "./names.js") return ["Alice", "Bob"];
-			if (id === "./GameRoom.js") return function GameRoom() {};
+			if (id === "./GameRoom.js") {
+				return class GameRoom {
+					constructor() {
+						this.players = [];
+						this.currentPlayer = null;
+					}
+					addEventListener() {}
+					join(socket) { this.players.push(socket); }
+					leave(socket) {
+						const index = this.players.indexOf(socket);
+						if (index !== -1) this.players.splice(index, 1);
+					}
+					chatmessage() { return false; }
+				};
+			}
 			if (id === "canvas") {
 				return {
 					createCanvas: function () {
@@ -773,6 +787,48 @@ test("realtime waits for pending entitlements, enforces hard cap and honors capa
 	assert.equal(premiumHarness.protocol.metrics.entitlementSuccesses, 1);
 	assert.equal(premiumHarness.protocol.metrics.capacityBypassGrants, 0);
 	assert.equal(premiumHarness.protocol.metrics.capacityBypassJoinAllows, 0);
+});
+
+test("realtime enforces capacity and capacityBypass consistently across all room types", function () {
+	const roomNames = ["main", "member_main", "user_5", "private_abc", "game_abc123", "private_game_abc12"];
+	for (const room of roomNames) {
+		const harness = createRealtimeJoinHarness({
+			roomCounts: { [room]: 40 },
+			onMemberLevel: function (args, callback) {
+				callback(null, args.uKey === "bypass-key"
+					? { memberlevel: 0, premium: false, capacityBypass: true, userid: 9, role: "user" }
+					: { memberlevel: 2, premium: true, capacityBypass: false, userid: 8, role: "user" });
+			}
+		});
+
+		const guest = harness.connectSocket();
+		let guestResult = "pending";
+		guest.handlers.changeroom(room, function (err) {
+			guestResult = err === null ? "joined" : err;
+		});
+		assert.equal(guestResult, "Too many users", room + " guest hard cap");
+		assert.equal(guest.room, undefined);
+
+		const premium = harness.connectSocket();
+		premium.handlers.uKey("premium-key", false);
+		let premiumResult = "pending";
+		premium.handlers.changeroom(room, function (err) {
+			premiumResult = err === null ? "joined" : err;
+		});
+		assert.equal(premiumResult, "Too many users", room + " premium hard cap");
+		assert.equal(premium.room, undefined);
+
+		const bypass = harness.connectSocket();
+		bypass.handlers.uKey("bypass-key", false);
+		let bypassResult = "pending";
+		bypass.handlers.changeroom(room, function (err) {
+			bypassResult = err === null ? "joined" : err;
+		});
+		assert.equal(bypassResult, "joined", room + " capacityBypass join");
+		assert.equal(bypass.room, room);
+		assert.equal(harness.protocol.metrics.capacityBypassJoinAllows, 1, room + " bypass counter");
+		assert.equal(harness.rooms.get(room).size, 41, room + " bypass placed over hard cap");
+	}
 });
 
 test("realtime auth failures fail closed for capacity and settle queued joins", function () {

@@ -13,8 +13,10 @@ var room_regex = /^[a-z0-9_]+$/i;
 var shadowbanned = [];
 
 // User settings
+// The 40-user hard cap applies to every room type. Public game matchmaking
+// targets smaller games in the load balancer, while explicit game-room joins
+// use the same 25/40/capacityBypass rules as other rooms.
 var MAX_USERS_IN_ROOM = 40;
-var MAX_USERS_IN_GAMEROOM = 12;
 
 // Moderation settings
 var MAX_BAN_MINUTES = 10 * 365 * 24 * 60; // Maximum ban duration (10 years)

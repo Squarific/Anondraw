@@ -24,7 +24,8 @@ Legacy `specificoverride`, `maxoverride` and any client-supplied
 lookup can lift capacity limits, and existing clients remain compatible because
 capacity errors keep HTTP 200 and the `"Too many users"` error text.
 
-Capacity rules:
+Capacity rules (apply uniformly to all room types, including `game_*` and
+`private_game_*`):
 
 - Rooms with fewer than 25 users are open to everyone.
 - At 25 or more users, the load balancer checks the player server's
@@ -120,8 +121,11 @@ while one request is in flight and send the latest snapshot afterward.
 ## Other endpoints
 
 - `GET /getgameroom` -> `{"room":"game_xxxxxx","server":"host:port"}` or an
-  error (`503` `server_unavailable` if no server is available). Rate-limited to
-  20 requests per 10 seconds per IP; the legacy `maxoverride` flag is ignored.
+  error (`503` `server_unavailable` if no server is available). It prefers
+  public `game_` rooms below 8 players and creates a new room otherwise, so it
+  does not return `room_full`; explicit game-room joins use `/getserver` and its
+  normal capacity rules. Rate-limited to 20 requests per 10 seconds per IP; the
+  legacy `maxoverride` flag is ignored.
 - `GET /isourroom?room=ROOM&id=SERVERID` -> `{"isours": true|false}`. Used by
   real-time servers before allowing a socket into a room. Internal control
   endpoint, not rate-limited as a public client route.

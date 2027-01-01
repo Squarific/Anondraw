@@ -30,7 +30,7 @@ lowercase).
 | Endpoint | Parameters | Response | Notes |
 | --- | --- | --- | --- |
 | `GET /getserver` | `room`, optional `uKey` (legacy `specificoverride`/`maxoverride` flags are ignored) | `{"server":"host:port"}` | Returns a server that has the room, or reserves the room on the least-loaded server. Fails with coded errors if the room is full (`room_full`, HTTP 200), invalid (`invalid_room`/`missing_room`, HTTP 400), unavailable (`server_unavailable`, HTTP 503), account entitlement lookup failed (`entitlement_unavailable`, HTTP 503), or rate-limited (`rate_limited`, HTTP 429). |
-| `GET /getgameroom` | none (legacy `maxoverride` ignored) | `{"room":"game_xxxxxx","server":"host:port"}` | Picks an open `game_` room or creates a new room name and reserves it on a server. Rate-limited; returns `server_unavailable` (HTTP 503) when no server is available. |
+| `GET /getgameroom` | none (legacy `maxoverride` ignored) | `{"room":"game_xxxxxx","server":"host:port"}` | Picks a public `game_` room below the 8-player matchmaking fill target or creates a new room name and reserves it on a server. Rate-limited; returns `server_unavailable` (HTTP 503) when no server is available. |
 | `GET /getrooms` | none | `{"rooms":{"room":count},"activity":{"room":{"drawingSince":ms,"lastDrawingAt":ms}}}` | Aggregates room player counts and recent drawing activity; rooms beginning with `private_` are omitted. Cached for 1 second and rate-limited per IP. |
 | `GET /isourroom` | `room`, `id` | `{"isours":true}` or `{"isours":false}` | Used by the real-time server during `changeroom` to ask whether it owns the room. It returns an error if no server has the room. |
 | `GET /register` | `key=JOINKEY`, `url=host:port` | `{"success":"Registered","id":"..."}` | Internal registration; same URL re-registering resets its rooms/load and keeps the id. |
@@ -55,9 +55,11 @@ Notes on load-balancer behavior:
   (`/register`, `/update`, `/isourroom`, `/status`, `/closeroom`) are isolated
   from public rate limits; `/update` keeps its legacy response bodies.
 - Room placement enforces a soft cap of 25 users and a hard cap of 40 users for
-  regular accounts, ignoring client-supplied `maxoverride`/`specificoverride` and other
-  capacity flags. When a room is at or above 25 users and the request includes a
-  `uKey`, the load balancer checks the account through the player server's
+  regular accounts uniformly across all room types (`main`, `member_*`,
+  `user_*`, `private_*`, `game_*` and `private_game_*`), ignoring
+  client-supplied `maxoverride`/`specificoverride` and other capacity flags.
+  When a room is at or above 25 users and the request includes a `uKey`, the
+  load balancer checks the account through the player server's
   `/getmemberlevel` endpoint using a short-TTL, bounded in-memory cache. Premium
   accounts (`premium.level > 0`) may place up to the 40-user hard cap; accounts
   with `users.capacityBypass = 1` bypass capacity limits entirely. Expired or
@@ -65,7 +67,10 @@ Notes on load-balancer behavior:
   be reached, `/getserver` returns HTTP 503 `entitlement_unavailable` with
   `Retry-After` and `retryAfterMs`, which clients retry like a transient error
   rather than advancing numbered rooms. These rules only change capacity, not
-  room permissions, region gates or bans. `/status` reports placement counters
+  room permissions, region gates or bans. `/getgameroom` is public matchmaking:
+  it keeps games small with an 8-player fill target and creates a new game room
+  instead of returning `room_full`; explicit `game_*`/`private_game_*` joins
+  still use the same 25/40/unlimited rules above. `/status` reports placement counters
   (`requests`, `belowSoftAllowed`, `entitlementChecks`, `premiumAllowed`,
   `capacityBypassAllowed`, `roomFullRejected`, `entitlementUnavailable`) and
   entitlement-cache counters (`requests`, `guestRequests`, `cacheHits`,
@@ -345,9 +350,10 @@ reports an automatic guest name.
 ### Room capacity and entitlement checks
 
 - The real-time server enforces the hard 40-user room cap for guests, regular
-  accounts and premium accounts; accounts whose player-server lookup reports
-  `capacityBypass: true` are exempt. The old name-based `uberlord` bypass is
-  removed.
+  accounts and premium accounts across all room types, including `game_*` and
+  `private_game_*`; accounts whose player-server lookup reports
+  `capacityBypass: true` are exempt in every room type. The old name-based
+  `uberlord` bypass is removed.
 - If a socket has a `uKey` and its `/getmemberlevel` lookup is still pending,
   `changeroom` waits for that auth/entitlement result before making the capacity
   decision. Failed, expired or superseded lookups fail closed (no bypass) and
