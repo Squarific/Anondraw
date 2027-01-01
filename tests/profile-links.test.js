@@ -228,7 +228,6 @@ test("player list rows include a profile link for logged-in players", function (
 	const navigated = [];
 	dt.router = { navigate: function (url) { navigated.push(url); } };
 	dt.reputation = 0;
-	dt.KICKBAN_MIN_REP = 200;
 	dt._forceFollow = null;
 	dt.moveQueue = [];
 	dt.pms = { createChatWindow: function () {} };

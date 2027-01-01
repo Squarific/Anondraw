@@ -17,27 +17,43 @@ function Players(server) {
 }
 
 // Kickban the given uKey
-// callback()
-Players.prototype.kickbanAccount = function kickbanAccount(target, by, minutes, reason, callback) {
+// callback(err, data) where data.bans contains created ban records
+Players.prototype.kickbanAccount = function kickbanAccount(target, by, minutes, reason, context, callback) {
+	if (typeof context === "function") {
+		callback = context;
+		context = {};
+	}
+	context = context || {};
 	this.request("kickban", {
 		target: target,
 		by: by,
 		minutes: minutes,
 		reason: reason,
+		room: context.room || "",
+		targetname: context.targetName || "",
 		kickbancode: kickbancode
 	}, callback);
 };
 
 // Kickban the given ip
-// callback()
-Players.prototype.kickbanIp = function kickbanAccount(target, by, minutes, reason, callback) {
-	this.request("kickban", {
+// callback(err, data) where data.bans contains created ban records
+Players.prototype.kickbanIp = function kickbanIp(target, by, minutes, reason, context, callback) {
+	if (typeof context === "function") {
+		callback = context;
+		context = {};
+	}
+	context = context || {};
+	var args = {
 		ip: target,
 		by: by,
 		minutes: minutes,
 		reason: reason,
+		room: context.room || "",
+		targetname: context.targetName || "",
 		kickbancode: kickbancode
-	}, callback);
+	};
+	if (context.targetUserId) args.targetuserid = context.targetUserId;
+	this.request("kickban", args, callback);
 };
 
 // Callback (err, banned, till)

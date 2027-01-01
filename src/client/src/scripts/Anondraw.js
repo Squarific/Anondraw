@@ -227,6 +227,11 @@ Anondraw.prototype.createRouter = function createRouter () {
 			ga('send', 'pageview');
 		}.bind(this));
 	}.bind(this))
+	.on('/appeal*', function () {
+		this.setContent(this.createAppealPage());
+		ga('set', 'page', '/appeal');
+		ga('send', 'pageview');
+	}.bind(this))
 	.on('/logout', function () {
 		this.setContent(this.createLogoutPage());
 			ga('set', 'page', '/logout');

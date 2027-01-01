@@ -44,7 +44,7 @@ test("remaining public routes have route-specific prerender metadata and content
 
 test("auth, private, archive and not-found routes have static shell metadata", function () {
 	const { SeoContent, Seo, SeoMarkup } = loadClient();
-	const noindexRoutes = ["/login", "/register", "/forgot", "/reset", "/logout", "/settings", "/messages", "/profile", "/new", "/404"];
+	const noindexRoutes = ["/appeal", "/login", "/register", "/forgot", "/reset", "/logout", "/settings", "/messages", "/profile", "/new", "/404"];
 	for (const route of noindexRoutes) {
 		const shell = SeoContent.SHELL_PAGES[route];
 		assert.ok(shell, "missing shell " + route);
@@ -71,7 +71,7 @@ test("prerender build covers all route shells and local nginx handles routes and
 	const outputs = [
 		"index.html", "faq.html", "draw-online.html", "draw-with-friends.html", "drawing-game.html",
 		"collab.html", "gallery.html", "feed.html", "contest.html", "vote.html", "search.html",
-		"login.html", "register.html", "forgot.html", "reset.html", "logout.html", "settings.html",
+		"appeal.html", "login.html", "register.html", "forgot.html", "reset.html", "logout.html", "settings.html",
 		"messages.html", "profile.html", "new.html", "allentries.html", "404.html"
 	];
 	for (const output of outputs) {

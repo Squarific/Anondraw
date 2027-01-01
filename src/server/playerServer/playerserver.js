@@ -2120,7 +2120,10 @@ var server = https.createServer(options, function (req, res) {
 			}
 
 			if (banned) {
-				res.end(JSON.stringify({ error: "Your ip has been banned till " + new Date(info.enddate) + ". Reason: " + info.reason }));
+				var appealMessage = info.appealToken
+					? " Appeal this ban at https://www.anondraw.com/appeal?token=" + encodeURIComponent(info.appealToken)
+					: "";
+				res.end(JSON.stringify({ error: "Your ip has been banned till " + new Date(info.enddate) + ". Reason: " + info.reason + "." + appealMessage }));
 				return;
 			}
 
@@ -2714,7 +2717,7 @@ var server = https.createServer(options, function (req, res) {
 		return;
 	}
 
-	// Query params: target, by, minutes, reason, kickbancode
+	// Query params: target, by, minutes, reason, kickbancode, room, targetname
 	if (parsedUrl.pathname == "/kickban") {
 		if (parsedUrl.query.kickbancode !== kickbancode) {
 			console.log("Unauthorized kickban request.", req.connection.remoteAddress);
@@ -2722,52 +2725,150 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		var by = sessions.getUser("uKey", parsedUrl.query.by);
-		if (!by) {
-			res.end(JSON.stringify({ error: "The person trying to ban is not logged in." }));
-			return;
-		}
-
-		var minutes = parseInt(parsedUrl.query.minutes, 10);
-		if (!isFinite(minutes) || minutes <= 0 || minutes > 10 * 365 * 24 * 60) {
-			res.end(JSON.stringify({ error: "Invalid ban duration." }));
-			return;
-		}
-		var reason = typeof parsedUrl.query.reason === "string" ? parsedUrl.query.reason.slice(0, 500) : "";
-
-		if (parsedUrl.query.target) {
-			var target = sessions.getUser("uKey", parsedUrl.query.target);
-			if (!target) {
-				res.end(JSON.stringify({ error: "The account you are trying to ban is not logged in" }));
+		requireAdminUser(parsedUrl.query.by, res, function (by) {
+			var minutes = parseInt(parsedUrl.query.minutes, 10);
+			if (!isFinite(minutes) || minutes <= 0 || minutes > 10 * 365 * 24 * 60) {
+				res.end(JSON.stringify({ error: "Invalid ban duration." }));
 				return;
 			}
+			var reason = typeof parsedUrl.query.reason === "string" ? parsedUrl.query.reason.slice(0, 500) : "";
+			var room = typeof parsedUrl.query.room === "string" ? parsedUrl.query.room.slice(0, 255) : null;
+			var targetName = typeof parsedUrl.query.targetname === "string" ? parsedUrl.query.targetname.slice(0, 64) : null;
 
-			playerDatabase.banId(target.id, by.id, minutes, reason, function (err) {
-				if (err) {
-					res.end(JSON.stringify({ error: "Couldn't ban this person" }));
-					console.log("[BANID][ERROR]", err, target.id);
+			if (parsedUrl.query.target) {
+				var target = sessions.getUser("uKey", parsedUrl.query.target);
+				if (!target) {
+					res.end(JSON.stringify({ error: "The account you are trying to ban is not logged in" }));
 					return;
 				}
 
-				res.end(JSON.stringify({ success: "User banned" }));
-				sessions.logoutUser(target.id);
-			});
-			return;
-		}
+				playerDatabase.banId(target.id, by.id, minutes, reason, { room: room, targetName: targetName }, function (err, record) {
+					if (err) {
+						res.end(JSON.stringify({ error: "Couldn't ban this person" }));
+						console.log("[BANID][ERROR]", err, target.id);
+						return;
+					}
 
-		if (typeof parsedUrl.query.ip !== "string" || !parsedUrl.query.ip) {
-			res.end(JSON.stringify({ error: "No target ukey or ip provided!" }));
-			return;
-		}
-
-		playerDatabase.banIp(parsedUrl.query.ip, by.id, minutes, reason, function (err) {
-			if (err) {
-				res.end(JSON.stringify({ error: "Couldn't ban this ip" }));
-				console.log("[BANIP][ERROR]", err, parsedUrl.query.ip);
+					res.end(JSON.stringify({ success: "User banned", bans: record ? [record] : [] }));
+					sessions.logoutUser(target.id);
+				});
 				return;
 			}
 
-			res.end(JSON.stringify({ success: "Ip banned" }));
+			if (typeof parsedUrl.query.ip !== "string" || !parsedUrl.query.ip) {
+				res.end(JSON.stringify({ error: "No target ukey or ip provided!" }));
+				return;
+			}
+
+			var targetUserId = parsePositiveInt(parsedUrl.query.targetuserid);
+			playerDatabase.banIp(parsedUrl.query.ip, by.id, minutes, reason, {
+				room: room,
+				targetName: targetName,
+				targetUserId: targetUserId || null
+			}, function (err, record) {
+				if (err) {
+					res.end(JSON.stringify({ error: "Couldn't ban this ip" }));
+					console.log("[BANIP][ERROR]", err, parsedUrl.query.ip);
+					return;
+				}
+
+				res.end(JSON.stringify({ success: "Ip banned", bans: record ? [record] : [] }));
+			});
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/setbanevidence") {
+		requireAdminUser(parsedUrl.query.uKey, res, function () {
+			var banType = parsedUrl.query.bantype;
+			var banId = parsePositiveInt(parsedUrl.query.banid);
+			var evidence = typeof parsedUrl.query.evidence === "string" ? parsedUrl.query.evidence.trim() : "";
+			if (!banId) {
+				res.end(JSON.stringify({ error: "Invalid ban id." }));
+				return;
+			}
+			if (!evidence || evidence.length > 1000 || !/^https?:\/\/\S+$/i.test(evidence)) {
+				res.end(JSON.stringify({ error: "Invalid evidence URL." }));
+				return;
+			}
+			playerDatabase.setBanEvidence(banType, banId, evidence, function (err) {
+				res.end(JSON.stringify({ error: err || null }));
+			});
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/appealinfo") {
+		playerDatabase.getBanByToken(parsedUrl.query.token, function (err, ban) {
+			res.end(JSON.stringify({ error: err || null, ban: ban || null }));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/appealban") {
+		var appealMessage = typeof parsedUrl.query.message === "string" ? parsedUrl.query.message : "";
+		playerDatabase.createBanAppeal(parsedUrl.query.token, appealMessage, function (err) {
+			res.end(JSON.stringify({ error: err || null }));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/adminlistbans") {
+		requireAdminUser(parsedUrl.query.uKey, res, function () {
+			playerDatabase.listBansForAdmin({
+				page: parsedUrl.query.page,
+				limit: parsedUrl.query.limit,
+				filter: parsedUrl.query.filter
+			}, function (err, data) {
+				data = data || {};
+				res.end(JSON.stringify({
+					error: err || null,
+					bans: data.bans || [],
+					page: data.page || 1,
+					hasMore: !!data.hasMore,
+					openAppeals: data.openAppeals
+				}));
+			});
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/adminresolveappeal") {
+		requireAdminUser(parsedUrl.query.uKey, res, function (adminUser) {
+			var appealId = parsePositiveInt(parsedUrl.query.appealid);
+			if (!appealId) {
+				res.end(JSON.stringify({ error: "Invalid appeal id." }));
+				return;
+			}
+			playerDatabase.resolveBanAppeal(
+				appealId,
+				parsedUrl.query.action,
+				adminUser.id,
+				parsedUrl.query.resolution,
+				function (err) {
+					res.end(JSON.stringify({ error: err || null, action: parsedUrl.query.action }));
+				}
+			);
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/adminliftban") {
+		requireAdminUser(parsedUrl.query.uKey, res, function (adminUser) {
+			var banId = parsePositiveInt(parsedUrl.query.banid);
+			if (!banId) {
+				res.end(JSON.stringify({ error: "Invalid ban id." }));
+				return;
+			}
+			playerDatabase.liftBan(
+				parsedUrl.query.bantype,
+				banId,
+				adminUser.id,
+				parsedUrl.query.reason,
+				function (err) {
+					res.end(JSON.stringify({ error: err || null }));
+				}
+			);
 		});
 		return;
 	}

@@ -773,6 +773,13 @@ var SeoContent = {
 	},
 
 	SHELL_PAGES: {
+		"/appeal": {
+			title: "Appeal a ban | AnonDraw",
+			description: "Submit an appeal for an AnonDraw account or IP ban using the appeal code from the ban message.",
+			robots: "noindex, nofollow",
+			heading: "Appeal a ban",
+			body: "Use the appeal code from your ban message to review the ban and submit one appeal for an admin to review."
+		},
 		"/login": {
 			title: "Log in | AnonDraw",
 			description: "Log in to your AnonDraw account to access your profile, friends, messages and drawing canvas.",

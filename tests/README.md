@@ -81,6 +81,10 @@ checks:
 - `artwork-pages.test.js`: public post/artwork page metadata, schema, image
   and caption fallback, NSFW/non-indexable noindex + generic card behavior,
   artwork sitemap/image entries, and API/route/feed/migration wiring.
+- `ban-appeals.test.js`: admin-only ban handler checks, ban record ids/tokens,
+  evidence URL persistence, public appeal lookup/submission validation,
+  admin ban listing/lifting/appeal resolution, migration/schema backfill and
+  client appeal/admin window wiring.
 - `moderation.test.js`: user report API/UI, duplicate/own/missing post handling,
   admin report grouping and resolved-report history, moderate actions, schema
   migration and admin review window wiring.

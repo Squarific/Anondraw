@@ -239,11 +239,21 @@ CREATE TABLE IF NOT EXISTS imagepost_reports (
 );
 
 CREATE TABLE IF NOT EXISTS ipbans (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT,
     ip VARCHAR(48),
     banned_by INT UNSIGNED,
     startdate DATETIME,
     enddate DATETIME,
     reason TEXT,
+    evidence TEXT NULL DEFAULT NULL,
+    room VARCHAR(255) NULL DEFAULT NULL,
+    target_name VARCHAR(64) NULL DEFAULT NULL,
+    target_userid INT UNSIGNED NULL DEFAULT NULL,
+    appeal_token VARCHAR(64) NULL DEFAULT NULL,
+    lifted_at DATETIME NULL DEFAULT NULL,
+    lifted_by INT UNSIGNED NULL DEFAULT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uniq_ipbans_appeal_token (appeal_token),
     INDEX (ip, enddate)
 );
 
@@ -302,12 +312,36 @@ CREATE TABLE IF NOT EXISTS favorites (
 ALTER TABLE ipbans ADD INDEX banned_by (banned_by);
 
 CREATE TABLE IF NOT EXISTS accountbans (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT,
     userid INT UNSIGNED,
     banned_by INT UNSIGNED,
     startdate DATETIME,
     enddate DATETIME,
     reason TEXT,
+    evidence TEXT NULL DEFAULT NULL,
+    room VARCHAR(255) NULL DEFAULT NULL,
+    target_name VARCHAR(64) NULL DEFAULT NULL,
+    appeal_token VARCHAR(64) NULL DEFAULT NULL,
+    lifted_at DATETIME NULL DEFAULT NULL,
+    lifted_by INT UNSIGNED NULL DEFAULT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uniq_accountbans_appeal_token (appeal_token),
     INDEX (userid, enddate)
+);
+
+CREATE TABLE IF NOT EXISTS ban_appeals (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    ban_type VARCHAR(16) NOT NULL,
+    ban_id INT UNSIGNED NOT NULL,
+    message TEXT NOT NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'open',
+    created DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    resolved_at DATETIME NULL DEFAULT NULL,
+    resolved_by INT UNSIGNED NULL DEFAULT NULL,
+    resolution TEXT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uniq_ban_appeal (ban_type, ban_id),
+    INDEX ban_appeals_status (status, created)
 );
 
 CREATE TABLE IF NOT EXISTS messages (

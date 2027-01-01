@@ -95,6 +95,7 @@ var prerenderRoutes = [
 	{ route: "/contest", output: "contest.html" },
 	{ route: "/vote", output: "vote.html" },
 	{ route: "/search", output: "search.html" },
+	{ route: "/appeal", output: "appeal.html" },
 	{ route: "/login", output: "login.html" },
 	{ route: "/register", output: "register.html" },
 	{ route: "/forgot", output: "forgot.html" },

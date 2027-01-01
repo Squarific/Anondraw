@@ -552,7 +552,7 @@ test("player list actions are labelled buttons instead of bare icon spans", func
 	const dt = Object.create(loaded.sandbox.DrawTogether.prototype);
 	dt.router = { navigate: function () {} };
 	dt.reputation = 500;
-	dt.KICKBAN_MIN_REP = 200;
+	dt.account = { isAdmin: function () { return true; } };
 	dt._forceFollow = null;
 	dt.moveQueue = [];
 	dt.pms = { createChatWindow: function () {} };
@@ -578,7 +578,7 @@ test("player list actions are labelled buttons instead of bare icon spans", func
 	assert.equal(upvote.tagName, "BUTTON");
 	assert.equal(kickban.tagName, "BUTTON");
 	assert.match(upvote.getAttribute("aria-label"), /Upvote Alice/);
-	assert.match(kickban.getAttribute("aria-label"), /Kick or ban Alice/);
+	assert.match(kickban.getAttribute("aria-label"), /Ban Alice/);
 	assert.equal(profile.tagName, "A");
 	assert.match(profile.getAttribute("aria-label"), /Open profile for Alice/);
 });

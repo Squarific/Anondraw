@@ -230,7 +230,6 @@ test("DrawTogether adds a recent drawings button for players with recent marks",
 	dt.playerList = [{ id: "socket-1", name: "Alice" }];
 	dt.router = { navigate: function () {} };
 	dt.reputation = 0;
-	dt.KICKBAN_MIN_REP = 200;
 	dt._forceFollow = null;
 	dt.moveQueue = [];
 	dt.pms = { createChatWindow: function () {} };

@@ -60,9 +60,15 @@ function isBannedHandler(callback, err, rows) {
 	}
 
 	callback(null, true, {
+		banId: rows[0].id === undefined ? null : Number(rows[0].id),
 		enddate: rows[0].enddate,
-		reason: rows[0].reason
+		reason: rows[0].reason,
+		appealToken: rows[0].appeal_token || null
 	});
+}
+
+function createAppealToken() {
+	return crypto.randomBytes(24).toString("hex");
 }
 
 PlayerDatabase.prototype.getUUID = function getUUID(userid, callback) {
@@ -88,12 +94,22 @@ PlayerDatabase.prototype.getProfile = function getProfile(userId, callback) {
 
 // Callback see isbannedhandler
 PlayerDatabase.prototype.isIpBanned = function isIpBanned(ip, callback) {
-	this.database.query("SELECT enddate, reason FROM ipbans WHERE ip = ? AND enddate > ?", [ip, new Date()], isBannedHandler.bind(this, callback));
+	this.database.query(
+		"SELECT id, enddate, reason, appeal_token FROM ipbans " +
+		"WHERE ip = ? AND enddate > ? AND lifted_at IS NULL ORDER BY enddate DESC LIMIT 1",
+		[ip, new Date()],
+		isBannedHandler.bind(this, callback)
+	);
 };
 
 // Callback see isbannedhandler
 PlayerDatabase.prototype.isIdBanned = function isIdBanned(id, callback) {
-	this.database.query("SELECT enddate, reason FROM accountbans WHERE userid = ? AND enddate > ?", [id, new Date()], isBannedHandler.bind(this, callback));
+	this.database.query(
+		"SELECT id, enddate, reason, appeal_token FROM accountbans " +
+		"WHERE userid = ? AND enddate > ? AND lifted_at IS NULL ORDER BY enddate DESC LIMIT 1",
+		[id, new Date()],
+		isBannedHandler.bind(this, callback)
+	);
 };
 
 PlayerDatabase.prototype.getName = function getName(id, callback) {
@@ -1497,30 +1513,382 @@ PlayerDatabase.prototype.setPassword = function setPassword(id, pass, callback) 
 	this.database.query("UPDATE users SET pass = ? WHERE id = ?", [SHA256(pass).toString(), id], callback);
 };
 
-PlayerDatabase.prototype.banIp = function banIp(ip, by, minutes, reason, callback) {
+PlayerDatabase.prototype.banIp = function banIp(ip, by, minutes, reason, context, callback) {
+	if (typeof context === "function") {
+		callback = context;
+		context = {};
+	}
+	context = context || {};
 	var startdate = new Date();
-	var enddate = new Date(Date.now() + parseInt(minutes) * 60 * 1000);
+	var enddate = new Date(Date.now() + parseInt(minutes, 10) * 60 * 1000);
+	var appealToken = createAppealToken();
+	var room = typeof context.room === "string" ? context.room.slice(0, 255) : null;
+	var targetName = typeof context.targetName === "string" ? context.targetName.slice(0, 64) : null;
+	var targetUserId = context.targetUserId ? parseInt(context.targetUserId, 10) || null : null;
 
-	this.database.query("INSERT INTO ipbans (ip, banned_by, startdate, enddate, reason) VALUES (?, ?, ?, ?, ?)", [ip, by, startdate, enddate, reason], function (err) {
-		callback(err, !err);
+	this.database.query(
+		"INSERT INTO ipbans (ip, banned_by, startdate, enddate, reason, room, target_name, target_userid, appeal_token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		[ip, by, startdate, enddate, reason, room, targetName, targetUserId, appealToken],
+		function (err, result) {
+			callback(err, err ? null : {
+				banType: "ip",
+				banId: result && result.insertId ? Number(result.insertId) : null,
+				appealToken: appealToken
+			});
+		}
+	);
+};
+
+PlayerDatabase.prototype.banId = function banId(id, by, minutes, reason, context, callback) {
+	if (typeof context === "function") {
+		callback = context;
+		context = {};
+	}
+	context = context || {};
+	var startdate = new Date();
+	var enddate = new Date(Date.now() + parseInt(minutes, 10) * 60 * 1000);
+	var appealToken = createAppealToken();
+	var room = typeof context.room === "string" ? context.room.slice(0, 255) : null;
+	var targetName = typeof context.targetName === "string" ? context.targetName.slice(0, 64) : null;
+
+	this.database.query(
+		"INSERT INTO accountbans (userid, banned_by, startdate, enddate, reason, room, target_name, appeal_token) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		[id, by, startdate, enddate, reason, room, targetName, appealToken],
+		function (err, result) {
+			callback(err, err ? null : {
+				banType: "account",
+				banId: result && result.insertId ? Number(result.insertId) : null,
+				appealToken: appealToken
+			});
+		}
+	);
+};
+
+PlayerDatabase.prototype.setBanEvidence = function setBanEvidence(banType, banId, evidence, callback) {
+	if (banType !== "ip" && banType !== "account") {
+		callback("Invalid ban type.");
+		return;
+	}
+	var table = banType === "ip" ? "ipbans" : "accountbans";
+	var cleanEvidence = typeof evidence === "string" ? evidence.trim().slice(0, 1000) : "";
+	if (!cleanEvidence) {
+		callback("Missing evidence URL.");
+		return;
+	}
+	if (!/^https?:\/\/\S+$/i.test(cleanEvidence)) {
+		callback("Invalid evidence URL.");
+		return;
+	}
+	this.database.query(
+		"UPDATE " + table + " SET evidence = ? WHERE id = ?",
+		[cleanEvidence, banId],
+		function (err, result) {
+			if (err) {
+				callback("Could not save ban evidence.");
+				return;
+			}
+			if (!result || !result.affectedRows) {
+				callback("Ban record not found or evidence unchanged.");
+				return;
+			}
+			callback(null);
+		}
+	);
+};
+
+PlayerDatabase.prototype.getBanByToken = function getBanByToken(token, callback) {
+	if (typeof token !== "string" || !token || token.length > 64) {
+		callback("Invalid appeal code.");
+		return;
+	}
+	var sql =
+		"SELECT b.id, 'account' AS ban_type, b.startdate, b.enddate, b.reason, b.lifted_at, " +
+		"a.id AS appeal_id, a.message AS appeal_message, a.status AS appeal_status, a.created AS appeal_created, " +
+		"a.resolved_at AS appeal_resolved_at, a.resolution AS appeal_resolution " +
+		"FROM accountbans b LEFT JOIN ban_appeals a ON a.ban_type = 'account' AND a.ban_id = b.id " +
+		"WHERE b.appeal_token = ? " +
+		"UNION ALL " +
+		"SELECT b.id, 'ip' AS ban_type, b.startdate, b.enddate, b.reason, b.lifted_at, " +
+		"a.id AS appeal_id, a.message AS appeal_message, a.status AS appeal_status, a.created AS appeal_created, " +
+		"a.resolved_at AS appeal_resolved_at, a.resolution AS appeal_resolution " +
+		"FROM ipbans b LEFT JOIN ban_appeals a ON a.ban_type = 'ip' AND a.ban_id = b.id " +
+		"WHERE b.appeal_token = ? LIMIT 1";
+	this.database.query(sql, [token, token], function (err, rows) {
+		if (err) {
+			callback("Could not load ban information.");
+			return;
+		}
+		if (!rows || !rows[0]) {
+			callback("Invalid appeal code.");
+			return;
+		}
+		var row = rows[0];
+		var result = {
+			banType: row.ban_type,
+			banId: Number(row.id),
+			startdate: row.startdate,
+			enddate: row.enddate,
+			reason: row.reason || "",
+			lifted: !!row.lifted_at,
+			active: !row.lifted_at && new Date(row.enddate) > new Date(),
+			appeal: row.appeal_id ? {
+				id: Number(row.appeal_id),
+				message: row.appeal_message || "",
+				status: row.appeal_status || "open",
+				created: row.appeal_created,
+				resolvedAt: row.appeal_resolved_at,
+				resolution: row.appeal_resolution || ""
+			} : null
+		};
+		callback(null, result);
 	});
 };
 
-PlayerDatabase.prototype.banId = function banId(id, by, minutes, reason, callback) {
-	var startdate = new Date();
-	var enddate = new Date(Date.now() + parseInt(minutes) * 60 * 1000);
-
-	this.database.query("INSERT INTO accountbans (userid, banned_by, startdate, enddate, reason) VALUES (?, ?, ?, ?, ?)", [id, by, startdate, enddate, reason], function (err) {
-		callback(err, !err);
+PlayerDatabase.prototype.createBanAppeal = function createBanAppeal(token, message, callback) {
+	var cleanMessage = typeof message === "string" ? message.trim().slice(0, 2000) : "";
+	if (!cleanMessage) {
+		callback("Please write an appeal message.");
+		return;
+	}
+	var self = this;
+	this.getBanByToken(token, function (err, ban) {
+		if (err) {
+			callback(err);
+			return;
+		}
+		if (ban.lifted) {
+			callback("This ban has already been lifted.");
+			return;
+		}
+		if (!ban.active) {
+			callback("This ban has expired and can no longer be appealed.");
+			return;
+		}
+		if (ban.appeal) {
+			callback("An appeal was already submitted for this ban.");
+			return;
+		}
+		self.database.query(
+			"INSERT INTO ban_appeals (ban_type, ban_id, message, created) VALUES (?, ?, ?, ?)",
+			[ban.banType, ban.banId, cleanMessage, new Date()],
+			function (insertErr) {
+				if (insertErr) {
+					if (insertErr.code === "ER_DUP_ENTRY") {
+						callback("An appeal was already submitted for this ban.");
+						return;
+					}
+					console.log("CREATEBANAPPEAL DB ERROR", insertErr, ban.banType, ban.banId);
+					callback("Could not submit appeal.");
+					return;
+				}
+				callback(null);
+			}
+		);
 	});
+};
 
+PlayerDatabase.prototype.listBansForAdmin = function listBansForAdmin(options, callback) {
+	options = options || {};
+	var limit = parseInt(options.limit, 10);
+	if (!isFinite(limit) || limit < 1) limit = 50;
+	if (limit > 100) limit = 100;
+	var page = parseInt(options.page, 10);
+	if (!isFinite(page) || page < 1) page = 1;
+	var offset = (page - 1) * limit;
+	var filter = options.filter || "all";
+
+	var baseSql =
+		"SELECT 'account' AS ban_type, b.id, b.userid AS target_userid, " +
+		"COALESCE(NULLIF(b.target_name, ''), tu.last_username, CONCAT('User #', b.userid)) AS target_name, NULL AS ip, " +
+		"b.banned_by, moderator.last_username AS banned_by_name, b.startdate, b.enddate, b.reason, b.evidence, b.room, " +
+		"b.lifted_at, lifter.last_username AS lifted_by_name, " +
+		"a.id AS appeal_id, a.message AS appeal_message, a.status AS appeal_status, a.created AS appeal_created, " +
+		"a.resolved_at AS appeal_resolved_at, resolver.last_username AS appeal_resolved_by_name, a.resolution AS appeal_resolution " +
+		"FROM accountbans b " +
+		"LEFT JOIN users tu ON tu.id = b.userid " +
+		"LEFT JOIN users moderator ON moderator.id = b.banned_by " +
+		"LEFT JOIN users lifter ON lifter.id = b.lifted_by " +
+		"LEFT JOIN ban_appeals a ON a.ban_type = 'account' AND a.ban_id = b.id " +
+		"LEFT JOIN users resolver ON resolver.id = a.resolved_by " +
+		"UNION ALL " +
+		"SELECT 'ip' AS ban_type, b.id, b.target_userid, " +
+		"COALESCE(NULLIF(b.target_name, ''), tu.last_username, 'IP ban') AS target_name, b.ip, " +
+		"b.banned_by, moderator.last_username AS banned_by_name, b.startdate, b.enddate, b.reason, b.evidence, b.room, " +
+		"b.lifted_at, lifter.last_username AS lifted_by_name, " +
+		"a.id AS appeal_id, a.message AS appeal_message, a.status AS appeal_status, a.created AS appeal_created, " +
+		"a.resolved_at AS appeal_resolved_at, resolver.last_username AS appeal_resolved_by_name, a.resolution AS appeal_resolution " +
+		"FROM ipbans b " +
+		"LEFT JOIN users tu ON tu.id = b.target_userid " +
+		"LEFT JOIN users moderator ON moderator.id = b.banned_by " +
+		"LEFT JOIN users lifter ON lifter.id = b.lifted_by " +
+		"LEFT JOIN ban_appeals a ON a.ban_type = 'ip' AND a.ban_id = b.id " +
+		"LEFT JOIN users resolver ON resolver.id = a.resolved_by";
+
+	var where = "";
+	var orderBy = " ORDER BY startdate DESC, id DESC";
+	if (filter === "open_appeals") {
+		where = " WHERE appeal_status = 'open'";
+		orderBy = " ORDER BY appeal_created DESC, startdate DESC, id DESC";
+	} else if (filter === "appeals") {
+		where = " WHERE appeal_id IS NOT NULL";
+		orderBy = " ORDER BY (appeal_status = 'open') DESC, appeal_created DESC, startdate DESC, id DESC";
+	} else if (filter === "active") {
+		where = " WHERE lifted_at IS NULL AND enddate > NOW()";
+	} else if (filter === "lifted") {
+		where = " WHERE lifted_at IS NOT NULL";
+	}
+	var sql = "SELECT * FROM (" + baseSql + ") bans" + where + orderBy + " LIMIT ? OFFSET ?";
+	var self = this;
+	this.database.query(sql, [limit + 1, offset], function (err, rows) {
+		if (err) {
+			console.log("LISTBANSFORADMIN DB ERROR", err);
+			callback("Could not load bans.");
+			return;
+		}
+		rows = rows || [];
+		var hasMore = rows.length > limit;
+		if (hasMore) rows = rows.slice(0, limit);
+		var bans = [];
+		for (var k = 0; k < rows.length; k++) {
+			var row = rows[k];
+			var lifted = !!row.lifted_at;
+			bans.push({
+				banType: row.ban_type,
+				banId: Number(row.id),
+				targetUserId: row.target_userid == null ? null : Number(row.target_userid),
+				targetName: row.target_name || "",
+				ip: row.ip || null,
+				bannedBy: row.banned_by == null ? null : Number(row.banned_by),
+				bannedByName: row.banned_by_name || (row.banned_by ? "User #" + row.banned_by : "Unknown"),
+				startdate: row.startdate,
+				enddate: row.enddate,
+				reason: row.reason || "",
+				evidence: row.evidence || "",
+				room: row.room || "",
+				liftedAt: row.lifted_at || null,
+				liftedByName: row.lifted_by_name || "",
+				active: !lifted && new Date(row.enddate) > new Date(),
+				appeal: row.appeal_id ? {
+					id: Number(row.appeal_id),
+					message: row.appeal_message || "",
+					status: row.appeal_status || "open",
+					created: row.appeal_created,
+					resolvedAt: row.appeal_resolved_at || null,
+					resolvedByName: row.appeal_resolved_by_name || "",
+					resolution: row.appeal_resolution || ""
+				} : null
+			});
+		}
+		self.database.query(
+			"SELECT COUNT(*) AS count FROM ban_appeals WHERE status = 'open'",
+			function (countErr, countRows) {
+				callback(null, {
+					bans: bans,
+					page: page,
+					limit: limit,
+					hasMore: hasMore,
+					openAppeals: countErr ? null : Number(((countRows && countRows[0]) || {}).count || 0)
+				});
+			}
+		);
+	});
+};
+
+PlayerDatabase.prototype.liftBan = function liftBan(banType, banId, adminId, reason, callback) {
+	if (banType !== "ip" && banType !== "account") {
+		callback("Invalid ban type.");
+		return;
+	}
+	var table = banType === "ip" ? "ipbans" : "accountbans";
+	var now = new Date();
+	var cleanReason = typeof reason === "string" ? reason.trim().slice(0, 1000) : "";
+	this.database.query(
+		"UPDATE " + table + " SET lifted_at = ?, lifted_by = ? WHERE id = ? AND lifted_at IS NULL",
+		[now, adminId, banId],
+		function (err, result) {
+			if (err) {
+				callback("Could not lift ban.");
+				return;
+			}
+			if (!result || !result.affectedRows) {
+				callback("Ban is already lifted or does not exist.");
+				return;
+			}
+			this.database.query(
+				"UPDATE ban_appeals SET status = 'accepted', resolved_at = ?, resolved_by = ?, resolution = ? " +
+				"WHERE ban_type = ? AND ban_id = ? AND status = 'open'",
+				[now, adminId, cleanReason || "Ban lifted by admin.", banType, banId],
+				function (resolveErr) {
+					if (resolveErr) {
+						callback("Ban lifted, but the open appeal could not be marked resolved.");
+						return;
+					}
+					callback(null);
+				}
+			);
+		}.bind(this)
+	);
+};
+
+PlayerDatabase.prototype.resolveBanAppeal = function resolveBanAppeal(appealId, action, adminId, resolution, callback) {
+	if (action !== "lift" && action !== "reject") {
+		callback("Unknown appeal action.");
+		return;
+	}
+	var self = this;
+	this.database.query(
+		"SELECT id, ban_type, ban_id, status FROM ban_appeals WHERE id = ? LIMIT 1",
+		[appealId],
+		function (err, rows) {
+			if (err) {
+				callback("Could not load appeal.");
+				return;
+			}
+			if (!rows || !rows[0]) {
+				callback("Appeal not found.");
+				return;
+			}
+			var appeal = rows[0];
+			if (appeal.status !== "open") {
+				callback("Appeal has already been resolved.");
+				return;
+			}
+			var cleanResolution = typeof resolution === "string" ? resolution.trim().slice(0, 1000) : "";
+			if (action === "lift") {
+				self.liftBan(appeal.ban_type, appeal.ban_id, adminId, cleanResolution || "Appeal accepted.", function (liftErr) {
+					if (liftErr) {
+						callback(liftErr);
+						return;
+					}
+					callback(null);
+				});
+				return;
+			}
+			self.database.query(
+				"UPDATE ban_appeals SET status = 'rejected', resolved_at = ?, resolved_by = ?, resolution = ? WHERE id = ? AND status = 'open'",
+				[new Date(), adminId, cleanResolution || "Appeal rejected.", appealId],
+				function (resolveErr, result) {
+					if (resolveErr) {
+						callback("Could not resolve appeal.");
+						return;
+					}
+					if (!result || !result.affectedRows) {
+						callback("Appeal has already been resolved.");
+						return;
+					}
+					callback(null);
+				}
+			);
+		}
+	);
 };
 
 // callback(err, id)
 PlayerDatabase.prototype.login = function login(email, pass, callback) {
 	var query = "SELECT users.id, users.email, " +
-		"(SELECT MAX(accountbans.enddate) FROM accountbans WHERE accountbans.userid = users.id) AS endban, " +
-		"(SELECT accountbans.reason FROM accountbans WHERE accountbans.userid = users.id ORDER BY accountbans.enddate DESC LIMIT 1) AS reason " +
+		"(SELECT MAX(accountbans.enddate) FROM accountbans WHERE accountbans.userid = users.id AND accountbans.lifted_at IS NULL) AS endban, " +
+		"(SELECT accountbans.reason FROM accountbans WHERE accountbans.userid = users.id AND accountbans.lifted_at IS NULL ORDER BY accountbans.enddate DESC LIMIT 1) AS reason, " +
+		"(SELECT accountbans.appeal_token FROM accountbans WHERE accountbans.userid = users.id AND accountbans.lifted_at IS NULL ORDER BY accountbans.enddate DESC LIMIT 1) AS appeal_token " +
 		"FROM users WHERE users.email = ? AND users.pass = ? LIMIT 1";
 
 	this.database.query(query, [email, SHA256(pass).toString()], function (err, rows) {
@@ -1536,7 +1904,10 @@ PlayerDatabase.prototype.login = function login(email, pass, callback) {
 		}
 
 		if (rows[0].endban > new Date()) {
-			callback("You have been banned till " + rows[0].endban + ". Reason: " + rows[0].reason);
+			var appealMessage = rows[0].appeal_token
+				? " Appeal this ban at https://www.anondraw.com/appeal?token=" + encodeURIComponent(rows[0].appeal_token)
+				: "";
+			callback("You have been banned till " + rows[0].endban + ". Reason: " + rows[0].reason + "." + appealMessage);
 			return;
 		}
 

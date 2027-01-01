@@ -149,6 +149,12 @@ var Seo = {
 			return meta;
 		}
 
+		if (path === "/appeal") {
+			setMeta(meta, "Appeal a ban | AnonDraw", "Submit an appeal for an AnonDraw account or IP ban using the appeal code from the ban message.");
+			meta.robots = "noindex, nofollow";
+			return meta;
+		}
+
 		if (path === "/login") {
 			setMeta(meta, "Log in | AnonDraw", "Log in to your AnonDraw account to access your profile, friends, messages and drawing canvas.");
 			meta.robots = "noindex, follow";

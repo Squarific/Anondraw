@@ -16,10 +16,9 @@ var shadowbanned = [];
 var MAX_USERS_IN_ROOM = 40;
 var MAX_USERS_IN_GAMEROOM = 12;
 
-// Reputation settings
-var KICKBAN_MIN_REP = 200;                // Reputation required to kickban
-var REQUIRED_REP_DIFFERENCE = 20;         // Required reputation difference to be allowed to kickban someone
+// Moderation settings
 var MAX_BAN_MINUTES = 10 * 365 * 24 * 60; // Maximum ban duration (10 years)
+var PUBLIC_URL = "https://www.anondraw.com";
 
 var IGNORE_INK_REP = 50;
 var BIG_BRUSH_MIN_REP = 5;
@@ -1687,9 +1686,12 @@ Protocol.prototype.bindIO = function bindIO () {
 					console.log("ERROR: No info object in ban data", data);
 					return;
 				}
+				var banAppealMessage = data.info.appealToken
+					? " Appeal this ban: " + PUBLIC_URL + "/appeal?token=" + encodeURIComponent(data.info.appealToken)
+					: " Unjustified? Email: banned@anondraw.com include your enddate + time!";
 				socket.emit("chatmessage", {
 					user: "SERVER",
-					message: "You have been banned till " + new Date(data.info.enddate) + ". Reason: " + data.info.reason + ". Unjustified? Email: banned@anondraw.com include your enddate + time!",
+					message: "You have been banned till " + new Date(data.info.enddate) + ". Reason: " + data.info.reason + "." + banAppealMessage,
 					extraPayload: {type: "ban", arg1: new Date(data.info.enddate), arg2: socket.ip}
 				});
 				console.log("[BANNED] " + socket.ip + " tried to join.");
@@ -1901,6 +1903,11 @@ Protocol.prototype.bindIO = function bindIO () {
 				banAlbum = true;
 			} else {
 				callback({ error: "Unknown upload album." });
+				return;
+			}
+
+			if (banAlbum && socket.role !== "admin") {
+				callback({ error: "Admin only." });
 				return;
 			}
 
@@ -3020,6 +3027,11 @@ Protocol.prototype.bindIO = function bindIO () {
 			// Options = [socketid, minutes, bantype, reason]
 			callback = (typeof callback == "function") ? callback : function () {};
 
+			if (socket.role !== "admin") {
+				callback({error: "Only admins can ban players."});
+				return;
+			}
+
 			if (!Array.isArray(options)) {
 				callback({error: "Invalid ban request."});
 				return;
@@ -3032,20 +3044,13 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 
-			if (!socket.uKey || typeof socket.reputation !== "number") {
-				callback({error: "You can only kickban someone if you are logged in!"});
+			if (targetSocket === socket) {
+				callback({error: "You cannot ban yourself."});
 				return;
 			}
 
-			if (socket.reputation < KICKBAN_MIN_REP) {
-				callback({error: "You need at least " + KICKBAN_MIN_REP + " reputation to kickban someone."});
-				console.error("[KICKBAN][ERROR] " + socket.name + " tried to ban " + targetSocket.name + " but only had " + socket.reputation + " reputation.");
-				return;
-			}
-
-			if (socket.reputation < (targetSocket.reputation || 0) + REQUIRED_REP_DIFFERENCE) {
-				callback({error: "You need to have at least " + REQUIRED_REP_DIFFERENCE + " more reputation than the person you are trying to kickban."});
-				console.error("[KICKBAN][ERROR] " + socket.name + " (rep: " + socket.reputation + ") tried to ban " + targetSocket.name + " (rep: " + targetSocket.reputation + ") rep difference " + (socket.reputation - targetSocket.reputation) + " required " + REQUIRED_REP_DIFFERENCE);
+			if (!socket.uKey) {
+				callback({error: "You can only ban someone if you are logged in!"});
 				return;
 			}
 
@@ -3064,8 +3069,6 @@ Protocol.prototype.bindIO = function bindIO () {
 			var reason = (typeof options[3] === "string" ? options[3].trim() : "").slice(0, 500);
 			if (!reason) reason = "No reason given";
 
-			callback({success: "Banning player " + targetSocket.name + " ..."});
-
 			var usersWithSameIp = [targetSocket];
 
 			var sroom = targetSocket.room ? protocol.io.sockets.adapter.rooms.get(targetSocket.room) : null;
@@ -3074,13 +3077,25 @@ Protocol.prototype.bindIO = function bindIO () {
 					var tempSocket = protocol.socketFromId(id);
 
 					if (!tempSocket || tempSocket.id === targetSocket.id || tempSocket.id === socket.id) return;
-					if (tempSocket.ip === targetSocket.ip && socket.reputation >= (tempSocket.reputation || 0) + REQUIRED_REP_DIFFERENCE)
+					if (tempSocket.ip === targetSocket.ip)
 						usersWithSameIp.push(tempSocket);
 				});
 			}
 
-			function completeBan() {
+			function appealLinks(records) {
+				var links = [];
+				if (!Array.isArray(records)) return links;
+				for (var i = 0; i < records.length; i++) {
+					var record = records[i];
+					if (!record || !record.appealToken) continue;
+					links.push(PUBLIC_URL + "/appeal?token=" + encodeURIComponent(record.appealToken));
+				}
+				return links;
+			}
+
+			function completeBan(records) {
 				var endDate = new Date(Date.now() + minutes * 60 * 1000);
+				var links = appealLinks(records);
 				var extraPayload = {type: "ban", arg1: endDate, arg2: targetSocket.ip};
 
 				if (targetSocket.room) {
@@ -3095,8 +3110,10 @@ Protocol.prototype.bindIO = function bindIO () {
 
 				for (var k = 0; k < usersWithSameIp.length; k++) {
 					var bannedSocket = usersWithSameIp[k];
+					var bannedMessage = "You have been kickbanned for " + minutes + " minutes. Reason: " + reason;
+					if (links.length) bannedMessage += ". Appeal: " + links.join(" ");
 					protocol.informClient(socket, "Banning " + bannedSocket.name);
-					protocol.informClient(bannedSocket, "You have been kickbanned for " + minutes + " minutes. Reason: " + reason, extraPayload);
+					protocol.informClient(bannedSocket, bannedMessage, extraPayload);
 
 					protocol.drawTogether.undoDrawings(bannedSocket.room, bannedSocket.id, true);
 					if (bannedSocket.room)
@@ -3106,38 +3123,66 @@ Protocol.prototype.bindIO = function bindIO () {
 				}
 			}
 
-			function banIp() {
-				protocol.players.kickbanIp(targetSocket.ip, socket.uKey, minutes, reason, function (err) {
+			var banContext = {
+				room: targetSocket.room || "",
+				targetName: targetSocket.name || "",
+				targetUserId: targetSocket.userid || null
+			};
+			var records = [];
+			var responded = false;
+			function respondOnce(data) {
+				if (responded) return;
+				responded = true;
+				callback(data);
+			}
+
+			function finish(primaryMessage, partialIpError) {
+				var message = primaryMessage + " " + targetSocket.name;
+				if (partialIpError) message += " (IP ban failed: " + partialIpError + ")";
+				respondOnce({success: message, bans: records});
+				completeBan(records);
+			}
+
+			function banIp(onComplete) {
+				protocol.players.kickbanIp(targetSocket.ip, socket.uKey, minutes, reason, banContext, function (err, data) {
 					if (err) {
 						protocol.informClient(socket, "Error while trying to kickban ip: " + err);
-						if (banType === "both") {
-							// The account ban already succeeded, so still kick the banned user(s) out.
-							completeBan();
-						}
+						onComplete(err, null);
 						return;
 					}
-
+					if (data && Array.isArray(data.bans)) records = records.concat(data.bans);
 					protocol.informClient(socket, "You banned ip " + targetSocket.ip);
-					completeBan();
+					onComplete(null, data);
 				});
 			}
 
 			if (banType === "ip") {
-				banIp();
-			} else {
-				protocol.players.kickbanAccount(targetSocket.uKey, socket.uKey, minutes, reason, function (err) {
+				banIp(function (err) {
 					if (err) {
-						protocol.informClient(socket, "Error while trying to kickban account: " + err);
+						respondOnce({error: err});
 						return;
 					}
-
-					if (banType === "both") {
-						banIp();
-					} else {
-						completeBan();
-					}
+					finish("Banned IP of", null);
 				});
+				return;
 			}
+
+			protocol.players.kickbanAccount(targetSocket.uKey, socket.uKey, minutes, reason, banContext, function (err, data) {
+				if (err) {
+					protocol.informClient(socket, "Error while trying to kickban account: " + err);
+					respondOnce({error: err});
+					return;
+				}
+				if (data && Array.isArray(data.bans)) records = records.concat(data.bans);
+
+				if (banType === "both") {
+					banIp(function (ipErr) {
+						finish("Banned", ipErr || null);
+					});
+				} else {
+					finish("Banned", null);
+				}
+			});
 		});
 
 		socket.on("setpermission", function (socketid, level) {

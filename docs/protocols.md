@@ -142,8 +142,20 @@ inactivity.
 
 | Method | Parameters | Response / effect |
 | --- | --- | --- |
-| `/kickban` | `kickbancode`, `by` (moderator `uKey`), plus `target` (target `uKey`) or `ip`; `minutes`, `reason` | Creates an `accountbans` or `ipbans` row and logs the target out for account bans. The real-time server then disconnects the target sockets. |
-| `/isbanned` | `ip` | `{error, banned, info}` where `info` contains `enddate` and `reason`. Used when a socket joins. |
+| `/kickban` | `kickbancode`, `by` (admin `uKey`), plus `target` (target `uKey`) or `ip`; `minutes`, `reason`, optional `room`, `targetname`, and for IP bans `targetuserid` | Requires `by` to resolve to `users.role = 'admin'`. Creates an `accountbans` or `ipbans` row with a generated `appeal_token` and returns `{success, bans:[{banType, banId, appealToken}]}`; account bans also log the target out. The real-time server then disconnects the target sockets. |
+| `/isbanned` | `ip` | `{error, banned, info}` where `info` contains `banId`, `enddate`, `reason` and `appealToken` for active, unlifted bans. Used when a socket joins. |
+| `/setbanevidence` | `uKey` (admin), `bantype` (`account`/`ip`), `banid`, `evidence` (http(s) URL) | Admin-only update of the evidence URL on a ban record. Called by the client after the ban screenshot is uploaded to the Imgur ban album, or manually from the admin bans window. |
+| `/appealinfo` | `token` (appeal token from a ban message) | Public token lookup returning `{error, ban}` with ban type, id, dates, reason, active/lifted state and any existing appeal. Does not expose moderator or IP details. |
+| `/appealban` | `token`, `message` | Public submission of one appeal for an active, unlifted ban. Rejects missing messages, expired/lifted bans and duplicate appeals. |
+| `/adminlistbans` | `uKey` (admin), optional `page` (>=1), `limit` (1-100, default 50), `filter` (`all`/`active`/`lifted`/`appeals`/`open_appeals`) | Admin-only paged list of account and IP bans across history, including moderator names, reasons, evidence URLs, room, lift metadata and linked appeal data. Returns `{error, bans, page, hasMore, openAppeals}`. |
+| `/adminresolveappeal` | `uKey` (admin), `appealid`, `action` (`lift`/`reject`), optional `resolution` | Admin-only appeal resolution. `lift` lifts the associated ban and marks the open appeal accepted; `reject` marks the appeal rejected without changing the ban. |
+| `/adminliftban` | `uKey` (admin), `bantype`, `banid`, optional `reason` | Admin-only manual lift of an unlifted ban; resolves any open appeal on that ban as accepted. |
+
+The client upload of a ban screenshot still uses the Socket.IO `uploadimage`
+event with album `ban`; the returned Imgur URL is then saved on each ban row
+created by the request through `/setbanevidence`. Ban messages include an
+`/appeal?token=...` link for active bans; existing bans received tokens in
+`20270101_ban_evidence_appeals.sql`.
 
 ### Reputation and names
 
@@ -302,7 +314,10 @@ Event groups handled by `Network.js`:
   disconnects. The server no longer sends legacy per-point `pp` broadcasts;
   clients older than the minimum version should refresh when warned.
 - Chat/moderation: `chatmessage`, `chatanimation`, `getchathistory`, `upvote`,
-  `kickban`, `setpermission`; the server emits `emote` and `setreputation`
+  `kickban` (admin role only; options `[socketid, minutes, bantype, reason]`
+  where `bantype` is `account`/`ip`/`both`; callback returns created ban
+  records with `banId`/`banType`/`appealToken` for evidence upload),
+  `setpermission`; the server emits `emote` and `setreputation`
 - Protected regions: `createprotectedregion`, `resetprotectedregions`,
   `removeprotectedregion`, `setnameofprotectedregion`,
   `adduserstomyprotectedregion`, `removeUsersFromMyProtectedRegion`,

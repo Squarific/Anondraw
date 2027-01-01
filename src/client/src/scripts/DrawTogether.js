@@ -238,8 +238,6 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 }
 
 // Hardcoded values who should probably be refactored to the server
-DrawTogether.prototype.KICKBAN_MIN_REP = 200;
-DrawTogether.prototype.KICKBAN_REP_DIFFERENCE = 20;
 DrawTogether.prototype.REGION_MIN_REP = 30;
 DrawTogether.prototype.MODERATE_REGION_MIN_REP = 100;
 DrawTogether.prototype.IGNORE_INK_REP = 50;
@@ -261,6 +259,10 @@ DrawTogether.prototype.PREMIUM_WINDOW_EVERY = 2 * 7 * 24 * 60 * 60 * 1000;
 
 DrawTogether.prototype.isPremium = function isPremium() {
 	return !!(this.memberlevel && this.memberlevel > 0);
+};
+
+DrawTogether.prototype.canBanPlayers = function canBanPlayers() {
+	return !!(this.account && typeof this.account.isAdmin === "function" && this.account.isAdmin());
 };
 
 DrawTogether.prototype.requirePremium = function requirePremium(featureName) {
@@ -347,7 +349,7 @@ DrawTogether.getReputationBenefitsText = function getReputationBenefitsText () {
 		"At " + p.MEMBER_MIN_REP + " reputation, you can join member-only rooms and share an IP with other players without reduced ink regeneration.",
 		"At " + p.SPAWN_MIN_REP + " reputation, you can draw in the active spawn area and import images.",
 		"At " + p.REGION_MIN_REP + " reputation, you can create one protected region; larger regions unlock as your reputation grows (premium removes the region limits).",
-		"At " + p.IGNORE_INK_REP + " reputation, drawing in public rooms no longer uses ink, and you can kickban players when you have at least " + p.KICKBAN_REP_DIFFERENCE + " more reputation than them.",
+		"At " + p.IGNORE_INK_REP + " reputation, drawing in public rooms no longer uses ink.",
 		"At " + p.MODERATE_REGION_MIN_REP + " reputation, you get protected-region moderator abilities (view region history and remove regions) and can add layers in any room."
 	].join("\n");
 };
@@ -3458,8 +3460,8 @@ DrawTogether.prototype.createPlayerChatDom = function createPlayerChatDom(player
 		playerDom.title = "Client version: " + clientVersion;
 	}
 
-	if (this.reputation >= this.KICKBAN_MIN_REP) {
-		var kickbanButton = this.createPlayerActionButton("drawtogether-kickban-button fa fa-trash", "Kick or ban " + displayName, "Kick or ban " + displayName);
+	if (this.canBanPlayers()) {
+		var kickbanButton = this.createPlayerActionButton("drawtogether-kickban-button fa fa-trash", "Ban " + displayName, "Ban " + displayName);
 
 		kickbanButton.addEventListener("click", function (playerid, event) {
 			if (event && typeof event.stopPropagation === "function") event.stopPropagation();
@@ -3599,8 +3601,8 @@ DrawTogether.prototype.createPlayerDom = function createPlayerDom(player) {
 		}.bind(this, player.id));
 	}
 
-	if (this.reputation >= this.KICKBAN_MIN_REP) {
-		var kickbanButton = this.createPlayerActionButton("drawtogether-kickban-button fa fa-trash", "Kick or ban " + displayName, "Kick or ban " + displayName);
+	if (this.canBanPlayers()) {
+		var kickbanButton = this.createPlayerActionButton("drawtogether-kickban-button fa fa-trash", "Ban " + displayName, "Ban " + displayName);
 
 		kickbanButton.addEventListener("click", function (playerid, event) {
 			if (event && typeof event.stopPropagation === "function") event.stopPropagation();
@@ -3737,13 +3739,21 @@ DrawTogether.prototype.kickban = function kickban(playerid) {
 						this.lastBanSnapshot;
 
 						this.network.socket.emit("kickban", [playerid, minutes, type, reason], function (data) {
-							this.warnUser(data.error || data.success);
+							data = data || {};
+							this.warnUser(data.error || data.success || "Ban request finished.");
 							if (data.success) {
+								var banRecords = Array.isArray(data.bans) ? data.bans : [];
 								this.takeSnapshotTimeout = setTimeout(function () {
 									ctx.drawImage(this.paint.background.canvas, 0, canvasHeight, canvasWidth, canvasHeight);
 									ctx.drawImage(this.paint.public.canvas, 0, canvasHeight, canvasWidth, canvasHeight);
 									this.lastBanSnapshot = tempSnapshotCanvas.toDataURL("image/png");
-									this.uploadBanImage();
+									this.uploadBanImage(function (uploadErr, url) {
+										if (uploadErr) {
+											console.log("ban image error", uploadErr);
+											return;
+										}
+										this.saveBanEvidence(banRecords, url);
+									}.bind(this));
 									this.chat.addElementAsMessage(this.createSnapshotChatDom(personText));
 									this.takeSnapshotTimeout = undefined;
 								}.bind(this), 2000);
@@ -8666,6 +8676,12 @@ DrawTogether.prototype.createAccountWindow = function createAccountWindow() {
 					this.openPostModerationWindow();
 				}.bind(this));
 
+				var bansButton = formContainer.appendChild(this.createDialogActionButton("Bans and appeals", "drawtogether-button"));
+				bansButton.addEventListener("click", function () {
+					this.closeAccountWindow();
+					this.openBanAdminWindow();
+				}.bind(this));
+
 				var analyticsButton = formContainer.appendChild(this.createDialogActionButton("View analytics", "drawtogether-button"));
 				analyticsButton.addEventListener("click", function () {
 					this.closeAccountWindow();
@@ -9260,6 +9276,307 @@ DrawTogether.prototype.openPostModerationWindow = function openPostModerationWin
 	load();
 };
 
+DrawTogether.prototype.openBanAdminWindow = function openBanAdminWindow() {
+	var self = this;
+	if (!this.account.isAdmin()) {
+		this.warnUser("Admin only.");
+		return;
+	}
+
+	var existing = this.gui.container.querySelector(".ban-admin-window");
+	if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+	var windowDom = this.gui.createWindow({ title: "Bans and appeals" });
+	windowDom.classList.add("ban-admin-window");
+	var content = windowDom.appendChild(document.createElement("div"));
+	content.className = "content ban-admin-content";
+
+	var toolbar = content.appendChild(document.createElement("div"));
+	toolbar.className = "ban-admin-toolbar";
+
+	var filterSelect = toolbar.appendChild(document.createElement("select"));
+	filterSelect.className = "ban-admin-filter";
+	filterSelect.setAttribute("aria-label", "Filter bans");
+	var filterOptions = [
+		["all", "All bans"],
+		["open_appeals", "Open appeals"],
+		["appeals", "All appeals"],
+		["active", "Active bans"],
+		["lifted", "Lifted bans"]
+	];
+	for (var f = 0; f < filterOptions.length; f++) {
+		var option = filterSelect.appendChild(document.createElement("option"));
+		option.value = filterOptions[f][0];
+		option.textContent = filterOptions[f][1];
+	}
+
+	var refreshButton = toolbar.appendChild(document.createElement("button"));
+	refreshButton.type = "button";
+	refreshButton.className = "drawtogether-button ban-admin-refresh";
+	refreshButton.textContent = "Refresh";
+
+	var status = content.appendChild(document.createElement("div"));
+	status.className = "ban-admin-status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
+
+	var list = content.appendChild(document.createElement("div"));
+	list.className = "ban-admin-list";
+
+	var pager = content.appendChild(document.createElement("div"));
+	pager.className = "ban-admin-pager";
+	var prevButton = pager.appendChild(document.createElement("button"));
+	prevButton.type = "button";
+	prevButton.className = "drawtogether-button ban-admin-prev";
+	prevButton.textContent = "Previous";
+	var pageLabel = pager.appendChild(document.createElement("span"));
+	pageLabel.className = "ban-admin-page";
+	var nextButton = pager.appendChild(document.createElement("button"));
+	nextButton.type = "button";
+	nextButton.className = "drawtogether-button ban-admin-next";
+	nextButton.textContent = "Next";
+
+	var currentPage = 1;
+	var currentFilter = "all";
+	var hasNextPage = false;
+
+	function setStatus(message, isError) {
+		status.textContent = message || "";
+		status.className = "ban-admin-status" + (isError ? " error" : "");
+	}
+
+	function formatDate(value) {
+		if (!value) return "Unknown time";
+		var date = new Date(value);
+		if (isNaN(date.getTime())) return "Unknown time";
+		return date.toLocaleString();
+	}
+
+	function addDetail(parent, label, value) {
+		var detail = parent.appendChild(document.createElement("div"));
+		detail.className = "ban-admin-detail";
+		var labelSpan = detail.appendChild(document.createElement("span"));
+		labelSpan.className = "ban-admin-detail-label";
+		labelSpan.textContent = label + ": ";
+		var valueSpan = detail.appendChild(document.createElement("span"));
+		valueSpan.textContent = value;
+		return detail;
+	}
+
+	function banStateLabel(ban) {
+		if (ban.liftedAt) return "lifted " + formatDate(ban.liftedAt) + (ban.liftedByName ? " by " + ban.liftedByName : "");
+		if (ban.active) return "active";
+		return "expired";
+	}
+
+	function updatePager() {
+		pageLabel.textContent = "Page " + currentPage;
+		prevButton.disabled = currentPage <= 1;
+		nextButton.disabled = !hasNextPage;
+	}
+
+	function renderBans(bans) {
+		list.textContent = "";
+		if (!bans.length) {
+			var empty = list.appendChild(document.createElement("div"));
+			empty.className = "ban-admin-empty";
+			empty.textContent = "No bans match this filter.";
+			return;
+		}
+
+		for (var k = 0; k < bans.length; k++) {
+			(function (ban) {
+				var card = list.appendChild(document.createElement("div"));
+				card.className = "ban-admin-card ban-admin-state-" + (ban.liftedAt ? "lifted" : (ban.active ? "active" : "expired"));
+
+				var heading = card.appendChild(document.createElement("div"));
+				heading.className = "ban-admin-heading";
+				var typeLabel = ban.banType === "ip" ? "IP ban" : "Account ban";
+				var target = ban.targetName || "Unknown target";
+				if (ban.targetUserId) target += " (#" + ban.targetUserId + ")";
+				if (ban.banType === "ip" && ban.ip) target += " — IP " + ban.ip;
+				heading.textContent = typeLabel + " #" + ban.banId + " — " + target;
+
+				var meta = card.appendChild(document.createElement("div"));
+				meta.className = "ban-admin-meta";
+				meta.textContent = "Status: " + banStateLabel(ban) +
+					" · Banned by " + (ban.bannedByName || "Unknown") +
+					" · Start " + formatDate(ban.startdate) +
+					" · End " + formatDate(ban.enddate) +
+					(ban.room ? " · Room " + ban.room : "");
+
+				addDetail(card, "Reason", ban.reason || "No reason given");
+
+				var evidenceRow = card.appendChild(document.createElement("div"));
+				evidenceRow.className = "ban-admin-detail ban-admin-evidence";
+				var evidenceLabel = evidenceRow.appendChild(document.createElement("span"));
+				evidenceLabel.className = "ban-admin-detail-label";
+				evidenceLabel.textContent = "Evidence: ";
+				if (ban.evidence && /^https?:\/\/\S+$/i.test(ban.evidence)) {
+					var evidenceLink = evidenceRow.appendChild(document.createElement("a"));
+					evidenceLink.href = ban.evidence;
+					evidenceLink.target = "_blank";
+					evidenceLink.rel = "noopener noreferrer";
+					evidenceLink.textContent = ban.evidence;
+				} else {
+					evidenceRow.appendChild(document.createTextNode(ban.evidence ? "Invalid evidence URL" : "None attached"));
+				}
+
+				if (ban.appeal) {
+					var appealBox = card.appendChild(document.createElement("div"));
+					appealBox.className = "ban-admin-appeal";
+					var appealHeading = appealBox.appendChild(document.createElement("div"));
+					appealHeading.className = "ban-admin-appeal-heading";
+					appealHeading.textContent = "Appeal #" + ban.appeal.id + " (" + ban.appeal.status + ") — submitted " + formatDate(ban.appeal.created);
+					var appealMessage = appealBox.appendChild(document.createElement("div"));
+					appealMessage.className = "ban-admin-appeal-message";
+					appealMessage.textContent = ban.appeal.message || "";
+					if (ban.appeal.resolvedAt) {
+						var resolution = appealBox.appendChild(document.createElement("div"));
+						resolution.className = "ban-admin-appeal-resolution";
+						resolution.textContent = "Resolved " + formatDate(ban.appeal.resolvedAt) +
+							(ban.appeal.resolvedByName ? " by " + ban.appeal.resolvedByName : "") +
+							(ban.appeal.resolution ? ": " + ban.appeal.resolution : "");
+					}
+				}
+
+				var controls = card.appendChild(document.createElement("div"));
+				controls.className = "ban-admin-controls";
+
+				var resolutionInput = controls.appendChild(document.createElement("input"));
+				resolutionInput.type = "text";
+				resolutionInput.maxLength = 1000;
+				resolutionInput.placeholder = "Resolution / lift note (optional)";
+				resolutionInput.className = "ban-admin-resolution";
+				resolutionInput.setAttribute("aria-label", "Resolution for ban #" + ban.banId);
+
+				var evidenceInput = controls.appendChild(document.createElement("input"));
+				evidenceInput.type = "url";
+				evidenceInput.maxLength = 1000;
+				evidenceInput.placeholder = "Evidence image URL";
+				evidenceInput.value = ban.evidence || "";
+				evidenceInput.className = "ban-admin-evidence-input";
+				evidenceInput.setAttribute("aria-label", "Evidence image URL for ban #" + ban.banId);
+
+				function disableControls(disabled) {
+					var inputs = controls.querySelectorAll("input, button");
+					for (var i = 0; i < inputs.length; i++) inputs[i].disabled = disabled;
+				}
+
+				function runAction(action, successMessage) {
+					disableControls(true);
+					action(function (err, data) {
+						disableControls(false);
+						if (err || !data || data.error) {
+							setStatus(err || (data && data.error) || "Could not update ban.", true);
+							return;
+						}
+						setStatus(successMessage, false);
+						load();
+					});
+				}
+
+				if (ban.appeal && ban.appeal.status === "open") {
+					var acceptButton = controls.appendChild(document.createElement("button"));
+					acceptButton.type = "button";
+					acceptButton.className = "drawtogether-button ban-admin-accept";
+					acceptButton.textContent = "Accept and lift ban";
+					acceptButton.addEventListener("click", function () {
+						runAction(function (callback) {
+							self.account.adminResolveBanAppeal(ban.appeal.id, "lift", resolutionInput.value.trim(), callback);
+						}, "Appeal #" + ban.appeal.id + " accepted and ban lifted.");
+					});
+
+					var rejectButton = controls.appendChild(document.createElement("button"));
+					rejectButton.type = "button";
+					rejectButton.className = "drawtogether-button ban-admin-reject";
+					rejectButton.textContent = "Reject appeal";
+					rejectButton.addEventListener("click", function () {
+						runAction(function (callback) {
+							self.account.adminResolveBanAppeal(ban.appeal.id, "reject", resolutionInput.value.trim(), callback);
+						}, "Appeal #" + ban.appeal.id + " rejected.");
+					});
+				}
+
+				if (!ban.liftedAt) {
+					var liftButton = controls.appendChild(document.createElement("button"));
+					liftButton.type = "button";
+					liftButton.className = "drawtogether-button ban-admin-lift";
+					liftButton.textContent = "Lift ban";
+					liftButton.addEventListener("click", function () {
+						runAction(function (callback) {
+							self.account.adminLiftBan(ban.banType, ban.banId, resolutionInput.value.trim(), callback);
+						}, "Ban #" + ban.banId + " lifted.");
+					});
+				}
+
+				var evidenceButton = controls.appendChild(document.createElement("button"));
+				evidenceButton.type = "button";
+				evidenceButton.className = "drawtogether-button ban-admin-save-evidence";
+				evidenceButton.textContent = "Save evidence";
+				evidenceButton.addEventListener("click", function () {
+					var evidence = evidenceInput.value.trim();
+					if (!/^https?:\/\/\S+$/i.test(evidence)) {
+						setStatus("Enter a full http(s) evidence URL.", true);
+						return;
+					}
+					if (evidence === (ban.evidence || "")) {
+						setStatus("Evidence is already set to that URL.", false);
+						return;
+					}
+					runAction(function (callback) {
+						self.account.setBanEvidence(ban.banType, ban.banId, evidence, callback);
+					}, "Evidence saved for ban #" + ban.banId + ".");
+				});
+			})(bans[k]);
+		}
+	}
+
+	function load() {
+		setStatus("Loading bans...", false);
+		updatePager();
+		self.account.adminListBans({
+			page: currentPage,
+			limit: 50,
+			filter: currentFilter
+		}, function (err, data) {
+			if (err || !data || data.error) {
+				setStatus(err || (data && data.error) || "Could not load bans.", true);
+				return;
+			}
+			hasNextPage = !!data.hasMore;
+			renderBans(data.bans || []);
+			updatePager();
+			if (!(data.bans || []).length) {
+				setStatus("", false);
+			} else if (typeof data.openAppeals === "number" && data.openAppeals > 0) {
+				setStatus(data.openAppeals + " open appeal" + (data.openAppeals === 1 ? "" : "s") + ".", false);
+			} else {
+				setStatus("", false);
+			}
+		});
+	}
+
+	filterSelect.addEventListener("change", function () {
+		currentFilter = filterSelect.value;
+		currentPage = 1;
+		load();
+	});
+	refreshButton.addEventListener("click", load);
+	prevButton.addEventListener("click", function () {
+		if (currentPage <= 1) return;
+		currentPage--;
+		load();
+	});
+	nextButton.addEventListener("click", function () {
+		if (!hasNextPage) return;
+		currentPage++;
+		load();
+	});
+
+	load();
+};
+
 DrawTogether.prototype.openAnalyticsWindow = function openAnalyticsWindow() {
 	var self = this;
 	if (!this.account.isAdmin()) {
@@ -9537,15 +9854,38 @@ DrawTogether.prototype.uploadImage = function uploadImage(album) {
 	}.bind(this));
 };
 
-DrawTogether.prototype.uploadBanImage = function uploadBanImage() {
+DrawTogether.prototype.uploadBanImage = function uploadBanImage(callback) {
 	var album = "ban";
+	var snapshot = this.lastBanSnapshot;
+	callback = typeof callback === "function" ? callback : function () {};
 
-	this.network.socket.emit("uploadimage", this.lastBanSnapshot.split(",")[1], album, function (data) {
+	if (!snapshot || snapshot.indexOf(",") === -1) {
+		callback("No ban snapshot available.");
+		return;
+	}
+
+	this.network.socket.emit("uploadimage", snapshot.split(",")[1], album, function (data) {
+		data = data || {};
 		if (data.error) {
 			console.log("ban image error", data.error);
+			callback(data.error);
+			return;
 		}
 		console.log("ban image url", data.url);
+		callback(null, data.url);
 	}.bind(this));
+};
+
+DrawTogether.prototype.saveBanEvidence = function saveBanEvidence(banRecords, evidenceUrl) {
+	if (!this.account || typeof this.account.setBanEvidence !== "function") return;
+	if (!Array.isArray(banRecords) || !evidenceUrl) return;
+	for (var k = 0; k < banRecords.length; k++) {
+		var record = banRecords[k];
+		if (!record || !record.banId || !record.banType) continue;
+		this.account.setBanEvidence(record.banType, record.banId, evidenceUrl, function (err) {
+			if (err) console.log("ban evidence save error", err);
+		});
+	}
 };
 
 DrawTogether.prototype.showShareError = function showShareError(error) {

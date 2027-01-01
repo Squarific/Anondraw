@@ -219,6 +219,56 @@ Account.prototype.adminModeratePost = function adminModeratePost(postid, action,
 	}, this.parseData.bind(this, callback));
 };
 
+Account.prototype.getBanAppealInfo = function getBanAppealInfo(token, callback) {
+	this.request("/appealinfo", {
+		token: token
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.submitBanAppeal = function submitBanAppeal(token, message, callback) {
+	this.request("/appealban", {
+		token: token,
+		message: message
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.setBanEvidence = function setBanEvidence(banType, banId, evidence, callback) {
+	this.request("/setbanevidence", {
+		uKey: this.uKey,
+		bantype: banType,
+		banid: banId,
+		evidence: evidence
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.adminListBans = function adminListBans(options, callback) {
+	options = options || {};
+	this.request("/adminlistbans", {
+		uKey: this.uKey,
+		page: options.page || 1,
+		limit: options.limit || 50,
+		filter: options.filter || "all"
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.adminResolveBanAppeal = function adminResolveBanAppeal(appealId, action, resolution, callback) {
+	this.request("/adminresolveappeal", {
+		uKey: this.uKey,
+		appealid: appealId,
+		action: action,
+		resolution: resolution || ""
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.adminLiftBan = function adminLiftBan(banType, banId, reason, callback) {
+	this.request("/adminliftban", {
+		uKey: this.uKey,
+		bantype: banType,
+		banid: banId,
+		reason: reason || ""
+	}, this.parseData.bind(this, callback));
+};
+
 Account.prototype.getAnalyticsSummary = function getAnalyticsSummary(days, callback) {
 	this.request("/adminanalytics", {
 		uKey: this.uKey,

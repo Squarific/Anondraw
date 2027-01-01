@@ -11,7 +11,7 @@ code and, where added by this audit, by natural primary/unique keys.
 | --- | --- |
 | `data/start/database.sql` | Main fresh-database initialization (accounts, social, feed, favorites, regions, messages, moderation, contest automation and seeded historical contest winners) |
 | `data/start/siteplugins.sql` | Brightfox `plugins`, `versions` and `plugin_upvotes` tables in the same database |
-| `data/migrations/*.sql` | Incremental changes for existing databases; apply in filename order. The current set covers favorite visibility, region creation/modification metadata and history, feed features, contest automation and linked members, schema constraints, friend requests, user roles and premium custom emotes, plugin-store metadata, custom images and upvotes for mods/modpacks, persisted room chat history, Discord activity notifier state and message metadata, Discord account links, server-side `capacityBypass` account flag, privacy-friendly analytics aggregates, public feedback posts, post search/report moderation fields, and removal of the obsolete Brightfox `versions.source` column |
+| `data/migrations/*.sql` | Incremental changes for existing databases; apply in filename order. The current set covers favorite visibility, region creation/modification metadata and history, feed features, contest automation and linked members, schema constraints, friend requests, user roles and premium custom emotes, plugin-store metadata, custom images and upvotes for mods/modpacks, persisted room chat history, Discord activity notifier state and message metadata, Discord account links, server-side `capacityBypass` account flag, privacy-friendly analytics aggregates, public feedback posts, post search/report moderation fields, ban evidence/appeals, and removal of the obsolete Brightfox `versions.source` column |
 
 Docker's MySQL entrypoint runs `data/start/*.sql` only when initializing an
 empty data directory. It does **not** run `data/migrations/`. The Brightfox
@@ -35,8 +35,20 @@ fresh initialization copy is the one under this repository's `data/start/`.
 | `discord_activity_state` | PK `id` (singleton row `id = 1`) | Persisted state for the optional Discord activity announcement notifier: whether public drawing activity is currently active, whether an announcement is pending, `last_announced_at` as epoch milliseconds, and the active Discord `message_id`/`message_content` so room and player-count updates can edit the same announcement in place. It lets restarts keep cooldown/hysteresis state and avoid duplicate announcements. |
 | `discord_account_links` | PK `id`; unique `userid`; unique `discord_user_id` | Optional OAuth account links between an AnonDraw account and a Discord user. Stores only the Discord user id, public username/avatar hash and link timestamps; OAuth access tokens are not persisted. Deleting an account link removes the row. |
 | `forgotkeys` | `code` unique | Password-reset codes with `active` flag and creation time. |
-| `ipbans` | index on `(ip, enddate)`; `banned_by` index | IP ban records used by `/isbanned` and `/kickban`. Multiple ban records per IP are allowed. |
-| `accountbans` | index on `(userid, enddate)` | Account ban records; active ban check compares `enddate > now`. |
+| `ipbans` | `id` PK; unique `appeal_token`; index on `(ip, enddate)`; `banned_by` index | IP ban records used by `/isbanned` and `/kickban`. Multiple ban records per IP are allowed. Stores `id`, target context (`target_name`, `target_userid`, `room`), Imgur `evidence` URL, opaque `appeal_token` (backfilled for historical rows by `20270101_ban_evidence_appeals.sql`) and lift metadata (`lifted_at`, `lifted_by`). Active checks require `enddate > now` and `lifted_at IS NULL`. |
+| `accountbans` | `id` PK; unique `appeal_token`; index on `(userid, enddate)` | Account ban records with the same evidence/appeal/lift fields as `ipbans`; active ban check compares `enddate > now` and `lifted_at IS NULL`. |
+| `ban_appeals` | `id` PK; unique `(ban_type, ban_id)`; `(status, created)` index | One appeal row per ban: `ban_type` (`account`/`ip`), `ban_id`, user `message`, `status` (`open`/`accepted`/`rejected`), creation/resolution timestamps, resolving admin id and resolution note. Admin `/adminlistbans` joins this table to show appeals beside all historical bans. |
+
+Ban reasons, moderator ids and start/end dates were already stored in the two
+ban tables before the evidence migration, so historical reasons remain visible.
+Historical evidence images were uploaded to Imgur but their URLs were never
+persisted in MySQL; the server log statement that was supposed to record them
+printed only `BAN ` (a JavaScript operator-precedence bug) from 2017 until it
+was fixed on 2026-12-28, and no bans were created after 2023-08-06, so existing
+log files contain no recoverable ban evidence URLs. New bans store the URL in
+`evidence` and admins can attach or replace evidence manually from the bans
+window. All historical ban rows receive an `appeal_token` in
+`20270101_ban_evidence_appeals.sql`.
 | `usermods` | `title` unique | Legacy mod/plugin metadata table. It is not on the active feed/account path; the current `/getallmods` query has a legacy `SELECT * mods` typo and is not relied on by the client. |
 
 ### Feed and social content

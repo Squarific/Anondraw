@@ -330,6 +330,217 @@ function getQueryVariable(variable) {
     console.log('Query variable %s not found', variable);
 }
 
+Anondraw.prototype.createAppealPage = function createAppealPage () {
+	var self = this;
+	var container = document.createElement("div");
+
+	container.appendChild(this.createTopBar());
+
+	var accountForm = container.appendChild(document.createElement("div"));
+	accountForm.className = "card accountform appeal-page-card";
+
+	var title = accountForm.appendChild(document.createElement("h1"));
+	title.appendChild(document.createTextNode("Appeal a ban"));
+
+	var form = accountForm.appendChild(document.createElement("form"));
+	form.className = "form-container";
+	form.noValidate = true;
+
+	var status = form.appendChild(this.createAccountFormStatus());
+
+	var tokenRow = form.appendChild(document.createElement("div"));
+	tokenRow.className = "form-row appeal-token-row";
+	var tokenLabel = tokenRow.appendChild(document.createElement("label"));
+	tokenLabel.htmlFor = "appeal-token";
+	tokenLabel.appendChild(document.createTextNode("Appeal code"));
+	var tokenInput = tokenRow.appendChild(document.createElement("input"));
+	tokenInput.id = "appeal-token";
+	tokenInput.name = "appeal-token";
+	tokenInput.type = "text";
+	tokenInput.placeholder = "Paste the code from your ban message";
+	tokenInput.autocomplete = "off";
+	tokenInput.spellcheck = false;
+
+	var tokenButton = form.appendChild(document.createElement("button"));
+	tokenButton.type = "button";
+	tokenButton.className = "button appeal-token-button";
+	tokenButton.appendChild(document.createTextNode("Check ban"));
+
+	var details = form.appendChild(document.createElement("div"));
+	details.className = "appeal-ban-details";
+
+	var messageRow = form.appendChild(document.createElement("div"));
+	messageRow.className = "form-row appeal-message-row";
+	messageRow.style.display = "none";
+	var messageLabel = messageRow.appendChild(document.createElement("label"));
+	messageLabel.htmlFor = "appeal-message";
+	messageLabel.appendChild(document.createTextNode("Why should this ban be lifted?"));
+	var messageInput = messageRow.appendChild(document.createElement("textarea"));
+	messageInput.id = "appeal-message";
+	messageInput.name = "appeal-message";
+	messageInput.rows = 6;
+	messageInput.maxLength = 2000;
+	messageInput.placeholder = "Explain what happened and why you think the ban was a mistake.";
+
+	var submitButton = form.appendChild(document.createElement("button"));
+	submitButton.type = "button";
+	submitButton.className = "button appeal-submit-button";
+	submitButton.appendChild(document.createTextNode("Submit appeal"));
+	submitButton.style.display = "none";
+
+	var loginhelp = form.appendChild(document.createElement("div"));
+	loginhelp.className = "loginhelp";
+	var loginLink = loginhelp.appendChild(document.createElement("a"));
+	loginLink.href = "/login";
+	loginLink.appendChild(document.createTextNode("Back to login"));
+	loginLink.setAttribute("data-navigo", "");
+
+	var activeToken = getQueryVariable("token") || "";
+	var banData = null;
+
+	function setBusy(busy) {
+		accountForm.classList.toggle("disabled", !!busy);
+	}
+
+	function formatAppealDate(value) {
+		if (!value) return "unknown time";
+		var date = new Date(value);
+		if (isNaN(date.getTime())) return String(value);
+		return date.toLocaleString();
+	}
+
+	function showTokenEntry(message) {
+		banData = null;
+		details.textContent = "";
+		messageRow.style.display = "none";
+		submitButton.style.display = "none";
+		tokenRow.style.display = "";
+		tokenButton.style.display = "";
+		tokenButton.textContent = "Check ban";
+		if (message) self.setAccountFormStatus(status, message, true);
+	}
+
+	function renderBanInfo(ban) {
+		banData = ban;
+		details.textContent = "";
+		tokenRow.style.display = "none";
+		tokenButton.style.display = "none";
+
+		var summary = details.appendChild(document.createElement("div"));
+		summary.className = "appeal-ban-summary";
+		var typeLabel = ban.banType === "ip" ? "IP ban" : "Account ban";
+		summary.appendChild(document.createTextNode(
+			typeLabel + " from " + formatAppealDate(ban.startdate) +
+			" until " + formatAppealDate(ban.enddate) + "."
+		));
+
+		var reason = details.appendChild(document.createElement("div"));
+		reason.className = "appeal-ban-reason";
+		reason.textContent = "Reason: " + (ban.reason || "No reason given");
+
+		if (ban.lifted) {
+			self.setAccountFormStatus(status, "This ban has already been lifted.", false);
+			messageRow.style.display = "none";
+			submitButton.style.display = "none";
+			return;
+		}
+		if (!ban.active) {
+			self.setAccountFormStatus(status, "This ban has expired and can no longer be appealed.", false);
+			messageRow.style.display = "none";
+			submitButton.style.display = "none";
+			return;
+		}
+		if (ban.appeal) {
+			self.setAccountFormStatus(status, "Your appeal was submitted on " + formatAppealDate(ban.appeal.created) + ".", false);
+			var appealBox = details.appendChild(document.createElement("div"));
+			appealBox.className = "appeal-existing";
+			var appealStatus = appealBox.appendChild(document.createElement("div"));
+			appealStatus.className = "appeal-existing-status";
+			appealStatus.textContent = "Status: " + (ban.appeal.status || "open");
+			var appealText = appealBox.appendChild(document.createElement("div"));
+			appealText.className = "appeal-existing-message";
+			appealText.textContent = ban.appeal.message || "";
+			if (ban.appeal.resolvedAt) {
+				var appealResult = appealBox.appendChild(document.createElement("div"));
+				appealResult.className = "appeal-existing-resolution";
+				appealResult.textContent = "Resolved " + formatAppealDate(ban.appeal.resolvedAt) +
+					(ban.appeal.resolution ? ": " + ban.appeal.resolution : "");
+			}
+			messageRow.style.display = "none";
+			submitButton.style.display = "none";
+			return;
+		}
+
+		self.setAccountFormStatus(status, "You can submit one appeal for this ban.", false);
+		messageRow.style.display = "";
+		submitButton.style.display = "";
+	}
+
+	function loadBanInfo() {
+		activeToken = (activeToken || tokenInput.value || "").trim();
+		if (!activeToken) {
+			showTokenEntry("Enter the appeal code from your ban message.");
+			return;
+		}
+		setBusy(true);
+		self.setAccountFormStatus(status, "Checking ban...", false);
+		self.account.getBanAppealInfo(activeToken, function (err, data) {
+			setBusy(false);
+			if (err || !data || data.error || !data.ban) {
+				showTokenEntry(err || (data && data.error) || "Could not find a ban for that code.");
+				return;
+			}
+			renderBanInfo(data.ban);
+		});
+	}
+
+	tokenButton.addEventListener("click", function () {
+		activeToken = tokenInput.value.trim();
+		loadBanInfo();
+	});
+
+	tokenInput.addEventListener("keydown", function (event) {
+		if (event && event.keyCode === 13) {
+			event.preventDefault();
+			activeToken = tokenInput.value.trim();
+			loadBanInfo();
+		}
+	});
+
+	submitButton.addEventListener("click", function () {
+		if (submitButton.disabled || !banData) return;
+		var message = messageInput.value.trim();
+		if (!message) {
+			self.setAccountFormStatus(status, "Please write an appeal message.", true);
+			return;
+		}
+		submitButton.disabled = true;
+		setBusy(true);
+		self.setAccountFormStatus(status, "Submitting appeal...", false);
+		self.account.submitBanAppeal(activeToken, message, function (err, data) {
+			submitButton.disabled = false;
+			setBusy(false);
+			if (err || (data && data.error)) {
+				self.setAccountFormStatus(status, err || (data && data.error) || "Could not submit appeal.", true);
+				return;
+			}
+			loadBanInfo();
+		});
+	});
+
+	form.addEventListener("submit", function (event) {
+		event.preventDefault();
+	});
+
+	if (activeToken) {
+		loadBanInfo();
+	} else {
+		showTokenEntry("");
+	}
+
+	return container;
+};
+
 Anondraw.prototype.createResetPage = function createResetPage () {
 	var container = document.createElement("div");
 
