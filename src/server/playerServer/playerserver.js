@@ -2008,11 +2008,8 @@ var server = https.createServer(options, function (req, res) {
 	if (parsedUrl.pathname == "/getmessages") {
 		var uKey = parsedUrl.query.uKey;
 		var user = sessions.getUser("uKey", uKey);
-		var before = parseInt(parsedUrl.query.before);
+		var before = parsePositiveInt(typeof parsedUrl.query.before === "string" ? parsedUrl.query.before : "");
 		var partner = parsePositiveInt(typeof parsedUrl.query.partner === "string" ? parsedUrl.query.partner : "");
-
-		// If before is NaN, we force it to be undefined
-		if (before !== before) before = undefined;
 
 		if (!user) {
 			res.end('{"error": "You are not logged in!"}');
@@ -2023,10 +2020,29 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		messageDatabase.getMessages(user.id, partner, before, function (err, messages) {
+		messageDatabase.getMessages(user.id, partner, before, function (err, data) {
 			res.end(JSON.stringify({
 				err: err,
-				messages: messages
+				messages: (data && data.messages) || [],
+				hasMore: !!(data && data.hasMore)
+			}));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/markallmessagesread") {
+		var uKey = parsedUrl.query.uKey;
+		var user = sessions.getUser("uKey", uKey);
+
+		if (!user) {
+			res.end('{"error": "You are not logged in!"}');
+			return;
+		}
+
+		messageDatabase.markAllMessagesRead(user.id, function (err, marked) {
+			res.end(JSON.stringify({
+				err: err,
+				marked: marked || 0
 			}));
 		});
 		return;

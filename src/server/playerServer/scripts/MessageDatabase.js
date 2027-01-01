@@ -35,20 +35,85 @@ MessageDatabase.prototype.getMessageList = function getMessageList (userId, call
 	});
 };
 
-MessageDatabase.prototype.getMessages = function getMessages (userId, partnerId, beforeId, callback) {
+function selectMessagesPage (database, userId, partnerId, cursor, callback) {
 	var whereClause = "((m.toId = ? AND m.fromId = ?) OR (m.toId = ? AND m.fromId = ?))";
 	var queryArguments = [userId, partnerId, partnerId, userId];
-	if (beforeId) {
-		whereClause += " AND (m.send < (SELECT send FROM messages WHERE id = ?) OR (m.send = (SELECT send FROM messages WHERE id = ?) AND m.id < ?))";
-		queryArguments.push(beforeId, beforeId, beforeId);
+	if (cursor) {
+		whereClause += " AND (m.send < ? OR (m.send = ? AND m.id < ?))";
+		queryArguments.push(cursor.send, cursor.send, cursor.id);
 	}
-	var query = "(SELECT m.* FROM messages m WHERE " + whereClause + " ORDER BY m.send DESC, m.id DESC LIMIT " + MESSAGES_PER_REQUEST + ") ORDER BY send ASC, id ASC";
+	var query = "SELECT * FROM (" +
+		"SELECT m.id, m.fromId, m.toId, m.message, m.send, m.isRead FROM messages m WHERE " +
+		whereClause +
+		" ORDER BY m.send DESC, m.id DESC LIMIT " + (MESSAGES_PER_REQUEST + 1) +
+		") AS page ORDER BY page.send ASC, page.id ASC";
 
-	this.database.query(query, queryArguments, function (err, results, fields) {
-		callback(err, results);
+	database.query(query, queryArguments, function (err, results, fields) {
+		if (err) {
+			callback(err);
+			return;
+		}
+
+		var messages = results || [];
+		var hasMore = messages.length > MESSAGES_PER_REQUEST;
+		if (hasMore) messages.shift();
+		callback(null, { messages: messages, hasMore: hasMore });
 	});
+}
 
-	this.database.query("UPDATE messages SET isRead = 1 WHERE toId = ? AND fromId = ?", [userId, partnerId]);
+/* callback(err, {messages: [...ascending], hasMore}) */
+MessageDatabase.prototype.getMessages = function getMessages (userId, partnerId, beforeId, callback) {
+	var self = this;
+	var parsedBefore = parseInt(beforeId, 10);
+	if (!isFinite(parsedBefore) || parsedBefore < 1) parsedBefore = 0;
+
+	function finish (err, page) {
+		if (err) {
+			callback(err);
+			return;
+		}
+
+		self.database.query(
+			"UPDATE messages SET isRead = 1 WHERE toId = ? AND fromId = ? AND isRead = 0",
+			[userId, partnerId],
+			function (readErr) {
+				if (readErr) console.log("[MESSAGE READ ERROR]", readErr);
+				callback(null, page);
+			}
+		);
+	}
+
+	if (!parsedBefore) {
+		selectMessagesPage(this.database, userId, partnerId, null, finish);
+		return;
+	}
+
+	this.database.query(
+		"SELECT send, id FROM messages WHERE id = ? AND ((fromId = ? AND toId = ?) OR (fromId = ? AND toId = ?)) LIMIT 1",
+		[parsedBefore, userId, partnerId, partnerId, userId],
+		function (err, rows) {
+			if (err) {
+				callback(err);
+				return;
+			}
+			if (!rows || !rows.length) {
+				callback(null, { messages: [], hasMore: false });
+				return;
+			}
+			selectMessagesPage(self.database, userId, partnerId, rows[0], finish);
+		}
+	);
+};
+
+/* callback(err, markedCount) */
+MessageDatabase.prototype.markAllMessagesRead = function markAllMessagesRead (userId, callback) {
+	this.database.query(
+		"UPDATE messages SET isRead = 1 WHERE toId = ? AND isRead = 0",
+		[userId],
+		function (err, results) {
+			callback(err, results && results.affectedRows != null ? results.affectedRows : 0);
+		}
+	);
 };
 
 module.exports = MessageDatabase;

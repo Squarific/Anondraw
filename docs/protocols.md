@@ -637,8 +637,23 @@ After a successful `/sendmessage`, the server emits
 `/getmessagelist` returns one entry per conversation ordered by the most recent
 message (`send DESC, id DESC`), including `{partner, last_username, isRead,
 lastMessage, lastSend, lastFromSelf}`. The message page uses the one-line
-`lastMessage` preview in the conversation list and moves a conversation to the
-top when sending a new message from it.
+`lastMessage` preview in the conversation list, shows the last-message time and
+an unread marker, and moves a conversation to the top when sending a new
+message from it.
+
+`/getmessages` returns the latest 20 messages for a conversation in
+chronological order as `{err, messages, hasMore}`. Passing `before=<message id>`
+returns the 20 messages immediately older than that message; the cursor must
+belong to the conversation. Pagination compares the `(send, id)` tuple so
+messages with identical timestamps are not skipped. Reading a conversation
+marks its inbound messages as read. The message page loads older pages both by
+scrolling near the top and through a **Load earlier messages** button,
+de-duplicates message ids, preserves the scroll position, and keeps the
+existing messages visible with a retry action if an older page fails to load.
+
+`/markallmessagesread` requires the same logged-in `uKey` and marks all inbound
+unread messages for the account as read, returning `{err, marked}`. The message
+page exposes a **Mark all read** action while any conversation is unread.
 
 The collaboration client checks `/getmessagelist` for unread conversations when
 opening the collab view, after account changes, and when the private-message
@@ -904,8 +919,8 @@ this change.
     capture the original room for asynchronous reputation updates.
   - `/setpermission` now honors the delegated `CHANGE_PERMISSIONS` bit used by
     the real-time handler instead of rejecting every non-owner. `/getmessages`
-    validates the partner id, and the messages client no longer dereferences
-    null JSON payloads.
+    validates the partner id and pagination cursor, and the messages client no
+    longer dereferences null JSON payloads.
   - DrawTogether client fixes: normal selection video exports no longer crash
     on a missing animation entry; the inspect tool skips drawings without
     points (fills/moves/images); favorite rename uses current coordinates after

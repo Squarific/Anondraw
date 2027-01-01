@@ -73,6 +73,21 @@ Messages.prototype.getMessages = function getMessages (partner, before, callback
 	}));
 };
 
+// Mark every unread conversation as read
+// Callback gives (err, data)
+Messages.prototype.markAllMessagesRead = function markAllMessagesRead (callback) {
+	this.request("/markallmessagesread", {
+		uKey: this.account.uKey
+	}, this.parseData.bind(this, function (err, data) {
+		if (err || !data || data.error || data.err) {
+			callback(err || (data && (data.error || data.err)), data);
+			return;
+		}
+
+		callback(null, data);
+	}));
+};
+
 // Make a get request to the message server to the given path with the given options
 // Callback returns (err, request) with error being a string with the http error (human readable)
 // Request is the XMLHttpRequest with readyState == 4
@@ -84,6 +99,8 @@ Messages.prototype.request = function request (path, options, callback) {
 
 	// Add options to the string, uri encoded
 	for (var k in options) {
+		if (!Object.prototype.hasOwnProperty.call(options, k)) continue;
+		if (typeof options[k] === "undefined" || options[k] === null) continue;
 		optionString += encodeURIComponent(k) + "=" + encodeURIComponent(options[k]) + "&";
 	}
 
