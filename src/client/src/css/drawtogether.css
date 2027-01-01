@@ -4585,20 +4585,23 @@ button.contest-user-suggestion {
   gap: 0.32em;
   width: auto !important;
   min-width: 0 !important;
-  padding: 0 0.65em !important;
+  padding: 0.3em 0.65em !important;
+  font-size: 1em;
+  line-height: 1.375;
+  vertical-align: middle;
 }
 
 .drawtogether-more-icon {
-  font-size: 1.15em;
+  font-size: 1em;
   font-weight: 700;
-  line-height: 0.7;
+  line-height: inherit;
   letter-spacing: 0.03em;
 }
 
 .drawtogether-more-label {
-  font-size: 0.78rem;
+  font-size: 0.85em;
   font-weight: 700;
-  line-height: 1;
+  line-height: inherit;
 }
 
 .drawtogether-canvas-menu {
