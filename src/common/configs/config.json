@@ -86,7 +86,8 @@
             "events": {
                 "reports": true,
                 "feedback": true,
-                "emotes": true
+                "emotes": true,
+                "appeals": true
             },
             "minIntervalMs": 1500,
             "duplicateWindowMs": 60000

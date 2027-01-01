@@ -193,6 +193,13 @@ function buildActivityPayload(siteUrl, rooms, now) {
 		footer: { text: "Live room counts update automatically" }
 	};
 	var imageUrl = buildSiteBase(siteUrl) + "/images/promotional/og-card.png";
+	if (Array.isArray(rooms) && rooms.length) {
+		var busiest = rooms[0];
+		var players = Math.max(1, Math.floor(Number(busiest.players) || 1));
+		var cardTitle = "AnonDraw live: room " + String(busiest.room || "main");
+		var cardSubtitle = players + (players === 1 ? " person" : " people") + (busiest.drawing ? " drawing now" : " in this public room") + " - click to join the shared canvas";
+		imageUrl = buildSiteBase(siteUrl) + "/social-card?kind=room&title=" + encodeURIComponent(cardTitle) + "&subtitle=" + encodeURIComponent(cardSubtitle);
+	}
 	if (/^https?:\/\//i.test(imageUrl)) embed.image = { url: imageUrl };
 	if (typeof now === "number" && isFinite(now)) embed.timestamp = new Date(now).toISOString();
 	return {

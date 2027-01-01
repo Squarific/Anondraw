@@ -69,6 +69,23 @@ test("Discord admin events build safe embeds with links and bounded text", funct
 	}, 0);
 	assert.equal(unsafe.embeds[0].url, undefined);
 	assert.equal(DiscordAdminNotifier.normalizeUserIds("42, 99 bad 42 123456789012345678901").join(","), "42,99,123456789012345678901");
+
+	const appeal = DiscordAdminNotifier.buildAppealEvent({
+		banType: "account",
+		banId: 8,
+		reason: "Griefing",
+		enddate: "2027-01-03T12:30:00.000Z",
+		message: "I am sorry"
+	}, siteUrl);
+	assert.equal(appeal.category, "appeals");
+	assert.equal(appeal.title, "New ban appeal (account ban)");
+	assert.equal(appeal.dedupeKey, "appeal:account ban:8");
+	assert.equal(appeal.url, "https://www.anondraw.com/appeal");
+	assert.equal(appeal.description, "I am sorry");
+	assert.equal(appeal.fields.find(function (field) { return field.name === "Ban"; }).value, "account ban #8");
+	assert.equal(appeal.fields.find(function (field) { return field.name === "Ban ends"; }).value, "2027-01-03 12:30 UTC");
+	assert.ok(appeal.fields.find(function (field) { return field.name === "Ban reason"; }));
+	assert.equal(JSON.stringify(appeal).includes("token"), false);
 });
 
 test("Discord admin notifier DMs recipients, caches channels, dedupes and omits disabled events", async function () {
@@ -240,7 +257,7 @@ test("player server config and docs wire Discord admin DM alerts", function () {
 	assert.equal(config.discord.admin.enabled, false);
 	assert.equal(config.discord.admin.botToken, "");
 	assert.deepEqual(config.discord.admin.userIds, []);
-	assert.deepEqual(config.discord.admin.events, { reports: true, feedback: true, emotes: true });
+	assert.deepEqual(config.discord.admin.events, { reports: true, feedback: true, emotes: true, appeals: true });
 
 	const playerserver = fs.readFileSync(path.join(root, "src", "server", "playerServer", "playerserver.js"), "utf8");
 	assert.match(playerserver, /DiscordAdminNotifier/);
@@ -250,6 +267,7 @@ test("player server config and docs wire Discord admin DM alerts", function () {
 	assert.match(playerserver, /discordAdmin\.notifyReport/);
 	assert.match(playerserver, /discordAdmin\.notifyFeedback/);
 	assert.match(playerserver, /discordAdmin\.notifyEmote/);
+	assert.match(playerserver, /discordAdmin\.notifyAppeal/);
 
 	const protocols = fs.readFileSync(path.join(root, "docs", "protocols.md"), "utf8");
 	assert.match(protocols, /### 8\.6 Discord admin DM alerts/);

@@ -87,6 +87,9 @@ checks:
 - `discord-linked-roles.test.js`: Discord Linked Roles code exchange/metadata
   updates, opt-in profile badge persistence, role-connection stats queries,
   migration/schema seed wiring and profile/account/route UI hooks.
+- `discord-command-sync.test.js`: Discord command sync CLI/API helper,
+  global/guild command registration payloads, and top/searched public artwork
+  database query filters.
 - `social-card.test.js`: dynamic social-card query normalization, truncation,
   caching and rendering with a mocked canvas, plus profile card URL wiring.
 - `seo-guides.test.js`: guide and About page metadata/copy, internal/external

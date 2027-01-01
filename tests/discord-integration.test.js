@@ -120,6 +120,7 @@ test("Discord bot supports room, random, profile, contest, help, autocomplete an
 	const publicKeyHex = Buffer.from(publicDer).subarray(-32).toString("hex");
 	const searchCalls = [];
 	const profileIds = [];
+	const searchDrawingCalls = [];
 	let randomCalls = 0;
 	const bot = new DiscordBot({
 		publicKey: publicKeyHex,
@@ -141,6 +142,28 @@ test("Discord bot supports room, random, profile, contest, help, autocomplete an
 				image: "b".repeat(48),
 				created: "2027-01-01T10:00:00.000Z"
 			});
+		},
+		getTopDrawings: function (limit, callback) {
+			callback(null, [{
+				id: 21,
+				userid: 12,
+				last_username: "Alice",
+				story: "Popular cat",
+				image: "d".repeat(48),
+				likeCount: 7,
+				commentCount: 2
+			}]);
+		},
+		searchDrawings: function (query, limit, callback) {
+			searchDrawingCalls.push({ query: query, limit: limit });
+			if (query === "none") callback(null, []);
+			else callback(null, [{
+				id: 22,
+				userid: 12,
+				last_username: "Alice",
+				story: "A cat in a box",
+				image: "e".repeat(48)
+			}]);
 		},
 		searchUsers: function (query, limit, callback) {
 			searchCalls.push({ query: query, limit: limit });
@@ -276,6 +299,32 @@ test("Discord bot supports room, random, profile, contest, help, autocomplete an
 	assert.equal(missingProfile.body.data.flags, 64);
 	assert.match(missingProfile.body.data.content, /No AnonDraw profile found/);
 
+	const top = await signed({
+		type: 2,
+		data: { name: "anondraw", options: [{ type: 1, name: "top" }] }
+	});
+	assert.equal(top.body.type, 4);
+	assert.match(top.body.data.content, /Top public art on AnonDraw \(by likes\)/);
+	assert.match(top.body.data.content, /7 likes, 2 comments/);
+	assert.match(top.body.data.content, /https:\/\/www\.anondraw\.com\/post\/21/);
+
+	const search = await signed({
+		type: 2,
+		data: { name: "anondraw", options: [{ type: 1, name: "search", options: [{ type: 3, name: "query", value: "cat" }] }] }
+	});
+	assert.equal(search.body.type, 4);
+	assert.equal(search.body.data.flags, 64);
+	assert.match(search.body.data.content, /Public artwork matching "cat"/);
+	assert.match(search.body.data.content, /A cat in a box/);
+	assert.deepEqual(searchDrawingCalls[0], { query: "cat", limit: 5 });
+
+	const searchNone = await signed({
+		type: 2,
+		data: { name: "anondraw", options: [{ type: 1, name: "search", options: [{ type: 3, name: "query", value: "none" }] }] }
+	});
+	assert.equal(searchNone.body.data.flags, 64);
+	assert.match(searchNone.body.data.content, /No public artwork found/);
+
 	const contest = await signed({
 		type: 2,
 		data: { name: "anondraw", options: [{ type: 1, name: "contest" }] }
@@ -297,6 +346,16 @@ test("Discord bot supports room, random, profile, contest, help, autocomplete an
 	assert.equal(autocomplete.body.type, 8);
 	assert.deepEqual(autocomplete.body.data.choices, [{ name: "user_5 (1 online)", value: "user_5" }]);
 
+	const userAutocomplete = await signed({
+		type: 4,
+		data: {
+			name: "anondraw",
+			options: [{ type: 1, name: "profile", options: [{ type: 3, name: "user", value: "Al", focused: true }] }]
+		}
+	});
+	assert.equal(userAutocomplete.body.type, 8);
+	assert.deepEqual(userAutocomplete.body.data.choices, [{ name: "Alice (#12)", value: "12" }]);
+
 	const help = await signed({
 		type: 2,
 		data: { name: "anondraw", options: [{ type: 1, name: "help" }] }
@@ -311,13 +370,17 @@ test("Discord bot exposes matching application command definitions and random pu
 	assert.equal(definitions.length, 1);
 	assert.equal(definitions[0].name, "anondraw");
 	const optionNames = definitions[0].options.map(function (option) { return option.name; });
-	assert.deepEqual(optionNames, ["status", "rooms", "latest", "random", "room", "profile", "contest", "invite", "help"]);
+	assert.deepEqual(optionNames, ["status", "rooms", "latest", "random", "top", "room", "profile", "search", "contest", "invite", "help"]);
 	const roomOption = definitions[0].options.find(function (option) { return option.name === "room"; }).options[0];
 	assert.equal(roomOption.autocomplete, true);
 	assert.equal(roomOption.required, false);
 	const profileOption = definitions[0].options.find(function (option) { return option.name === "profile"; }).options[0];
 	assert.equal(profileOption.name, "user");
 	assert.equal(profileOption.required, true);
+	assert.equal(profileOption.autocomplete, true);
+	const searchOption = definitions[0].options.find(function (option) { return option.name === "search"; }).options[0];
+	assert.equal(searchOption.name, "query");
+	assert.equal(searchOption.required, true);
 
 	const sandbox = {
 		console: console,

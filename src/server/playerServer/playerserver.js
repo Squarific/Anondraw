@@ -152,6 +152,8 @@ if (discordBotConfig && discordBotConfig.enabled) {
 			},
 			getLatestDrawings: playerDatabase.getLatestPublicDrawings.bind(playerDatabase),
 			getRandomDrawing: playerDatabase.getRandomPublicDrawing.bind(playerDatabase),
+			getTopDrawings: playerDatabase.getTopPublicDrawings.bind(playerDatabase),
+			searchDrawings: playerDatabase.searchPublicDrawings.bind(playerDatabase),
 			searchUsers: playerDatabase.searchUsers.bind(playerDatabase),
 			getProfileData: function (userId, callback) {
 				playerDatabase.getProfileData(userId, null, callback);
@@ -2955,7 +2957,20 @@ var server = https.createServer(options, function (req, res) {
 
 	if (parsedUrl.pathname == "/appealban") {
 		var appealMessage = typeof parsedUrl.query.message === "string" ? parsedUrl.query.message : "";
-		playerDatabase.createBanAppeal(parsedUrl.query.token, appealMessage, function (err) {
+		var appealToken = parsedUrl.query.token;
+		playerDatabase.createBanAppeal(appealToken, appealMessage, function (err) {
+			if (!err && discordAdmin) {
+				playerDatabase.getBanByToken(appealToken, function (infoErr, ban) {
+					if (infoErr || !ban) return;
+					discordAdmin.notifyAppeal({
+						banType: ban.banType,
+						banId: ban.banId,
+						reason: ban.reason,
+						enddate: ban.enddate,
+						message: appealMessage
+					});
+				});
+			}
 			res.end(JSON.stringify({ error: err || null }));
 		});
 		return;

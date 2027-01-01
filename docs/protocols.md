@@ -963,8 +963,11 @@ rooms, then `+N more`), for example:
 `Drawing is active on AnonDraw right now: room main (3 people), room user_5 (1 person drawing). Open the shared canvas, pick a brush and add a stroke (no account needed): https://www.anondraw.com/collab`
 The link is `/collab` resolved relative to `siteUrl`. The webhook payload
 includes a rich embed with up to five room fields linking to
-`<siteUrl>/collab#<room>`, a preview image and the same content text. It sets
-`allowed_mentions: { parse: [] }` so user config cannot trigger mentions.
+`<siteUrl>/collab#<room>`, a dynamic room social-card preview image for the
+busiest qualifying room (`<siteUrl>/social-card?kind=room&title=...&subtitle=...`,
+showing room name, player count and drawing state), and the same content text.
+It sets `allowed_mentions: { parse: [] }` so user config cannot trigger
+mentions.
 
 The initial webhook `POST` appends `wait=true` so Discord returns the created
 message id. While the announcement remains active, later polls compare the
@@ -1026,16 +1029,33 @@ Supported commands (registered on the Discord application by the operator):
   `PlayerDatabase.getRandomPublicDrawing`, with an **Open artwork** link button
   and an **Another random** button (`custom_id: anondraw:random`) that edits the
   message in place with a new random post;
+- `/anondraw top`: the five most-liked public artworks/posts via
+  `PlayerDatabase.getTopPublicDrawings` (tie-broken by comments and recency),
+  with like/comment counts and post links;
 - `/anondraw profile <user>`: resolves a username or numeric user id using
   `PlayerDatabase.searchUsers`/`getProfileData` and shows public bio, reputation,
-  friend count, join date and whether Discord is linked (not the linked Discord
-  username), with an **Open profile** link button;
+  friend count, join date and the opt-in Discord badge status (no linked Discord
+  username), with an **Open profile** link button. The `user` option supports
+  autocomplete choices (`<username> (#<id>)` with the numeric id as the value);
+- `/anondraw search <query>`: searches public artwork captions and artist names
+  via `PlayerDatabase.searchPublicDrawings` (minimum 2 characters, literal `%`
+  and `_` escaped) and returns up to five matching post links in an ephemeral
+  response;
 - `/anondraw contest`: the current contest from
   `ContestManager.getContestOverview`, including theme, phase and entry/voting
   dates, with a **View contest** link button;
 - `/anondraw invite` (or `/invite`): the public canvas and configured Discord
   invite URL (`discord.bot.inviteUrl`);
 - `/anondraw help`: an ephemeral list of available commands.
+
+Command definitions are exported by `DiscordBot.buildCommandDefinitions()`.
+Operators can synchronize them to the global application command list and
+optional guild-specific lists with
+`cd src/server/playerServer && node -r ./.pnp.cjs ./scripts/syncDiscordCommands.js --guild <guildId>`
+(no `--guild` updates global commands only; multiple `--guild` flags or
+`ANONDRAW_DISCORD_GUILD_IDS` are supported). The script uses
+`discord.oauth.clientId` and `discord.admin.botToken` (or
+`ANONDRAW_DISCORD_ADMIN_BOT_TOKEN`) from config without logging the token.
 
 ### 8.4 Discord account linking (OAuth)
 
@@ -1116,7 +1136,9 @@ Alerts are sent for:
 - new feedback created by `POST /createfeedback`, with the feedback title,
   category, body preview, author and public feedback link;
 - custom emote saves through `/saveemote` that return to `pending` review, with
-  the owner profile link, emote name and dimensions.
+  the owner profile link, emote name and dimensions;
+- successful ban appeals submitted through `/appealban`, with the ban type/id,
+  ban reason, ban end time and appeal message (never the appeal token).
 
 The notifier creates a DM channel with
 `POST /users/@me/channels` (`{"recipient_id":"<userId>"}`) using the bot token,
@@ -1129,8 +1151,8 @@ Notification delivery is serialized across events, delayed by at least
 `discord.admin.minIntervalMs` (default `1500` ms) between sends, and
 de-duplicated by event key for `discord.admin.duplicateWindowMs` (default
 `60000` ms). Individual event categories can be disabled with
-`discord.admin.events.reports`, `.feedback` and `.emotes` booleans (all default
-`true`). Payloads set `allowed_mentions: { parse: [] }` and truncate embed
+`discord.admin.events.reports`, `.feedback`, `.emotes` and `.appeals` booleans
+(all default `true`). Payloads set `allowed_mentions: { parse: [] }` and truncate embed
 title/description/field values to Discord limits. Failures are logged without the
 token and never fail or delay the underlying report, feedback or emote request;
 failed sends are not retried automatically.

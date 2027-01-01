@@ -214,6 +214,7 @@ function buildCommandDefinitions() {
 			{ type: 1, name: "rooms", description: "Show live public drawing rooms and player counts" },
 			{ type: 1, name: "latest", description: "Show the latest public artwork" },
 			{ type: 1, name: "random", description: "Show a random public artwork" },
+			{ type: 1, name: "top", description: "Show the most-liked public artwork" },
 			{
 				type: 1,
 				name: "room",
@@ -236,6 +237,20 @@ function buildCommandDefinitions() {
 					description: "AnonDraw username or numeric user id",
 					required: true,
 					min_length: 1,
+					max_length: 64,
+					autocomplete: true
+				}]
+			},
+			{
+				type: 1,
+				name: "search",
+				description: "Search public AnonDraw artwork captions and artists",
+				options: [{
+					type: 3,
+					name: "query",
+					description: "Search text (at least 2 characters)",
+					required: true,
+					min_length: 2,
 					max_length: 64
 				}]
 			},
@@ -260,6 +275,12 @@ function DiscordBot(options) {
 	};
 	this.getRandomDrawing = options.getRandomDrawing || function (callback) {
 		callback(null, null);
+	};
+	this.getTopDrawings = options.getTopDrawings || function (limit, callback) {
+		callback(null, []);
+	};
+	this.searchDrawings = options.searchDrawings || function (query, limit, callback) {
+		callback(null, []);
 	};
 	this.searchUsers = options.searchUsers || function (query, limit, callback) {
 		callback(null, []);
@@ -319,6 +340,34 @@ DiscordBot.prototype.getRandomDrawingAsync = function getRandomDrawingAsync() {
 			self.getRandomDrawing(function (err, row) {
 				if (err) reject(err);
 				else resolve(row || null);
+			});
+		} catch (e) {
+			reject(e);
+		}
+	});
+};
+
+DiscordBot.prototype.getTopDrawingsAsync = function getTopDrawingsAsync(limit) {
+	var self = this;
+	return new Promise(function (resolve, reject) {
+		try {
+			self.getTopDrawings(limit, function (err, rows) {
+				if (err) reject(err);
+				else resolve(Array.isArray(rows) ? rows : []);
+			});
+		} catch (e) {
+			reject(e);
+		}
+	});
+};
+
+DiscordBot.prototype.searchDrawingsAsync = function searchDrawingsAsync(query, limit) {
+	var self = this;
+	return new Promise(function (resolve, reject) {
+		try {
+			self.searchDrawings(query, limit, function (err, rows) {
+				if (err) reject(err);
+				else resolve(Array.isArray(rows) ? rows : []);
 			});
 		} catch (e) {
 			reject(e);
@@ -408,6 +457,52 @@ DiscordBot.prototype.buildLatestResponse = async function buildLatestResponse() 
 	});
 	return {
 		content: "Latest public art on AnonDraw:\n" + lines.join("\n")
+	};
+};
+
+DiscordBot.prototype.buildTopResponse = async function buildTopResponse() {
+	var self = this;
+	var posts = await self.getTopDrawingsAsync(5);
+	if (!posts.length) {
+		return { content: "No public artwork has been shared yet. Be the first: " + buildRoomUrl(self.siteUrl, "main") };
+	}
+	var lines = posts.map(function (post) {
+		var name = post.last_username || ("User " + (post.userid || ""));
+		var caption = String(post.story || "").replace(/\s+/g, " ").trim();
+		if (caption.length > 70) caption = caption.slice(0, 67).replace(/\s+\S*$/, "") + "...";
+		var label = caption ? caption + " — " + name : (post.image ? "Drawing" : "Post") + " by " + name;
+		var stats = [];
+		if (post.likeCount !== undefined) {
+			var likes = Number(post.likeCount) || 0;
+			stats.push(likes + (likes === 1 ? " like" : " likes"));
+		}
+		if (post.commentCount !== undefined) {
+			var comments = Number(post.commentCount) || 0;
+			stats.push(comments + (comments === 1 ? " comment" : " comments"));
+		}
+		return "- [" + label.replace(/[\[\]]/g, "") + "](" + buildPostUrl(self.siteUrl, post.id) + ")" + (stats.length ? " — " + stats.join(", ") : "");
+	});
+	return {
+		content: "Top public art on AnonDraw (by likes):\n" + lines.join("\n")
+	};
+};
+
+DiscordBot.prototype.buildSearchResponse = async function buildSearchResponse(queryInput) {
+	var self = this;
+	var query = normalizeText(queryInput);
+	if (query.length < 2) return ephemeralData("Enter at least 2 characters to search public artwork.");
+	var posts = await self.searchDrawingsAsync(query.slice(0, 64), 5);
+	if (!posts.length) return ephemeralData("No public artwork found for \"" + truncateText(query, 80) + "\".");
+	var lines = posts.map(function (post) {
+		var name = post.last_username || ("User " + (post.userid || ""));
+		var caption = String(post.story || "").replace(/\s+/g, " ").trim();
+		if (caption.length > 80) caption = caption.slice(0, 77).replace(/\s+\S*$/, "") + "...";
+		var label = caption ? caption + " — " + name : (post.image ? "Drawing" : "Post") + " by " + name;
+		return "- [" + label.replace(/[\[\]]/g, "") + "](" + buildPostUrl(self.siteUrl, post.id) + ")";
+	});
+	return {
+		content: "Public artwork matching \"" + truncateText(query, 80) + "\":\n" + lines.join("\n"),
+		flags: 64
 	};
 };
 
@@ -612,7 +707,9 @@ DiscordBot.prototype.buildHelpResponse = function buildHelpResponse() {
 			"- `/anondraw room [room]` — stats and join link for a public room",
 			"- `/anondraw latest` — latest public artwork",
 			"- `/anondraw random` — a random public artwork",
+			"- `/anondraw top` — most-liked public artwork",
 			"- `/anondraw profile <user>` — public artist profile",
+			"- `/anondraw search <query>` — search public artwork",
 			"- `/anondraw contest` — current drawing contest",
 			"- `/anondraw invite` — canvas and Discord invite links",
 			"- `/anondraw help` — this message"
@@ -632,10 +729,14 @@ DiscordBot.prototype.buildCommandResponse = async function buildCommandResponse(
 			responseData = await this.buildLatestResponse();
 		} else if (command === "random") {
 			responseData = await this.buildRandomResponse();
+		} else if (command === "top") {
+			responseData = await this.buildTopResponse();
 		} else if (command === "room") {
 			responseData = await this.buildRoomResponse(parsed.options.room);
 		} else if (command === "profile") {
 			responseData = await this.buildProfileResponse(parsed.options.user);
+		} else if (command === "search") {
+			responseData = await this.buildSearchResponse(parsed.options.query);
 		} else if (command === "contest") {
 			responseData = await this.buildContestResponse();
 		} else if (command === "invite") {
@@ -658,7 +759,28 @@ DiscordBot.prototype.buildCommandResponse = async function buildCommandResponse(
 DiscordBot.prototype.buildAutocompleteResponse = async function buildAutocompleteResponse(payload) {
 	var data = payload && payload.data ? payload.data : {};
 	var focused = findFocusedOption(data.options);
-	if (!focused || String(focused.name || "").toLowerCase() !== "room") {
+	if (!focused) return { type: 8, data: { choices: [] } };
+	var focusedName = String(focused.name || "").toLowerCase();
+	if (focusedName === "user") {
+		var userQuery = normalizeText(focused.value);
+		if (userQuery.length < 2) return { type: 8, data: { choices: [] } };
+		try {
+			var users = await this.searchUsersAsync(userQuery.slice(0, 64), 10);
+			return {
+				type: 8,
+				data: {
+					choices: users.slice(0, 25).map(function (user) {
+						var label = normalizeText(user.last_username) || ("User " + user.id);
+						return { name: truncateText(label + " (#" + user.id + ")", 100), value: String(user.id).slice(0, 100) };
+					})
+				}
+			};
+		} catch (e) {
+			this.logger.log("[DISCORD BOT] User autocomplete failed: " + (e && e.message ? e.message : e));
+			return { type: 8, data: { choices: [] } };
+		}
+	}
+	if (focusedName !== "room") {
 		return { type: 8, data: { choices: [] } };
 	}
 	var query = normalizeText(focused.value).toLowerCase();

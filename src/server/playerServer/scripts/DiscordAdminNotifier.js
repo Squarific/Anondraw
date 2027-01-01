@@ -8,7 +8,8 @@ var DEFAULTS = {
 	events: {
 		reports: true,
 		feedback: true,
-		emotes: true
+		emotes: true,
+		appeals: true
 	},
 	minIntervalMs: 1500,
 	duplicateWindowMs: 60000
@@ -24,6 +25,7 @@ var TYPE_COLORS = {
 	report: 0xed4245,
 	feedback: 0x5865f2,
 	emote: 0xfaa61a,
+	appeal: 0xf97316,
 	test: 0x57f287
 };
 
@@ -48,7 +50,8 @@ function normalizeEvents(value) {
 	return {
 		reports: value.reports !== false,
 		feedback: value.feedback !== false,
-		emotes: value.emotes !== false
+		emotes: value.emotes !== false,
+		appeals: value.appeals !== false
 	};
 }
 
@@ -171,6 +174,35 @@ function buildEmoteEvent(info, siteUrl) {
 	};
 }
 
+function buildAppealEvent(info, siteUrl) {
+	info = info || {};
+	var banType = info.banType === "ip" ? "IP ban" : "account ban";
+	var banId = Number(info.banId);
+	var hasBan = isFinite(banId) && banId > 0;
+	var fields = [];
+	if (hasBan) {
+		fields.push({ name: "Ban", value: banType + " #" + banId, inline: true });
+	}
+	if (normalizeText(info.reason)) {
+		fields.push({ name: "Ban reason", value: truncateText(info.reason, 500), inline: false });
+	}
+	if (info.enddate) {
+		var endDate = new Date(info.enddate);
+		if (!isNaN(endDate.getTime())) {
+			fields.push({ name: "Ban ends", value: endDate.toISOString().replace("T", " ").slice(0, 16) + " UTC", inline: true });
+		}
+	}
+	return {
+		type: "appeal",
+		category: "appeals",
+		title: "New ban appeal (" + banType + ")",
+		description: normalizeText(info.message) || "No appeal message provided.",
+		url: normalizeUrl(siteUrl, "/appeal"),
+		fields: fields,
+		dedupeKey: "appeal:" + banType + ":" + (hasBan ? banId : "unknown")
+	};
+}
+
 function buildMessage(event, now) {
 	event = event || {};
 	var type = normalizeText(event.type) || "alert";
@@ -232,6 +264,7 @@ DiscordAdminNotifier.normalizeUserIds = normalizeUserIds;
 DiscordAdminNotifier.buildReportEvent = buildReportEvent;
 DiscordAdminNotifier.buildFeedbackEvent = buildFeedbackEvent;
 DiscordAdminNotifier.buildEmoteEvent = buildEmoteEvent;
+DiscordAdminNotifier.buildAppealEvent = buildAppealEvent;
 DiscordAdminNotifier.buildMessage = buildMessage;
 
 DiscordAdminNotifier.prototype.canNotify = function canNotify() {
@@ -284,6 +317,10 @@ DiscordAdminNotifier.prototype.notifyFeedback = function notifyFeedback(entry) {
 
 DiscordAdminNotifier.prototype.notifyEmote = function notifyEmote(info) {
 	return this.notify(buildEmoteEvent(info, this.siteUrl));
+};
+
+DiscordAdminNotifier.prototype.notifyAppeal = function notifyAppeal(info) {
+	return this.notify(buildAppealEvent(info, this.siteUrl));
 };
 
 DiscordAdminNotifier.prototype.notifyTest = function notifyTest() {

@@ -93,11 +93,11 @@ lessons learned.
     `discord.oauth.linkedRolesVerificationUrl` defaults to
     `https://www.anondraw.com/discord/linked-roles` and must match the
     application's Discord Linked Roles Verification URL.
-  - `discord.admin.botToken`: optional Discord bot token used only for
-    outbound admin alert DMs (or `ANONDRAW_DISCORD_ADMIN_BOT_TOKEN`). Keep it
-    only in non-default, gitignored config; never log it. Recipient ids live in
-    `discord.admin.userIds` (or comma-separated
-    `ANONDRAW_DISCORD_ADMIN_USER_IDS`) and are not secrets.
+  - `discord.admin.botToken`: optional Discord bot token used for outbound
+    admin alert DMs and optional slash-command synchronization (or
+    `ANONDRAW_DISCORD_ADMIN_BOT_TOKEN`). Keep it only in non-default, gitignored
+    config; never log it. Recipient ids live in `discord.admin.userIds` (or
+    comma-separated `ANONDRAW_DISCORD_ADMIN_USER_IDS`) and are not secrets.
   - `feedback.github.token`: optional GitHub API token used by the player
     server to create a public GitHub issue for each new `/feedback` post
     (`feedback.github.repo` defaults to `Squarific/Anondraw`). The tracked

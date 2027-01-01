@@ -3404,6 +3404,59 @@ PlayerDatabase.prototype.getRandomPublicDrawing = function getRandomPublicDrawin
 	);
 };
 
+PlayerDatabase.prototype.getTopPublicDrawings = function getTopPublicDrawings(limit, callback) {
+	limit = parseInt(limit, 10);
+	if (!isFinite(limit) || limit < 1) limit = 5;
+	if (limit > 10) limit = 10;
+	this.database.query(
+		"SELECT p.id, p.userid, u.last_username, p.image, p.story, p.created, " +
+		"(SELECT COUNT(*) FROM imagepost_likes l WHERE l.postid = p.id) AS likeCount, " +
+		"(SELECT COUNT(*) FROM imagepost_comments c WHERE c.postid = p.id AND c.deleted_at IS NULL) AS commentCount " +
+		"FROM imageposts p JOIN users u ON p.userid = u.id " +
+		"WHERE p.posttype = 'story' AND p.deleted_at IS NULL AND p.nsfw = 0 AND p.search_indexable = 1 " +
+		"AND ((p.image IS NOT NULL AND p.image <> '') OR (p.story IS NOT NULL AND p.story <> '')) " +
+		"ORDER BY likeCount DESC, commentCount DESC, p.created DESC, p.id DESC LIMIT ?",
+		[limit],
+		function (err, rows) {
+			if (err) {
+				console.log("GET TOP PUBLIC DRAWINGS DB ERROR", err);
+				callback("Could not load top drawings.");
+				return;
+			}
+			callback(null, rows || []);
+		}
+	);
+};
+
+PlayerDatabase.prototype.searchPublicDrawings = function searchPublicDrawings(query, limit, callback) {
+	var cleanQuery = typeof query === "string" ? query.trim().slice(0, 64) : "";
+	if (!cleanQuery) {
+		callback(null, []);
+		return;
+	}
+	limit = parseInt(limit, 10);
+	if (!isFinite(limit) || limit < 1) limit = 5;
+	if (limit > 10) limit = 10;
+	var pattern = "%" + cleanQuery.replace(/[\\%_]/g, "\\$&") + "%";
+	this.database.query(
+		"SELECT p.id, p.userid, u.last_username, p.image, p.story, p.created " +
+		"FROM imageposts p JOIN users u ON p.userid = u.id " +
+		"WHERE p.posttype = 'story' AND p.deleted_at IS NULL AND p.nsfw = 0 AND p.search_indexable = 1 " +
+		"AND ((p.image IS NOT NULL AND p.image <> '') OR (p.story IS NOT NULL AND p.story <> '')) " +
+		"AND (p.story LIKE ? OR u.last_username LIKE ?) " +
+		"ORDER BY p.created DESC, p.id DESC LIMIT ?",
+		[pattern, pattern, limit],
+		function (err, rows) {
+			if (err) {
+				console.log("SEARCH PUBLIC DRAWINGS DB ERROR", err);
+				callback("Could not search drawings.");
+				return;
+			}
+			callback(null, rows || []);
+		}
+	);
+};
+
 PlayerDatabase.prototype.getDiscordLink = function getDiscordLink(userid, callback) {
 	this.database.query(
 		"SELECT discord_user_id, discord_username, discord_avatar, show_profile_badge, linked_at FROM discord_account_links WHERE userid = ? LIMIT 1",

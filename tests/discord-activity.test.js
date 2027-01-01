@@ -413,6 +413,18 @@ test("buildMessage includes active rooms, counts and the shared canvas CTA", fun
 	);
 });
 
+test("buildActivityPayload uses a dynamic room social card preview", function () {
+	const payload = DiscordActivity.buildActivityPayload("https://www.anondraw.com/", [
+		{ room: "main", players: 3, drawing: true }
+	], Date.UTC(2027, 0, 1, 12, 0, 0));
+	const imageUrl = payload.embeds[0].image.url;
+	assert.match(imageUrl, /^https:\/\/www\.anondraw\.com\/social-card\?kind=room&title=/);
+	assert.match(decodeURIComponent(imageUrl), /AnonDraw live: room main/);
+	assert.match(decodeURIComponent(imageUrl), /3 people drawing now/);
+	assert.equal(payload.embeds[0].url, "https://www.anondraw.com/collab");
+	assert.deepEqual(payload.allowed_mentions, { parse: [] });
+});
+
 test("default webhook posts and edits mention-safe JSON", async function () {
 	const requests = [];
 	const server = http.createServer(function (req, res) {
