@@ -54,6 +54,8 @@ function loadNetwork() {
 		Object: Object,
 		Array: Array,
 		Error: Error,
+		setTimeout: setTimeout,
+		clearTimeout: clearTimeout,
 		module: { exports: {} },
 		exports: {},
 		require: function (id) {
@@ -154,4 +156,146 @@ test("normalizeChatMessage accepts longer chat messages up to 1024 characters", 
 	assert.equal(atLimit.text.length, max);
 	assert.equal(sandbox.normalizeChatMessage("a".repeat(max + 1), max).error, "too_long");
 	assert.equal(sandbox.normalizeChatMessage("a".repeat(max * 4 + 1), max).error, "too_long");
+});
+
+test("inkTick divides shared low-reputation IP ink without quadratic scanning", function () {
+	const { Protocol } = loadNetwork();
+	const protocol = Object.create(Protocol.prototype);
+	protocol.informClient = function () {};
+	const emitted = [];
+	function makeSocket(ip, reputation, ink, uKey) {
+		return {
+			ip: ip,
+			reputation: reputation,
+			uKey: uKey,
+			ink: ink || 0,
+			lastIpInkMessage: Date.now(),
+			emit: function (event, value) { emitted.push([this, event, value]); }
+		};
+	}
+	const first = makeSocket("1.2.3.4", 0, 0);
+	const second = makeSocket("1.2.3.4", 0, 0);
+	const highRep = makeSocket("1.2.3.4", 100, 0, "session-key");
+	const other = makeSocket("5.6.7.8", 0, 0);
+	protocol.io = {
+		sockets: {
+			sockets: new Map([
+				["first", first],
+				["second", second],
+				["high", highRep],
+				["other", other]
+			])
+		}
+	};
+	protocol.inkTick();
+	assert.equal(first.ink, 300);
+	assert.equal(second.ink, 150);
+	assert.equal(highRep.ink, 300 + 1500 * 100);
+	assert.equal(other.ink, 300);
+	assert.equal(emitted.length, 4);
+});
+
+test("inkTick skips redundant setink emits once a socket reaches its cap", function () {
+	const { Protocol } = loadNetwork();
+	const protocol = Object.create(Protocol.prototype);
+	protocol.informClient = function () {};
+	const emitted = [];
+	const guest = {
+		ip: "1.2.3.4",
+		reputation: 0,
+		uKey: undefined,
+		ink: 5000,
+		lastIpInkMessage: Date.now(),
+		emit: function (event, value) { emitted.push([event, value]); }
+	};
+	const member = {
+		ip: "1.2.3.5",
+		reputation: 0,
+		uKey: "session-key",
+		ink: 200000,
+		lastIpInkMessage: Date.now(),
+		emit: function (event, value) { emitted.push([event, value]); }
+	};
+	const broken = {
+		ip: "1.2.3.6",
+		reputation: 0,
+		uKey: undefined,
+		ink: NaN,
+		lastIpInkMessage: Date.now(),
+		emit: function (event, value) { emitted.push([event, value]); }
+	};
+	protocol.io = {
+		sockets: {
+			sockets: new Map([["guest", guest], ["member", member], ["broken", broken]])
+		}
+	};
+	protocol.inkTick();
+	assert.equal(guest.ink, 5000);
+	assert.equal(member.ink, 200000);
+	assert.equal(broken.ink, 300);
+	assert.deepEqual(emitted, [["setink", 300]]);
+});
+
+test("idle room cleanup flushes and releases room caches when empty", function () {
+	const { Protocol } = loadNetwork();
+	const protocol = Object.create(Protocol.prototype);
+	protocol.protectedRegions = { main: {} };
+	protocol.clickableAreas = { main: [] };
+	protocol.gameRooms = {};
+	protocol.drawingActivity = { main: { drawingSince: 1, lastDrawingAt: 2 } };
+	protocol.roomCleanupTimers = {};
+	protocol.roomCleanupInProgress = {};
+	protocol.io = {
+		sockets: { adapter: { rooms: new Map([["main", new Set()]]) } }
+	};
+	const calls = [];
+	protocol.drawTogether = {
+		flushRoom: function (room, callback) {
+			calls.push(["flush", room]);
+			callback(null);
+		},
+		unloadRoom: function (room) {
+			calls.push(["unload", room]);
+		}
+	};
+	protocol.cleanupIdleRoom("main");
+	assert.deepEqual(calls, [["flush", "main"], ["unload", "main"]]);
+	assert.equal(protocol.protectedRegions.main, undefined);
+	assert.equal(protocol.clickableAreas.main, undefined);
+	assert.equal(protocol.drawingActivity.main, undefined);
+	assert.equal(protocol.roomCleanupInProgress.main, undefined);
+
+	// An occupied room must not be cleaned up.
+	delete protocol.protectedRegions.main;
+	protocol.protectedRegions.main = { keep: true };
+	protocol.io.sockets.adapter.rooms.set("main", new Set(["socket-1"]));
+	protocol.cleanupIdleRoom("main");
+	assert.ok(protocol.protectedRegions.main, "occupied room cache must stay");
+});
+
+test("scheduleRoomCleanup can be cancelled when a socket joins", async function () {
+	const { Protocol } = loadNetwork();
+	const protocol = Object.create(Protocol.prototype);
+	protocol.protectedRegions = { main: {} };
+	protocol.clickableAreas = {};
+	protocol.gameRooms = {};
+	protocol.drawingActivity = {};
+	protocol.roomCleanupTimers = {};
+	protocol.roomCleanupInProgress = {};
+	protocol.io = {
+		sockets: { adapter: { rooms: new Map([["main", new Set()]]) } }
+	};
+	let unloaded = 0;
+	protocol.drawTogether = {
+		flushRoom: function (room, callback) { callback(null); },
+		unloadRoom: function () { unloaded++; }
+	};
+	protocol.scheduleRoomCleanup("main", 5);
+	protocol.cancelRoomCleanup("main");
+	await new Promise(function (resolve) { setTimeout(resolve, 20); });
+	assert.equal(unloaded, 0);
+
+	protocol.scheduleRoomCleanup("main", 5);
+	await new Promise(function (resolve) { setTimeout(resolve, 30); });
+	assert.equal(unloaded, 1);
 });

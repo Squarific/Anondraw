@@ -18,33 +18,11 @@ var options = {
 
 var room_regex = /^[a-z0-9_]+$/i;
 var currentlyDrawing = Object.create(null);
+var ChunkFile = require("./scripts/ChunkFile.js");
+var sendEmptyChunk = ChunkFile.sendEmptyChunk;
 
 function isValidRoom(room) {
 	return typeof room === "string" && room.length > 0 && room_regex.test(room);
-}
-
-// 1x1 transparent PNG. Clients recognize this placeholder and mark the chunk
-// empty instead of allocating a full-size canvas for empty space.
-var EMPTY_CHUNK_BYTES = Buffer.from(
-	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAALSURBVBhXY2AAAgAABQABqtXIUQAAAABJRU5ErkJggg==",
-	"base64"
-);
-var EMPTY_CHUNK_ETAG = '"empty-chunk"';
-
-function sendEmptyChunk (req, res) {
-	var headers = {
-		"Access-Control-Allow-Origin": "*",
-		"Content-Type": "image/png",
-		"Cache-Control": "no-cache",
-		"ETag": EMPTY_CHUNK_ETAG
-	};
-	if (req && req.headers && req.headers["if-none-match"] === EMPTY_CHUNK_ETAG) {
-		res.writeHead(304, headers);
-		res.end();
-		return;
-	}
-	res.writeHead(200, headers);
-	res.end(EMPTY_CHUNK_BYTES);
 }
 
 function ensureDirectory(folder, callback) {
@@ -61,6 +39,7 @@ function layerFolder(room, layerId) {
 
 var DEFAULT_LAYER_IDS = [0, 1, 2];
 var CHUNK_SIZE = 1024;
+var MAX_CONCURRENT_LAYER_SAVES = 2;
 
 function getRoomLayerIds(room, callback) {
 	fs.readFile(layerFolder(room, 0) + "/layers.json", function (err, data) {
@@ -249,62 +228,13 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 			var layer = parseInt(parsedUrl.query.layer, 10);
 			if (isNaN(layer) || layer < 0) layer = 0;
 
-			if (!isValidRoom(room)) {
+			if (!isValidRoom(room) || !isFinite(x) || !isFinite(y)) {
 				sendEmptyChunk(req, res);
 				return;
 			}
 
 			var chunkFile = layerFolder(room, layer) + "/" + x + "_" + y + ".png";
-			fs.stat(chunkFile, function (statErr, stat) {
-				if (statErr && statErr.code === "ENOENT") {
-					sendEmptyChunk(req, res);
-					return;
-				}
-				if (statErr) {
-					console.log("Chunk stat error:", statErr, x, y);
-					res.writeHead(502);
-					res.end();
-					return;
-				}
-				if (!stat.size) {
-					sendEmptyChunk(req, res);
-					return;
-				}
-
-				var etag = '"' + stat.size.toString(16) + "-" + stat.mtime.getTime().toString(16) + '"';
-				var headers = {
-					"Access-Control-Allow-Origin": "*",
-					"Content-Type": "image/png",
-					"Cache-Control": "no-cache",
-					"ETag": etag
-				};
-				if (req.headers && req.headers["if-none-match"] === etag) {
-					res.writeHead(304, headers);
-					res.end();
-					return;
-				}
-
-				fs.readFile(chunkFile, function (err, data) {
-					if (err) {
-						if (err.code === "ENOENT") {
-							sendEmptyChunk(req, res);
-							return;
-						}
-						console.log("Chunk error:", err, x, y);
-						res.writeHead(502);
-						res.end();
-						return;
-					}
-
-					if (data.length === 0) {
-						sendEmptyChunk(req, res);
-						return;
-					}
-
-					res.writeHead(200, headers);
-					res.end(data, "binary");
-				});
-			});
+			ChunkFile.serveChunkFile(fs, req, res, chunkFile, sendEmptyChunk);
 			return;
 		}
 
@@ -598,50 +528,63 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 
 					function startRendering() {
 						var remainingLayers = layerOrder.length;
+						var nextLayerIndex = 0;
+						var activeLayers = 0;
+
 						function layerDone() {
+							activeLayers--;
 							remainingLayers--;
-							if (remainingLayers > 0) return;
-							finishDrawRequest('{"success": "done"}');
+							if (remainingLayers <= 0) {
+								finishDrawRequest('{"success": "done"}');
+								return;
+							}
+							startNextLayer();
 						}
 
-						for (var li = 0; li < layerOrder.length; li++) {
-							(function (layerId) {
-								var folder = layerFolder(room, layerId);
-								ensureDirectory(folder, function (err) {
-									if (err) {
-										console.log("Error creating layer folder for room", room, "layer", layerId, err);
-										layerDone();
-										return;
-									}
+						function startNextLayer() {
+							while (activeLayers < MAX_CONCURRENT_LAYER_SAVES && nextLayerIndex < layerOrder.length) {
+								var layerId = layerOrder[nextLayerIndex++];
+								activeLayers++;
+								(function (layerId) {
+									var folder = layerFolder(room, layerId);
+									ensureDirectory(folder, function (err) {
+										if (err) {
+											console.log("Error creating layer folder for room", room, "layer", layerId, err);
+											layerDone();
+											return;
+										}
 
-									var tiledCanvas = newTiledCanvas(room, layerId);
+										var tiledCanvas = newTiledCanvas(room, layerId);
 
-									tiledCanvas.drawDrawings(groups[layerId], function () {
-										tiledCanvas.save(function (err, bytes, x, y, callback) {
-											if (err) {
-												console.log("Error saving chunk ", x, y, " of room ", room, "layer", layerId);
-												callback();
-												return;
-											}
-
-											fs.writeFile(folder + "/" + x + "_" + y + ".png", bytes, function (err) {
+										tiledCanvas.drawDrawings(groups[layerId], function () {
+											tiledCanvas.save(function (err, bytes, x, y, callback) {
 												if (err) {
-													console.log("[DRAW][ERROR] Save image error", err);
+													console.log("Error saving chunk ", x, y, " of room ", room, "layer", layerId);
 													callback();
 													return;
 												}
 
-												callback();
+												fs.writeFile(folder + "/" + x + "_" + y + ".png", bytes, function (err) {
+													if (err) {
+														console.log("[DRAW][ERROR] Save image error", err);
+														callback();
+														return;
+													}
+
+													callback();
+												});
+											}, function () {
+												// In case there is a memory leak, this might help
+												tiledCanvas.chunks = {};
+												layerDone();
 											});
-										}, function () {
-											// In case there is a memory leak, this might help
-											tiledCanvas.chunks = {};
-											layerDone();
 										});
 									});
-								});
-							})(layerOrder[li]);
+								})(layerId);
+							}
 						}
+
+						startNextLayer();
 					}
 
 					var moveDrawings = [];

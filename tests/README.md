@@ -41,9 +41,16 @@ checks:
   friendly messages/profile errors, dialog focus/escape, chat/private-message
   accessibility controls, player-list/layer buttons, plugin card fallbacks and
   in-app destructive confirmations.
-- `network.test.js`: protected-region fast paths, cached spawn SAT checks and
-  room drawing-activity session tracking.
+- `network.test.js`: protected-region fast paths, cached spawn SAT checks,
+  room drawing-activity session tracking, shared-IP ink calculation and idle
+  room cleanup.
 - `background.test.js`: chunked/backpressured streaming JSON serialization.
+- `real-time-draw-together.test.js`: forced room flushes, in-flight save
+  waiting and failed-save retry state.
+- `image-server-chunks.test.js`: streamed chunk responses, ETag/304 handling
+  and empty/missing chunk placeholders.
+- `image-server-save.test.js`: bounded concurrent chunk encoding/writes during
+  server-side room saves.
 - `discord-activity.test.js`: Discord activity announcement filtering (two
   players in one public room or sustained solo drawing), room/count message
   details, active-message edits, hysteresis, cooldown deferral,

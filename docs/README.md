@@ -54,7 +54,9 @@ lessons learned.
   through the image server; room chat broadcasts are written through the player
   server to MySQL (`room_chat_messages`) and paged back on demand, so chat
   history survives restarts, while the remaining in-memory room state is not
-  durable.
+  durable. Rooms that stay empty for a grace period have pending drawings
+  flushed to the image server and are then unloaded from memory so room caches
+  do not accumulate indefinitely.
 - **Load balancer memory** owns the current list of registered real-time
   servers, their per-room player counts and coarse per-room drawing activity
   timestamps. Registration expires after 140 seconds without an update.

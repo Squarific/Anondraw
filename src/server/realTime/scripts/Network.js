@@ -406,6 +406,10 @@ var FORGET_SOCKET_AFTER = 18 * 60 * 1000;
 // at least this often. Used only for coarse activity telemetry, not gameplay.
 var DRAWING_SESSION_GAP_MS = 30 * 1000;
 var DRAWING_ACTIVITY_REPORT_INTERVAL_MS = 15 * 1000;
+// Idle rooms keep their caches for a short grace period, then unsaved drawings
+// are flushed and room-scoped caches are released.
+var ROOM_IDLE_CLEANUP_MS = 60 * 1000;
+var ROOM_IDLE_CLEANUP_RETRY_MS = 30 * 1000;
 
 var INFORM_CLIENT_TIME_BETWEEN_MESSAGE = 1000;
 
@@ -467,6 +471,8 @@ function Protocol (io, drawtogether, imgur, players, register, saveAndShutdown) 
 	this.chatGuard = new SpamGuard({ rules: CHAT_SPAM_RULES });
 	this.leftSocketIpAndId = {};  // socketid: {ip: "", uKey: "", rep: rep, time: Date.now()}
 	this.drawingActivity = {};
+	this.roomCleanupTimers = {};
+	this.roomCleanupInProgress = {};
 	this.activityReportTimer = null;
 	this.lastActivityReportAt = 0;
 	setInterval(this.inkTick.bind(this), 5 * 1000);
@@ -532,6 +538,61 @@ Protocol.prototype.getDrawingActivity = function getDrawingActivity (now) {
 
 Protocol.prototype.clearRoomDrawingActivity = function clearRoomDrawingActivity (room) {
 	if (room) delete this.drawingActivity[room];
+};
+
+Protocol.prototype.cancelRoomCleanup = function cancelRoomCleanup (room) {
+	if (!room || !this.roomCleanupTimers) return;
+	var timer = this.roomCleanupTimers[room];
+	if (timer) {
+		clearTimeout(timer);
+		delete this.roomCleanupTimers[room];
+	}
+};
+
+Protocol.prototype.scheduleRoomCleanup = function scheduleRoomCleanup (room, delay) {
+	if (!room) return;
+	if (!this.roomCleanupTimers) this.roomCleanupTimers = {};
+	if (this.roomCleanupTimers[room]) return;
+
+	var wait = (typeof delay === "number" && delay >= 0) ? delay : ROOM_IDLE_CLEANUP_MS;
+	var self = this;
+	var timer = setTimeout(function () {
+		delete self.roomCleanupTimers[room];
+		self.cleanupIdleRoom(room);
+	}, wait);
+	if (timer && typeof timer.unref === "function") timer.unref();
+	this.roomCleanupTimers[room] = timer;
+};
+
+Protocol.prototype.cleanupIdleRoom = function cleanupIdleRoom (room) {
+	if (!room || this.getUserCount(room) > 0) return;
+	if (!this.roomCleanupInProgress) this.roomCleanupInProgress = {};
+	if (this.roomCleanupInProgress[room]) return;
+	this.roomCleanupInProgress[room] = true;
+
+	var self = this;
+	var drawTogether = this.drawTogether;
+	function finish(err) {
+		delete self.roomCleanupInProgress[room];
+		if (err) {
+			console.log("[ROOMCLEANUP][ERROR]", room, err);
+			if (!self.roomCleanupTimers[room]) self.scheduleRoomCleanup(room, ROOM_IDLE_CLEANUP_RETRY_MS);
+			return;
+		}
+		// A client may have joined while the final flush was in progress.
+		if (self.getUserCount(room) > 0) return;
+		delete self.protectedRegions[room];
+		delete self.clickableAreas[room];
+		delete self.gameRooms[room];
+		if (typeof self.clearRoomDrawingActivity === "function") self.clearRoomDrawingActivity(room);
+		if (drawTogether && typeof drawTogether.unloadRoom === "function") drawTogether.unloadRoom(room);
+	}
+
+	if (drawTogether && typeof drawTogether.flushRoom === "function") {
+		drawTogether.flushRoom(room, finish);
+	} else {
+		finish(null);
+	}
 };
 
 Protocol.prototype.updateClickableAreas = function updateClickableAreas (room) {
@@ -946,32 +1007,39 @@ Protocol.prototype.clearLeftTick = function clearLeftTick () {
 };
 
 Protocol.prototype.inkTick = function inkTick () {
-	var ips = [];
+	var ipCounts = Object.create(null);
+	var now = Date.now();
 
 	this.io.sockets.sockets.forEach(function (socket) {
+		var reputation = socket.reputation || 0;
+		var lowRep = reputation < SHARE_IP_MIN_REP;
+		var sharedIpCount = (lowRep && socket.ip) ? (ipCounts[socket.ip] || 0) : 0;
 		var divide = 1;
 
-		if (ips.indexOf(socket.ip) !== -1 && (socket.reputation || 0) < SHARE_IP_MIN_REP) {
-			if (Date.now() - socket.lastIpInkMessage > 60000) {
+		if (lowRep && sharedIpCount > 0) {
+			if (now - socket.lastIpInkMessage > 60000) {
 				this.informClient(socket, SAME_IP_INK_MESSAGE);
-				socket.lastIpInkMessage = Date.now();
+				socket.lastIpInkMessage = now;
 			}
-			
-			// We divide the ink we get by 2 for every shared ip
-			for (var k = 0; k < ips.length; k++)
-				if (ips[k] === socket.ip) divide *= 2;
+
+			// We divide the ink we get by 2 for every shared ip.
+			divide = Math.pow(2, sharedIpCount);
 		}
 
-		// If ink is NaN we need to reset it
-		if (socket.ink !== socket.ink) socket.ink = 0;
+		// If ink is NaN/non-finite we need to reset it
+		if (typeof socket.ink !== "number" || !isFinite(socket.ink)) socket.ink = 0;
 
-		var extra = (BASE_GEN + PER_REP_GEN * (socket.reputation || 0)) / divide;
-		socket.ink = Math.min(socket.ink + extra, socket.uKey ? MAX_INK : MAX_GUEST_INK);
+		var extra = (BASE_GEN + PER_REP_GEN * reputation) / divide;
+		var maxInk = socket.uKey ? MAX_INK : MAX_GUEST_INK;
+		var nextInk = Math.min(socket.ink + extra, maxInk);
 
-		socket.emit("setink", socket.ink);
+		// Avoid sending a redundant setink packet every tick once a socket is full.
+		if (nextInk !== socket.ink) {
+			socket.ink = nextInk;
+			socket.emit("setink", socket.ink);
+		}
 
-		if ((socket.reputation || 0) < SHARE_IP_MIN_REP)
-			ips.push(socket.ip);
+		if (lowRep && socket.ip) ipCounts[socket.ip] = sharedIpCount + 1;
 	}.bind(this));
 };
 
@@ -2418,6 +2486,7 @@ Protocol.prototype.bindIO = function bindIO () {
 						protocol.drawTogether.finalizePath(socket.room, socket.id);
 						socket.broadcast.to(socket.room).emit("ep", socket.id);
 						socket.leave(socket.room);
+						protocol.scheduleRoomCleanup(socket.room);
 					}
 
 					// If this is a GameRoom, create one for it
@@ -2441,6 +2510,7 @@ Protocol.prototype.bindIO = function bindIO () {
 						protocol.updateClickableAreas(room);
 
 					// Join this room
+					protocol.cancelRoomCleanup(room);
 					socket.join(room);
 					socket.room = room;
 					socket.activeLayer = protocol.drawTogether.resolveLayerId(room, undefined);
@@ -3051,6 +3121,7 @@ Protocol.prototype.bindIO = function bindIO () {
 			if (socket.room) {
 				protocol.drawTogether.finalizePath(socket.room, socket.id);
 				socket.broadcast.to(socket.room).emit("ep", socket.id);
+				protocol.scheduleRoomCleanup(socket.room);
 			}
 		});
 	}.bind(this));

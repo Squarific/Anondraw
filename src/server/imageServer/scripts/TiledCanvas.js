@@ -1075,8 +1075,12 @@ TiledCanvas.prototype.createContext = function createContext () {
 // callback will be called after all chunks have been saved
 TiledCanvas.prototype.save = function save (saveFunction, callback) {
     callback = callback || function () {};
-    var todo = 0;
+    var items = [];
     var finished = false;
+    var active = 0;
+    var nextIndex = 0;
+    var scheduling = false;
+    var maxConcurrent = TiledCanvas.MAX_CONCURRENT_CHUNK_SAVES || 4;
 
     function done () {
         if (finished) return;
@@ -1084,34 +1088,52 @@ TiledCanvas.prototype.save = function save (saveFunction, callback) {
         callback();
     }
 
-    function lowerAndCheck () {
-        todo--;
-        if (todo <= 0) done();
-    }
-
     function hasChunk (chunk) {
         return chunk && chunk != "empty" && chunk.canvas && typeof chunk.canvas.toBuffer === "function";
     }
 
-    // Two seperate loops to ensure callback gets called only once
-    for (var x in this.chunks) {
-        for (var y in this.chunks[x]) {
-            if (!hasChunk(this.chunks[x][y])) continue;
-            todo++;
-        }
-    }
-    
     for (var x in this.chunks) {
         for (var y in this.chunks[x]) {
             var chunk = this.chunks[x][y];
             if (!hasChunk(chunk)) continue;
-            chunk.canvas.toBuffer(function (x, y, err, data) {
-                saveFunction(err, data, x, y, lowerAndCheck);
-            }.bind(this, x, y));
+            items.push({ x: x, y: y, chunk: chunk });
         }
     }
 
-    if (todo == 0) done();
+    if (items.length === 0) {
+        done();
+        return;
+    }
+
+    var todo = items.length;
+    function schedule () {
+        if (scheduling || finished) return;
+        scheduling = true;
+        while (!finished && active < maxConcurrent && nextIndex < items.length) {
+            var item = items[nextIndex++];
+            active++;
+            item.chunk.canvas.toBuffer(function (x, y, err, data) {
+                if (finished) return;
+                var saveCompleted = false;
+                saveFunction(err, data, x, y, function () {
+                    if (saveCompleted) return;
+                    saveCompleted = true;
+                    active--;
+                    todo--;
+                    if (todo <= 0) {
+                        done();
+                        return;
+                    }
+                    schedule();
+                });
+            }.bind(null, item.x, item.y));
+        }
+        scheduling = false;
+    }
+
+    schedule();
 };
+
+TiledCanvas.MAX_CONCURRENT_CHUNK_SAVES = 4;
 
 module.exports = TiledCanvas;

@@ -55,6 +55,9 @@ function Register(server, key, io, port, listenServer) {
 
 			// Clear the room
 			if (this.protocol) {
+				if (typeof this.protocol.cancelRoomCleanup === "function") {
+					this.protocol.cancelRoomCleanup(room);
+				}
 				delete this.protocol.protectedRegions[room];
 				delete this.protocol.clickableAreas[room];
 				delete this.protocol.gameRooms[room];

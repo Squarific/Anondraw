@@ -205,6 +205,19 @@ DrawTogether.prototype.forceSend = function forceSend (callback){
 	callback(message + "are set for sync.")
 };
 
+DrawTogether.prototype.notifySendWaiters = function notifySendWaiters (pendingDrawings, err) {
+	if (!pendingDrawings || !pendingDrawings.sendWaiters || pendingDrawings.sendWaiters.length === 0) return;
+	var waiters = pendingDrawings.sendWaiters;
+	pendingDrawings.sendWaiters = [];
+	for (var k = 0; k < waiters.length; k++) {
+		try {
+			waiters[k](err || null);
+		} catch (e) {
+			console.log("[SENDDRAWING][WAITER ERROR]", e);
+		}
+	}
+};
+
 DrawTogether.prototype.addDrawing = function addDrawing (room, drawing, callback) {
 	// Put the given drawing in the database for the given room
 	this.drawings[room] = this.drawings[room] || [];
@@ -238,12 +251,16 @@ DrawTogether.prototype.addDrawing = function addDrawing (room, drawing, callback
 		var sendLength = pendingDrawings.sendLength;
 		this.background.sendDrawings(room, pendingDrawings.slice(0, sendLength), function (err) {
 			// The room may have been closed/cleared while the save request was in flight.
-			if (this.drawings[room] !== pendingDrawings) return;
+			if (this.drawings[room] !== pendingDrawings) {
+				this.notifySendWaiters(pendingDrawings, err || new Error("Room state changed during save"));
+				return;
+			}
 			pendingDrawings.last_send_to_img_server = new Date();
 			if (err) {
 				pendingDrawings.sending = false;
 				pendingDrawings.ignoreCache = true;
 				console.log("[SENDDRAWING][ERROR] ", err);
+				this.notifySendWaiters(pendingDrawings, err);
 				return;
 			}
 			
@@ -259,11 +276,76 @@ DrawTogether.prototype.addDrawing = function addDrawing (room, drawing, callback
 				console.log("Room " + room + " synced.");
 			pendingDrawings.sending = false;
 			pendingDrawings.ignoreCache = false;
+			this.notifySendWaiters(pendingDrawings, null);
 			
 		}.bind(this));
 	}
 
 	callback(true);
+};
+
+// Force all pending drawings for a room to be persisted. This is used when a
+// room becomes idle so its cached state can be released without losing
+// unsaved drawings. If a normal save is already in flight, wait for it to
+// finish and then flush anything that remains.
+DrawTogether.prototype.flushRoom = function flushRoom (room, callback) {
+	callback = typeof callback === "function" ? callback : function () {};
+	var pendingDrawings = this.drawings ? this.drawings[room] : null;
+	if (!pendingDrawings || pendingDrawings.length === 0) {
+		callback(null);
+		return;
+	}
+
+	if (pendingDrawings.sending) {
+		pendingDrawings.sendWaiters = pendingDrawings.sendWaiters || [];
+		pendingDrawings.sendWaiters.push(function (err) {
+			if (err) {
+				callback(err);
+				return;
+			}
+			this.flushRoom(room, callback);
+		}.bind(this));
+		return;
+	}
+
+	if (room.indexOf("game_") === 0 || room.indexOf("private_game_") === 0) {
+		callback(null);
+		return;
+	}
+
+	var self = this;
+	var sendLength = pendingDrawings.length;
+	pendingDrawings.sending = true;
+	pendingDrawings.sendLength = sendLength;
+	if (typeof this.onFinalize === "function") this.onFinalize(room, 0);
+	else console.log("No finalize handler");
+
+	this.background.sendDrawings(room, pendingDrawings.slice(0, sendLength), function (err) {
+		if (self.drawings[room] !== pendingDrawings) {
+			var roomGone = !self.drawings[room];
+			var stateError = err || new Error("Room state changed during save");
+			self.notifySendWaiters(pendingDrawings, stateError);
+			callback(err || (roomGone ? null : stateError));
+			return;
+		}
+		pendingDrawings.last_send_to_img_server = new Date();
+		if (err) {
+			pendingDrawings.sending = false;
+			pendingDrawings.ignoreCache = true;
+			console.log("[SENDDRAWING][FLUSH ERROR] ", room, err);
+			self.notifySendWaiters(pendingDrawings, err);
+			callback(err);
+			return;
+		}
+
+		pendingDrawings.splice(0, sendLength);
+		pendingDrawings.currentParts = self.countParts(pendingDrawings, 0);
+		console.log("Room " + room + " flushed for idle cleanup.");
+		pendingDrawings.sending = false;
+		pendingDrawings.ignoreCache = false;
+		self.notifySendWaiters(pendingDrawings, null);
+		callback(null);
+	});
 };
 
 DrawTogether.prototype.clearAll = function clearAll () {
