@@ -1,4 +1,3 @@
-var SHA256 = require("crypto-js/sha256");
 var crypto = require("crypto");
 var Analytics = require("./Analytics.js");
 
@@ -9,6 +8,103 @@ var MODERATE_REGION_MIN_REP = 100;
 var UPVOTE_MIN_REP = 7;
 var DEFAULT_MIN_REGION_REP = 2000000000;
 var REFERRAL_CONFIRMED_REP = 9;
+var REPORT_UNLIST_THRESHOLD = 3;
+var SCRYPT_N = 16384;
+var SCRYPT_R = 8;
+var SCRYPT_P = 1;
+var SCRYPT_KEYLEN = 64;
+var SCRYPT_MAXMEM = 64 * 1024 * 1024;
+var RESET_CODE_HASH_PREFIX = "sha256:";
+
+function timingSafeStringEqual(left, right) {
+	var leftBuffer = Buffer.from(String(left), "utf8");
+	var rightBuffer = Buffer.from(String(right), "utf8");
+	if (leftBuffer.length !== rightBuffer.length) return false;
+	try {
+		return crypto.timingSafeEqual(leftBuffer, rightBuffer);
+	} catch (e) {
+		return false;
+	}
+}
+
+function legacyStoredPasswordHash(password) {
+	var clientHash = crypto.createHash("sha256").update(String(password)).digest("base64");
+	return crypto.createHash("sha256").update(clientHash).digest("hex");
+}
+
+function hashPassword(password, callback) {
+	var salt = crypto.randomBytes(16);
+	crypto.scrypt(String(password), salt, SCRYPT_KEYLEN, {
+		N: SCRYPT_N,
+		r: SCRYPT_R,
+		p: SCRYPT_P,
+		maxmem: SCRYPT_MAXMEM
+	}, function (err, derivedKey) {
+		if (err) {
+			callback("Could not hash password.");
+			return;
+		}
+		callback(null, "scrypt$" + SCRYPT_N + "$" + SCRYPT_R + "$" + SCRYPT_P + "$" +
+			salt.toString("hex") + "$" + derivedKey.toString("hex"));
+	});
+}
+
+function verifyPassword(password, storedHash, callback) {
+	if (typeof storedHash !== "string" || !storedHash) {
+		callback(null, false, false);
+		return;
+	}
+	if (storedHash.indexOf("scrypt$") === 0) {
+		var parts = storedHash.split("$");
+		if (parts.length !== 6) {
+			callback(null, false, false);
+			return;
+		}
+		var n = parseInt(parts[1], 10);
+		var r = parseInt(parts[2], 10);
+		var p = parseInt(parts[3], 10);
+		var salt;
+		var expected;
+		try {
+			salt = Buffer.from(parts[4], "hex");
+			expected = Buffer.from(parts[5], "hex");
+		} catch (e) {
+			callback(null, false, false);
+			return;
+		}
+		if (!isFinite(n) || !isFinite(r) || !isFinite(p) ||
+			n < 1024 || n > 1048576 || r < 1 || r > 32 || p < 1 || p > 16 ||
+			!salt.length || !expected.length) {
+			callback(null, false, false);
+			return;
+		}
+		var maxmem = Math.max(SCRYPT_MAXMEM, 256 * n * r + 1024 * 1024);
+		crypto.scrypt(String(password), salt, expected.length, {
+			N: n,
+			r: r,
+			p: p,
+			maxmem: maxmem
+		}, function (err, derivedKey) {
+			if (err) {
+				callback("Could not verify password.");
+				return;
+			}
+			var matches = derivedKey.length === expected.length &&
+				crypto.timingSafeEqual(derivedKey, expected);
+			callback(null, !!matches, false);
+		});
+		return;
+	}
+	// Legacy rows stored a single unsalted SHA-256 of the client-side SHA-256
+	// base64 digest. Accept them once and upgrade on successful login.
+	var legacyHash = legacyStoredPasswordHash(password);
+	var valid = timingSafeStringEqual(legacyHash, storedHash);
+	callback(null, valid, valid);
+}
+
+function hashResetCode(code) {
+	return RESET_CODE_HASH_PREFIX + crypto.createHash("sha256").update(String(code)).digest("hex");
+}
 
 var REPSOURCES = {
 	GIVEN: 0,
@@ -801,13 +897,25 @@ PlayerDatabase.prototype.reportPost = function reportPost(postid, userid, reason
 				return;
 			}
 
-			self.database.query("UPDATE imageposts SET search_indexable = 0 WHERE id = ? AND posttype = 'story' AND deleted_at IS NULL", [postid], function (updateErr) {
-				if (updateErr) {
-					console.log("REPORTPOST UPDATE DB ERROR", updateErr, postid);
-					callback("Could not update post visibility.");
+			self.database.query("SELECT COUNT(*) AS count FROM imagepost_reports WHERE postid = ?", [postid], function (countErr, countRows) {
+				if (countErr) {
+					console.log("REPORTPOST COUNT DB ERROR", countErr, postid);
+					callback("Could not report post.");
 					return;
 				}
-				callback(null);
+				var reportCount = countRows && countRows[0] ? Number(countRows[0].count) || 0 : 0;
+				if (reportCount < REPORT_UNLIST_THRESHOLD) {
+					callback(null);
+					return;
+				}
+				self.database.query("UPDATE imageposts SET search_indexable = 0 WHERE id = ? AND posttype = 'story' AND deleted_at IS NULL", [postid], function (updateErr) {
+					if (updateErr) {
+						console.log("REPORTPOST UPDATE DB ERROR", updateErr, postid);
+						callback("Could not update post visibility.");
+						return;
+					}
+					callback(null);
+				});
 			});
 		});
 	});
@@ -1425,9 +1533,10 @@ PlayerDatabase.prototype.getFriendRequests = function getFriendRequests(userid, 
 };
 
 PlayerDatabase.prototype.forgot = function forgot(email, ip, code, callback) {
+	var codeHash = hashResetCode(code);
 	this.database.query(
 		"INSERT INTO forgotkeys (email, ip, code, created, active) SELECT email, ?, ?, ?, 1 FROM users WHERE email = ? LIMIT 1",
-		[ip, code, new Date(), email],
+		[ip, codeHash, new Date(), email],
 		function (err, result) {
 			if (err) console.log("Forgot DB error:", err);
 			callback(err ? "Database error" : null, !!(result && result.affectedRows));
@@ -1438,67 +1547,77 @@ PlayerDatabase.prototype.forgot = function forgot(email, ip, code, callback) {
 /*
 	Takes an unencrypted password and a forgotkey code and puts the hash as pass
 	for the user with the given code
-	
+
 	Callback(err, id, email)
 */
 PlayerDatabase.prototype.reset = function reset(code, pass, callback) {
-	this.database.getConnection(function (err, connection) {
-		if (err) {
-			console.log("[RESET] CONNECTION DB ERROR:", err);
+	var self = this;
+	hashPassword(pass, function (hashErr, newPasswordHash) {
+		if (hashErr) {
 			callback("Reset database error #1");
 			return;
 		}
-
-		function rollback(message) {
-			connection.rollback(function () {
-				connection.release();
-				callback(message);
-			});
-		}
-
-		connection.beginTransaction(function (err) {
+		self.database.getConnection(function (err, connection) {
 			if (err) {
-				connection.release();
-				console.log("[RESET] TRANSACTION DB ERROR:", err);
+				console.log("[RESET] CONNECTION DB ERROR:", err);
 				callback("Reset database error #1");
 				return;
 			}
 
-			connection.query("SELECT users.id, users.email FROM users JOIN forgotkeys ON users.email = forgotkeys.email WHERE forgotkeys.code = ? AND forgotkeys.active = 1 AND forgotkeys.created > ? - INTERVAL 1 DAY FOR UPDATE", [code, new Date()], function (err, rows) {
+			function rollback(message) {
+				connection.rollback(function () {
+					connection.release();
+					callback(message);
+				});
+			}
+
+			var hashedCode = hashResetCode(code);
+			var legacyCode = /^[a-z0-9]{16}$/.test(String(code)) ? String(code) : "";
+
+			connection.beginTransaction(function (err) {
 				if (err) {
-					console.log("[RESET] DB ERROR 1:", err);
-					rollback("Reset database error #1");
+					connection.release();
+					console.log("[RESET] TRANSACTION DB ERROR:", err);
+					callback("Reset database error #1");
 					return;
 				}
 
-				if (!rows || rows.length < 1) {
-					rollback("Code does not exist or has already been used!");
-					return;
-				}
-
-				connection.query("UPDATE forgotkeys SET active = 0 WHERE code = ?", [code], function (err) {
+				connection.query("SELECT users.id, users.email, forgotkeys.code AS forgot_code FROM users JOIN forgotkeys ON users.email = forgotkeys.email WHERE (forgotkeys.code = ? OR forgotkeys.code = ?) AND forgotkeys.active = 1 AND forgotkeys.created > ? - INTERVAL 1 HOUR FOR UPDATE", [hashedCode, legacyCode, new Date()], function (err, rows) {
 					if (err) {
-						console.log("[RESET] DB ERROR 2:", err);
+						console.log("[RESET] DB ERROR 1:", err);
 						rollback("Reset database error #1");
 						return;
 					}
 
-					connection.query("UPDATE users SET pass = ? WHERE id = ?", [SHA256(pass).toString(), rows[0].id], function (err) {
+					if (!rows || rows.length < 1) {
+						rollback("Code does not exist or has already been used!");
+						return;
+					}
+
+					connection.query("UPDATE forgotkeys SET active = 0 WHERE code = ?", [rows[0].forgot_code], function (err) {
 						if (err) {
-							console.log("[RESET] DB ERROR 3:", err);
-							rollback("Reset database error #2");
+							console.log("[RESET] DB ERROR 2:", err);
+							rollback("Reset database error #1");
 							return;
 						}
 
-						connection.commit(function (err) {
+						connection.query("UPDATE users SET pass = ? WHERE id = ?", [newPasswordHash, rows[0].id], function (err) {
 							if (err) {
-								console.log("[RESET] COMMIT DB ERROR:", err);
+								console.log("[RESET] DB ERROR 3:", err);
 								rollback("Reset database error #2");
 								return;
 							}
 
-							connection.release();
-							callback(null, rows[0].id, rows[0].email);
+							connection.commit(function (err) {
+								if (err) {
+									console.log("[RESET] COMMIT DB ERROR:", err);
+									rollback("Reset database error #2");
+									return;
+								}
+
+								connection.release();
+								callback(null, rows[0].id, rows[0].email);
+							});
 						});
 					});
 				});
@@ -1511,7 +1630,14 @@ PlayerDatabase.prototype.reset = function reset(code, pass, callback) {
 	Takes an unencrypted password and puts the hash as the password for the given user
 */
 PlayerDatabase.prototype.setPassword = function setPassword(id, pass, callback) {
-	this.database.query("UPDATE users SET pass = ? WHERE id = ?", [SHA256(pass).toString(), id], callback);
+	var self = this;
+	hashPassword(pass, function (err, passwordHash) {
+		if (err) {
+			callback(err);
+			return;
+		}
+		self.database.query("UPDATE users SET pass = ? WHERE id = ?", [passwordHash, id], callback);
+	});
 };
 
 PlayerDatabase.prototype.banIp = function banIp(ip, by, minutes, reason, context, callback) {
@@ -1886,51 +2012,89 @@ PlayerDatabase.prototype.resolveBanAppeal = function resolveBanAppeal(appealId, 
 
 // callback(err, id)
 PlayerDatabase.prototype.login = function login(email, pass, callback) {
-	var query = "SELECT users.id, users.email, " +
+	var self = this;
+	var query = "SELECT users.id, users.email, users.pass, " +
 		"(SELECT MAX(accountbans.enddate) FROM accountbans WHERE accountbans.userid = users.id AND accountbans.lifted_at IS NULL) AS endban, " +
 		"(SELECT accountbans.reason FROM accountbans WHERE accountbans.userid = users.id AND accountbans.lifted_at IS NULL ORDER BY accountbans.enddate DESC LIMIT 1) AS reason, " +
 		"(SELECT accountbans.appeal_token FROM accountbans WHERE accountbans.userid = users.id AND accountbans.lifted_at IS NULL ORDER BY accountbans.enddate DESC LIMIT 1) AS appeal_token " +
-		"FROM users WHERE users.email = ? AND users.pass = ? LIMIT 1";
+		"FROM users WHERE users.email = ? LIMIT 1";
 
-	this.database.query(query, [email, SHA256(pass).toString()], function (err, rows) {
+	this.database.query(query, [email], function (err, rows) {
 		if (err) {
 			callback("Database error");
 			console.log("[LOGIN ERROR] ", err);
 			return;
 		}
 
-		if (rows.length < 1) {
+		if (!rows || rows.length < 1) {
 			callback("This account/password combo was not found.");
 			return;
 		}
 
-		if (rows[0].endban > new Date()) {
-			var appealMessage = rows[0].appeal_token
-				? " Appeal this ban at https://www.anondraw.com/appeal?token=" + encodeURIComponent(rows[0].appeal_token)
-				: "";
-			callback("You have been banned till " + rows[0].endban + ". Reason: " + rows[0].reason + "." + appealMessage);
-			return;
-		}
+		verifyPassword(pass, rows[0].pass, function (verifyErr, valid, needsUpgrade) {
+			if (verifyErr) {
+				callback("Database error");
+				console.log("[LOGIN VERIFY ERROR] ", verifyErr);
+				return;
+			}
+			if (!valid) {
+				callback("This account/password combo was not found.");
+				return;
+			}
 
-		callback(null, rows[0].id);
+			if (rows[0].endban > new Date()) {
+				var appealMessage = rows[0].appeal_token
+					? " Appeal this ban at https://www.anondraw.com/appeal?token=" + encodeURIComponent(rows[0].appeal_token)
+					: "";
+				callback("You have been banned till " + rows[0].endban + ". Reason: " + rows[0].reason + "." + appealMessage);
+				return;
+			}
+
+			function finishLogin() {
+				callback(null, rows[0].id);
+			}
+
+			if (needsUpgrade) {
+				hashPassword(pass, function (hashErr, passwordHash) {
+					if (hashErr) {
+						console.log("[LOGIN UPGRADE ERROR] ", hashErr);
+						finishLogin();
+						return;
+					}
+					self.database.query("UPDATE users SET pass = ? WHERE id = ?", [passwordHash, rows[0].id], function (updateErr) {
+						if (updateErr) console.log("[LOGIN UPGRADE DB ERROR] ", updateErr);
+						finishLogin();
+					});
+				});
+				return;
+			}
+
+			finishLogin();
+		});
 	});
 };
 
 PlayerDatabase.prototype.register = function register(email, pass, referral, callback) {
-	this.database.query("INSERT INTO users (email, pass, referral, register_datetime) VALUES (?, ?, ?, ?)", [email, SHA256(pass).toString(), referral, new Date()], function (err, result) {
-		if (err) {
-			if (err.code == "ER_DUP_ENTRY") {
-				callback("Already registered!");
-				return;
-			}
+	var self = this;
+	hashPassword(pass, function (hashErr, passwordHash) {
+		if (hashErr) {
 			callback("Database error");
-			console.log("[REGISTER ERROR]", err);
 			return;
 		}
+		self.database.query("INSERT INTO users (email, pass, referral, register_datetime) VALUES (?, ?, ?, ?)", [email, passwordHash, referral, new Date()], function (err, result) {
+			if (err) {
+				if (err.code == "ER_DUP_ENTRY") {
+					callback("Already registered!");
+					return;
+				}
+				callback("Database error");
+				console.log("[REGISTER ERROR]", err);
+				return;
+			}
 
-		console.log("[REGISTER] ", email);
-		callback(null, result.insertId);
-	}.bind(this));
+			callback(null, result.insertId);
+		});
+	});
 };
 
 PlayerDatabase.prototype.getReputation = function getReputation(userid, callback) {

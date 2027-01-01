@@ -152,7 +152,7 @@ test("switch /update accepts POST JSON and keeps legacy GET compatibility", asyn
 	const lb = loadSwitch();
 	const postResponse = await lb.invoke(
 		"POST",
-		"/update",
+		"/update?key=join-code",
 		JSON.stringify({
 			id: "server-1",
 			rooms: { main: 2 },
@@ -171,7 +171,7 @@ test("switch /update accepts POST JSON and keeps legacy GET compatibility", asyn
 
 	const getResponse = await lb.invoke(
 		"GET",
-		"/update?id=server-1&rooms=" + encodeURIComponent('{"main":1}') +
+		"/update?key=join-code&id=server-1&rooms=" + encodeURIComponent('{"main":1}') +
 			"&activity=" + encodeURIComponent('{"main":{"drawingSince":1,"lastDrawingAt":2}}') +
 			"&overloaded=1"
 	);
@@ -183,27 +183,30 @@ test("switch /update accepts POST JSON and keeps legacy GET compatibility", asyn
 		overloaded: true
 	});
 
-	const badJson = await lb.invoke("POST", "/update", "{oops");
+	const badJson = await lb.invoke("POST", "/update?key=join-code", "{oops");
 	assert.equal(badJson.body, '{"error": "Update body was not valid JSON!"}');
 
-	const badRooms = await lb.invoke("POST", "/update", JSON.stringify({
+	const badRooms = await lb.invoke("POST", "/update?key=join-code", JSON.stringify({
 		id: "server-1",
 		rooms: { "bad room": 1 }
 	}));
 	assert.match(badRooms.body, /invalid room name or player count/);
 
-	const badOverloaded = await lb.invoke("POST", "/update", JSON.stringify({
+	const badOverloaded = await lb.invoke("POST", "/update?key=join-code", JSON.stringify({
 		id: "server-1",
 		rooms: {},
 		overloaded: "yes"
 	}));
 	assert.match(badOverloaded.body, /Overloaded must be a boolean/);
 
-	const unknown = await lb.invoke("POST", "/update", JSON.stringify({
+	const unknown = await lb.invoke("POST", "/update?key=join-code", JSON.stringify({
 		id: "missing",
 		rooms: {}
 	}));
 	assert.equal(unknown.body, '{"error": "No server with this id"}');
+
+	const unauthorized = await lb.invoke("POST", "/update", JSON.stringify({ id: "server-1", rooms: {} }));
+	assert.match(unauthorized.body, /Wrong update 'key'/);
 });
 
 test("UpdatePayload validates room counts, drawing activity and overload flag", function () {
@@ -246,6 +249,7 @@ test("Register.updatePlayerCount posts JSON and coalesces overlapping updates", 
 	try {
 		const register = Object.create(Register.prototype);
 		register.id = "server-id";
+		register.key = "join-code";
 		register.server = "lb.test";
 		register.updateInFlight = false;
 		register.updatePending = false;
@@ -273,7 +277,7 @@ test("Register.updatePlayerCount posts JSON and coalesces overlapping updates", 
 		register.updatePlayerCount();
 		assert.equal(requests.length, 1);
 		assert.equal(requests[0].options.method, "POST");
-		assert.equal(requests[0].options.path, "/update");
+		assert.equal(requests[0].options.path, "/update?key=join-code");
 		assert.equal(requests[0].options.headers["Content-Type"], "application/json");
 		assert.equal(requests[0].timeoutMs, 30000);
 		const payload = JSON.parse(requests[0].payload);

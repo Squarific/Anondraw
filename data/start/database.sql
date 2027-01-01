@@ -81,7 +81,7 @@ CREATE TABLE IF NOT EXISTS votes (
 CREATE TABLE IF NOT EXISTS forgotkeys (
 	email VARCHAR(255),
 	ip VARCHAR(48),
-	code VARCHAR(16) UNIQUE,
+	code VARCHAR(128) UNIQUE,
 	created DATETIME,
 	active BIT,
 	INDEX(code, created, active)

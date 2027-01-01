@@ -41,7 +41,32 @@ Account.prototype.requestJWT = function requestJWT() {
 
 // Callback (err)
 Account.prototype.login = function login(email, unhashedPass, callback) {
-	this.loginNoHash(email, CryptoJS.SHA256(unhashedPass).toString(CryptoJS.enc.Base64), callback);
+	this.loginNoHash(email, unhashedPass, callback);
+};
+
+Account.prototype.postJSON = function postJSON(path, payload, callback) {
+	var req = new XMLHttpRequest();
+	req.addEventListener("readystatechange", function () {
+		if (req.readyState !== 4) return;
+		var data = null;
+		try {
+			data = JSON.parse(req.responseText);
+		} catch (e) {
+			data = null;
+		}
+		if (data && (data.error || data.err)) {
+			callback(data.error || data.err);
+			return;
+		}
+		if (req.status === 200 && data && typeof data === "object") {
+			callback(null, data);
+			return;
+		}
+		callback("Connection error, status code: " + req.status);
+	});
+	req.open("POST", this.server + path);
+	req.setRequestHeader("Content-Type", "application/json");
+	req.send(JSON.stringify(payload || {}));
 };
 
 /*
@@ -542,9 +567,7 @@ Account.prototype.getPublicFavorites = function (room, callback) {
 };
 
 Account.prototype.forgot = function (email, callback) {
-	this.request("/forgot", {
-		email: email
-	}, this.parseData.bind(this, callback));
+	this.postJSON("/forgot", { email: email }, callback);
 };
 
 /*
@@ -557,11 +580,10 @@ Account.prototype.reset = function (code, unhashedPass, callback) {
 		callback("Password cannot be empty.");
 		return;
 	}
-	var pass = CryptoJS.SHA256(unhashedPass).toString(CryptoJS.enc.Base64);
-	this.request("/reset", {
+	this.postJSON("/reset", {
 		code: code,
-		pass: pass
-	}, this.parseData.bind(this, function (err, data) {
+		pass: unhashedPass
+	}, function (err, data) {
 		if (err || !data) {
 			callback(err || "Invalid response from reset server.");
 			return;
@@ -574,98 +596,55 @@ Account.prototype.reset = function (code, unhashedPass, callback) {
 
 		localStorage.setItem("drawtogether-uKey", data.uKey);
 		localStorage.setItem("drawtogether-mail", data.email);
-		localStorage.setItem("drawtogether-pass", pass);
+		localStorage.removeItem("drawtogether-pass");
 
 		this.dispatchEvent({ type: "change" });
 
 		callback(null, data);
-	}.bind(this)));
+	}.bind(this));
 };
 
 // Callback (err)
 Account.prototype.loginNoHash = function loginNoHash(email, pass, callback) {
-	var req = new XMLHttpRequest();
-
-	req.addEventListener("readystatechange", function (event) {
-		if (req.status == 200 && req.readyState == 4) {
-			var data;
-			try {
-				data = JSON.parse(req.responseText);
-			} catch (e) {
-				callback("Invalid response from login server.");
-				return;
-			}
-			if (!data || typeof data !== "object") {
-				callback("Invalid response from login server.");
-				return;
-			}
-
-			if (data.error) {
-				callback(data.error)
-				return;
-			}
-
-			this.uKey = data.uKey;
-			this.id = data.id;
-			this.role = data.role || "user";
-			this.mail = email;
-			this.lastLoginCheck = Date.now();
-			localStorage.setItem("drawtogether-uKey", data.uKey);
-			localStorage.setItem("drawtogether-mail", email);
-			localStorage.setItem("drawtogether-pass", pass);
-			this.dispatchEvent({ type: "change" });
-			setTimeout(callback, 0);
-		} else if (req.readyState == 4) {
-			callback("Connection error, status code: " + req.status);
+	this.postJSON("/login", { email: email, pass: pass }, function (err, data) {
+		if (err || !data) {
+			callback(err || "Invalid response from login server.");
+			return;
 		}
-	}.bind(this));
 
-	req.open("GET", this.server + "/login?email=" + encodeURIComponent(email) + "&pass=" + encodeURIComponent(pass));
-	req.send();
+		this.uKey = data.uKey;
+		this.id = data.id;
+		this.role = data.role || "user";
+		this.mail = email;
+		this.lastLoginCheck = Date.now();
+		localStorage.setItem("drawtogether-uKey", data.uKey);
+		localStorage.setItem("drawtogether-mail", email);
+		localStorage.removeItem("drawtogether-pass");
+		this.dispatchEvent({ type: "change" });
+		setTimeout(callback, 0);
+	}.bind(this));
 };
 
 // Callback(err)
 Account.prototype.register = function register(email, pass, callback) {
-	var req = new XMLHttpRequest();
-	var pass = CryptoJS.SHA256(pass).toString(CryptoJS.enc.Base64);
 	var ref = localStorage.getItem("drawtogether-referrer");
-
-	req.addEventListener("readystatechange", function (event) {
-		if (req.status == 200 && req.readyState == 4) {
-			var data;
-			try {
-				data = JSON.parse(req.responseText);
-			} catch (e) {
-				callback("Invalid response from registration server.");
-				return;
-			}
-			if (!data || typeof data !== "object") {
-				callback("Invalid response from registration server.");
-				return;
-			}
-
-			if (data.error) {
-				callback(data.error)
-				return;
-			}
-
-			this.uKey = data.uKey;
-			this.id = data.id;
-			this.role = data.role || "user";
-			this.mail = email;
-			this.lastLoginCheck = Date.now();
-			localStorage.setItem("drawtogether-uKey", data.uKey);
-			localStorage.setItem("drawtogether-mail", email);
-			localStorage.setItem("drawtogether-pass", pass);
-			setTimeout(callback, 0);
-			this.dispatchEvent({ type: "change" });
-		} else if (req.readyState == 4) {
-			callback("Connection error, status code: " + req.status);
+	this.postJSON("/register", { email: email, pass: pass, referral: ref }, function (err, data) {
+		if (err || !data) {
+			callback(err || "Invalid response from registration server.");
+			return;
 		}
-	}.bind(this));
 
-	req.open("GET", this.server + "/register?email=" + encodeURIComponent(email) + "&pass=" + encodeURIComponent(pass) + "&referral=" + encodeURIComponent(ref));
-	req.send();
+		this.uKey = data.uKey;
+		this.id = data.id;
+		this.role = data.role || "user";
+		this.mail = email;
+		this.lastLoginCheck = Date.now();
+		localStorage.setItem("drawtogether-uKey", data.uKey);
+		localStorage.setItem("drawtogether-mail", email);
+		localStorage.removeItem("drawtogether-pass");
+		setTimeout(callback, 0);
+		this.dispatchEvent({ type: "change" });
+	}.bind(this));
 };
 
 Account.prototype.logout = function logout(callback) {
@@ -720,13 +699,6 @@ Account.prototype.logout = function logout(callback) {
 Account.prototype.checkLogin = function checkLogin(callback) {
 	callback = callback || function () { };
 
-	if (!this.uKey && localStorage.getItem("drawtogether-mail") && localStorage.getItem("drawtogether-pass")) {
-		this.loginNoHash(localStorage.getItem("drawtogether-mail"), localStorage.getItem("drawtogether-pass"), function (err) {
-			callback(err, !err);
-		});
-		return;
-	}
-
 	if (!this.uKey) {
 		setTimeout(function () {
 			callback(null, false);
@@ -756,16 +728,9 @@ Account.prototype.checkLogin = function checkLogin(callback) {
 					delete this.id;
 					this.role = "user";
 					localStorage.removeItem("drawtogether-uKey");
+					localStorage.removeItem("drawtogether-pass");
 
-					// Our uKey expired, try logging in again
-					if (localStorage.getItem("drawtogether-mail") && localStorage.getItem("drawtogether-pass")) {
-						this.loginNoHash(localStorage.getItem("drawtogether-mail"), localStorage.getItem("drawtogether-pass"), function (err) {
-							callback(err, !err);
-						});
-						return;
-					}
-
-					// Our uKey expired and we don't have the email/pass in localstorage
+					// The session expired; the user needs to log in again.
 					callback(null, false);
 					this.dispatchEvent({ type: "change" });
 					return;

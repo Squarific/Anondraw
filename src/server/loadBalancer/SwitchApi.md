@@ -5,7 +5,8 @@ authoritative implementation is `switch.js` and `scripts/Servers.js`. All
 endpoints are HTTPS under the load balancer's configured port; `/update` accepts
 POST JSON (preferred) or legacy GET query parameters.
 
-Public client responses include `Access-Control-Allow-Origin: *` and JSON error
+Public client responses echo an allowlisted `anondraw.com` (or localhost dev)
+`Origin` in `Access-Control-Allow-Origin` with `Vary: Origin`, and JSON error
 objects with a stable `code` plus a human-readable `error`. Public placement
 endpoints are rate-limited per direct client IP (the load balancer does not
 trust `X-Forwarded-For`); throttled requests receive HTTP `429` with a
@@ -88,7 +89,7 @@ returns it to clients.
 
 Preferred:
 
-`POST /update` with `Content-Type: application/json` and body:
+`POST /update?key=JOINKEY` with `Content-Type: application/json` and body:
 
 ```json
 {
@@ -103,7 +104,11 @@ Preferred:
 
 Legacy compatibility is still supported:
 
-`GET /update?id=YOURID&rooms=<JSON>[&activity=<JSON>][&overloaded=true]`
+`GET /update?key=JOINKEY&id=YOURID&rooms=<JSON>[&activity=<JSON>][&overloaded=true]`
+
+Both update forms require the same join key as `/register`; a missing or wrong
+key returns `{"error": "Wrong update 'key'", "code": "invalid_key"}` and does
+not change server state.
 
 `rooms` maps room names to current connected player counts. `activity` is an
 optional object mapping room names to coarse drawing session timestamps.

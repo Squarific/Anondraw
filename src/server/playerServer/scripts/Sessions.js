@@ -1,5 +1,6 @@
 var fs = require("fs");
 var path = require("path");
+var crypto = require("crypto");
 var seconds = 1000;
 var minutes = 60 * 1000;
 var hours = 60 * 60 * 1000;
@@ -12,7 +13,7 @@ function randomString (length) {
 	var string = "";
 
 	for (var k = 0; k < length; k++)
-		string += chars[Math.floor(Math.random() * chars.length)];
+		string += chars[crypto.randomInt(0, chars.length)];
 
 	return string;
 }

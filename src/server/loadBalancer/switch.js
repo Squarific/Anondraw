@@ -80,7 +80,6 @@ function errorPayload (code, error, extra) {
 
 function sendJson (res, status, body, extraHeaders) {
 	var headers = {
-		"Access-Control-Allow-Origin": "*",
 		"Content-Type": "application/json",
 		"X-Content-Type-Options": "nosniff"
 	};
@@ -138,6 +137,20 @@ var torIps = ["103.10.197.50", "103.236.201.110", "103.240.91.7", "103.56.207.84
 	"93.174.90.30", "93.174.93.133", "93.174.93.154", "93.184.66.227", "93.186.170.7", "93.191.128.252", "93.211.246.32", "93.230.161.90", "93.64.207.55", "93.95.228.115", "93.95.228.116", "93.95.228.220", "93.95.228.5", "93.95.228.82", "94.102.52.41", "94.102.53.177", "94.142.242.84", "94.198.100.17", "94.199.51.101", "94.210.0.28", "94.229.154.147", "94.23.247.86", "94.23.252.31", "94.231.175.89", "94.242.195.186", "94.242.206.183", "94.242.206.35", "94.242.228.108", "94.242.246.23", "94.242.246.24", "94.242.250.117", "94.242.253.92", "94.242.57.2", "94.242.57.38", "94.243.186.3", "94.26.140.150", "94.6.251.135", "95.105.164.157", "95.128.43.164", "95.130.10.216", "95.130.11.147", "95.130.11.155", "95.130.12.37", "95.130.12.91", "95.130.13.157", "95.140.42.183", "95.142.161.63", "95.154.24.73", "95.157.8.60", "95.163.107.14", "95.163.107.15", "95.163.107.16", "95.163.107.36", "95.163.107.61", "95.163.107.9", "95.163.121.105", "95.163.121.131", "95.163.121.140", "95.183.49.224", "95.211.184.250", "95.211.205.151", "95.211.226.242", "95.211.226.243", "95.215.44.194", "95.215.45.142", "95.215.45.187", "95.215.46.36", "95.215.46.72", "95.215.47.107", "95.223.204.243", "95.238.239.91", "95.252.73.254", "95.69.233.211", "95.73.125.97", "95.85.10.71", "96.35.130.131", "96.58.40.136", "97.74.237.196", "98.26.106.139", "99.95.213.114"];
 
 var server = https.createServer(options, function (req, res) {
+	var origin = req.headers && req.headers.origin;
+	if (typeof origin === "string" && origin &&
+		(/^https?:\/\/([a-z0-9-]+\.)*anondraw\.com(?::\d+)?$/i.test(origin) ||
+			/^http:\/\/(localhost|127\.0\.0\.1)(?::\d+)?$/i.test(origin))) {
+		res.setHeader("Access-Control-Allow-Origin", origin);
+		res.setHeader("Vary", "Origin");
+	}
+	if (req.method === "OPTIONS") {
+		res.statusCode = 204;
+		res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+		res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+		res.end();
+		return;
+	}
 	if (torIps.indexOf(req.connection.remoteAddress) !== -1) {
 		sendJson(res, 200, errorPayload("blocked", "Nah tor isn't cool man."));
 		return;
@@ -280,6 +293,10 @@ var server = https.createServer(options, function (req, res) {
 	}
 
 	if (parsedUrl.pathname == "/update") {
+		if (parsedUrl.query.key !== JOIN_CODE) {
+			sendJson(res, 200, errorPayload("invalid_key", "Wrong update 'key'"));
+			return;
+		}
 		function finishUpdate (id, rooms, activity, overloaded) {
 			if (!servers.setLoad(id, rooms, activity, overloaded)) {
 				sendJson(res, 200, '{"error": "No server with this id"}');

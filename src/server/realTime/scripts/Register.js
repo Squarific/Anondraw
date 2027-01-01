@@ -30,8 +30,8 @@ function Register(server, key, io, port, listenServer) {
 		// Socket.IO owns /socket.io requests; only handle our internal control endpoints here.
 		if ((parsedUrl.pathname !== "/closeroom" && parsedUrl.pathname !== "/status") || res.headersSent || res.writableEnded) return;
 
+		res.setHeader("X-Content-Type-Options", "nosniff");
 		res.writeHead(200, {
-			"Access-Control-Allow-Origin": "*",
 			"Content-Type": "application/json"
 		});
 
@@ -243,7 +243,7 @@ Register.prototype.sendPlayerCountUpdate = function sendPlayerCountUpdate() {
 		hostname: this.server,
 		port: config.service.loadbalancer.port,
 		method: "POST",
-		path: "/update",
+		path: "/update?key=" + encodeURIComponent(this.key),
 		headers: {
 			"Content-Type": "application/json",
 			"Content-Length": payload.length

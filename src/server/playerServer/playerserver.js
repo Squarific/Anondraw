@@ -9,6 +9,7 @@ var fs = require('fs');
 var path = require("path");
 var jwt = require('jsonwebtoken');
 var crypto = require('crypto');
+var RateLimiter = require("../../common/RateLimiter.js");
 
 var options = {
 	key: fs.readFileSync(config.permfolder + '/privkey.pem'),
@@ -84,8 +85,6 @@ var SeoPages = require("./scripts/SeoPages.js");
 var Analytics = require("./scripts/Analytics.js");
 var Feedback = require("./scripts/Feedback.js");
 var AdminObservability = require("./scripts/AdminObservability.js");
-
-var EMPTY_PASS_HASH = crypto.createHash("sha256").update("").digest("base64");
 
 var playerDatabase = new PlayerDatabase(database);
 var messageDatabase = new MessageDatabase(database);
@@ -340,7 +339,16 @@ var feedbackSpamGuard = new SpamGuard({
 	}
 });
 
-var forgot = {};
+var loginLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 40 });
+var registerLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 20 });
+var forgotLimiter = new RateLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
+var resetLimiter = new RateLimiter({ windowMs: 15 * 60 * 1000, max: 20 });
+var statusLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 30 });
+var isBannedLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 120 });
+var appealLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 20 });
+var analyticsLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 60 });
+var feedbackLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 20 });
+var reportLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 30 });
 var MAX_STORY_LENGTH = 4096;
 var MAX_COMMENT_LENGTH = 2000;
 var MAX_ROOM_CHAT_MESSAGE_LENGTH = 4096;
@@ -355,7 +363,7 @@ function randomString(length) {
 	var string = "";
 
 	for (var k = 0; k < length; k++)
-		string += chars[Math.floor(Math.random() * chars.length)];
+		string += chars[crypto.randomInt(0, chars.length)];
 
 	return string;
 }
@@ -458,6 +466,97 @@ function readSmallBody(req, maxBytes, callback) {
 		console.log("REQUEST BODY ERROR", err);
 		if (!finished) finish("Something went wrong.");
 	});
+}
+
+function getClientIp(req) {
+	if (req.connection && req.connection.remoteAddress) return req.connection.remoteAddress;
+	if (req.socket && req.socket.remoteAddress) return req.socket.remoteAddress;
+	return "unknown";
+}
+
+function allowedCorsOrigin(req) {
+	var origin = req.headers && req.headers.origin;
+	if (typeof origin !== "string" || !origin) return null;
+	if (/^https?:\/\/([a-z0-9-]+\.)*anondraw\.com(?::\d+)?$/i.test(origin)) return origin;
+	if (/^http:\/\/(localhost|127\.0\.0\.1)(?::\d+)?$/i.test(origin)) return origin;
+	return null;
+}
+
+function applyCors(req, res) {
+	var origin = allowedCorsOrigin(req);
+	if (origin) {
+		res.setHeader("Access-Control-Allow-Origin", origin);
+		res.setHeader("Vary", "Origin");
+	}
+}
+
+function isPreflight(req, res) {
+	if (req.method !== "OPTIONS") return false;
+	res.statusCode = 204;
+	res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+	res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+	res.setHeader("Access-Control-Max-Age", "600");
+	res.end();
+	return true;
+}
+
+function enforceRateLimit(req, res, limiter, message) {
+	var result = limiter.check(getClientIp(req), Date.now());
+	if (result.allowed) return false;
+	var retryAfterSeconds = Math.max(1, Math.ceil(result.retryAfterMs / 1000));
+	res.statusCode = 429;
+	res.setHeader("Retry-After", String(retryAfterSeconds));
+	res.end(JSON.stringify({ error: message || "Too many requests. Please wait before trying again." }));
+	return true;
+}
+
+function safeEqual(a, b) {
+	if (typeof a !== "string" || typeof b !== "string") return false;
+	var left = Buffer.from(a, "utf8");
+	var right = Buffer.from(b, "utf8");
+	if (left.length !== right.length) return false;
+	try {
+		return crypto.timingSafeEqual(left, right);
+	} catch (e) {
+		return false;
+	}
+}
+
+function readJsonBody(req, res, maxBytes, callback) {
+	readRawBody(req, maxBytes, function (err, raw) {
+		if (err) {
+			res.statusCode = 400;
+			res.end(JSON.stringify({ error: "Invalid request body." }));
+			return;
+		}
+		var rawText = raw ? raw.toString("utf8") : "";
+		var payload;
+		try {
+			payload = JSON.parse(rawText || "{}");
+		} catch (e) {
+			res.statusCode = 400;
+			res.end(JSON.stringify({ error: "Invalid JSON." }));
+			return;
+		}
+		if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+			res.statusCode = 400;
+			res.end(JSON.stringify({ error: "Invalid JSON." }));
+			return;
+		}
+		callback(payload);
+	});
+}
+
+function validatePngBuffer(buffer, maxDimension) {
+	if (!Buffer.isBuffer(buffer) || buffer.length < 24) return false;
+	var signature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+	for (var i = 0; i < signature.length; i++) {
+		if (buffer[i] !== signature[i]) return false;
+	}
+	if (buffer.toString("ascii", 12, 16) !== "IHDR") return false;
+	var width = buffer.readUInt32BE(16);
+	var height = buffer.readUInt32BE(20);
+	return width > 0 && height > 0 && width <= maxDimension && height <= maxDimension;
 }
 
 var clientIndexCandidates = [
@@ -648,7 +747,9 @@ var server = https.createServer(options, function (req, res) {
 
 	console.log(parsedUrl.pathname);
 
-	res.setHeader("Access-Control-Allow-Origin", "*");
+	applyCors(req, res);
+	res.setHeader("X-Content-Type-Options", "nosniff");
+	if (isPreflight(req, res)) return;
 	res.setHeader("Content-Type", "application/json");
 
 	if (parsedUrl.pathname.indexOf("/seo/") === 0) {
@@ -895,6 +996,7 @@ var server = https.createServer(options, function (req, res) {
 			res.end(JSON.stringify({ error: "Method not allowed." }));
 			return;
 		}
+		if (enforceRateLimit(req, res, analyticsLimiter, "Too many analytics requests.")) return;
 		readSmallBody(req, 32 * 1024, function (err, body) {
 			if (err) {
 				res.statusCode = 400;
@@ -959,6 +1061,7 @@ var server = https.createServer(options, function (req, res) {
 			res.end(JSON.stringify({ error: "Method not allowed." }));
 			return;
 		}
+		if (enforceRateLimit(req, res, feedbackLimiter, "Too many feedback requests.")) return;
 		var createFeedbackUser = sessions.getUser("uKey", parsedUrl.query.uKey);
 		if (!createFeedbackUser) {
 			res.end(JSON.stringify({ error: "User not logged in!" }));
@@ -1345,6 +1448,7 @@ var server = https.createServer(options, function (req, res) {
 	}
 
 	if (parsedUrl.pathname == "/reportpost") {
+		if (enforceRateLimit(req, res, reportLimiter, "Too many report requests.")) return;
 		var reporter = sessions.getUser("uKey", parsedUrl.query.uKey);
 		if (!reporter) {
 			res.end(JSON.stringify({ error: "You need to be logged in to report posts." }));
@@ -1827,17 +1931,24 @@ var server = https.createServer(options, function (req, res) {
 		var lookupIds = [user.id];
 		for (var m = 0; m < memberRequests.length; m++) lookupIds.push(memberRequests[m].userId);
 
-		var body = [];
-		req.on('data', function (chunk) {
-			body.push(chunk);
-		}).on('error', function (err) {
-			console.error(err);
-			res.end(JSON.stringify({ error: "Something went wrong." }));
-		}).on('end', function () {
-			body = Buffer.concat(body).toString();
-
-			if (body.length > 15 * MB) {
+		readRawBody(req, 15 * MB, function (bodyErr, bodyBuffer) {
+			if (bodyErr) {
+				res.end(JSON.stringify({ error: "Image is too large or invalid." }));
+				return;
+			}
+			var body = bodyBuffer ? bodyBuffer.toString("utf8") : "";
+			if (!body || body.length > 15 * MB) {
 				res.end(JSON.stringify({ error: "Image is too large!" }));
+				return;
+			}
+			var imageMatch = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(body);
+			if (!imageMatch || !imageMatch[1].length) {
+				res.end(JSON.stringify({ error: "Only PNG images are supported." }));
+				return;
+			}
+			var imageBuffer = Buffer.from(imageMatch[1], "base64");
+			if (!imageBuffer.length || !validatePngBuffer(imageBuffer, 4096)) {
+				res.end(JSON.stringify({ error: "Invalid or too large PNG image." }));
 				return;
 			}
 
@@ -1891,8 +2002,7 @@ var server = https.createServer(options, function (req, res) {
 					}
 
 					var postId = randomString(48);
-					var data = body.replace(/^data:image\/\w+;base64,/, "");
-					fs.writeFile("images/" + postId + ".png", data, 'base64', function (err) {
+					fs.writeFile("images/" + postId + ".png", imageBuffer, function (err) {
 						if (err) {
 							res.end(JSON.stringify({ error: "Could not save image." }));
 							console.log(err);
@@ -1932,13 +2042,13 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		var body = [];
-		req.on('data', function (chunk) {
-			body.push(chunk);
-		}).on('end', function () {
-			body = Buffer.concat(body).toString();
-
-			if (body.length > 10 * MB) {
+		readRawBody(req, 10 * MB, function (bodyErr, bodyBuffer) {
+			if (bodyErr) {
+				res.end(JSON.stringify({ error: "Image is too large or invalid." }));
+				return;
+			}
+			var body = bodyBuffer ? bodyBuffer.toString("utf8") : "";
+			if (!body || body.length > 10 * MB) {
 				res.end(JSON.stringify({ error: "Image is too large!" }));
 				return;
 			}
@@ -1948,10 +2058,14 @@ var server = https.createServer(options, function (req, res) {
 				res.end(JSON.stringify({ error: "Only PNG images are supported." }));
 				return;
 			}
+			var imageBuffer = Buffer.from(imageMatch[1], "base64");
+			if (!imageBuffer.length || !validatePngBuffer(imageBuffer, 4096)) {
+				res.end(JSON.stringify({ error: "Invalid or too large PNG image." }));
+				return;
+			}
 
 			var id = randomString(48);
-			var data = imageMatch[1];
-			fs.writeFile("images/" + id + ".png", data, 'base64', function (err) {
+			fs.writeFile("images/" + id + ".png", imageBuffer, function (err) {
 				if (err) {
 					res.end(JSON.stringify({ error: "Could not save image." }));
 					console.log(err);
@@ -1968,10 +2082,6 @@ var server = https.createServer(options, function (req, res) {
 					}
 				});
 			});
-
-		}).on('error', function (err) {
-			console.error(err);
-			res.end(JSON.stringify({ error: "Something went wrong." }));
 		});
 
 		return;
@@ -2192,151 +2302,108 @@ var server = https.createServer(options, function (req, res) {
 	}
 
 	if (parsedUrl.pathname == "/forgot") {
-		var email = parsedUrl.query.email;
-
-		if (forgot[req.connection.remoteAddress] &&
-			Date.now() - forgot[req.connection.remoteAddress] < 30000) {
-			res.end(JSON.stringify({ err: "You are doing this too quickly." }));
+		if (enforceRateLimit(req, res, forgotLimiter, "You are doing this too quickly.")) return;
+		if (req.method !== "POST") {
+			res.statusCode = 405;
+			res.end(JSON.stringify({ error: "Method not allowed." }));
 			return;
 		}
-
-		if (typeof email !== "string" || !email.trim()) {
-			res.end(JSON.stringify({ err: "No email provided" }));
-			return;
-		}
-		email = email.trim();
-		if (email.length > 255) {
-			res.end(JSON.stringify({ err: "Invalid email address" }));
-			return;
-		}
-
-		forgot[req.connection.remoteAddress] = Date.now();
-
-		var code = randomString(16);
-		console.log("Forgot pass request from", req.connection.remoteAddress);
-
-		playerDatabase.forgot(email, req.connection.remoteAddress, code, function (err, created) {
-			if (!err && created) {
-				var forgotLink = config.mail.forgotlink + '/reset?code=' + code;
-				sendMail({
-					subject: "Password reset for anondraw.com",
-					recipient: email,
-					body: emailTemplate.replace("$forgotlink", forgotLink)
-				}, function (mailErr) {
-					if (mailErr) console.log("Forgot send mail error:", mailErr);
-				});
+		readJsonBody(req, res, MAX_SMALL_BODY, function (payload) {
+			var email = payload.email;
+			if (typeof email !== "string" || !email.trim()) {
+				res.end(JSON.stringify({ err: "No email provided" }));
+				return;
+			}
+			email = email.trim();
+			if (email.length > 255) {
+				res.end(JSON.stringify({ err: "Invalid email address" }));
+				return;
 			}
 
-			res.end(JSON.stringify({
-				err: err
-			}));
+			var code = randomString(32);
+			console.log("Forgot pass request from", getClientIp(req));
+
+			playerDatabase.forgot(email, getClientIp(req), code, function (err, created) {
+				if (!err && created) {
+					var forgotLink = config.mail.forgotlink + '/reset?code=' + code;
+					sendMail({
+						subject: "Password reset for anondraw.com",
+						recipient: email,
+						body: emailTemplate.replace("$forgotlink", forgotLink)
+					}, function (mailErr) {
+						if (mailErr) console.log("Forgot send mail error:", mailErr);
+					});
+				}
+
+				res.end(JSON.stringify({
+					err: err
+				}));
+			});
 		});
 		return;
 	}
 
 	if (parsedUrl.pathname == "/reset") {
-		var code = parsedUrl.query.code;
-		var pass = parsedUrl.query.pass;
-
-		if (typeof code !== "string" || !code || code.length > 128 ||
-			typeof pass !== "string" || !pass || pass.length > 512) {
-			res.end(JSON.stringify({ err: "Invalid reset request." }));
+		if (enforceRateLimit(req, res, resetLimiter, "Too many reset attempts. Please wait before trying again.")) return;
+		if (req.method !== "POST") {
+			res.statusCode = 405;
+			res.end(JSON.stringify({ error: "Method not allowed." }));
 			return;
 		}
-		if (pass === EMPTY_PASS_HASH) {
-			res.end(JSON.stringify({ err: "Password cannot be empty." }));
-			return;
-		}
+		readJsonBody(req, res, MAX_SMALL_BODY, function (payload) {
+			var code = payload.code;
+			var pass = payload.pass;
 
-		console.log("Resetting password from", req.connection.remoteAddress);
-
-		playerDatabase.reset(code, pass, function (err, id, email) {
-			if (err) {
-				res.end(JSON.stringify({ err: err }));
+			if (typeof code !== "string" || !code || code.length > 128 ||
+				typeof pass !== "string" || !pass || pass.length > 512) {
+				res.end(JSON.stringify({ err: "Invalid reset request." }));
 				return;
 			}
 
-			sessions.logoutUser(id);
-			var uKey = sessions.addSession(id, email);
-			playerDatabase.setOnline(id);
-			res.end(JSON.stringify({
-				uKey: uKey,
-				id: id,
-				email: email
-			}));
+			console.log("Resetting password from", getClientIp(req));
+
+			playerDatabase.reset(code, pass, function (err, id, email) {
+				if (err) {
+					res.end(JSON.stringify({ err: err }));
+					return;
+				}
+
+				sessions.logoutUser(id);
+				var uKey = sessions.addSession(id, email);
+				playerDatabase.setOnline(id);
+				res.end(JSON.stringify({
+					uKey: uKey,
+					id: id,
+					email: email
+				}));
+			});
 		});
 		return;
 	}
 
 	if (parsedUrl.pathname == "/login") {
-		var email = parsedUrl.query.email;
-		var pass = parsedUrl.query.pass;
-
-		if (typeof email !== "string" || typeof pass !== "string" ||
-			!email || !pass || email.length > 255 || pass.length > 512) {
-			res.end(JSON.stringify({ error: "No user or password provided" }));
+		if (req.method !== "POST") {
+			res.statusCode = 405;
+			res.end(JSON.stringify({ error: "Method not allowed." }));
 			return;
 		}
+		if (enforceRateLimit(req, res, loginLimiter, "Too many login attempts. Please wait before trying again.")) return;
+		readJsonBody(req, res, MAX_SMALL_BODY, function (payload) {
+			var email = payload.email;
+			var pass = payload.pass;
 
-		if (sessions.tooManySessions(email)) {
-			res.end(JSON.stringify({ error: "You have too many open sessions. Try logging out or waiting!" }));
-			return;
-		}
-
-		playerDatabase.login(email, pass, function (err, id) {
-			if (err) {
-				res.end(JSON.stringify({ error: err }));
+			if (typeof email !== "string" || typeof pass !== "string" ||
+				!email || !pass || email.length > 255 || pass.length > 512) {
+				res.end(JSON.stringify({ error: "No user or password provided" }));
 				return;
 			}
 
-			var uKey = sessions.addSession(id, email);
-			playerDatabase.setOnline(id);
-			playerDatabase.getUserRole(id, function (roleErr, role) {
-				res.end(JSON.stringify({
-					success: "Logged in",
-					uKey: uKey,
-					id: id,
-					role: role || "user"
-				}));
-			});
-		});
-
-		return;
-	}
-
-	if (parsedUrl.pathname == "/register") {
-		var email = parsedUrl.query.email;
-		var pass = parsedUrl.query.pass;
-		var referral = parseInt(parsedUrl.query.referral, 10);
-
-		if (typeof email !== "string" || typeof pass !== "string" ||
-			!email || !pass || email.length > 255 || pass.length > 512) {
-			res.end(JSON.stringify({ error: "No user or password provided" }));
-			return;
-		}
-		if (pass === EMPTY_PASS_HASH) {
-			res.end(JSON.stringify({ error: "Password cannot be empty." }));
-			return;
-		}
-
-		if (!isFinite(referral) || referral <= 0 || referral > 4294967295) referral = 0;
-
-		playerDatabase.isIpBanned(req.connection.remoteAddress, function (err, banned, info) {
-			if (err) {
-				res.end(JSON.stringify({ error: "Couldn't check if your ip was banned." }));
-				console.error(err);
+			if (sessions.tooManySessions(email)) {
+				res.end(JSON.stringify({ error: "You have too many open sessions. Try logging out or waiting!" }));
 				return;
 			}
 
-			if (banned) {
-				var appealMessage = info.appealToken
-					? " Appeal this ban at https://www.anondraw.com/appeal?token=" + encodeURIComponent(info.appealToken)
-					: "";
-				res.end(JSON.stringify({ error: "Your ip has been banned till " + new Date(info.enddate) + ". Reason: " + info.reason + "." + appealMessage }));
-				return;
-			}
-
-			playerDatabase.register(email, pass, referral, function (err, id) {
+			playerDatabase.login(email, pass, function (err, id) {
 				if (err) {
 					res.end(JSON.stringify({ error: err }));
 					return;
@@ -2351,6 +2418,64 @@ var server = https.createServer(options, function (req, res) {
 						id: id,
 						role: role || "user"
 					}));
+				});
+			});
+		});
+
+		return;
+	}
+
+	if (parsedUrl.pathname == "/register") {
+		if (req.method !== "POST") {
+			res.statusCode = 405;
+			res.end(JSON.stringify({ error: "Method not allowed." }));
+			return;
+		}
+		if (enforceRateLimit(req, res, registerLimiter, "Too many registration attempts. Please wait before trying again.")) return;
+		readJsonBody(req, res, MAX_SMALL_BODY, function (payload) {
+			var email = payload.email;
+			var pass = payload.pass;
+			var referral = parseInt(payload.referral, 10);
+
+			if (typeof email !== "string" || typeof pass !== "string" ||
+				!email || !pass || email.length > 255 || pass.length > 512) {
+				res.end(JSON.stringify({ error: "No user or password provided" }));
+				return;
+			}
+
+			if (!isFinite(referral) || referral <= 0 || referral > 4294967295) referral = 0;
+
+			playerDatabase.isIpBanned(getClientIp(req), function (err, banned, info) {
+				if (err) {
+					res.end(JSON.stringify({ error: "Couldn't check if your ip was banned." }));
+					console.error(err);
+					return;
+				}
+
+				if (banned) {
+					var appealMessage = info.appealToken
+						? " Appeal this ban at https://www.anondraw.com/appeal?token=" + encodeURIComponent(info.appealToken)
+						: "";
+					res.end(JSON.stringify({ error: "Your ip has been banned till " + new Date(info.enddate) + ". Reason: " + info.reason + "." + appealMessage }));
+					return;
+				}
+
+				playerDatabase.register(email, pass, referral, function (err, id) {
+					if (err) {
+						res.end(JSON.stringify({ error: err }));
+						return;
+					}
+
+					var uKey = sessions.addSession(id, email);
+					playerDatabase.setOnline(id);
+					playerDatabase.getUserRole(id, function (roleErr, role) {
+						res.end(JSON.stringify({
+							success: "Logged in",
+							uKey: uKey,
+							id: id,
+							role: role || "user"
+						}));
+					});
 				});
 			});
 		});
@@ -2664,7 +2789,6 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		console.log("[SEND MESSAGE]", user.id, to, message);
 		messageDatabase.addMessage(user.id, to, message, function (err, id) {
 			res.end(JSON.stringify({
 				err: err,
@@ -3008,6 +3132,7 @@ var server = https.createServer(options, function (req, res) {
 	}
 
 	if (parsedUrl.pathname == "/appealinfo") {
+		if (enforceRateLimit(req, res, appealLimiter, "Too many appeal requests.")) return;
 		playerDatabase.getBanByToken(parsedUrl.query.token, function (err, ban) {
 			res.end(JSON.stringify({ error: err || null, ban: ban || null }));
 		});
@@ -3015,6 +3140,7 @@ var server = https.createServer(options, function (req, res) {
 	}
 
 	if (parsedUrl.pathname == "/appealban") {
+		if (enforceRateLimit(req, res, appealLimiter, "Too many appeal requests.")) return;
 		var appealMessage = typeof parsedUrl.query.message === "string" ? parsedUrl.query.message : "";
 		var appealToken = parsedUrl.query.token;
 		playerDatabase.createBanAppeal(appealToken, appealMessage, function (err) {
@@ -3096,14 +3222,22 @@ var server = https.createServer(options, function (req, res) {
 	}
 
 	if (parsedUrl.pathname == "/isbanned") {
+		if (enforceRateLimit(req, res, isBannedLimiter, "Too many ban checks.")) return;
 		var ip = parsedUrl.query.ip;
+		if (typeof ip !== "string" || !ip || ip.length > 64) {
+			res.end(JSON.stringify({ error: "Invalid IP.", banned: false }));
+			return;
+		}
+		var includeInternalBanInfo = typeof parsedUrl.query.kickbancode === "string" &&
+			kickbancode && safeEqual(parsedUrl.query.kickbancode, kickbancode);
 
 		playerDatabase.isIpBanned(ip, function (err, banned, info) {
-			res.end(JSON.stringify({
+			var response = {
 				error: err,
-				banned: banned,
-				info: info
-			}));
+				banned: banned
+			};
+			if (includeInternalBanInfo) response.info = info;
+			res.end(JSON.stringify(response));
 		});
 		return;
 	}
@@ -3117,13 +3251,16 @@ var server = https.createServer(options, function (req, res) {
 	}
 
 	if (parsedUrl.pathname == "/status") {
+		if (enforceRateLimit(req, res, statusLimiter, "Too many status requests.")) return;
 		var pass = parsedUrl.query.pass;
-		if (pass !== statuscode) {
+		if (!safeEqual(pass, statuscode)) {
 			res.end('{"error": "No pass provided or wrong!"}');
 			return;
 		}
 
-		res.end('{"players": ' + JSON.stringify(sessions.loggedInUsers) + '}');
+		res.end(JSON.stringify({
+			players: sessions.loggedInUsers.length
+		}));
 		return;
 	}
 	if (parsedUrl.pathname == "/setcoordfavorite") {

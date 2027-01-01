@@ -196,9 +196,28 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 		return tiledCanvas;
 	}
 
+	function applyCors(req, res) {
+		var origin = req.headers && req.headers.origin;
+		if (typeof origin !== "string" || !origin) return;
+		if (!/^https?:\/\/([a-z0-9-]+\.)*anondraw\.com(?::\d+)?$/i.test(origin) &&
+			!/^http:\/\/(localhost|127\.0\.0\.1)(?::\d+)?$/i.test(origin)) return;
+		res.setHeader("Access-Control-Allow-Origin", origin);
+		res.setHeader("Vary", "Origin");
+	}
+
 	var server = https.createServer(options, function (req, res) {
 		var url = require("url");
 		var parsedUrl = url.parse(req.url, true);
+
+		applyCors(req, res);
+		res.setHeader("X-Content-Type-Options", "nosniff");
+		if (req.method === "OPTIONS") {
+			res.statusCode = 204;
+			res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+			res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+			res.end();
+			return;
+		}
 
 		if (parsedUrl.pathname == "/status") {
 			res.writeHead(200, {
@@ -221,7 +240,6 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 			try {
 				var card = SocialCard.getCardBuffer(parsedUrl.query, Canvas);
 				res.writeHead(200, {
-					"Access-Control-Allow-Origin": "*",
 					"Content-Type": "image/png",
 					"Cache-Control": "public, max-age=86400",
 					"Content-Length": card.length
@@ -230,7 +248,6 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 			} catch (e) {
 				console.log("SOCIAL CARD ERROR", e);
 				res.writeHead(500, {
-					"Access-Control-Allow-Origin": "*",
 					"Content-Type": "text/plain"
 				});
 				res.end("Could not render social card.");
@@ -259,7 +276,6 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 			var room = parsedUrl.query.room;
 
 			res.writeHead(200, {
-				"Access-Control-Allow-Origin": "*",
 				"Content-Type": "application/json"
 			});
 
@@ -300,7 +316,6 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 
 		if (parsedUrl.pathname == "/randomdrawing") {
 			res.writeHead(200, {
-				"Access-Control-Allow-Origin": "*",
 				"Content-Type": "application/json"
 			});
 
@@ -343,7 +358,6 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 
 		if (parsedUrl.pathname == "/layers") {
 			res.writeHead(200, {
-				"Access-Control-Allow-Origin": "*",
 				"Content-Type": "application/json"
 			});
 
@@ -441,12 +455,11 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 
 		if (parsedUrl.pathname == "/drawings") {
 			res.writeHead(200, {
-				"Access-Control-Allow-Origin": "*",
 				"Content-Type": "application/json"
 			});
 
 			if (drawcode !== parsedUrl.query.drawcode) {
-				console.log("Wrong drawcode", drawcode, parsedUrl.query.drawcode);
+				console.log("Wrong drawcode request from", req.connection && req.connection.remoteAddress);
 				res.end('{"error": "Wrong drawcode"}');
 				return;
 			}

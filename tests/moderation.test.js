@@ -47,13 +47,16 @@ function createFakeDatabase(handler) {
 	};
 }
 
-test("reportPost creates a report and hides the post from search", function () {
+test("reportPost creates a report and hides the post only after the report threshold", function () {
 	const PlayerDatabase = loadPlayerDatabase();
+	let reportCount = 3;
 	const db = createFakeDatabase(function (sql, args, callback) {
 		if (sql.indexOf("SELECT userid FROM imageposts") === 0) {
 			callback(null, [{ userid: 5 }]);
 		} else if (sql.indexOf("INSERT INTO imagepost_reports") === 0) {
 			callback(null, { insertId: 10 });
+		} else if (sql.indexOf("SELECT COUNT(*) AS count FROM imagepost_reports") === 0) {
+			callback(null, [{ count: reportCount }]);
 		} else if (sql.indexOf("UPDATE imageposts SET search_indexable = 0") === 0) {
 			callback(null, { affectedRows: 1 });
 		} else {
@@ -64,10 +67,23 @@ test("reportPost creates a report and hides the post from search", function () {
 	let result = "unset";
 	pd.reportPost(123, 9, "  spam\ncontent  ", function (err) { result = err; });
 	assert.equal(result, null);
-	assert.equal(db.calls.length, 3);
+	assert.equal(db.calls.length, 4);
 	assert.match(db.calls[1].sql, /INSERT INTO imagepost_reports/);
 	assert.equal(db.calls[1].args[2], "spam content");
-	assert.match(db.calls[2].sql, /search_indexable = 0/);
+	assert.match(db.calls[2].sql, /SELECT COUNT\(\*\) AS count FROM imagepost_reports/);
+	assert.match(db.calls[3].sql, /search_indexable = 0/);
+
+	const belowDb = createFakeDatabase(function (sql, args, callback) {
+		if (sql.indexOf("SELECT userid FROM imageposts") === 0) callback(null, [{ userid: 5 }]);
+		else if (sql.indexOf("INSERT INTO imagepost_reports") === 0) callback(null, { insertId: 11 });
+		else if (sql.indexOf("SELECT COUNT(*) AS count FROM imagepost_reports") === 0) callback(null, [{ count: 1 }]);
+		else callback(new Error("unexpected sql: " + sql));
+	});
+	const belowPd = new PlayerDatabase(belowDb);
+	let belowResult = "unset";
+	belowPd.reportPost(124, 9, "spam", function (err) { belowResult = err; });
+	assert.equal(belowResult, null);
+	assert.equal(belowDb.calls.length, 3);
 });
 
 test("reportPost rejects own, missing and duplicate reports", function () {

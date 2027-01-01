@@ -59,7 +59,8 @@ Players.prototype.kickbanIp = function kickbanIp(target, by, minutes, reason, co
 // Callback (err, banned, till)
 Players.prototype.isBanned = function isBanned(ip, callback) {
 	this.request("isbanned", {
-		ip: ip
+		ip: ip,
+		kickbancode: kickbancode
 	}, callback);
 };
 

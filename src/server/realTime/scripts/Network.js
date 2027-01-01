@@ -1481,7 +1481,6 @@ Protocol.prototype.sendChatMessage = function sendChatMessage (room, data) {
 	if (typeof data.timestamp !== "number" || !isFinite(data.timestamp)) {
 		data.timestamp = Date.now();
 	}
-	console.log("[CHAT][" + room + "] " + data.user + ": " + data.message);
 	this.recordChatMessage(room, {
 		type: "chat",
 		user: data.user,
@@ -1498,7 +1497,6 @@ Protocol.prototype.sendEmote = function sendEmote (room, data) {
 	if (typeof data.timestamp !== "number" || !isFinite(data.timestamp)) {
 		data.timestamp = Date.now();
 	}
-	console.log("[EMOTE][" + room + "] " + data.user + " " + data.message);
 	this.recordChatMessage(room, {
 		type: "emote",
 		user: data.user,
@@ -1775,17 +1773,45 @@ Protocol.prototype.bindIO = function bindIO () {
 				message: "No ip found!"
 			});
 			socket.disconnect();
+			return;
+		}
+
+		socket.banCheckDone = false;
+		socket.banCheckQueue = [];
+		if (typeof socket.use === "function") {
+			socket.use(function (packet, next) {
+				if (socket.banCheckDone) {
+					next();
+					return;
+				}
+				if (socket.banCheckQueue.length >= 200) {
+					socket.disconnect();
+					return;
+				}
+				socket.banCheckQueue.push(next);
+			});
+		}
+		function finishBanCheck() {
+			if (socket.banCheckDone) return;
+			socket.banCheckDone = true;
+			var queued = socket.banCheckQueue || [];
+			socket.banCheckQueue = [];
+			for (var q = 0; q < queued.length; q++) {
+				try { queued[q](); } catch (e) {}
+			}
 		}
 
 		protocol.players.isBanned(socket.ip, function (err, data) {
 			if (err) {
 				console.error("Error checking if banned on connect", err);
+				socket.disconnect();
 				return;
 			}
 
-			if (data.banned) {
-				if (typeof data.info !== "object") {
+			if (data && data.banned) {
+				if (!data.info || typeof data.info !== "object") {
 					console.log("ERROR: No info object in ban data", data);
+					socket.disconnect();
 					return;
 				}
 				var banAppealMessage = data.info.appealToken
@@ -1798,7 +1824,9 @@ Protocol.prototype.bindIO = function bindIO () {
 				});
 				console.log("[BANNED] " + socket.ip + " tried to join.");
 				socket.disconnect();
+				return;
 			}
+			finishBanCheck();
 		});
 
 		socket.name = names[Math.floor(Math.random() * names.length)] + " " + names[Math.floor(Math.random() * names.length)];
@@ -1993,8 +2021,13 @@ Protocol.prototype.bindIO = function bindIO () {
 			var banAlbum = false;
 			var album;
 
-			if (typeof base64 !== "string" || !base64) {
-				callback({ error: "No image supplied." });
+			if (!socket.uKey || !socket.userid) {
+				callback({ error: "You must be logged in to upload images." });
+				return;
+			}
+
+			if (typeof base64 !== "string" || !base64 || base64.length > 4 * 1024 * 1024) {
+				callback({ error: "No image supplied or image is too large." });
 				return;
 			}
 
@@ -2013,12 +2046,17 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 
-			if (!banAlbum && Date.now() - socket.lastImgurUpload < 10000) {
-				callback({ error: "You are uploading too quickly! Wait a few seconds."});
-				return;
+			if (!banAlbum) {
+				protocol.imgurUploads = protocol.imgurUploads || Object.create(null);
+				var uploadKey = "user:" + socket.userid;
+				var now = Date.now();
+				if (protocol.imgurUploads[uploadKey] && now - protocol.imgurUploads[uploadKey] < 10000) {
+					callback({ error: "You are uploading too quickly! Wait a few seconds."});
+					return;
+				}
+				protocol.imgurUploads[uploadKey] = now;
 			}
 
-			socket.lastImgurUpload = Date.now();
 			console.log("Imgur upload request from " + socket.ip + " to album:" + toAlbum);
 
 			protocol.imgur.upload({
@@ -3645,7 +3683,7 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 
-			console.log("Creating clickable area", socket.uKey, socket.name, pos, size, url);
+			console.log("Creating clickable area", socket.name, pos, size, url);
 
 			var room = socket.room;
 			

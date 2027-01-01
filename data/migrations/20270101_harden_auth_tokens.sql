@@ -1,0 +1,1 @@
+ALTER TABLE forgotkeys MODIFY COLUMN code VARCHAR(128);

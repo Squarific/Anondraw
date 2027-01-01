@@ -157,17 +157,21 @@ function loadSwitch(options) {
 	return { state: state, handler: state.handler, port: state.port };
 }
 
-function request(harness, url, ip) {
+function request(harness, url, ip, headers) {
 	const result = { status: 0, headers: {}, body: "", json: null };
 	const req = {
 		method: "GET",
 		url: url,
+		headers: headers || {},
 		connection: { remoteAddress: ip || "203.0.113.10" }
 	};
 	const res = {
+		setHeader: function (name, value) {
+			result.headers[name] = value;
+		},
 		writeHead: function (status, headers) {
 			result.status = status;
-			result.headers = headers || {};
+			result.headers = Object.assign({}, result.headers, headers || {});
 		},
 		end: function (body) {
 			result.body = body == null ? "" : String(body);
@@ -317,10 +321,12 @@ test("load balancer ignores client capacity overrides and returns structured err
 	assert.equal(blocked.json.server, undefined);
 
 	fullServer.rooms.main = 24;
-	const ok = request(harness, "/getserver?room=main&maxoverride=true&specificoverride=true", "203.0.113.11");
+	const ok = request(harness, "/getserver?room=main&maxoverride=true&specificoverride=true", "203.0.113.11", { origin: "https://www.anondraw.com" });
 	assert.equal(ok.status, 200);
 	assert.equal(ok.json.server, "rt1.test:2556");
-	assert.equal(ok.headers["Access-Control-Allow-Origin"], "*");
+	assert.equal(ok.headers["Access-Control-Allow-Origin"], "https://www.anondraw.com");
+	const otherOrigin = request(harness, "/getserver?room=main", "203.0.113.14", { origin: "https://evil.example" });
+	assert.equal(otherOrigin.headers["Access-Control-Allow-Origin"], undefined);
 
 	const missingRoom = request(harness, "/getserver", "203.0.113.12");
 	assert.equal(missingRoom.status, 400);
@@ -388,7 +394,7 @@ test("load balancer keeps overload state across updates and clears it on recover
 
 	const overloadUpdate = request(
 		harness,
-		"/update?id=srv1&rooms=" + encodeURIComponent(JSON.stringify({ main: 1 })) + "&overloaded=true"
+		"/update?key=joinsecret&id=srv1&rooms=" + encodeURIComponent(JSON.stringify({ main: 1 })) + "&overloaded=true"
 	);
 	assert.equal(overloadUpdate.json.success, "Player count updated");
 	assert.equal(servers[0].overloaded, true);
@@ -399,7 +405,7 @@ test("load balancer keeps overload state across updates and clears it on recover
 
 	const recoveryUpdate = request(
 		harness,
-		"/update?id=srv1&rooms=" + encodeURIComponent(JSON.stringify({ main: 1 })) + "&overloaded=false"
+		"/update?key=joinsecret&id=srv1&rooms=" + encodeURIComponent(JSON.stringify({ main: 1 })) + "&overloaded=false"
 	);
 	assert.equal(recoveryUpdate.json.success, "Player count updated");
 	assert.equal(servers[0].overloaded, false);
@@ -429,7 +435,7 @@ test("load balancer caches getrooms briefly and invalidates on updates", functio
 	const refreshed = request(harness, "/getrooms");
 	assert.equal(refreshed.json.rooms.main, 7);
 
-	const updated = request(harness, "/update?id=srv1&rooms=" + encodeURIComponent(JSON.stringify({ main: 4 })));
+	const updated = request(harness, "/update?key=joinsecret&id=srv1&rooms=" + encodeURIComponent(JSON.stringify({ main: 4 })));
 	assert.equal(updated.status, 200);
 	assert.equal(updated.json.success, "Player count updated");
 	const afterUpdate = request(harness, "/getrooms");

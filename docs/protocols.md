@@ -34,7 +34,7 @@ lowercase).
 | `GET /getrooms` | none | `{"rooms":{"room":count},"activity":{"room":{"drawingSince":ms,"lastDrawingAt":ms}}}` | Aggregates room player counts and recent drawing activity; rooms beginning with `private_` are omitted. Cached for 1 second and rate-limited per IP. |
 | `GET /isourroom` | `room`, `id` | `{"isours":true}` or `{"isours":false}` | Used by the real-time server during `changeroom` to ask whether it owns the room. It returns an error if no server has the room. |
 | `GET /register` | `key=JOINKEY`, `url=host:port` | `{"success":"Registered","id":"..."}` | Internal registration; same URL re-registering resets its rooms/load and keeps the id. |
-| `POST /update` | JSON body `{"id":"...","rooms":{"main":12},"activity":{"main":{"drawingSince":1700000000000,"lastDrawingAt":1700000060000}},"overloaded":false}` (legacy `GET /update?id=...&rooms=<JSON>&activity=<JSON>&overloaded=true` is still accepted) | `{"success":"Player count updated"}` | Replaces the server's room map, drawing activity map, load and `overloaded` state. Real-time servers send this every 120 seconds, after room changes, while drawing activity is changing (at most every 15 seconds) and immediately when overload activates or recovers; overlapping updates are coalesced so only the latest queued snapshot is sent. |
+| `POST /update` | `key=JOINKEY` plus JSON body `{"id":"...","rooms":{"main":12},"activity":{"main":{"drawingSince":1700000000000,"lastDrawingAt":1700000060000}},"overloaded":false}` (legacy `GET /update?key=JOINKEY&id=...&rooms=<JSON>&activity=<JSON>&overloaded=true` is still accepted) | `{"success":"Player count updated"}` | Requires the same join key as `/register`; unauthorized calls return `invalid_key`. Replaces the server's room map, drawing activity map, load and `overloaded` state. Real-time servers send this every 120 seconds, after room changes, while drawing activity is changing (at most every 15 seconds) and immediately when overload activates or recovers; overlapping updates are coalesced so only the latest queued snapshot is sent. |
 | `GET /status` | `pass=STATUSPASSWORD` | `{"servers":[...],"metrics":{...}}` | Operator status dump, including each server's `overloaded` flag, placement counters and entitlement cache/upstream metrics. |
 | `GET /closeroom` | `room`, `code=JOINKEY` | `{"success":"..."}` | Sent by the load balancer to a real-time server to evict everyone from a room and discard its room caches. |
 
@@ -61,7 +61,8 @@ Notes on load-balancer behavior:
   `X-Forwarded-For`); `/getserver` allows 30 requests/10s, `/getgameroom`
   20/10s, and `/getrooms` 60/10s per IP. Internal control endpoints
   (`/register`, `/update`, `/isourroom`, `/status`, `/closeroom`) are isolated
-  from public rate limits; `/update` keeps its legacy response bodies.
+  from public rate limits; `/update` keeps its legacy response bodies but
+  requires the join key.
 - Room placement enforces a soft cap of 25 users and a hard cap of 40 users for
   regular accounts uniformly across all room types (`main`, `member_*`,
   `user_*`, `private_*`, `game_*` and `private_game_*`), ignoring
@@ -118,7 +119,7 @@ The real-time server keeps a persistent registration and makes these calls:
 | --- | --- | --- |
 | Register | `GET /register?key=<join>&url=<host:port>` | Obtains the server id and starts periodic room-count updates. |
 | Ownership check | `GET /isourroom?room=<room>&id=<serverId>` | Performed inside `changeroom` before accepting a socket into a room. If the load balancer reports no server, the real-time server re-registers. |
-| Player counts, activity and overload state | `POST /update` with JSON `{id, rooms, activity, overloaded}` (legacy `GET /update?id=...&rooms=<JSON>&activity=<JSON>&overloaded=true` remains accepted) | Reports every non-empty room, its connected socket count, coarse per-room drawing session timestamps (`drawingSince`, `lastDrawingAt`) and whether load shedding is active. Overlapping updates are coalesced while a request is in flight. |
+| Player counts, activity and overload state | `POST /update?key=<join>` with JSON `{id, rooms, activity, overloaded}` (legacy `GET /update?key=<join>&id=...&rooms=<JSON>&activity=<JSON>&overloaded=true` remains accepted) | Reports every non-empty room, its connected socket count, coarse per-room drawing session timestamps (`drawingSince`, `lastDrawingAt`) and whether load shedding is active. Overlapping updates are coalesced while a request is in flight. |
 | Close room | Inbound `GET /closeroom?room=<room>&code=<join>` from the load balancer | Disconnects room sockets and clears protected-region/clickable-area/game-room caches. The load balancer only issues this for idle duplicate claims (active rooms are never moved/rebalanced); missing rooms are a safe no-op. |
 
 The real-time HTTPS server also exposes an internal operator endpoint
@@ -172,7 +173,7 @@ inactivity.
 | Method | Parameters | Response / effect |
 | --- | --- | --- |
 | `/kickban` | `kickbancode`, `by` (admin `uKey`), plus `target` (target `uKey`) or `ip`; `minutes`, `reason`, optional `room`, `targetname`, and for IP bans `targetuserid` | Requires `by` to resolve to `users.role = 'admin'`. Creates an `accountbans` or `ipbans` row with a generated `appeal_token` and returns `{success, bans:[{banType, banId, appealToken}]}`; account bans also log the target out. The real-time server then disconnects the target sockets. |
-| `/isbanned` | `ip` | `{error, banned, info}` where `info` contains `banId`, `enddate`, `reason` and `appealToken` for active, unlifted bans. Used when a socket joins. |
+| `/isbanned` | `ip`; internal callers also pass `kickbancode` | Public calls return `{error, banned}` only. When called with the shared `kickbancode`, `info` contains `banId`, `enddate`, `reason` and `appealToken` for active, unlifted bans so the real-time server can show ban details on join. Rate-limited per IP. |
 | `/setbanevidence` | `uKey` (admin), `bantype` (`account`/`ip`), `banid`, `evidence` (http(s) URL) | Admin-only update of the evidence URL on a ban record. Called by the client after the ban screenshot is uploaded to the Imgur ban album, or manually from the admin bans window. |
 | `/appealinfo` | `token` (appeal token from a ban message) | Public token lookup returning `{error, ban}` with ban type, id, dates, reason, active/lifted state and any existing appeal. Does not expose moderator or IP details. |
 | `/appealban` | `token`, `message` | Public submission of one appeal for an active, unlifted ban. Rejects missing messages, expired/lifted bans and duplicate appeals. |
@@ -638,7 +639,7 @@ MySQL.
 ## 6. Browser -> player/account server
 
 The client calls the account server over HTTPS with query parameters and
-`uKey` authentication (for example `/login`, `/register`, `/checklogin`,
+`uKey` authentication (for example `/checklogin`,
 `/getprofiledata`, `/getfeed`, `/createpost`, `/editpost`, `/deletepost`,
 `/togglepostlike`, `/getpostcomments`, `/addcomment`, `/editcomment`,
 `/deletecomment`, `/addfriend`, `/removefriend`, `/acceptfriendrequest`,
@@ -647,12 +648,19 @@ The client calls the account server over HTTPS with query parameters and
 `/getdiscordlink`, `/setdiscordprofilebadge`, `/unlinkdiscord`,
 `/discord/oauth/start`, `/discord/oauth/callback`, `/discord/linked-roles`,
 `/getfeedback`, `/createfeedback`,
-`/deletefeedback`, plus the custom emote endpoints below). `/login`, `/register` and `/checklogin` include the account
-`role` (`user` or `admin`), and `/getmemberlevel` includes role, premium level,
-`premium`/`capacityBypass` capacity entitlements and `last_username` for the
-real-time server and load balancer. Feed post/comment bodies are sent as the
-request body for create/edit operations; the server
-enforces the length limits in `playerserver.js`.
+`/deletefeedback`, plus the custom emote endpoints below). `/login`,
+`/register`, `/forgot` and `/reset` are `POST` JSON endpoints
+(`{"email","pass"}` or `{"email"}` / `{"code","pass"}`); the raw password is
+sent only in the HTTPS request body and hashed server-side with scrypt (legacy
+unsalted SHA-256 hashes are verified once and upgraded on successful login).
+These endpoints are rate-limited per IP. `/login`, `/register` and
+`/checklogin` include the account `role` (`user` or `admin`), and
+`/getmemberlevel` includes role, premium level, `premium`/`capacityBypass`
+capacity entitlements and `last_username` for the real-time server and load
+balancer. Feed post/comment bodies are sent as the request body for
+create/edit operations; the server enforces the length limits in
+`playerserver.js`. The player `/status?pass=<status password>` endpoint is
+rate-limited and returns only online counts, never session keys or emails.
 
 ### Artwork posts and moderation
 
@@ -667,7 +675,7 @@ posts and respect the search/moderation flags.
 
 `GET /reportpost?uKey=...&postid=...&reason=...` requires a logged-in account
 and records one report per user/post in `imagepost_reports` (reason is capped
-at 255 characters); reporting also sets `imageposts.search_indexable = 0`
+at 255 characters); once a post has received three reports, reporting also sets `imageposts.search_indexable = 0`
 pending review. Duplicate reports, own posts and missing posts return
 `{"error":"..."}`. Admins use `GET /adminlistreports?uKey=...` to fetch open
 reports grouped by post; each post also includes `resolvedReports` (previously
