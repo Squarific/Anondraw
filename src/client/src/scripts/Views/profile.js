@@ -651,18 +651,28 @@ Anondraw.prototype.createProfileFriends = function createProfileFriends (data, c
 				removeButton.textContent = "Remove";
 				removeButton.addEventListener("click", function () {
 					if (removeButton.disabled) return;
-					removeButton.disabled = true;
-					setStatus("", false);
-					self.account.removeFriend(friend.id, function (err, response) {
-						removeButton.disabled = false;
-						if (err || !response || response.error) {
-							setStatus(err || (response && response.error) || "Could not remove friend.", true);
-							return;
-						}
-						updateOwnFriendCount(-1);
-						setStatus("Friend removed.", false);
-						load();
-					});
+					var friendName = friend.last_username || ("User " + friend.id);
+					var message = "Remove " + friendName + " from your friends?";
+					function removeFriend () {
+						if (removeButton.disabled) return;
+						removeButton.disabled = true;
+						setStatus("", false);
+						self.account.removeFriend(friend.id, function (err, response) {
+							removeButton.disabled = false;
+							if (err || !response || response.error) {
+								setStatus(err || (response && response.error) || "Could not remove friend.", true);
+								return;
+							}
+							updateOwnFriendCount(-1);
+							setStatus("Friend removed.", false);
+							load();
+						});
+					}
+					if (typeof self.confirmAction === "function") {
+						self.confirmAction(message, "Remove", removeFriend);
+					} else if (typeof window.confirm !== "function" || window.confirm(message)) {
+						removeFriend();
+					}
 				});
 			})(friends[k]);
 		}
@@ -703,6 +713,7 @@ Anondraw.prototype.createProfileFriendAction = function createProfileFriendActio
 	status.className = "friendstatus";
 	status.setAttribute("role", "status");
 	status.setAttribute("aria-live", "polite");
+	status.setAttribute("aria-atomic", "true");
 
 	function setStatus (message, isError) {
 		status.className = "friendstatus" + (isError ? " error" : "");
@@ -733,6 +744,7 @@ Anondraw.prototype.createProfileFriendAction = function createProfileFriendActio
 		button.classList.toggle("friendbutton-busy", busy);
 		button.disabled = busy;
 		declineButton.disabled = busy;
+		button.setAttribute("aria-busy", busy ? "true" : "false");
 	}
 
 	function callAction (method, callback) {
@@ -759,16 +771,26 @@ Anondraw.prototype.createProfileFriendAction = function createProfileFriendActio
 		setStatus("Request sent.", false);
 	}
 
+	function removeFriend () {
+		callAction.call(this, "removeFriend", function () {
+			data.isFriend = false;
+			data.friendRequestIncoming = false;
+			data.friendRequestOutgoing = false;
+			updateFriendCount(-1);
+			updateActions();
+			setStatus("Friend removed.", false);
+		});
+	}
+
 	button.addEventListener("click", function () {
 		if (data.isFriend) {
-			callAction.call(this, "removeFriend", function () {
-				data.isFriend = false;
-				data.friendRequestIncoming = false;
-				data.friendRequestOutgoing = false;
-				updateFriendCount(-1);
-				updateActions();
-				setStatus("Friend removed.", false);
-			});
+			var displayName = data.last_username || ("User " + data.id);
+			var message = "Remove " + displayName + " from your friends?";
+			if (typeof this.confirmAction === "function") {
+				this.confirmAction(message, "Remove", removeFriend.bind(this));
+			} else if (typeof window.confirm !== "function" || window.confirm(message)) {
+				removeFriend.call(this);
+			}
 		} else if (data.friendRequestIncoming) {
 			callAction.call(this, "acceptFriendRequest", function () {
 				data.isFriend = true;

@@ -34,9 +34,10 @@ checks:
 - `plugin-images.test.js`: mod/modpack image validation for PNG/JPEG/GIF and
   public image URL construction.
 - `ui-polish.test.js`: top-bar auth state, search URL/avatar behavior, contest
-  and voting states, friendly messages/profile errors, dialog focus/escape,
-  chat/private-message accessibility controls, player-list action buttons,
-  plugin card fallbacks and in-app destructive confirmations.
+  and voting states, all-entries/feed/profile states and keyboard controls,
+  friendly messages/profile errors, dialog focus/escape, chat/private-message
+  accessibility controls, player-list/layer buttons, plugin card fallbacks and
+  in-app destructive confirmations.
 - `network.test.js`: protected-region fast paths, cached spawn SAT checks and
   room drawing-activity session tracking.
 - `background.test.js`: chunked/backpressured streaming JSON serialization.

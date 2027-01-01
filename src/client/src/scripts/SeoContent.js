@@ -207,8 +207,8 @@ var SeoContent = {
 	}],
 
 	FAQ_QUESTIONS: [{
-		question: "What is AnonDraw?",
-		answer: "AnonDraw is a website where you can draw or doodle together with friends or strangers. Join a room and start drawing and collaborating with the group. The interactive canvas works on iPad and other Android tablets, and you can also doodle on phones."
+		question: "What is anondraw?",
+		answer: "It's a website where you can draw or doodle in group with friends or strangers. Join one of the rooms and start drawing and collaborating with the group. The interactive drawing works on the iPad and other android tablets. You can also doodle on phones."
 	}, {
 		question: "Do I need an account to draw online?",
 		answer: "No. You can open the collaboration canvas and start drawing as a guest. Creating a free account lets you choose a permanent username, build a profile, collect reputation, add friends and keep a portfolio of your drawings."
@@ -217,13 +217,13 @@ var SeoContent = {
 		answer: "Yes. AnonDraw runs in modern desktop and mobile browsers. The canvas works with touchscreens, styluses and mice, so you can doodle on a phone, draw on an iPad or Android tablet, or use a drawing tablet on a computer."
 	}, {
 		question: "What are the rules, content warning and license?",
-		answer: "Public rooms are shared with everyone and may contain NSFW (18+) content. If you do not feel comfortable with that, avoid public rooms.\nLicense: You give us the non-exclusive, transferable right to display and modify all content you create using this website. You also give everyone the Creative Commons share alike license for non-commercial use.\nWe like to create, not destroy. Griefing will result in a ban of up to 10 years."
+		answer: "Public rooms are shared with everyone and may contain NSFW (18+) content. If you do not feel comfortable with that, avoid public rooms.\nLicense: You give us the non-exclusive, transferable right to display and modify all content you create using this website. You also give everyone the Creative Commons share alike license for non commercial use.\nWe like to create, not destroy. Griefing will result in a ban of up to 10 years."
 	}, {
 		question: "How do I chat?",
-		answer: "The chat is on the right side of the canvas. On mobile, tap the chat button to open it."
+		answer: "There is a chat to the right or if you are on mobile you can click on the chat button."
 	}, {
 		question: "Can I make animations?",
-		answer: 'Yes, you can. For more information on how animations work, watch <a href="https://www.youtube.com/watch?v=wZ47oOPqNAQ" target="_blank" rel="noopener noreferrer">this video</a>.'
+		answer: 'Yes you can, for more info on how making these animations work, you can watch <a href="https://www.youtube.com/watch?v=wZ47oOPqNAQ" target="_blank" rel="noopener noreferrer">this video</a>'
 	}, {
 		question: "How big is the canvas?",
 		answer: "The interactive canvas has an infinite size. You could move as far away from the center as you'd like."
@@ -246,8 +246,8 @@ var SeoContent = {
 		question: "What are those points behind some peoples names?",
 		answer: "If you play the gamemode you can earn points by guessing what other people are drawing."
 	}, {
-		question: "Are 3rd-party programs allowed?",
-		answer: 'They are, as long as they are reasonable. So be cool about it. An example of a drawing bot is <a href="http://anonbots.bitballoon.com/" target="_blank" rel="noopener noreferrer">anonbots.bitballoon.com</a>.'
+		question: "Are 3d party programs allowed?",
+		answer: 'They are as long as they are reasonable. So be cool about it. An example of drawing bots: <a href="http://anonbots.bitballoon.com/" target="_blank" rel="noopener noreferrer">http://anonbots.bitballoon.com</a>'
 	}, {
 		question: "What benefits does reputation give you?",
 		answer: "__REPUTATION_BENEFITS__"
@@ -261,8 +261,8 @@ var SeoContent = {
 		question: "I want to draw in group but I don't want people to destroy my drawing/doodle.",
 		answer: "Move away from the center where there are less people then get some reputation from your drawings and use the member rooms."
 	}, {
-		question: "So this is basically a multiplayer MS Paint app?",
-		answer: "You could call it that, yes. It's a draw pad where you can draw online with other people."
+		question: "So this is basicly a ms paint multiplayer app?",
+		answer: "You could call it that yea, it's a draw pad where you can draw something online."
 	}, {
 		question: "How long will my sketches be saved?",
 		answer: "Your sketches should remain forever. All drawings are saved on the pads every 6 hours, after this period they should be permanent."
@@ -279,8 +279,8 @@ var SeoContent = {
 		question: "What can I draw with the online paint pad?",
 		answer: "AnonDraw includes brushes, lines, shapes, text, fills, gradients, color pickers and layers. You can create quick doodles, detailed illustrations, animations and collaborative group artwork on an infinite canvas."
 	}, {
-		question: "I'd like to donate. Is that possible?",
-		answer: "Yes! The best way is to buy Premium, because you get something in return. If you would like to donate without Premium for some reason, you can also use <a href=\"http://www.paypal.me/anondraw\" target=\"_blank\" rel=\"noopener noreferrer\">paypal.me/anondraw</a>."
+		question: "I'd like to donate, is that possible?",
+		answer: "Yea it is, the best way would be to buy premium, that way you get something in return. If you feel like just throwing money in but don't want premium for some reaosn, you can also always use <a href=\"http://www.paypal.me/anondraw\" target=\"_blank\" rel=\"noopener noreferrer\">http://www.paypal.me/anondraw</a>"
 	}],
 
 	normalizePath: function (path) {

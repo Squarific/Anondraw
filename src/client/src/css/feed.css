@@ -89,6 +89,13 @@
 	gap: 0.6em;
 }
 
+.feed-char-count {
+	margin-left: auto;
+	font-size: 0.8em;
+	color: #becad6;
+	white-space: nowrap;
+}
+
 .feed-composer-button,
 .feed-load-more {
 	border: none;

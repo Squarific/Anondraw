@@ -102,41 +102,64 @@ Anondraw.prototype.createFeedPage = function createFeedPage (options) {
 		composerButton.className = "button feed-composer-button";
 		composerButton.appendChild(document.createTextNode("Post"));
 
+		var composerCount = composerActions.appendChild(document.createElement("span"));
+		composerCount.className = "feed-char-count";
+
 		var composerStatus = composerActions.appendChild(document.createElement("span"));
 		composerStatus.className = "feed-status";
 		composerStatus.setAttribute("role", "status");
 		composerStatus.setAttribute("aria-live", "polite");
 
+		var composerBusy = false;
 		function setComposerStatus (message, isError) {
 			composerStatus.textContent = message || "";
 			composerStatus.className = "feed-status" + (isError ? " error" : "");
 		}
 
-		composerButton.addEventListener("click", function () {
+		function updateComposerState () {
+			composerCount.textContent = composerTextarea.value.length + " / 4096";
+			composerButton.disabled = composerBusy || !composerTextarea.value.trim();
+		}
+
+		function submitComposer () {
+			if (composerBusy) return;
 			var text = composerTextarea.value.trim();
 			if (!text) {
 				setComposerStatus("Write something first.", true);
 				return;
 			}
 
-			composerButton.disabled = true;
+			composerBusy = true;
+			updateComposerState();
 			composerTextarea.disabled = true;
 			setComposerStatus("Posting...", false);
 
 			self.account.createPost(text, function (err, data) {
-				composerButton.disabled = false;
+				composerBusy = false;
 				composerTextarea.disabled = false;
 
 				if (err || !data || data.error) {
+					updateComposerState();
 					setComposerStatus(err || (data && data.error) || "Could not create post.", true);
 					return;
 				}
 
 				composerTextarea.value = "";
+				updateComposerState();
 				setComposerStatus("Posted!", false);
 				feedList.reload();
 			});
+		}
+
+		composerTextarea.addEventListener("input", updateComposerState);
+		composerTextarea.addEventListener("keydown", function (event) {
+			if ((event.ctrlKey || event.metaKey) && (event.keyCode === 13 || event.key === "Enter")) {
+				event.preventDefault();
+				submitComposer();
+			}
 		});
+		composerButton.addEventListener("click", submitComposer);
+		updateComposerState();
 	}
 
 	var listHost = content.appendChild(document.createElement("div"));
@@ -410,19 +433,20 @@ Anondraw.prototype.createFeedPostDom = function createFeedPostDom (post, onDelet
 			editTextarea.focus();
 		});
 
-		cancelEditButton.addEventListener("click", function () {
+		function closePostEdit () {
 			editForm.style.display = "none";
 			setPostStatus("", false);
-		});
+			if (editButton.focus) editButton.focus();
+		}
 
-		saveEditButton.addEventListener("click", function () {
+		function savePostEdit () {
 			var newStory = editTextarea.value.trim();
 			if (!newStory && !post.image) {
 				setPostStatus("Post text cannot be empty.", true);
 				return;
 			}
 			if (newStory === (post.story || "")) {
-				editForm.style.display = "none";
+				closePostEdit();
 				return;
 			}
 
@@ -440,7 +464,20 @@ Anondraw.prototype.createFeedPostDom = function createFeedPostDom (post, onDelet
 				updatePostText(newStory);
 				editForm.style.display = "none";
 				setPostStatus("Post updated.", false);
+				if (editButton.focus) editButton.focus();
 			});
+		}
+
+		cancelEditButton.addEventListener("click", closePostEdit);
+		saveEditButton.addEventListener("click", savePostEdit);
+		editTextarea.addEventListener("keydown", function (event) {
+			if (event.keyCode === 27 || event.key === "Escape") {
+				event.preventDefault();
+				closePostEdit();
+			} else if ((event.ctrlKey || event.metaKey) && (event.keyCode === 13 || event.key === "Enter")) {
+				event.preventDefault();
+				savePostEdit();
+			}
 		});
 
 		deleteButton.addEventListener("click", function () {
@@ -564,23 +601,33 @@ Anondraw.prototype.createFeedPostDom = function createFeedPostDom (post, onDelet
 		addCommentButton.type = "button";
 		addCommentButton.className = "feed-action";
 		addCommentButton.appendChild(document.createTextNode("Comment"));
+		addCommentButton.disabled = true;
+		var commentBusy = false;
 
-		addCommentButton.addEventListener("click", function () {
+		function updateCommentState () {
+			addCommentButton.disabled = commentBusy || !commentTextarea.value.trim();
+		}
+
+		function submitComment () {
+			if (commentBusy) return;
 			var text = commentTextarea.value.trim();
 			if (!text) {
 				setCommentsStatus("Write a comment first.", true);
 				return;
 			}
 
-			addCommentButton.disabled = true;
+			commentBusy = true;
+			updateCommentState();
 			self.account.addComment(post.id, text, function (err, data) {
-				addCommentButton.disabled = false;
+				commentBusy = false;
 				if (err || !data || data.error) {
+					updateCommentState();
 					setCommentsStatus(err || (data && data.error) || "Could not add comment.", true);
 					return;
 				}
 
 				commentTextarea.value = "";
+				updateCommentState();
 				post.commentCount = (post.commentCount || 0) + 1;
 				updateCommentsButton();
 				if (data.comment) {
@@ -591,7 +638,17 @@ Anondraw.prototype.createFeedPostDom = function createFeedPostDom (post, onDelet
 				commentsLoaded = true;
 				setCommentsStatus("", false);
 			});
+		}
+
+		commentTextarea.addEventListener("input", updateCommentState);
+		commentTextarea.addEventListener("keydown", function (event) {
+			if ((event.ctrlKey || event.metaKey) && (event.keyCode === 13 || event.key === "Enter")) {
+				event.preventDefault();
+				submitComment();
+			}
 		});
+		addCommentButton.addEventListener("click", submitComment);
+		updateCommentState();
 	} else {
 		var loginNote = commentsPanel.appendChild(document.createElement("div"));
 		loginNote.className = "feed-login-note";
@@ -683,19 +740,20 @@ Anondraw.prototype.createFeedCommentDom = function createFeedCommentDom (comment
 			editTextarea.focus();
 		});
 
-		cancelEditButton.addEventListener("click", function () {
+		function closeCommentEdit () {
 			editForm.style.display = "none";
 			setCommentStatus("", false);
-		});
+			if (editButton.focus) editButton.focus();
+		}
 
-		saveEditButton.addEventListener("click", function () {
+		function saveCommentEdit () {
 			var newStory = editTextarea.value.trim();
 			if (!newStory) {
 				setCommentStatus("Comment cannot be empty.", true);
 				return;
 			}
 			if (newStory === comment.story) {
-				editForm.style.display = "none";
+				closeCommentEdit();
 				return;
 			}
 
@@ -714,7 +772,20 @@ Anondraw.prototype.createFeedCommentDom = function createFeedCommentDom (comment
 				self.appendFeedText(textNode, newStory);
 				editForm.style.display = "none";
 				setCommentStatus("Comment updated.", false);
+				if (editButton.focus) editButton.focus();
 			});
+		}
+
+		cancelEditButton.addEventListener("click", closeCommentEdit);
+		saveEditButton.addEventListener("click", saveCommentEdit);
+		editTextarea.addEventListener("keydown", function (event) {
+			if (event.keyCode === 27 || event.key === "Escape") {
+				event.preventDefault();
+				closeCommentEdit();
+			} else if ((event.ctrlKey || event.metaKey) && (event.keyCode === 13 || event.key === "Enter")) {
+				event.preventDefault();
+				saveCommentEdit();
+			}
 		});
 
 		deleteButton.addEventListener("click", function () {

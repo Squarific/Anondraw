@@ -3990,3 +3990,33 @@ button.drawtogether-player-button {
   color:#536679;
   text-align:center;
 }
+
+/* Accessible button resets for collab controls */
+button.drawtogether-button {
+  border: 0;
+  border-bottom: 0.2em solid var(--ui-ink);
+  font: inherit;
+}
+button.coords-button {
+  border: 0;
+  border-bottom: 0.2em solid var(--ui-ink);
+  font: inherit;
+}
+button.layer-add-button,
+button.layer-visibility-button {
+  font: inherit;
+}
+.layers-container .layer-visibility-button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.chat-inline-link-button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

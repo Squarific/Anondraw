@@ -13,7 +13,11 @@ function RoomTileCanvas (favList, settings) {
 	this.container.classList.add("roomTileCanvas");
 	this.errorDiv = this.container.appendChild(document.createElement("div"));
 	this.errorDiv.className = "status no-error";
-	this.errorDiv.appendChild(document.createTextNode("Loading..."));
+	this.errorDiv.setAttribute("role", "status");
+	this.errorDiv.setAttribute("aria-live", "polite");
+	var loadingText = this.errorDiv.appendChild(document.createElement("span"));
+	loadingText.className = "loading-state";
+	loadingText.textContent = "Loading tile map...";
 	
 	this.settings = this.utils.merge(this.utils.copy(settings), this.defaultSettings);
 	
@@ -259,7 +263,10 @@ RoomTileCanvas.prototype.displayError = function displayError (err) {
 	while (this.errorDiv.firstChild)
 		this.errorDiv.removeChild(this.errorDiv.firstChild);
 	
-	this.errorDiv.appendChild(document.createTextNode(err));
+	var message = this.errorDiv.appendChild(document.createElement("span"));
+	var isError = /could not|error|invalid|status code/i.test(String(err || ""));
+	message.className = isError ? "status-message error" : "status-message";
+	message.textContent = err;
 };
 
 RoomTileCanvas.prototype.requestData = function requestData (server, room) {

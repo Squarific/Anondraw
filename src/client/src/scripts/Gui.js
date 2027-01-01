@@ -209,6 +209,7 @@ Gui.prototype.createWindow = function createWindow (settings) {
 	windowContainer.className = "gui-window";
 	windowContainer.setAttribute("role", "dialog");
 	windowContainer.setAttribute("aria-label", settings.title || "window");
+	windowContainer.setAttribute("tabindex", "-1");
 	if (settings.isModal) windowContainer.setAttribute("aria-modal", "true");
 	windowStack.push(windowContainer);
 	var closed = false;
@@ -295,6 +296,14 @@ Gui.prototype.createWindow = function createWindow (settings) {
 	}
 
 	this.makeDraggable(windowContainer, titleContainer);
+
+	if (typeof windowContainer.focus === "function") {
+		try {
+			windowContainer.focus({ preventScroll: true });
+		} catch (e) {
+			try { windowContainer.focus(); } catch (focusErr) {}
+		}
+	}
 
 	return windowContainer;
 };

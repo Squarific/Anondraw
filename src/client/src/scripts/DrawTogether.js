@@ -386,6 +386,14 @@ DrawTogether.prototype.createDialogCloseButton = function createDialogCloseButto
 	return button;
 };
 
+DrawTogether.prototype.createDialogActionButton = function createDialogActionButton (text, className) {
+	var button = document.createElement("button");
+	button.type = "button";
+	button.className = className;
+	button.appendChild(document.createTextNode(text));
+	return button;
+};
+
 DrawTogether.prototype.addQuickSettingsCloseButton = function addQuickSettingsCloseButton (qs, label, closeAction) {
 	if (!qs || !qs._titleBar) return null;
 	var existing = qs._titleBar.querySelector(".dialog-close-button");
@@ -1614,10 +1622,11 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 			self.openModeratorWelcomeWindow();
 		}
 
-		var moderatorGuidelines = document.createElement("div");
+		var moderatorGuidelines = document.createElement("button");
+		moderatorGuidelines.type = "button";
+		moderatorGuidelines.className = "chat-inline-link-button";
 		moderatorGuidelines.appendChild(document.createTextNode("Click here for the rules."));
 		moderatorGuidelines.addEventListener("click", self.openModeratorWelcomeWindow.bind(self));
-		moderatorGuidelines.style.cursor = "pointer";
 		self.chat.addElementAsMessage(moderatorGuidelines);
 	});
 
@@ -4201,18 +4210,25 @@ DrawTogether.prototype.addLayer = function addLayer (position) {
 
 DrawTogether.prototype.buildLayerRow = function buildLayerRow (state, id) {
 	var self = this;
+	var isActive = id === this.paint.activeLayerId;
 	var row = document.createElement("div");
-	row.className = "layer-row" + (id === this.paint.activeLayerId ? " active" : "");
+	row.className = "layer-row" + (isActive ? " active" : "");
 	row.setAttribute("data-layer", id);
+	row.setAttribute("tabindex", "0");
+	row.setAttribute("role", "button");
+	row.setAttribute("aria-label", "Select layer " + state.name);
+	row.setAttribute("aria-pressed", isActive ? "true" : "false");
 
 	var visible = this.paint.isLayerVisible(id);
 
-	var vis = row.appendChild(document.createElement("span"));
+	var vis = row.appendChild(document.createElement("button"));
+	vis.type = "button";
 	vis.className = "layer-visibility-button";
 	vis.title = visible ? "Hide this layer (only for you)" : "Show this layer";
+	vis.setAttribute("aria-label", (visible ? "Hide " : "Show ") + state.name + " layer");
 	var visImg = vis.appendChild(document.createElement("img"));
 	visImg.src = visible ? "images/icons/visible.png" : "images/icons/hidden.png";
-	visImg.alt = visible ? "Visible" : "Hidden";
+	visImg.alt = "";
 	vis.addEventListener("click", function (event) {
 		event.stopPropagation();
 		self.paint.setLayerVisible(id, !self.paint.isLayerVisible(id));
@@ -4223,7 +4239,7 @@ DrawTogether.prototype.buildLayerRow = function buildLayerRow (state, id) {
 	name.className = "layer-name";
 	name.appendChild(document.createTextNode(state.name));
 
-	if (id === this.paint.activeLayerId) {
+	if (isActive) {
 		var badge = row.appendChild(document.createElement("span"));
 		badge.className = "layer-active-badge";
 		badge.appendChild(document.createTextNode("drawing"));
@@ -4231,6 +4247,13 @@ DrawTogether.prototype.buildLayerRow = function buildLayerRow (state, id) {
 
 	row.addEventListener("click", function () {
 		self.setActiveLayer(id);
+	});
+	row.addEventListener("keydown", function (event) {
+		if (event.target !== row) return;
+		if (event.keyCode === 13 || event.keyCode === 32 || event.key === "Enter" || event.key === " ") {
+			event.preventDefault();
+			self.setActiveLayer(id);
+		}
 	});
 
 	return row;
@@ -4264,7 +4287,8 @@ DrawTogether.prototype.updateLayersWindow = function updateLayersWindow () {
 		var buttons = this.layersContainer.appendChild(document.createElement("div"));
 		buttons.className = "layer-add-buttons";
 
-		var addTop = buttons.appendChild(document.createElement("div"));
+		var addTop = buttons.appendChild(document.createElement("button"));
+		addTop.type = "button";
 		addTop.className = "layer-add-button";
 		addTop.title = "Add a new layer on top of the stack";
 		addTop.appendChild(document.createTextNode("Add on top"));
@@ -4273,7 +4297,8 @@ DrawTogether.prototype.updateLayersWindow = function updateLayersWindow () {
 			this.addLayer("top");
 		}.bind(this));
 
-		var addBottom = buttons.appendChild(document.createElement("div"));
+		var addBottom = buttons.appendChild(document.createElement("button"));
+		addBottom.type = "button";
 		addBottom.className = "layer-add-button";
 		addBottom.title = "Add a new layer at the bottom of the stack";
 		addBottom.appendChild(document.createTextNode("Add on bottom"));
@@ -6225,10 +6250,8 @@ DrawTogether.prototype.updateFavoriteDom = function updateFavoriteDom() {
 	while (this.favoritesContainer.firstChild)
 		this.favoritesContainer.removeChild(this.favoritesContainer.firstChild)
 
-	var addNewFavoriteElementButton = this.favoritesContainer.appendChild(document.createElement("div"));
-	addNewFavoriteElementButton.className = "coords-button fav-add-new-fav";
-	addNewFavoriteElementButton.textContent = "Add location";
-	addNewFavoriteElementButton.title = "Add new Favorite."
+	var addNewFavoriteElementButton = this.favoritesContainer.appendChild(this.createDialogActionButton("Add location", "coords-button fav-add-new-fav"));
+	addNewFavoriteElementButton.title = "Add new Favorite"
 	addNewFavoriteElementButton.addEventListener("click", function (e) {
 		var screenSize = [this.paint.public.canvas.width / this.paint.public.zoom,
 		this.paint.public.canvas.height / this.paint.public.zoom];
@@ -6428,9 +6451,7 @@ DrawTogether.prototype.renderPublicList = function renderPublicList() {
 			var favoriteRow = container.appendChild(document.createElement("div"));
 			favoriteRow.className = "public-list-entry public-favorite-entry";
 
-			var favoriteButton = favoriteRow.appendChild(document.createElement("div"));
-			favoriteButton.className = "coords-button public-list-position";
-			favoriteButton.textContent = favorite.name || (favorite.x + ", " + favorite.y);
+			var favoriteButton = favoriteRow.appendChild(this.createDialogActionButton(favorite.name || (favorite.x + ", " + favorite.y), "coords-button public-list-position"));
 			favoriteButton.title = favorite.x + ", " + favorite.y;
 			favoriteButton.addEventListener("click", function (favorite) {
 				this.handleGotoAndCenter(favorite.x, favorite.y);
@@ -8286,60 +8307,44 @@ DrawTogether.prototype.createAccountWindow = function createAccountWindow() {
 				if (event.keyCode == 13) this.formLogin();
 			}.bind(this));
 
-			var loginButton = formContainer.appendChild(document.createElement("div"));
-			loginButton.appendChild(document.createTextNode("Login"));
-			loginButton.className = "drawtogether-button drawtogether-login-button";
+			var loginButton = formContainer.appendChild(this.createDialogActionButton("Login", "drawtogether-button drawtogether-login-button"));
 			loginButton.addEventListener("click", this.formLogin.bind(this));
 
-			var registerButton = formContainer.appendChild(document.createElement("div"));
-			registerButton.appendChild(document.createTextNode("Register"));
-			registerButton.className = "drawtogether-button drawtogether-register-button";
+			var registerButton = formContainer.appendChild(this.createDialogActionButton("Register", "drawtogether-button drawtogether-register-button"));
 			registerButton.addEventListener("click", this.formRegister.bind(this));
 		} else {
-			var resetButton = formContainer.appendChild(document.createElement("div"));
-			resetButton.appendChild(document.createTextNode("Reset protected regions"));
-			resetButton.className = "drawtogether-button";
+			var resetButton = formContainer.appendChild(this.createDialogActionButton("Reset protected regions", "drawtogether-button"));
 			resetButton.addEventListener("click", function () {
 				this.resetProtectedRegions();
 			}.bind(this));
 
-			var referralButton = formContainer.appendChild(document.createElement("div"));
-			referralButton.appendChild(document.createTextNode("Referral"));
-			referralButton.className = "drawtogether-button";
+			var referralButton = formContainer.appendChild(this.createDialogActionButton("Referral", "drawtogether-button"));
 			referralButton.addEventListener("click", function () {
 				this.closeAccountWindow();
 				this.openReferralWindow();
 			}.bind(this));
 
-			var premiumButton = formContainer.appendChild(document.createElement("div"));
-			premiumButton.appendChild(document.createTextNode("Premium"));
-			premiumButton.className = "drawtogether-button";
+			var premiumButton = formContainer.appendChild(this.createDialogActionButton("Premium", "drawtogether-button"));
 			premiumButton.addEventListener("click", function () {
 				this.closeAccountWindow();
 				this.openPremiumBuyWindow();
 			}.bind(this));
 
-			var customEmoteButton = formContainer.appendChild(document.createElement("div"));
-			customEmoteButton.appendChild(document.createTextNode("Custom emote"));
-			customEmoteButton.className = "drawtogether-button";
+			var customEmoteButton = formContainer.appendChild(this.createDialogActionButton("Custom emote", "drawtogether-button"));
 			customEmoteButton.addEventListener("click", function () {
 				this.closeAccountWindow();
 				this.openCustomEmoteWindow();
 			}.bind(this));
 
 			if (this.account.isAdmin()) {
-				var reviewEmotesButton = formContainer.appendChild(document.createElement("div"));
-				reviewEmotesButton.appendChild(document.createTextNode("Review custom emotes"));
-				reviewEmotesButton.className = "drawtogether-button";
+				var reviewEmotesButton = formContainer.appendChild(this.createDialogActionButton("Review custom emotes", "drawtogether-button"));
 				reviewEmotesButton.addEventListener("click", function () {
 					this.closeAccountWindow();
 					this.openEmoteAdminWindow();
 				}.bind(this));
 			}
 
-			var logoutButton = formContainer.appendChild(document.createElement("div"));
-			logoutButton.appendChild(document.createTextNode("Logout"));
-			logoutButton.className = "drawtogether-button drawtogether-logout-button";
+			var logoutButton = formContainer.appendChild(this.createDialogActionButton("Logout", "drawtogether-button drawtogether-logout-button"));
 			logoutButton.addEventListener("click", function () {
 				this.account.logout(function (err) {
 					if (err) {

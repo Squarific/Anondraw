@@ -321,7 +321,7 @@ test("vote page uses real buttons, handles errors, and shows empty/completion st
 	assert.ok(findByClass(errorPage, "error-state"));
 });
 
-test("FAQ copy is cleaned up and external links are safe", function () {
+test("FAQ preserves intentional keyword copy and external links are safe", function () {
 	const loaded = loadScripts(["SeoContent.js", "Views/faq.js"], {
 		Anondraw: function Anondraw() {},
 		DrawTogether: { getReputationBenefitsText: function () { return "Reputation benefits."; } }
@@ -329,11 +329,13 @@ test("FAQ copy is cleaned up and external links are safe", function () {
 	const anondraw = Object.create(loaded.sandbox.Anondraw.prototype);
 	anondraw.createTopBar = function () { return loaded.document.createElement("div"); };
 	const page = anondraw.createFaqPage();
-	assert.equal(textIncludes(page, "AnonDraw"), true);
-	assert.equal(textIncludes(page, "3rd-party"), true);
-	assert.equal(textIncludes(page, "basically"), true);
-	assert.equal(textIncludes(page, "reaosn"), false);
-	assert.equal(textIncludes(page, "3d party"), false);
+	assert.equal(textIncludes(page, "anondraw"), true);
+	assert.equal(textIncludes(page, "drawsomething"), true);
+	assert.equal(textIncludes(page, "pictionairy"), true);
+	assert.equal(textIncludes(page, "peoples"), true);
+	assert.equal(textIncludes(page, "3d party"), true);
+	assert.equal(textIncludes(page, "basicly"), true);
+	assert.equal(textIncludes(page, "reaosn"), true);
 	const links = page.querySelectorAll("a");
 	assert.ok(links.length >= 2);
 	for (const link of links) {
@@ -435,16 +437,18 @@ test("Gui windows restore focus and only the top window closes on Escape", funct
 	assert.equal(loaded.document.activeElement, previousFocus);
 	const gui = new loaded.sandbox.Gui(container);
 	const first = gui.createWindow({ title: "First" });
+	assert.equal(loaded.document.activeElement, first, "opening a dialog should move focus into it");
 	const second = gui.createWindow({ title: "Second" });
 	assert.equal(first.getAttribute("role"), "dialog");
 	assert.equal(first.getAttribute("aria-label"), "First");
 	assert.equal(second.getAttribute("role"), "dialog");
+	assert.equal(loaded.document.activeElement, second);
 
 	const escape = fakeDom.createEvent({ keyCode: 27, key: "Escape" });
 	loaded.document.dispatchDocumentEvent("keydown", escape);
 	assert.equal(second.parentNode, null);
 	assert.equal(first.parentNode, container);
-	assert.equal(loaded.document.activeElement, previousFocus);
+	assert.equal(loaded.document.activeElement, first);
 
 	const escapeAgain = fakeDom.createEvent({ keyCode: 27, key: "Escape" });
 	loaded.document.dispatchDocumentEvent("keydown", escapeAgain);
@@ -626,4 +630,191 @@ test("feed destructive confirmations use the in-app prompt when available", func
 	assert.equal(prompts.length, 1);
 	assert.equal(Array.from(prompts[0].options).join(","), "Delete,Cancel");
 	assert.equal(calls, 1);
+});
+
+test("all-entries page has friendly loading/error/empty states and safe entry images", function () {
+	const loaded = loadScripts(["Views/allentries.js"], { Anondraw: createAnondrawStub() });
+	const anondraw = Object.create(loaded.sandbox.Anondraw.prototype);
+	anondraw.view = loaded.sandbox.Anondraw.prototype.view;
+	anondraw.createTopBar = function () { return loaded.document.createElement("div"); };
+	anondraw.getUserImageUrl = function (image) { return "https://images.test/" + image; };
+	let attempts = 0;
+	anondraw.account = {
+		getAllEntries: function (params, callback) {
+			attempts++;
+			if (attempts === 1) {
+				callback("Could not load entries.");
+				return;
+			}
+			callback(null, {
+				entries: [{
+					image: "entry.png",
+					name: "Robots",
+					rank: 1,
+					members: [
+						{ name: "Alice", social: "https://example.test/alice" },
+						{ name: "Bob" }
+					]
+				}]
+			});
+		}
+	};
+	const page = anondraw.createAllEntriesPage({ month: 1, year: 2026 });
+	assert.equal(attempts, 1);
+	const error = findByClass(page, "error-state");
+	assert.ok(error);
+	assert.equal(textIncludes(error, "Could not load entries."), true);
+	error.querySelector("button").dispatchEvent("click", makeClickEvent());
+	assert.equal(attempts, 2);
+	assert.equal(textIncludes(page, "January 2026"), true);
+	const image = page.querySelector("img");
+	assert.equal(image.alt, "Contest entry: Robots");
+	assert.equal(image.loading, "lazy");
+	const links = page.querySelectorAll("a");
+	assert.ok(links.length >= 2);
+	assert.equal(links[0].rel || links[0].getAttribute("rel"), "noopener noreferrer");
+	assert.equal(links[1].rel || links[1].getAttribute("rel"), "noopener noreferrer");
+
+	const emptyHost = loaded.document.createElement("div");
+	anondraw.view.allentries.createContestEntries.call(anondraw, emptyHost, { month: 2, year: 2026 }, null, { entries: [] }, null);
+	assert.equal(textIncludes(emptyHost, "No contest entries were submitted for February 2026."), true);
+	assert.ok(findByClass(emptyHost, "empty-state"));
+});
+
+test("feed composer and comment controls support keyboard submit and empty-state disabling", function () {
+	const loaded = loadScripts(["Views/publicfeed.js"], { Anondraw: createAnondrawStub() });
+	const anondraw = Object.create(loaded.sandbox.Anondraw.prototype);
+	anondraw.createTopBar = function () { return loaded.document.createElement("div"); };
+	anondraw.router = { updatePageLinks: function () {} };
+	const created = [];
+	let feedLoads = 0;
+	anondraw.account = {
+		uKey: "session",
+		getFeed: function (options, callback) {
+			feedLoads++;
+			callback(null, { posts: [], hasMore: false });
+		},
+		createPost: function (text, callback) {
+			created.push(text);
+			callback(null, {});
+		}
+	};
+	const page = anondraw.createFeedPage({ title: "Feed", initialScope: "public" });
+	const composer = findByClass(page, "feed-composer");
+	const textarea = composer.querySelector("textarea");
+	const postButton = findByClass(composer, "feed-composer-button");
+	assert.equal(postButton.disabled, true);
+	textarea.value = "Hello world";
+	textarea.dispatchEvent("input", fakeDom.createEvent());
+	assert.equal(postButton.disabled, false);
+	assert.equal(findByClass(composer, "feed-char-count").textContent, "11 / 4096");
+	const ctrlEnter = fakeDom.createEvent({ ctrlKey: true, keyCode: 13, key: "Enter" });
+	textarea.dispatchEvent("keydown", ctrlEnter);
+	assert.equal(ctrlEnter.defaultPrevented, true);
+	assert.deepEqual(Array.from(created), ["Hello world"]);
+	assert.equal(textarea.value, "");
+	assert.equal(postButton.disabled, true);
+	assert.ok(feedLoads >= 2);
+
+	const added = [];
+	anondraw.account.getPostComments = function (postid, offset, limit, callback) {
+		callback(null, { comments: [], hasMore: false });
+	};
+	anondraw.account.addComment = function (postid, text, callback) {
+		added.push({ postid: postid, text: text });
+		callback(null, { comment: { id: 1, userid: 42, last_username: "Alice", created: Date.now(), story: text } });
+	};
+	const article = anondraw.createFeedPostDom({
+		id: 9,
+		userid: 42,
+		last_username: "Alice",
+		created: Date.now(),
+		story: "A post",
+		liked: false,
+		likeCount: 0,
+		commentCount: 0,
+		isOwner: false
+	}, function () {});
+	const commentsButton = findByClass(article, "feed-comments-button");
+	commentsButton.dispatchEvent("click", makeClickEvent());
+	const commentsPanel = findByClass(article, "feed-post-comments");
+	const commentTextarea = commentsPanel.querySelector("textarea");
+	const actionButtons = fakeDom.findAllByClass(commentsPanel, "feed-action");
+	const commentButton = actionButtons.filter(function (button) { return button.textContent === "Comment"; })[0];
+	assert.equal(commentButton.disabled, true);
+	commentTextarea.value = "Nice!";
+	commentTextarea.dispatchEvent("input", fakeDom.createEvent());
+	assert.equal(commentButton.disabled, false);
+	const commentEnter = fakeDom.createEvent({ metaKey: true, keyCode: 13, key: "Enter" });
+	commentTextarea.dispatchEvent("keydown", commentEnter);
+	assert.equal(commentEnter.defaultPrevented, true);
+	assert.deepEqual(Array.from(added), [{ postid: 9, text: "Nice!" }]);
+	assert.equal(commentTextarea.value, "");
+	assert.equal(commentButton.disabled, true);
+});
+
+test("profile friend removal asks for confirmation before calling the API", function () {
+	const loaded = loadScripts(["Views/profile.js"], { Anondraw: function Anondraw() {} });
+	const anondraw = Object.create(loaded.sandbox.Anondraw.prototype);
+	anondraw.router = { updatePageLinks: function () {} };
+	let removedId = null;
+	anondraw.account = {
+		uKey: "session",
+		id: 1,
+		getFriendList: function (callback) {
+			callback(null, { friendlist: [{ id: 2, last_username: "Bob" }] });
+		},
+		removeFriend: function (friendId, callback) {
+			removedId = friendId;
+			callback(null, {});
+		}
+	};
+	const pendingConfirmations = [];
+	anondraw.confirmAction = function (message, label, callback) {
+		pendingConfirmations.push({ message: message, label: label, callback: callback });
+	};
+	const host = loaded.document.createElement("div");
+	anondraw.createProfileFriends({ isSelf: true, id: 1 }, host);
+	const removeButton = findByClass(host, "profile-friend-remove");
+	removeButton.dispatchEvent("click", makeClickEvent());
+	assert.equal(pendingConfirmations.length, 1);
+	assert.match(pendingConfirmations[0].message, /Bob/);
+	assert.equal(removedId, null);
+	pendingConfirmations[0].callback();
+	assert.equal(removedId, 2);
+});
+
+test("collab layers, moderator rules link and tile map errors use accessible controls", function () {
+	const loaded = loadScripts(["DrawTogether.js", "RoomTileCanvas.js"]);
+	const dt = Object.create(loaded.sandbox.DrawTogether.prototype);
+	const dialogButton = dt.createDialogActionButton("Login", "drawtogether-button");
+	assert.equal(dialogButton.tagName, "BUTTON");
+	assert.equal(dialogButton.type, "button");
+	let activeLayer = null;
+	const visibility = { current: true };
+	dt.paint = {
+		activeLayerId: "layer-1",
+		isLayerVisible: function () { return visibility.current; },
+		setLayerVisible: function (id, visible) { visibility.current = visible; }
+	};
+	dt.setActiveLayer = function (id) { activeLayer = id; };
+	dt.updateLayersWindow = function () {};
+	const row = dt.buildLayerRow({ name: "Base" }, "layer-1");
+	assert.equal(row.getAttribute("role"), "button");
+	assert.equal(row.getAttribute("tabindex"), "0");
+	const visButton = findByClass(row, "layer-visibility-button");
+	assert.equal(visButton.tagName, "BUTTON");
+	assert.match(visButton.getAttribute("aria-label"), /Hide Base layer/);
+	visButton.dispatchEvent("click", makeClickEvent());
+	assert.equal(visibility.current, false);
+	const keyEvent = fakeDom.createEvent({ keyCode: 13, key: "Enter", target: row });
+	row.dispatchEvent("keydown", keyEvent);
+	assert.equal(activeLayer, "layer-1");
+
+	const errorHost = loaded.document.createElement("div");
+	const tileCanvas = Object.create(loaded.sandbox.RoomTileCanvas.prototype);
+	tileCanvas.errorDiv = errorHost;
+	tileCanvas.displayError("Could not load tile map. Are you connected to the internet?");
+	assert.ok(findByClass(errorHost, "status-message"));
+	assert.ok(findByClass(errorHost, "error"));
 });
