@@ -173,7 +173,7 @@ async function main() {
 	var result = await runHealthCheck({
 		notifier: notifier,
 		checks: checks,
-		ca: InternalTls.readChainCa(config),
+		ca: InternalTls.trustedCaBundle(config),
 		stateFile: stateFile,
 		timeoutMs: healthConfig.timeoutMs
 	});

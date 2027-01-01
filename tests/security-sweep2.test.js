@@ -139,6 +139,9 @@ test("InternalTls verifies internal certificates when insecure is false", async 
 	}
 	const insecureOptions = InternalTls.internalTlsOptions({ insecure: true, permfolder: certDir }, "local", { hostname: "127.0.0.1" });
 	assert.equal(insecureOptions.rejectUnauthorized, false);
+	const bundle = InternalTls.trustedCaBundle({ permfolder: certDir });
+	assert.ok(Array.isArray(bundle) && bundle.length > 1);
+	assert.ok(bundle.some(function (entry) { return Buffer.isBuffer(entry); }));
 });
 
 test("server TLS loading prefers fullchain and falls back to cert", function () {

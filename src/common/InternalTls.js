@@ -34,6 +34,13 @@ function readServerCertificate(config, fsImpl) {
 	}
 }
 
+function trustedCaBundle(config) {
+	var trusted = Array.isArray(tls.rootCertificates) ? tls.rootCertificates.slice() : [];
+	var ca = readChainCa(config);
+	if (ca) trusted.push(ca);
+	return trusted;
+}
+
 function internalTlsOptions(config, serviceOrName, extra) {
 	var options = Object.assign({}, extra || {});
 	if (config && config.insecure === true) {
@@ -48,9 +55,7 @@ function internalTlsOptions(config, serviceOrName, extra) {
 		}
 	}
 	if (!options.ca) {
-		var trusted = Array.isArray(tls.rootCertificates) ? tls.rootCertificates.slice() : [];
-		var ca = readChainCa(config);
-		if (ca) trusted.push(ca);
+		var trusted = trustedCaBundle(config);
 		if (trusted.length) options.ca = trusted;
 	}
 	return options;
@@ -59,6 +64,7 @@ function internalTlsOptions(config, serviceOrName, extra) {
 module.exports = {
 	serviceServername: serviceServername,
 	readChainCa: readChainCa,
+	trustedCaBundle: trustedCaBundle,
 	readServerCertificate: readServerCertificate,
 	internalTlsOptions: internalTlsOptions
 };
