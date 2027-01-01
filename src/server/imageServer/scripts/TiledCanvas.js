@@ -1,9 +1,11 @@
-var drawingTypes = ["line", "brush", "block"];
+var drawingTypes = ["line", "brush", "block", "shape"];
 var tinycolor = require("tinycolor2");
 var FIX_CANVAS_PIXEL_SIZE = 0;
 var MAX_FILL_PIXELS = 500000;
 var MAX_FILL_RECTS = 20000;
 var MAX_MOVE_PIXELS = 500000;
+var MAX_SHAPE_POINTS = 2000;
+var MAX_SHAPE_PIXELS = 4000000;
 var STAMP_GLYPHS = {
     ok: "\u2705",
     up: "\uD83D\uDC4D",
@@ -70,6 +72,78 @@ function applyClip (context, clip) {
     context.beginPath();
     context.rect(clip.x, clip.y, clip.width, clip.height);
     context.clip();
+}
+
+function getShapeBounds (shape, points) {
+    if (!Array.isArray(points) || points.length < 2) return null;
+    if (shape === "polygon") {
+        if (points.length < 3 || points.length > MAX_SHAPE_POINTS) return null;
+    } else if (shape === "rectangle" || shape === "ellipse") {
+        if (points.length !== 2) return null;
+    } else {
+        return null;
+    }
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (var k = 0; k < points.length; k++) {
+        var point = points[k];
+        if (!Array.isArray(point) || point.length !== 2) return null;
+        if (typeof point[0] !== "number" || typeof point[1] !== "number" ||
+            !isFinite(point[0]) || !isFinite(point[1])) return null;
+        if (Math.abs(point[0]) > 1000000000 || Math.abs(point[1]) > 1000000000) return null;
+        minX = Math.min(minX, point[0]);
+        minY = Math.min(minY, point[1]);
+        maxX = Math.max(maxX, point[0]);
+        maxY = Math.max(maxY, point[1]);
+    }
+    var width = maxX - minX;
+    var height = maxY - minY;
+    if (!(width > 0) || !(height > 0)) return null;
+    if (width > MAX_SHAPE_PIXELS || height > MAX_SHAPE_PIXELS || width * height > MAX_SHAPE_PIXELS) return null;
+    return { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
+}
+
+function addShapePath (ctx, shape, points) {
+    if (shape === "rectangle") {
+        var minX = Math.min(points[0][0], points[1][0]);
+        var minY = Math.min(points[0][1], points[1][1]);
+        var width = Math.abs(points[1][0] - points[0][0]);
+        var height = Math.abs(points[1][1] - points[0][1]);
+        if (!(width > 0) || !(height > 0)) return false;
+        ctx.beginPath();
+        ctx.rect(minX, minY, width, height);
+        return true;
+    }
+    if (shape === "ellipse") {
+        var eMinX = Math.min(points[0][0], points[1][0]);
+        var eMinY = Math.min(points[0][1], points[1][1]);
+        var eWidth = Math.abs(points[1][0] - points[0][0]);
+        var eHeight = Math.abs(points[1][1] - points[0][1]);
+        if (!(eWidth > 0) || !(eHeight > 0)) return false;
+        var cx = eMinX + eWidth / 2;
+        var cy = eMinY + eHeight / 2;
+        var rx = eWidth / 2;
+        var ry = eHeight / 2;
+        ctx.beginPath();
+        if (typeof ctx.ellipse === "function") {
+            ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        } else {
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.scale(rx, ry);
+            ctx.arc(0, 0, 1, 0, Math.PI * 2);
+            ctx.restore();
+        }
+        return true;
+    }
+    if (shape === "polygon") {
+        if (points.length < 3) return false;
+        ctx.beginPath();
+        ctx.moveTo(points[0][0], points[0][1]);
+        for (var k = 1; k < points.length; k++) ctx.lineTo(points[k][0], points[k][1]);
+        ctx.closePath();
+        return true;
+    }
+    return false;
 }
 
 function normalizeColor (value) {
@@ -318,6 +392,54 @@ TiledCanvas.prototype.drawFunctions = {
             tiledCanvas.drawingRegion(drawing.x, drawing.y, drawing.x1, drawing.y1, drawing.size);
             tiledCanvas.executeNoRedraw(callback);
         }
+    },
+    shape: function (ctx, drawing, tiledCanvas, callback) {
+        if (!drawing || (drawing.shape !== "rectangle" && drawing.shape !== "ellipse" && drawing.shape !== "polygon")) {
+            callback();
+            return;
+        }
+        if (drawing.mode !== "fill" && drawing.mode !== "stroke" && drawing.mode !== "both") {
+            callback();
+            return;
+        }
+        if (typeof drawing.size !== "number" || !isFinite(drawing.size) || drawing.size <= 0) {
+            callback();
+            return;
+        }
+        var bounds = getShapeBounds(drawing.shape, drawing.points);
+        if (!bounds) {
+            callback();
+            return;
+        }
+        var color = drawing.color && typeof drawing.color.toRgbString === "function" ? drawing.color : tinycolor(drawing.color || "#000000");
+        var colorString = color.toRgbString();
+        var mode = drawing.mode;
+
+        ctx.save();
+        applyClip(ctx, drawing.clip);
+        if (!addShapePath(ctx, drawing.shape, drawing.points)) {
+            ctx.restore();
+            callback();
+            return;
+        }
+        if (mode === "fill" || mode === "both") {
+            ctx.fillStyle = colorString;
+            ctx.fill();
+        }
+        if (mode === "stroke" || mode === "both") {
+            ctx.strokeStyle = colorString;
+            ctx.lineWidth = drawing.size;
+            ctx.lineJoin = "round";
+            if (drawing.captype === "square") ctx.lineCap = "square";
+            else if (drawing.captype === "butt") ctx.lineCap = "butt";
+            else ctx.lineCap = "round";
+            ctx.stroke();
+        }
+        ctx.restore();
+
+        var pad = (mode === "stroke" || mode === "both") ? drawing.size / 2 : 0;
+        tiledCanvas.drawingRegion(bounds.minX - pad, bounds.minY - pad, bounds.maxX + pad, bounds.maxY + pad, 0);
+        tiledCanvas.executeNoRedraw(callback);
     },
     path: function (ctx, path, tiledCanvas, callback) {
         if (!path || typeof path.size !== "number" || !isFinite(path.size) || path.size <= 0) {

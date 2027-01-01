@@ -15,7 +15,7 @@ tiles live on the image server's filesystem instead of in MySQL.
 | Service | Compose service | Source | Default local address | Responsibility |
 | --- | --- | --- | --- | --- |
 | Client | `client-nginx-only` | `src/client` | `http://localhost:4300` | Browser UI, canvas, Socket.IO client, account/feed views |
-| Player/account server | `playerserver` | `src/server/playerServer` | `https://localhost:4552` (API), `https://localhost:2552` (private-message Socket.IO) | Accounts, sessions, profiles, feed, friends, regions metadata, favorites, clickable areas, private messages, optional Discord activity announcements |
+| Player/account server | `playerserver` | `src/server/playerServer` | `https://localhost:4552` (API), `https://localhost:2552` (private-message Socket.IO) | Accounts, sessions, profiles, feed, friends, regions metadata, favorites, clickable areas, private messages, optional Discord activity announcements, public read-only `/mcp` endpoint |
 | Real-time server | `realtime` | `src/server/realTime` | `https://localhost:2556` | Collaborative drawing rooms, live chat, Socket.IO protocol, room authorization |
 | Image server | `imageserver` | `src/server/imageServer` | `https://localhost:5552` | PNG tiles/chunks, saved drawings, room layers, random drawing lookups |
 | Load balancer | `loadbalancer` | `src/server/loadBalancer` | `https://localhost:3552` | Tracks real-time servers/rooms and routes clients to a server |
@@ -41,9 +41,11 @@ lessons learned.
 ### Data ownership
 
 - **MySQL** is owned by all services for different tables. The player server is
-  the main writer for account, social, feed and region metadata. Brightfox owns
-  the `plugins` and `versions` tables. The real-time and image servers do not
-  read MySQL directly; they talk to the player server and image server.
+  the main writer for account, social, feed and region metadata, shared login
+  sessions (`user_sessions`, storing SHA-256 hashes of session keys with
+  sliding expiry) and admin settings/audit rows. Brightfox owns the `plugins`
+  and `versions` tables. The real-time and image servers do not read MySQL
+  directly; they talk to the player server and image server.
 - **Image server filesystem** owns binary drawing data:
   - `images/<room>/<x>_<y>.png` for the historical layer (layer 0)
   - `images/<room>/layer_<id>/<x>_<y>.png` for additional layers
@@ -57,9 +59,11 @@ lessons learned.
   durable. Rooms that stay empty for a grace period have pending drawings
   flushed to the image server and are then unloaded from memory so room caches
   do not accumulate indefinitely.
-- **Load balancer memory** owns the current list of registered real-time
-  servers, their per-room player counts and coarse per-room drawing activity
-  timestamps. Registration expires after 140 seconds without an update.
+- **Load balancer** owns the current list of registered real-time servers,
+  their per-room player counts and coarse per-room drawing activity timestamps.
+  Registrations are persisted in MySQL `realtime_servers` with 60-second
+  renewing leases and are reloaded after a load-balancer restart; draining or
+  expired servers are skipped for new room placement.
 
 ## Trust boundaries and configuration
 
@@ -115,6 +119,12 @@ lessons learned.
     configured.
 - These endpoints are internal control-plane APIs. They should not be exposed
   publicly without network filtering or a reverse proxy.
+- The player server's exact `/mcp` path is intentionally public (proxied by the
+  production nginx site). It is stateless and read-only, uses no secrets,
+  cookies or account sessions, and only reads public rooms, SAFE/search-indexable
+  artwork, public profiles, contests, guides and FAQ content. It never exposes
+  emails, tokens, private rooms, private messages, moderation data or NSFW
+  content. See [protocols.md](protocols.md#public-read-only-mcp-endpoint).
 - `config.js` searches upward from `src/common` for
   `configs/<NODE_ENV>.config.json` (trimmed and lowercased; or
   `configs/config.json` when `NODE_ENV` is unset/empty). Do not ship non-default

@@ -108,11 +108,12 @@ function makePaint(Paint) {
 test("Paint allows deeper zoom out while keeping a new minimum floor", function () {
 	const Paint = loadPaint();
 	const paint = makePaint(Paint);
-	assert.equal(paint.MIN_ZOOM, 0.02);
+	assert.equal(paint.MIN_ZOOM, 0.001);
 	assert.equal(paint.DEEP_ZOOM_THRESHOLD, 0.1);
-	assert.equal(paint.clampZoom(0.01), 0.02);
+	assert.equal(paint.MIN_DRAW_ZOOM, 0.1);
+	assert.equal(paint.clampZoom(0.0001), 0.001);
+	assert.equal(paint.clampZoom(0.01), 0.01);
 	assert.equal(paint.clampZoom(0.05), 0.05);
-	assert.equal(paint.clampZoom(0.001), 0.02);
 	assert.equal(paint.clampZoom(1000), 10);
 });
 
@@ -244,6 +245,54 @@ test("Paint emits zoomchange after applying a view transform", function () {
 	assert.equal(zoomEvents[0].leftTopY, 34);
 });
 
+test("Paint pauses automatic chunk loading when too many chunks would be visible", function () {
+	const Paint = loadPaint();
+	const paint = makePaint(Paint);
+	assert.equal(paint.updateChunkLoadingState(0.1, 0, 0), false);
+	assert.equal(paint.chunkLoadingPaused, false);
+	assert.equal(paint.layerStates[0].background.chunkLoadingPaused, false);
+	assert.equal(paint.layerStates[1].public.chunkLoadingPaused, false);
+
+	assert.equal(paint.updateChunkLoadingState(0.02, 0, 0), true);
+	assert.equal(paint.chunkLoadingPaused, true);
+	assert.equal(paint.layerStates[0].background.chunkLoadingPaused, true);
+	assert.equal(paint.layerStates[0].public.chunkLoadingPaused, true);
+	assert.equal(paint.layerStates[0].local.chunkLoadingPaused, true);
+	assert.equal(paint.layerStates[1].background.chunkLoadingPaused, true);
+
+	assert.equal(paint.updateChunkLoadingState(0.1, 0, 0), false);
+	assert.equal(paint.layerStates[0].background.chunkLoadingPaused, false);
+
+	paint.MAX_VISIBLE_CHUNKS_TO_LOAD = 50;
+	assert.equal(paint.updateChunkLoadingState(0.1, 0, 0), true);
+});
+
+test("Paint blocks drawing tools below the minimum drawing zoom", function () {
+	const Paint = loadPaint();
+	const paint = makePaint(Paint);
+	paint.keyMap = [];
+	paint.current_tool = "brush";
+	paint.isActiveLayerVisible = function () { return true; };
+	let brushCalls = 0;
+	paint.tools = { brush: function () { brushCalls++; } };
+	paint.getCoords = function () { return [10, 10]; };
+	paint.scaledCoords = function (point) { return point; };
+	paint.setMouseCoords = function () {};
+	paint.layerStates[0].public.zoom = 0.05;
+
+	assert.equal(paint.isDeepZoomDrawingDisabled(), true);
+	paint.exectool({ type: "mousedown", button: 0, clientX: 10, clientY: 10 });
+	assert.equal(brushCalls, 0);
+	const disabledEvents = paint.events.filter(function (event) { return event.type === "drawingdisabled"; });
+	assert.equal(disabledEvents.length, 1);
+	assert.equal(disabledEvents[0].reason, "zoom");
+
+	paint.layerStates[0].public.zoom = 0.5;
+	assert.equal(paint.isDeepZoomDrawingDisabled(), false);
+	paint.exectool({ type: "mousedown", button: 0, clientX: 10, clientY: 10 });
+	assert.equal(brushCalls, 1);
+});
+
 test("DrawTogether wires the deep zoom warning prompt and persistent notice", function () {
 	const source = fs.readFileSync(path.join(root, "src", "client", "src", "scripts", "DrawTogether.js"), "utf8");
 	assert.match(source, /this\.paint\.onDeepZoomOut = this\.handleDeepZoomOutRequest\.bind\(this\)/);
@@ -251,10 +300,16 @@ test("DrawTogether wires the deep zoom warning prompt and persistent notice", fu
 	assert.match(source, /"Zoom out below " \+[\s\S]*canvas chunks/);
 	assert.match(source, /canvas chunks across visible layers/);
 	assert.match(source, /slow or unresponsive/);
+	assert.match(source, /Drawing is disabled below/);
+	assert.match(source, /stop loading new chunks automatically/);
 	assert.match(source, /"Cancel", "Zoom out anyway"/);
 	assert.match(source, /drawtogether-deep-zoom-notice/);
+	assert.match(source, /too far out to load all drawings automatically/);
 	assert.match(source, /Back to .*% zoom/);
 	assert.match(source, /getVisibleChunkCount/);
+	assert.match(source, /warnDeepZoomDrawingDisabled/);
+	assert.match(source, /isDeepZoomDrawingDisabled/);
+	assert.match(source, /addEventListener\("drawingdisabled"/);
 
 	const css = fs.readFileSync(path.join(root, "src", "client", "src", "css", "drawtogether.css"), "utf8");
 	assert.match(css, /\.drawtogether-deep-zoom-notice\s*\{[^}]*position:fixed/);

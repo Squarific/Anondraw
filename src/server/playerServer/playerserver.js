@@ -89,17 +89,27 @@ var Analytics = require("./scripts/Analytics.js");
 var Feedback = require("./scripts/Feedback.js");
 var AdminObservability = require("./scripts/AdminObservability.js");
 var AdminSettings = require("./scripts/AdminSettings.js");
+var McpServer = require("./scripts/McpServer.js");
 
 var playerDatabase = new PlayerDatabase(database);
 var messageDatabase = new MessageDatabase(database);
 var contestManager = new ContestManager(database);
 contestManager.start(60 * 1000);
-var sessions = new Sessions();
+var sessions = new Sessions({ database: database });
 var adminObservability = new AdminObservability({
 	config: config,
 	getSessions: function () { return sessions.loggedInUsers; }
 });
 var adminSettings = new AdminSettings({ database: database });
+var mcpServer = new McpServer({
+	siteUrl: "https://www.anondraw.com",
+	playerDatabase: playerDatabase,
+	contestManager: contestManager,
+	loadBalancerOptions: InternalTls.internalTlsOptions(config, "loadbalancer", {
+		hostname: config.service.loadbalancer.host,
+		port: Number(config.service.loadbalancer.port)
+	})
+});
 
 var feedbackGitHubConfig = (config.feedback && config.feedback.github) || {};
 var feedbackGitHubToken = process.env.ANONDRAW_FEEDBACK_GITHUB_TOKEN || feedbackGitHubConfig.token || "";
@@ -364,6 +374,8 @@ var likeWriteLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 300 });
 var friendWriteLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 120 });
 var clickableAreaLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 30 });
 var discordOAuthLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 30 });
+var mcpLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 120 });
+var mcpGlobalLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 600 });
 var MAX_STORY_LENGTH = 4096;
 var MAX_SITEMAP_CHUNK_INDEX = 1000;
 var MAX_COMMENT_LENGTH = 2000;
@@ -495,6 +507,41 @@ function getClientIp(req) {
 		}
 	}
 	return remote;
+}
+
+function isLoopbackAddress(address) {
+	return address === "127.0.0.1" || address === "::1" || address === "::ffff:127.0.0.1";
+}
+
+function getMcpClientIp(req) {
+	var remote = getClientIp(req);
+	if (!isLoopbackAddress(remote)) return remote;
+	var realIp = req.headers && req.headers["x-real-ip"];
+	if (typeof realIp === "string" && realIp.trim()) return realIp.trim().slice(0, 128);
+	var forwarded = req.headers && req.headers["x-forwarded-for"];
+	if (typeof forwarded === "string" && forwarded.trim()) {
+		return forwarded.split(",")[0].trim().slice(0, 128);
+	}
+	return remote;
+}
+
+function enforceMcpRateLimit(res, limiter, key, message) {
+	var result = limiter.check(key, Date.now());
+	if (result.allowed) return false;
+	var retryAfterSeconds = Math.max(1, Math.ceil(result.retryAfterMs / 1000));
+	res.statusCode = 429;
+	res.setHeader("Retry-After", String(retryAfterSeconds));
+	res.end(JSON.stringify({ error: message }));
+	return true;
+}
+
+function handleMcpRequest(req, res) {
+	res.setHeader("Content-Type", "application/json; charset=utf-8");
+	res.setHeader("Cache-Control", "no-store");
+	var clientIp = getMcpClientIp(req);
+	if (enforceMcpRateLimit(res, mcpLimiter, clientIp, "Too many MCP requests. Please wait before trying again.")) return;
+	if (enforceMcpRateLimit(res, mcpGlobalLimiter, "mcp-global", "The MCP endpoint is temporarily busy. Please wait before trying again.")) return;
+	mcpServer.handleRequest(req, res);
 }
 
 function allowedCorsOrigin(req) {
@@ -773,17 +820,34 @@ function handleSeoRequest(parsedUrl, res) {
 	sendSeoResponse(res, 404, "text/plain; charset=utf-8", "Not found", "public, max-age=60");
 }
 
-var server = https.createServer(options, function (req, res) {
-	var url = require("url");
-	var parsedUrl = url.parse(req.url, true);
+function resolveRequestSessionUsers(parsedUrl, callback) {
+	var query = parsedUrl.query || {};
+	var keys = [];
+	var names = ["uKey", "by", "target", "uKeyTo"];
+	for (var n = 0; n < names.length; n++) {
+		var value = query[names[n]];
+		if (typeof value === "string" && value && keys.indexOf(value) === -1) keys.push(value);
+	}
+	if (!keys.length) {
+		callback(new Map());
+		return;
+	}
+	var usersByKey = new Map();
+	var remaining = keys.length;
+	var completed = false;
+	keys.forEach(function (key) {
+		sessions.resolve(key, function (err, user) {
+			usersByKey.set(key, user || null);
+			remaining--;
+			if (remaining === 0 && !completed) {
+				completed = true;
+				callback(usersByKey);
+			}
+		});
+	});
+}
 
-	console.log(parsedUrl.pathname);
-
-	applyCors(req, res);
-	res.setHeader("X-Content-Type-Options", "nosniff");
-	if (isPreflight(req, res)) return;
-	res.setHeader("Content-Type", "application/json");
-
+function dispatchRequest(req, res, parsedUrl) {
 	if (parsedUrl.pathname.indexOf("/seo/") === 0) {
 		handleSeoRequest(parsedUrl, res);
 		return;
@@ -908,18 +972,19 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 		discordOAuth.completeLink(oauthState, oauthCode).then(function (result) {
-			var sessionUser = sessions.getUser("uKey", result.uKey);
-			if (!sessionUser) {
-				redirectResponse(res, discordOAuth.buildResultRedirect("error"));
-				return;
-			}
-			playerDatabase.linkDiscordAccount(sessionUser.id, result.discordUser, function (err) {
-				if (err) {
-					console.log("[DISCORD OAUTH] link failed:", err);
+			sessions.resolve(result.uKey, function (sessionErr, sessionUser) {
+				if (!sessionUser) {
 					redirectResponse(res, discordOAuth.buildResultRedirect("error"));
 					return;
 				}
-				redirectResponse(res, discordOAuth.buildResultRedirect("linked"));
+				playerDatabase.linkDiscordAccount(sessionUser.id, result.discordUser, function (err) {
+					if (err) {
+						console.log("[DISCORD OAUTH] link failed:", err);
+						redirectResponse(res, discordOAuth.buildResultRedirect("error"));
+						return;
+					}
+					redirectResponse(res, discordOAuth.buildResultRedirect("linked"));
+				});
 			});
 		}).catch(function (e) {
 			console.log("[DISCORD OAUTH] callback failed:", e && e.message ? e.message : e);
@@ -2546,14 +2611,20 @@ var server = https.createServer(options, function (req, res) {
 					return;
 				}
 
-				sessions.logoutUser(id);
-				var uKey = sessions.addSession(id, email);
-				playerDatabase.setOnline(id);
-				res.end(JSON.stringify({
-					uKey: uKey,
-					id: id,
-					email: email
-				}));
+				sessions.logoutUser(id, function () {
+					sessions.addSession(id, email, function (sessionErr, uKey) {
+						if (sessionErr || !uKey) {
+							res.end(JSON.stringify({ err: "Could not create session." }));
+							return;
+						}
+						playerDatabase.setOnline(id);
+						res.end(JSON.stringify({
+							uKey: uKey,
+							id: id,
+							email: email
+						}));
+					});
+				});
 			});
 		});
 		return;
@@ -2576,26 +2647,33 @@ var server = https.createServer(options, function (req, res) {
 				return;
 			}
 
-			if (sessions.tooManySessions(email)) {
-				res.end(JSON.stringify({ error: "You have too many open sessions. Try logging out or waiting!" }));
-				return;
-			}
-
-			playerDatabase.login(email, pass, function (err, id) {
-				if (err) {
-					res.end(JSON.stringify({ error: err }));
+			sessions.tooManySessions(email, function (limitErr, tooMany) {
+				if (tooMany) {
+					res.end(JSON.stringify({ error: "You have too many open sessions. Try logging out or waiting!" }));
 					return;
 				}
 
-				var uKey = sessions.addSession(id, email);
-				playerDatabase.setOnline(id);
-				playerDatabase.getUserRole(id, function (roleErr, role) {
-					res.end(JSON.stringify({
-						success: "Logged in",
-						uKey: uKey,
-						id: id,
-						role: role || "user"
-					}));
+				playerDatabase.login(email, pass, function (err, id) {
+					if (err) {
+						res.end(JSON.stringify({ error: err }));
+						return;
+					}
+
+					sessions.addSession(id, email, function (sessionErr, uKey) {
+						if (sessionErr || !uKey) {
+							res.end(JSON.stringify({ error: "Could not create session." }));
+							return;
+						}
+						playerDatabase.setOnline(id);
+						playerDatabase.getUserRole(id, function (roleErr, role) {
+							res.end(JSON.stringify({
+								success: "Logged in",
+								uKey: uKey,
+								id: id,
+								role: role || "user"
+							}));
+						});
+					});
 				});
 			});
 		});
@@ -2644,15 +2722,20 @@ var server = https.createServer(options, function (req, res) {
 						return;
 					}
 
-					var uKey = sessions.addSession(id, email);
-					playerDatabase.setOnline(id);
-					playerDatabase.getUserRole(id, function (roleErr, role) {
-						res.end(JSON.stringify({
-							success: "Logged in",
-							uKey: uKey,
-							id: id,
-							role: role || "user"
-						}));
+					sessions.addSession(id, email, function (sessionErr, uKey) {
+						if (sessionErr || !uKey) {
+							res.end(JSON.stringify({ error: "Could not create session." }));
+							return;
+						}
+						playerDatabase.setOnline(id);
+						playerDatabase.getUserRole(id, function (roleErr, role) {
+							res.end(JSON.stringify({
+								success: "Logged in",
+								uKey: uKey,
+								id: id,
+								role: role || "user"
+							}));
+						});
 					});
 				});
 			});
@@ -3475,9 +3558,9 @@ var server = https.createServer(options, function (req, res) {
 
 	if (parsedUrl.pathname == "/logout") {
 		var uKey = parsedUrl.query.uKey;
-		sessions.logout(uKey);
-
-		res.end('{"success": "You have been logged out."}');
+		sessions.logout(uKey, function () {
+			res.end('{"success": "You have been logged out."}');
+		});
 		return;
 	}
 
@@ -4061,7 +4144,30 @@ var server = https.createServer(options, function (req, res) {
 	}
 
 	res.end('{"error": "Unknown command"}');
-}.bind(this)).listen(config.service.player.port);
+}
+
+var server = https.createServer(options, function (req, res) {
+	var url = require("url");
+	var parsedUrl = url.parse(req.url, true);
+
+	console.log(parsedUrl.pathname);
+
+	applyCors(req, res);
+	res.setHeader("X-Content-Type-Options", "nosniff");
+	if (parsedUrl.pathname == "/mcp") {
+		handleMcpRequest(req, res);
+		return;
+	}
+	if (isPreflight(req, res)) return;
+	res.setHeader("Content-Type", "application/json");
+
+	resolveRequestSessionUsers(parsedUrl, function (usersByKey) {
+		sessions.runWithContext(usersByKey, function () {
+			dispatchRequest(req, res, parsedUrl);
+		});
+	});
+});
+server.listen(config.service.player.port);
 
 var app = https.createServer(options, handler);
 var io = require('socket.io')(app);
@@ -4096,14 +4202,19 @@ function removeListener(socket) {
 io.on('connection', function (socket) {
 	socket.on('listen', function (uKey) {
 		removeListener(socket);
+		socket.sessionListenSeq = (socket.sessionListenSeq || 0) + 1;
+		var listenSeq = socket.sessionListenSeq;
 
-		var user = sessions.getUser("uKey", uKey);
-		if (!user) return;
+		sessions.resolve(uKey, function (err, user) {
+			if (socket.sessionListenSeq !== listenSeq) return;
+			if (!user) return;
 
-		addListener(socket, user.id);
+			addListener(socket, user.id);
+		});
 	});
 
 	socket.on('disconnect', function () {
+		socket.sessionListenSeq = (socket.sessionListenSeq || 0) + 1;
 		removeListener(socket);
 	});
 });

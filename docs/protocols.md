@@ -175,11 +175,17 @@ GET /<method>?<querystring.stringify(query)>
 ```
 
 The `uKey` values are opaque session keys issued by the player server's
-`/login`, `/register` or `/reset` endpoints. They are held in `Sessions.js`
-and persisted to the player server's `.sessions.json` file (mode `0600`,
-ignored by git) so active logins survive player-server restarts when the
-service directory is retained; sessions still expire after 30 minutes of
-inactivity.
+`/login`, `/register` or `/reset` endpoints. Active logins are stored in the
+shared MySQL `user_sessions` table as SHA-256 `key_hash` values (raw keys are
+never persisted to MySQL or logged) with a sliding 30-minute expiry. Every
+player-server instance validates requests, logs out, and enforces the
+`maxSessions` limit through this table, so multiple instances accept and
+invalidate the same sessions and active logins survive player-server restarts.
+On first start against an existing database, active entries from a legacy
+`.sessions.json` file (mode `0600`, ignored by git) are imported once via the
+`user_sessions_meta` `legacy_sessions_file_imported` marker and the file is
+left untouched; if the shared store is temporarily unavailable, session
+operations fall back to in-memory/file sessions.
 
 ### Moderation
 
@@ -521,6 +527,38 @@ state and keyboard nudging are local to the client. Selection state is cleared
 by explicit Deselect, room or layer changes, layer removal, room clear and
 finalize; it intentionally persists across tool switches on the same layer.
 
+### Shape drawings
+
+The `shape` tool emits `type: "shape"` drawings with:
+
+- `shape`: `"rectangle"`, `"ellipse"` or `"polygon"`;
+- `mode`: `"fill"`, `"stroke"` or `"both"` (the client defaults to `"both"`);
+- `points`: world-space `[x, y]` pairs. Rectangle and ellipse use exactly two
+  diagonal corners (the bounds are normalized by the renderer); polygon uses
+  `3..2000` vertices and closes back to the first point;
+- `size`: stroke width (same positive `MAX_SIZE` limit as other tools), `color`
+  using the normal drawing color format, and optional `captype`
+  (`round`/`square`/`butt`, default round).
+
+The real-time server validates shape/mode/point counts/finite coordinates
+(`|coord| <= 1e9`), rejects zero-width or zero-height shapes, bounds the
+bounding box to `4,000,000` pixels, clones normalized points, and derives
+protected-region/spawn bounds with half-stroke padding. The client and image
+server render the same path semantics: rectangle via `rect`, ellipse via
+`ellipse` (with an arc/scale fallback), polygon via closed line segments, fill
+then stroke in the current color, and round line joins. Shift constrains
+rectangle/ellipse drags to a square/circle. Polygon is click/tap-to-add,
+double-click/double-tap/Enter/click-on-first-point to finish, Backspace to
+remove the last point and Escape/right-click to cancel. Rectangle/ellipse drag
+previews and committed drawings honor selection clips and `touchcancel`/pointer
+cancellation. The toolbar exposes `shape-kind` (Rectangle/Ellipse/Polygon) and
+`shape-mode` (Fill + stroke/Fill only/Stroke only) selects under the `shape`
+tool/cursor name; both desktop rail and mobile options bar keep them available.
+
+Deploy the image server and real-time server before client changes that emit
+`shape` drawings: older real-time servers reject unknown drawing types, and
+older image servers ignore unknown drawing types when saving tiles.
+
 ### Blend, spray, stamp and formatted text drawings
 
 Vendored Paint.js adds three drawing types plus optional text rotation and
@@ -839,6 +877,62 @@ queries use `countPublicProfiles` and `getPublicProfilesForSitemap`. The
 handlers set `Cache-Control: public, max-age=300` for profile HTML and `3600`
 for sitemaps. Errors are logged server-side and return `500` without leaking
 database details.
+
+### Public read-only MCP endpoint
+
+The production nginx site proxies exact `/mcp` to the player server on
+`https://127.0.0.1:4552` (POST and CORS preflight OPTIONS only). It is a
+public, unauthenticated, stateless Streamable HTTP JSON-RPC endpoint intended
+for MCP clients such as Claude, ChatGPT, Cursor and other assistants. It does
+not support OAuth, login, sessions, writes or private data. The implementation
+is in `src/server/playerServer/scripts/McpServer.js` and is mounted from
+`playerserver.js` before the normal browser routes.
+
+Supported protocol versions are both MCP eras:
+
+- Legacy handshake versions `2025-11-25`, `2025-06-18`, `2025-03-26` and
+  `2024-11-05` via `initialize`, `notifications/initialized`, `ping`,
+  `tools/list` and `tools/call`.
+- Modern `2026-07-28` per-request metadata via `server/discover` and requests
+  carrying `params._meta["io.modelcontextprotocol/protocolVersion"]`,
+  `clientCapabilities` and the mirrored `MCP-Protocol-Version`, `Mcp-Method`
+  and (for `tools/call`) `Mcp-Name` headers. Header/body mismatches return HTTP
+  400 with JSON-RPC error `-32020`; unsupported versions return HTTP 400 with
+  `-32022` listing supported versions; modern unknown RPC methods return HTTP
+  404 with `-32601`. Responses include `resultType: "complete"` and
+  `_meta["io.modelcontextprotocol/serverInfo"]`; `server/discover` and
+  `tools/list` include public cache hints.
+- Notifications return HTTP `202` with an empty body. GET/DELETE return HTTP
+  `405` with `Allow: POST, OPTIONS`. Request bodies are capped at 64 KB and
+  batches are rejected.
+
+The tools are all read-only (`readOnlyHint: true`, `destructiveHint: false`,
+`idempotentHint: true`):
+
+| Tool | Data source and limits |
+| --- | --- |
+| `get_public_rooms` | Load balancer `/getrooms` via internal TLS (2 second in-memory cache); excludes `private_*`, reports player counts, room kind and recent drawing activity; optional `include_empty` and `limit` (1-50). |
+| `get_public_gallery` | `PlayerDatabase.getLatestPublicDrawings` (deleted, NSFW and non-indexable posts excluded); `limit` 1-10. |
+| `search_public_artwork` | `PlayerDatabase.searchPublicDrawings` filtered to non-deleted, non-NSFW, search-indexable public posts; query 1-64 characters, `limit` 1-10. |
+| `search_players` | `PlayerDatabase.searchUsersPage`; empty query lists top players by reputation, `limit` 1-20; returns public id, username, reputation and profile URL. |
+| `get_player_profile` | Numeric id or username (`searchUsers` then `getProfileData(id, null, ...)`); returns only public profile fields (username, bio, reputation, friend count, Discord badge flag, registration date, public images and profile URL). Never returns emails, passwords, sessions, tokens or friend lists. |
+| `get_contest_info` | `ContestManager.getContestOverview`; current contest theme/phase/schedule plus up to three recent finalized winner contests with top teams and public member names. |
+| `get_faq` | Read-only FAQ content from `src/client/src/scripts/SeoContent.js` (copied into the player-server image at build time); keyword filter and `limit` 1-25. |
+| `get_guides` | Public guide pages from `SeoContent.PAGES` with summaries, highlights, section text and links. |
+| `get_canvas_links` | Static links to the shared canvas, private friend rooms, drawing game, gallery, feed, contest, guides and FAQ. |
+
+The endpoint enforces two in-memory rate limits: 120 requests/minute per client
+IP and 600 requests/minute globally, both returning HTTP `429` with
+`Retry-After`. Because production nginx connects over loopback, the player
+server trusts `X-Real-IP` (or the first `X-Forwarded-For` entry) only when the
+direct socket peer is loopback. Nginx should also set `X-Real-IP` and can add
+its own `limit_req` defense in depth. CORS preflight is answered for any
+non-`null` origin scheme/host (no credentials or cookies are used), and invalid
+`Origin` values return HTTP `403`.
+
+Internal requests still use `InternalTls.internalTlsOptions`; tool failures are
+reported as MCP tool results with `isError: true` and generic client-facing
+messages while details stay server-side. No MCP SDK dependency is added.
 
 ### Premium custom emotes
 

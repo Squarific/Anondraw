@@ -15,6 +15,9 @@ checks:
   fallback.
 - `paint-bundle.test.js`: verifies `src/client/src/scripts/libraries/Paint.min.js`
   is regenerated from `src/client/vendor/paintjs/Paint.js` and its depends.
+- `shape-tools.test.js`: shape tool controls, rectangle/ellipse/polygon path and
+  fill/stroke rendering, Shift-constrained drags, polygon keyboard/cancel flow,
+  size limits, client ink/center calculations, and image-server shape rendering.
 - `contest-teammate-search.test.js`: paged/ranked user search with numeric ID
   lookup, authenticated teammate suggestion groups, contest picker contextual
   suggestions, debounce/stale responses, keyboard selection, load more and
@@ -23,8 +26,9 @@ checks:
   active touch stroke without finalizing it, leftover-finger suppression,
   canvas `touch-action` and path-cancellation wiring.
 - `deep-zoom.test.js`: deeper zoom floor, confirmation hook across wheel/buttons/
-  pinch zoom paths, visible-chunk estimation, `zoomchange` events and the
-  DrawTogether deep-zoom warning/notice wiring.
+  pinch zoom paths, visible-chunk estimation, chunk-loading pause at extreme
+  zoom, drawing disabled at deep zoom, `zoomchange` events and the DrawTogether
+  warning/notice wiring.
 - `draw-together.test.js`: client version formatting, cursor text/dirty-rect
   tracking, cursor overlay clearing, and player-list update coalescing.
 - `recent-drawings.test.js`: recent-drawing bounds/clustering/store tracking,
@@ -80,6 +84,10 @@ checks:
   docs wiring, player-server `/getmemberlevel` entitlement lookup, bounded
   short-TTL caching, invalid-session handling, coalesced requests, and
   retryable player-server failures.
+- `shared-sessions.test.js`: MySQL-backed shared player-server sessions,
+  hashed-at-rest keys, cross-instance login validation/logout, sliding expiry
+  and cleanup, shared per-email session limits, one-time legacy
+  `.sessions.json` import/restart behavior, and store-failure fallbacks.
 - `background.test.js`: chunked/backpressured streaming JSON serialization.
 - `load-balancer-update.test.js`: POST/GET `/update` payload validation
   (including the overload flag), legacy GET compatibility, lease tokens and
@@ -171,6 +179,10 @@ checks:
   realtime caches, PNG decompression-bomb rejection, Brightfox image-ending
   and write quota/rate-limit policy, internal TLS verification options, social
   card limiter behavior and CI/security wiring checks.
+- `mcp-server.test.js`: read-only MCP tools, legacy `initialize` and modern
+  `2026-07-28` discovery/header validation, Streamable HTTP request handling,
+  CORS and JSON-RPC error behavior, public data mapping/privacy filters, room
+  caching, player-server `/mcp` wiring and Docker image FAQ asset copy.
 
 These unit tests complement, rather than replace, the local verification steps
 in `AGENTS.md` (`docker compose config`, client builds, and targeted runtime/API
