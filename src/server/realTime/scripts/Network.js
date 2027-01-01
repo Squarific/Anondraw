@@ -5,6 +5,7 @@ var SpamGuard = require("../../../common/spamGuard.js");
 var PngValidation = require("../../../common/PngValidation.js");
 var RoomValidation = require("../../../common/RoomValidation.js");
 var SafeUrl = require("../../../common/SafeUrl.js");
+var CanvasChunkBounds = require("../../../common/CanvasChunkBounds.js");
 var runtimeSettings = require("../../../common/runtimeSettings.js");
 var DEFAULT_RUNTIME_SETTINGS = runtimeSettings.toRuntime(runtimeSettings.normalize({}));
 
@@ -476,6 +477,10 @@ function drawingEventCost (drawing) {
 	if (drawing.type === "shape" && Array.isArray(drawing.points)) {
 		return 1 + Math.min(50, Math.ceil(drawing.points.length / 100));
 	}
+	if ((drawing.type === "blend" || drawing.type === "spray") && Array.isArray(drawing.dabs)) {
+		return 1 + Math.min(50, Math.ceil(drawing.dabs.length / 10));
+	}
+	if (drawing.type === "gradient") return 4;
 	return 1;
 }
 
@@ -2791,6 +2796,11 @@ Protocol.prototype.bindIO = function bindIO () {
 					}
 					drawingBounds = { minX: textMinX, minY: textMinY, maxX: textMaxX, maxY: textMaxY };
 				}
+			}
+			if (!CanvasChunkBounds.collectDrawingChunks(drawing, CanvasChunkBounds.MAX_CHUNKS_PER_DRAWING)) {
+				protocol.informClient(socket, "This drawing covers too many canvas chunks.", undefined, 5000);
+				callback(false);
+				return;
 			}
 			var needsRegionCheck = protocol.roomNeedsRegionCheck(socket.room);
 			var objects = null;

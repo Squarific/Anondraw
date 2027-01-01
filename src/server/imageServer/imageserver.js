@@ -11,6 +11,7 @@ var SocialCard = require("./scripts/SocialCard.js");
 var SocialCardLimiter = require("./scripts/SocialCardLimiter.js");
 var PngValidation = require("../../common/PngValidation.js");
 var RoomValidation = require("../../common/RoomValidation.js");
+var CanvasChunkBounds = require("../../common/CanvasChunkBounds.js");
 var InternalTls = require("../../common/InternalTls.js");
 var fs = require('graceful-fs');
 
@@ -37,6 +38,31 @@ function ensureDirectory(folder, callback) {
 	fs.mkdir(folder, { recursive: true }, function (err) {
 		callback(err || null);
 	});
+}
+
+function splitDrawingsForChunkBudget(drawings) {
+	var list = Array.isArray(drawings) ? drawings : [];
+	var batches = [];
+	var current = [];
+	var currentChunks = new Set();
+	for (var k = 0; k < list.length; k++) {
+		var drawing = list[k];
+		var chunks = CanvasChunkBounds.collectDrawingChunks(drawing, CanvasChunkBounds.MAX_CHUNKS_PER_DRAWING);
+		if (!chunks) continue;
+		var merged = new Set(currentChunks);
+		chunks.forEach(function (key) { merged.add(key); });
+		if (merged.size > CanvasChunkBounds.MAX_CHUNKS_PER_RENDER_BATCH && current.length) {
+			batches.push(current);
+			current = [];
+			currentChunks = new Set();
+			merged = new Set(chunks);
+		}
+		if (merged.size > CanvasChunkBounds.MAX_CHUNKS_PER_RENDER_BATCH) continue;
+		current.push(drawing);
+		currentChunks = merged;
+	}
+	if (current.length) batches.push(current);
+	return batches;
 }
 
 function sanitizeMoveImageDrawings(data) {
@@ -646,34 +672,48 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 											return;
 										}
 
-										var tiledCanvas = newTiledCanvas(room, layerId);
+										var batches = splitDrawingsForChunkBudget(groups[layerId]);
+										if (!batches.length) {
+											layerDone();
+											return;
+										}
+										var batchIndex = 0;
+										function processNextBatch() {
+											if (batchIndex >= batches.length) {
+												layerDone();
+												return;
+											}
+											var batch = batches[batchIndex++];
+											var tiledCanvas = newTiledCanvas(room, layerId);
 
-										tiledCanvas.drawDrawings(groups[layerId], function () {
-											tiledCanvas.save(function (err, bytes, x, y, callback) {
-												if (err) {
-													console.log("Error saving chunk ", x, y, " of room ", room, "layer", layerId);
-													callback();
-													return;
-												}
-
-												var chunkPath = folder + "/" + x + "_" + y + ".png";
-												ChunkFile.invalidateChunk(chunkPath);
-												fs.writeFile(chunkPath, bytes, function (err) {
-													ChunkFile.invalidateChunk(chunkPath);
+											tiledCanvas.drawDrawings(batch, function () {
+												tiledCanvas.save(function (err, bytes, x, y, callback) {
 													if (err) {
-														console.log("[DRAW][ERROR] Save image error", err);
+														console.log("Error saving chunk ", x, y, " of room ", room, "layer", layerId);
 														callback();
 														return;
 													}
 
-													callback();
+													var chunkPath = folder + "/" + x + "_" + y + ".png";
+													ChunkFile.invalidateChunk(chunkPath);
+													fs.writeFile(chunkPath, bytes, function (err) {
+														ChunkFile.invalidateChunk(chunkPath);
+														if (err) {
+															console.log("[DRAW][ERROR] Save image error", err);
+															callback();
+															return;
+														}
+
+														callback();
+													});
+												}, function () {
+													// In case there is a memory leak, this might help
+													tiledCanvas.chunks = {};
+													processNextBatch();
 												});
-											}, function () {
-												// In case there is a memory leak, this might help
-												tiledCanvas.chunks = {};
-												layerDone();
 											});
-										});
+										}
+										processNextBatch();
 									});
 								})(layerId);
 							}

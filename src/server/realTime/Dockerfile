@@ -21,6 +21,7 @@ COPY ./src/common/RateLimiter.js ./common/RateLimiter.js
 COPY ./src/common/RoomValidation.js ./common/RoomValidation.js
 COPY ./src/common/PngValidation.js ./common/PngValidation.js
 COPY ./src/common/SafeUrl.js ./common/SafeUrl.js
+COPY ./src/common/CanvasChunkBounds.js ./common/CanvasChunkBounds.js
 COPY ./src/common/InternalTls.js ./common/InternalTls.js
 COPY ./src/common/runtimeSettings.js ./common/runtimeSettings.js
 COPY ./src/common/runtimeSettingsClient.js ./common/runtimeSettingsClient.js

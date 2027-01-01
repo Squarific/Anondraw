@@ -1,5 +1,6 @@
 var drawingTypes = ["line", "brush", "block", "shape"];
 var tinycolor = require("tinycolor2");
+var CanvasChunkBounds = require("../../common/CanvasChunkBounds.js");
 var FIX_CANVAS_PIXEL_SIZE = 0;
 var MAX_FILL_PIXELS = 500000;
 var MAX_FILL_RECTS = 20000;
@@ -311,6 +312,16 @@ TiledCanvas.prototype.drawDrawing = function drawDrawing (decodedDrawing, callba
     if (typeof drawFunction !== "function") {
         callback();
         return;
+    }
+
+    this.pendingChunks = null;
+    if (["line", "path", "fill", "shape", "gradient", "move", "image", "blend", "spray"].indexOf(decodedDrawing.type) !== -1) {
+        var chunks = CanvasChunkBounds.collectDrawingChunks(decodedDrawing, CanvasChunkBounds.MAX_CHUNKS_PER_DRAWING);
+        if (!chunks) {
+            callback();
+            return;
+        }
+        this.pendingChunks = chunks;
     }
 
     drawFunction.call(this.drawFunctions, this.context, decodedDrawing, this, callback);
@@ -1053,25 +1064,65 @@ TiledCanvas.prototype.executeNoRedraw = function executeNoRedraw (callback) {
         if (todo <= 0) done();
     }
 
-    // These are split into 2 main loops to ensure callback only gets called once
-    for (var chunkX = this.affecting[0][0]; chunkX < this.affecting[1][0]; chunkX++) {
-        for (var chunkY = this.affecting[0][1]; chunkY < this.affecting[1][1]; chunkY++) {
-            todo++;
+    var cells = [];
+    var pendingChunks = this.pendingChunks || null;
+    this.pendingChunks = null;
+    if (pendingChunks) {
+        pendingChunks.forEach(function (key) {
+            var comma = key.indexOf(",");
+            cells.push([Number(key.slice(0, comma)), Number(key.slice(comma + 1))]);
+        });
+    } else {
+        var startX = this.affecting[0][0];
+        var endX = this.affecting[1][0];
+        var startY = this.affecting[0][1];
+        var endY = this.affecting[1][1];
+        var countX = endX - startX;
+        var countY = endY - startY;
+        if (!isFinite(countX) || !isFinite(countY) || countX < 0 || countY < 0 ||
+            countX * countY > CanvasChunkBounds.MAX_CHUNKS_PER_DRAWING) {
+            this.contextQueue = [];
+            done();
+            return;
+        }
+        for (var chunkX = startX; chunkX < endX; chunkX++) {
+            for (var chunkY = startY; chunkY < endY; chunkY++) {
+                cells.push([chunkX, chunkY]);
+            }
         }
     }
 
-    for (var chunkX = this.affecting[0][0]; chunkX < this.affecting[1][0]; chunkX++) {
-        for (var chunkY = this.affecting[0][1]; chunkY < this.affecting[1][1]; chunkY++) {
-            this.executeChunk(chunkX, chunkY, this.contextQueue, lowerAndCheck);
-        }
+    todo = cells.length;
+    if (todo === 0) {
+        this.contextQueue = [];
+        done();
+        return;
     }
-
+    if (!this.executedChunks) this.executedChunks = {};
+    var executedCount = 0;
+    for (var executedKey in this.executedChunks) {
+        if (this.executedChunks[executedKey]) executedCount++;
+    }
+    for (var k = 0; k < cells.length; k++) {
+        var cellKey = cells[k][0] + "," + cells[k][1];
+        if (!this.executedChunks[cellKey]) {
+            if (executedCount >= CanvasChunkBounds.MAX_CHUNKS_PER_RENDER_BATCH) {
+                lowerAndCheck();
+                continue;
+            }
+            this.executedChunks[cellKey] = true;
+            executedCount++;
+        }
+        this.executeChunk(cells[k][0], cells[k][1], this.contextQueue, lowerAndCheck);
+    }
     this.contextQueue = [];
-    if (todo == 0) done();
 };
+
+TiledCanvas.MAX_CHUNKS_PER_DRAWING = CanvasChunkBounds.MAX_CHUNKS_PER_DRAWING;
 
 TiledCanvas.prototype.clearAll = function clearAll () {
     this.contextQueue = [];
+    this.executedChunks = {};
     for (var chunkX in this.chunks) {
         this.clearChunkRow(chunkX);
     }

@@ -18,6 +18,7 @@ COPY ./src/server/imageServer/ ./server/imageServer/
 COPY ./src/common/nice_console_log.js ./common/nice_console_log.js
 COPY ./src/common/RoomValidation.js ./common/RoomValidation.js
 COPY ./src/common/PngValidation.js ./common/PngValidation.js
+COPY ./src/common/CanvasChunkBounds.js ./common/CanvasChunkBounds.js
 COPY ./src/common/RateLimiter.js ./common/RateLimiter.js
 COPY ./src/common/configs/config.json ./common/configs/config.json
 COPY ./src/common/config.js ./common/config.js

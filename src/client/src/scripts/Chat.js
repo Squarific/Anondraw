@@ -848,8 +848,18 @@ Chat.prototype.addMessageList = function addMessageList (messageDom, messages, s
 
 Chat.prototype.createUrl = function createUrl (url) {
 	var a = document.createElement("a");
-	a.href = url.indexOf("://") == -1 ? "http://" + url : url;
+	var href = url.indexOf("://") == -1 ? "http://" + url : url;
+	var safeHref = "#";
+	try {
+		var base = (typeof window !== "undefined" && window.location && window.location.href) ? window.location.href : "https://www.anondraw.com/";
+		var parsed = new URL(href, base);
+		if (parsed.protocol === "http:" || parsed.protocol === "https:") safeHref = parsed.toString();
+	} catch (e) {
+		safeHref = "#";
+	}
+	a.href = safeHref;
 	a.target = "_blank";
+	a.rel = "noopener noreferrer";
 	a.appendChild(document.createTextNode(url));
 	return a;
 };

@@ -1643,6 +1643,19 @@ this change.
     success, MCP tool lookup uses an own-property/null-prototype map, and
     shape drawings consume the realtime drawing budget according to their
     point count.
+- Security sweep 4 hardening:
+  - Drawings are bounded by canvas chunk footprint as well as pixel area.
+    The real-time server rejects drawings whose rendered footprint touches
+    more than 64 1024×1024 chunks (checking line/path segments, shape and
+    gradient bounds, individual fill rects, move/image rects, blend/spray
+    dabs and text bounds), and gradient/blend/spray drawings consume the
+    realtime drawing budget according to complexity. The image server groups
+    each layer's drawings into render batches by chunk footprint, skips
+    invalid or oversized drawings before rendering, and caps chunks per
+    `TiledCanvas`. This prevents extreme coordinates or sparse fill rects
+    from allocating thousands of chunk canvases in one render.
+  - Chat auto-links only accept `http`/`https` targets and open with
+    `noopener noreferrer`.
 - There is no protocol version negotiation between services. Deploy schema
   migrations and server changes in compatible order; see
   [database.md](database.md).
