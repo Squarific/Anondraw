@@ -439,6 +439,17 @@ function handleSeoRequest(parsedUrl, res) {
 		return;
 	}
 
+	var inviteMatch = pathname.match(/^\/seo\/invite\/([A-Za-z0-9_]+)$/);
+	if (inviteMatch) {
+		var inviteRoom = inviteMatch[1];
+		if (!inviteRoom || inviteRoom.length > 64) {
+			sendSeoResponse(res, 404, "text/html; charset=utf-8", SeoPages.renderRoomInviteNotFound(inviteRoom, loadClientIndexTemplate()), "public, max-age=60");
+			return;
+		}
+		sendSeoResponse(res, 200, "text/html; charset=utf-8", SeoPages.renderRoomInvitePage(inviteRoom, loadClientIndexTemplate()), "public, max-age=300");
+		return;
+	}
+
 	var contestMatch = pathname.match(/^\/seo\/allentries\/(\d+)\/(\d+)$/);
 	if (contestMatch) {
 		var contestMonth = parseInt(contestMatch[1], 10);

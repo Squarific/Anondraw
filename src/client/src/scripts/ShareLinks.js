@@ -9,7 +9,7 @@ var ShareLinks = {
 	},
 
 	roomUrl: function (room) {
-		return this.SITE_URL + "/#" + encodeURIComponent(String(room || "main"));
+		return this.SITE_URL + "/invite/" + encodeURIComponent(String(room || "main"));
 	},
 
 	profileUrl: function (userId) {

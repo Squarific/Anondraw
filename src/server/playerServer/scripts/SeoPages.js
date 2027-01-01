@@ -892,6 +892,185 @@ function renderContestNotFound(month, year, template) {
 	});
 }
 
+function getRoomInviteType(room) {
+	var value = String(room || "").toLowerCase();
+	if (value.indexOf("private_game_") === 0 || value.indexOf("game_") === 0) return "game";
+	if (value.indexOf("private_") === 0) return "private";
+	if (value === "main") return "main";
+	return "room";
+}
+
+function getRoomInviteMeta(room) {
+	room = String(room || "");
+	var type = getRoomInviteType(room);
+	var roomLabel = room.replace(/_+/g, " ").trim() || "drawing room";
+	var url = SITE_URL + "/invite/" + encodeURIComponent(room);
+	if (type === "game") {
+		return {
+			type: type,
+			url: url,
+			title: "Join the drawing game | " + SITE_NAME,
+			description: normalizeDescription("Draw with me on AnonDraw! Click to join this online drawing game and play in real time with friends."),
+			heading: "Join the drawing game",
+			eyebrow: "AnonDraw drawing game invite",
+			actionLabel: "Join the drawing game",
+			shareTitle: "Let's play the AnonDraw drawing game",
+			shareSubtitle: "Click to join the online drawing game and play in real time",
+			shareText: "Let's play the AnonDraw drawing game"
+		};
+	}
+	if (type === "private") {
+		return {
+			type: type,
+			url: url,
+			title: "You're invited to a private drawing room | " + SITE_NAME,
+			description: normalizeDescription("Draw with me on AnonDraw! Click to join this private drawing room and sketch together in real time on a shared canvas."),
+			heading: "You're invited to draw",
+			eyebrow: "AnonDraw private room invite",
+			actionLabel: "Join the private drawing room",
+			shareTitle: "Draw with me on AnonDraw",
+			shareSubtitle: "You're invited to a private drawing room - click to join",
+			shareText: "Draw with me on AnonDraw"
+		};
+	}
+	if (type === "main") {
+		return {
+			type: type,
+			url: url,
+			title: "Join the public drawing canvas | " + SITE_NAME,
+			description: normalizeDescription("Draw with me on AnonDraw! Click to join the free multiplayer canvas and add your art in real time."),
+			heading: "Join the public canvas",
+			eyebrow: "AnonDraw room invite",
+			actionLabel: "Join the public canvas",
+			shareTitle: "Draw with me on AnonDraw",
+			shareSubtitle: "Join the free multiplayer drawing canvas and sketch in real time",
+			shareText: "Draw with me on AnonDraw"
+		};
+	}
+	return {
+		type: type,
+		url: url,
+		title: "Join " + roomLabel + " on " + SITE_NAME,
+		description: normalizeDescription("Draw with me on AnonDraw! Click to join " + roomLabel + " and sketch together in real time on a shared canvas."),
+		heading: "Join " + roomLabel,
+		eyebrow: "AnonDraw room invite",
+		actionLabel: "Join " + roomLabel,
+		shareTitle: "Join " + roomLabel + " on " + SITE_NAME,
+		shareSubtitle: "Draw with me on AnonDraw in " + roomLabel + " - click to join",
+		shareText: "Draw with me on AnonDraw in " + roomLabel
+	};
+}
+
+function buildRoomSocialCardUrl(room) {
+	var meta = getRoomInviteMeta(room);
+	return SITE_URL + "/social-card?" + [
+		"kind=room",
+		"title=" + encodeURIComponent(meta.shareTitle),
+		"subtitle=" + encodeURIComponent(meta.shareSubtitle)
+	].join("&");
+}
+
+function renderRoomInvitePage(room, template) {
+	var base = template || FALLBACK_TEMPLATE;
+	var meta = getRoomInviteMeta(room);
+	var cardUrl = buildRoomSocialCardUrl(room);
+	var roomTarget = "/collab#" + encodeURIComponent(String(room));
+	var content = [
+		'<div class="seo-page room-invite-seo-page">',
+		'<header class="seo-page-topbar">',
+		'<a class="logo" href="/" data-navigo>Anondraw</a>',
+		'<nav class="seo-page-nav" aria-label="Site links">',
+		'<a href="/collab" data-navigo>Draw now</a>',
+		'<a href="/draw-with-friends" data-navigo>Draw with friends</a>',
+		'<a href="/gallery" data-navigo>Gallery</a>',
+		'<a class="button signup" href="/register" data-navigo>Sign up</a>',
+		"</nav>",
+		"</header>",
+		'<main class="seo-main">',
+		'<section class="seo-hero seo-hero-compact">',
+		'<span class="seo-eyebrow">' + escapeHtml(meta.eyebrow) + "</span>",
+		"<h1>" + escapeHtml(meta.heading) + "</h1>",
+		'<p class="seo-lead">' + escapeHtml(meta.description) + "</p>",
+		'<div class="seo-actions">',
+		'<a class="button trybutton home-button" href="' + escapeHtml(roomTarget) + '" data-navigo>' + escapeHtml(meta.actionLabel) + "</a>",
+		'<a class="button home-button home-button-secondary" href="/draw-with-friends" data-navigo>How private rooms work</a>',
+		"</div>",
+		renderShareRow(meta.url, meta.shareText),
+		"</section>",
+		'<section class="seo-content-section">',
+		"<h2>Draw together in real time</h2>",
+		"<p>AnonDraw is a free multiplayer drawing canvas. Open the room link to sketch with friends, brainstorm on a shared whiteboard or just doodle together in your browser.</p>",
+		"<p>Invite links open the room directly in the canvas. There is nothing to install, and room invite pages stay out of search results.</p>",
+		'<ul>',
+		'<li><a href="/draw-with-friends" data-navigo>Learn how private drawing rooms work</a></li>',
+		'<li><a href="/draw-online" data-navigo>Draw online free in your browser</a></li>',
+		'<li><a href="/" data-navigo>Explore AnonDraw</a></li>',
+		"</ul>",
+		"</section>",
+		"</main>",
+		"</div>"
+	].join("");
+	return applyCommonMeta(base, {
+		title: meta.title,
+		description: meta.description,
+		robots: "noindex, nofollow",
+		type: "website",
+		url: meta.url,
+		canonical: null,
+		imageUrl: cardUrl,
+		imageAlt: meta.shareTitle + " - join on " + SITE_NAME,
+		imageWidth: DEFAULT_IMAGE_WIDTH,
+		imageHeight: DEFAULT_IMAGE_HEIGHT,
+		twitterCard: "summary_large_image",
+		extraHead: "",
+		contentHtml: content
+	});
+}
+
+function renderRoomInviteNotFound(room, template) {
+	var base = template || FALLBACK_TEMPLATE;
+	var title = "Room Invite Not Found | " + SITE_NAME;
+	var description = "This AnonDraw room invite link could not be found. Open the drawing canvas or learn how to start a private drawing room.";
+	var content = [
+		'<div class="seo-page room-invite-seo-page">',
+		'<header class="seo-page-topbar">',
+		'<a class="logo" href="/" data-navigo>Anondraw</a>',
+		'<nav class="seo-page-nav" aria-label="Site links">',
+		'<a href="/collab" data-navigo>Draw now</a>',
+		'<a href="/draw-with-friends" data-navigo>Draw with friends</a>',
+		'<a href="/gallery" data-navigo>Gallery</a>',
+		"</nav>",
+		"</header>",
+		'<main class="seo-main">',
+		'<section class="seo-hero seo-hero-compact">',
+		'<span class="seo-eyebrow">AnonDraw room invite</span>',
+		"<h1>Room invite not found</h1>",
+		'<p class="seo-lead">' + escapeHtml(description) + "</p>",
+		'<div class="seo-actions">',
+		'<a class="button trybutton home-button" href="/collab" data-navigo>Open the drawing canvas</a>',
+		'<a class="button home-button home-button-secondary" href="/draw-with-friends" data-navigo>How private rooms work</a>',
+		"</div>",
+		"</section>",
+		"</main>",
+		"</div>"
+	].join("");
+	return applyCommonMeta(base, {
+		title: title,
+		description: description,
+		robots: "noindex, nofollow",
+		type: "website",
+		url: SITE_URL + "/draw-with-friends",
+		canonical: null,
+		imageUrl: DEFAULT_IMAGE,
+		imageAlt: SITE_NAME + " - free multiplayer drawing canvas",
+		imageWidth: DEFAULT_IMAGE_WIDTH,
+		imageHeight: DEFAULT_IMAGE_HEIGHT,
+		twitterCard: "summary_large_image",
+		extraHead: "",
+		contentHtml: content
+	});
+}
+
 function renderPostsSitemap(posts) {
 	var xml = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">'];
 	posts = posts || [];
@@ -997,6 +1176,10 @@ module.exports = {
 	renderProfileNotFound: renderProfileNotFound,
 	renderPostPage: renderPostPage,
 	renderPostNotFound: renderPostNotFound,
+	getRoomInviteMeta: getRoomInviteMeta,
+	buildRoomSocialCardUrl: buildRoomSocialCardUrl,
+	renderRoomInvitePage: renderRoomInvitePage,
+	renderRoomInviteNotFound: renderRoomInviteNotFound,
 	renderContestPage: renderContestPage,
 	renderContestNotFound: renderContestNotFound,
 	renderPagesSitemap: renderPagesSitemap,

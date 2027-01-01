@@ -129,6 +129,14 @@ var Seo = {
 			return meta;
 		}
 
+		var roomInvite = path.match(/^\/invite\/[a-z0-9_]+$/i);
+		if (roomInvite) {
+			setMeta(meta, "Drawing Room Invite | AnonDraw", "You're invited to draw on AnonDraw. Join the shared canvas and sketch with friends in real time.");
+			meta.robots = "noindex, nofollow";
+			meta.canonical = null;
+			return meta;
+		}
+
 		var post = path.match(/^\/post\/\d+$/);
 		if (post) {
 			setMeta(meta, "Artwork on AnonDraw | AnonDraw", "View drawings, posts and artwork shared by the AnonDraw community.");

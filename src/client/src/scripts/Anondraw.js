@@ -324,6 +324,21 @@ Anondraw.prototype.createRouter = function createRouter () {
 		ga('set', 'page', '/allentries');
 		ga('send', 'pageview');
 	}.bind(this))
+	.on('/invite/:room', function (params) {
+		var room = params && params.room ? String(params.room) : "";
+		if (room && room.length <= 64 && /^[a-z0-9_]+$/i.test(room)) {
+			var roomTarget = "/collab#" + encodeURIComponent(room);
+			if (window.location && typeof window.location.replace === "function") {
+				window.location.replace(roomTarget);
+			} else {
+				window.location.href = roomTarget;
+			}
+			return;
+		}
+		this.setContent(this.createNotFoundPage());
+		ga('set', 'page', '/notfound');
+		ga('send', 'pageview');
+	}.bind(this))
 	.on(function () {
 		/* If there is a hash, go to the collab app for legacy support */
 		if (location.hash) {

@@ -78,6 +78,9 @@ checks:
   artist links, share previews, JSON-LD), empty/missing contest behavior,
   ContestManager page/sitemap queries, client all-entries metadata/share wiring
   and sitemap contest URLs.
+- `room-invites.test.js`: dynamic room invite pages, room-kind social cards,
+  noindex/404 behavior, `/invite/:room` client redirect and legacy hash entry,
+  share URL generation and nginx/docs/API wiring.
 
 These unit tests complement, rather than replace, the local verification steps
 in `AGENTS.md` (`docker compose config`, client builds, and targeted runtime/API

@@ -89,7 +89,7 @@ test("share links build social URLs and copy controls", function () {
 	assert.equal(ShareLinks.absoluteUrl("/gallery"), "https://www.anondraw.com/gallery");
 	assert.equal(ShareLinks.absoluteUrl("https://example.test/x"), "https://example.test/x");
 	assert.equal(ShareLinks.profileUrl(42), "https://www.anondraw.com/profile/42");
-	assert.equal(ShareLinks.roomUrl("private_abc"), "https://www.anondraw.com/#private_abc");
+	assert.equal(ShareLinks.roomUrl("private_abc"), "https://www.anondraw.com/invite/private_abc");
 	const entries = ShareLinks.build("https://www.anondraw.com/profile/42", "Check out Painter & friends");
 	assert.deepEqual(Array.from(entries, function (entry) { return entry.id; }), ["x", "reddit", "facebook", "whatsapp", "discord"]);
 	const x = entries[0];

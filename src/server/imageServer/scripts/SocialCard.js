@@ -27,7 +27,9 @@ function normalizeParams(query) {
 	var subtitle = textValue(query.subtitle, MAX_SUBTITLE_LENGTH) || "Draw online with friends on an infinite canvas";
 	var avatar = "";
 	if (typeof query.avatar === "string" && /^[a-z0-9]{48}$/.test(query.avatar)) avatar = query.avatar;
+	var kind = (query.kind === "room" || query.kind === "invite") ? "room" : "profile";
 	return {
+		kind: kind,
 		title: title,
 		subtitle: subtitle,
 		avatar: avatar
@@ -35,7 +37,7 @@ function normalizeParams(query) {
 }
 
 function cacheKey(params) {
-	return params.title + "\n" + params.subtitle + "\n" + params.avatar;
+	return params.kind + "\n" + params.title + "\n" + params.subtitle + "\n" + params.avatar;
 }
 
 function truncateWord(ctx, word, maxWidth) {
@@ -196,7 +198,7 @@ function drawCard(ctx, params, Canvas) {
 
 	ctx.font = "bold 22px sans-serif";
 	ctx.fillStyle = "#c4e3d1";
-	ctx.fillText("ANONDRAW ARTIST PROFILE", textX, 132);
+	ctx.fillText(params.kind === "room" ? "ANONDRAW ROOM INVITE" : "ANONDRAW ARTIST PROFILE", textX, 132);
 
 	var titleLayout = chooseTitleLayout(ctx, params.title, maxWidth);
 	ctx.font = "bold " + titleLayout.size + "px sans-serif";
