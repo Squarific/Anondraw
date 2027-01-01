@@ -1,6 +1,20 @@
 # Anondraw
 
-Source code of <http://www.anondraw.com>
+**AnonDraw** is a free multiplayer drawing canvas that runs in your browser. Sketch with friends in a private room, join the shared public paint pad, or play a quick draw-and-guess game — no download or account required to start.
+
+[Live app](https://www.anondraw.com/) · [FAQ](https://www.anondraw.com/faq) · [Drawing guides](https://www.anondraw.com/guides) · [Public gallery](https://www.anondraw.com/gallery) · [Feedback](https://www.anondraw.com/feedback) · [Roadmap #450](https://github.com/Squarific/Anondraw/issues/450)
+
+![AnonDraw home page - draw together on an infinite multiplayer canvas](docs/screenshots/home.webp)
+
+## Features
+
+- **Infinite multiplayer canvas** with live shared strokes for public and private rooms
+- **Drawing tools**: brushes, lines, curves, shapes, text, fills, gradients, layers, animation frames and video export
+- **Private rooms and invite links** for friends, teams, classrooms and online whiteboard sessions
+- **Drawing game mode** for pictionary-style rounds with friends or random players
+- **Community features**: profiles, portfolios, public gallery, feed, comments, likes, friends, private messages and monthly drawing contests
+- **Plugin and mod support** through Brightfox and the in-browser AnonMods runtime
+- **Open source** client and services with containerized local development
 
 Third-party credits and license notices are in
 [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md); the project license is in
