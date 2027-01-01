@@ -178,7 +178,7 @@ test("linkDiscordAccount rejects a Discord account already linked to another Ano
 	});
 	assert.equal(result, "That Discord account is already linked to another AnonDraw account.");
 	assert.equal(db.calls.length, 1);
-	assert.deepEqual(db.calls[0].args, ["42", 99]);
+	assert.deepEqual(Array.from(db.calls[0].args), ["42", 99]);
 });
 
 test("Linked Roles route, profile badge UI and migration wiring exist", function () {
