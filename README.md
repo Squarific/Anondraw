@@ -78,8 +78,9 @@ MySQL is not published on a host port by default. Use Adminer at
 `docker compose exec database mysql ...`. The local credentials are in
 `docker-compose.yml` and match `src/common/configs/config.json`; they are for
 local development only. Fresh MySQL data directories are initialized from
-`data/start/database.sql` and `data/start/siteplugins.sql`; existing databases
-need the manual migration steps described below.
+`data/start/database.sql`, `data/start/schema_migrations.sql` and
+`data/start/siteplugins.sql`; existing databases use the migration-runner steps
+described below.
 
 See [docs/README.md](docs/README.md) for the service topology, trust boundaries,
 secrets and data ownership.
@@ -131,7 +132,8 @@ respects the project's `.yarnrc.yml`.
    `permfolder` at your local certificate directory (for example an absolute
    path to `src/common/certs`) and keep the `clienthost` values pointing at
    `localhost` or your local hostname. Initialize a fresh database from
-   `data/start/database.sql` and `data/start/siteplugins.sql`.
+   `data/start/database.sql`, `data/start/schema_migrations.sql` and
+   `data/start/siteplugins.sql`.
 3. Build the client:
 
    ```sh
@@ -207,10 +209,22 @@ boundaries and data ownership. Detailed references:
 
 ### Database schema changes
 
-`data/start/database.sql` and `data/start/siteplugins.sql` only run when MySQL
-initializes a fresh database. For existing databases, apply SQL files from
-`data/migrations/` in filename order before deploying servers that depend on
-the schema change (currently done manually; see #253). Take a backup first for
-data-changing migrations such as duplicate cleanup before adding keys. See
-[docs/database.md](docs/database.md) for the table reference, current
-migrations and the protected-region historical backfill notes.
+`data/start/database.sql`, `data/start/schema_migrations.sql` and
+`data/start/siteplugins.sql` only run when MySQL initializes a fresh database.
+For existing databases, use the migration runner in
+`src/server/playerServer/scripts/runMigrations.js` before deploying servers that
+depend on the schema change:
+
+```sh
+cd src/server/playerServer
+node -r ./.pnp.cjs ./scripts/runMigrations.js --dry-run
+node -r ./.pnp.cjs ./scripts/runMigrations.js
+```
+
+Legacy databases that predate `schema_migrations` need one verified
+`--baseline` run; fresh local databases are already seeded by
+`data/start/schema_migrations.sql`. Take a backup first for data-changing
+migrations such as duplicate cleanup before adding keys. See
+[docs/database.md](docs/database.md) for the migration-runner safety notes, table
+reference, current migrations and the protected-region historical backfill
+notes.

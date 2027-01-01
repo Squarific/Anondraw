@@ -73,6 +73,7 @@ var MessageDatabase = require("./scripts/MessageDatabase.js");
 var ContestManager = require("./scripts/ContestManager.js");
 var Sessions = require("./scripts/Sessions.js");
 var DiscordActivity = require("./scripts/DiscordActivity.js");
+var DiscordAdminNotifier = require("./scripts/DiscordAdminNotifier.js");
 var DiscordArtwork = require("./scripts/DiscordArtwork.js");
 var DiscordBot = require("./scripts/DiscordBot.js");
 var DiscordOAuth = require("./scripts/DiscordOAuth.js");
@@ -149,7 +150,14 @@ if (discordBotConfig && discordBotConfig.enabled) {
 				port: config.service.loadbalancer.port,
 				rejectUnauthorized: config.insecure
 			},
-			getLatestDrawings: playerDatabase.getLatestPublicDrawings.bind(playerDatabase)
+			getLatestDrawings: playerDatabase.getLatestPublicDrawings.bind(playerDatabase),
+			getRandomDrawing: playerDatabase.getRandomPublicDrawing.bind(playerDatabase),
+			searchUsers: playerDatabase.searchUsers.bind(playerDatabase),
+			getProfileData: function (userId, callback) {
+				playerDatabase.getProfileData(userId, null, callback);
+			},
+			getDiscordLink: playerDatabase.getDiscordLink.bind(playerDatabase),
+			getContestOverview: contestManager.getContestOverview.bind(contestManager)
 		});
 	}
 }
@@ -165,6 +173,27 @@ if (discordOAuthConfig && discordOAuthConfig.enabled) {
 			clientSecret: discordOAuthConfig.clientSecret,
 			redirectUri: discordOAuthConfig.redirectUri,
 			siteUrl: discordOAuthConfig.siteUrl
+		});
+	}
+}
+
+var discordAdmin = null;
+var discordAdminConfig = config.discord && config.discord.admin;
+if (discordAdminConfig && discordAdminConfig.enabled) {
+	var discordAdminToken = process.env.ANONDRAW_DISCORD_ADMIN_BOT_TOKEN || discordAdminConfig.botToken || "";
+	var discordAdminUserIds = process.env.ANONDRAW_DISCORD_ADMIN_USER_IDS || discordAdminConfig.userIds || [];
+	if (!discordAdminToken) {
+		console.log("[DISCORD ADMIN] Enabled but botToken is missing; skipping.");
+	} else if (!DiscordAdminNotifier.normalizeUserIds(discordAdminUserIds).length) {
+		console.log("[DISCORD ADMIN] Enabled but userIds is missing; skipping.");
+	} else {
+		discordAdmin = new DiscordAdminNotifier({
+			token: discordAdminToken,
+			userIds: discordAdminUserIds,
+			siteUrl: discordAdminConfig.siteUrl,
+			events: discordAdminConfig.events,
+			minIntervalMs: discordAdminConfig.minIntervalMs,
+			duplicateWindowMs: discordAdminConfig.duplicateWindowMs
 		});
 	}
 }
@@ -837,6 +866,7 @@ var server = https.createServer(options, function (req, res) {
 						res.end(JSON.stringify({ error: loadErr || "Could not load feedback." }));
 						return;
 					}
+					if (discordAdmin) discordAdmin.notifyFeedback(entry);
 
 					function respondWithFeedbackIssue(issueError) {
 						res.end(JSON.stringify({
@@ -1168,6 +1198,16 @@ var server = https.createServer(options, function (req, res) {
 		}
 		var reportReason = typeof parsedUrl.query.reason === "string" ? parsedUrl.query.reason : "";
 		playerDatabase.reportPost(reportPostId, reporter.id, reportReason, function (err) {
+			if (!err && discordAdmin) {
+				playerDatabase.getName(reporter.id, function (nameErr, reporterName) {
+					discordAdmin.notifyReport({
+						postId: reportPostId,
+						reason: reportReason,
+						reporterId: reporter.id,
+						reporterName: nameErr ? "" : reporterName
+					});
+				});
+			}
 			res.end(JSON.stringify({ error: err || null }));
 		});
 		return;
@@ -1904,6 +1944,16 @@ var server = https.createServer(options, function (req, res) {
 						if (result.oldImageId && result.oldImageId !== imageId) {
 							var oldExt = result.oldMediaType === "image/gif" ? "gif" : "png";
 							fs.unlink("images/" + result.oldImageId + "." + oldExt, function () {});
+						}
+
+						if (discordAdmin && result.emote) {
+							discordAdmin.notifyEmote({
+								ownerId: saveEmoteUser.id,
+								ownerName: result.emote.ownerName,
+								name: result.emote.name,
+								width: result.emote.width,
+								height: result.emote.height
+							});
 						}
 
 						res.end(JSON.stringify({ error: null, emote: formatCustomEmote(result.emote, true) }));

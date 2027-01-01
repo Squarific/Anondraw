@@ -12,6 +12,7 @@ COPY ./src/common/customEmote.js ./common/customEmote.js
 COPY ./src/common/builtinEmotes.js ./common/builtinEmotes.js
 COPY ./src/common/config.js ./common/config.js
 COPY ./src/common/configs/config.json ./common/configs/config.json
+COPY ./data/migrations/ ./data/migrations/
 
 # # self signed certificate
 RUN mkdir -p /etc/letsencrypt/live/direct.anondraw.com

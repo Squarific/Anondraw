@@ -45,14 +45,19 @@ checks:
   bounding-box brush rejection before SAT allocation, `ppb` batching, runtime
   metrics, adaptive overload load-shedding and minimum-client-version
   signalling, room drawing-activity session tracking, shared-IP ink calculation,
-  idle room cleanup, realtime pending-auth capacity waiting, hard 40-user room
-  cap for regular/premium accounts, removal of name-based bypass,
-  `capacityBypass` rooms, fail-closed auth errors and stale-uKey races.
+  idle room cleanup, realtime pending-auth capacity waiting, entitlement
+  grant/wait/failure metrics, hard 40-user room cap for regular/premium
+  accounts, removal of name-based bypass, `capacityBypass` rooms, fail-closed
+  auth errors and stale-uKey races.
 - `load-balancer.test.js`: load-balancer override and client-flag rejection,
   server-side premium/capacityBypass placement limits and entitlement caching,
-  structured error codes/statuses, public rate limiting and `getrooms` caching,
-  client `uKey` forwarding, `Retry-After` parsing, room fallback bounds, and
-  jittered retry backoff.
+  placement/entitlement `/status` metrics, structured error codes/statuses,
+  public rate limiting and `getrooms` caching, client `uKey` forwarding,
+  `Retry-After` parsing, room fallback bounds and jittered retry backoff.
+- `migrations.test.js`: migration runner flag parsing, filename ordering,
+  normalized-LF checksums, advisory locking, pending application, checksum-drift
+  refusal, failure stop/release behavior, read-only dry-run, legacy baseline and
+  fresh `data/start/schema_migrations.sql` seed parity.
 - `capacity-entitlements.test.js`: `users.capacityBypass` migration/schema and
   docs wiring, player-server `/getmemberlevel` entitlement lookup, bounded
   short-TTL caching, invalid-session handling, coalesced requests, and
@@ -72,8 +77,13 @@ checks:
   hysteresis, cooldown deferral, retry/persistence, and webhook payload/error
   handling.
 - `discord-integration.test.js`: Discord artwork announcement embeds, bot
-  interaction signature verification and status/latest/invite commands, OAuth
-  authorize/state/callback exchange, and player-server route wiring.
+  interaction signature verification, room/random/profile/contest/help commands,
+  autocomplete and button-component replies, random-artwork query, OAuth
+  authorize/state/callback exchange, command definitions and player-server
+  wiring.
+- `discord-admin.test.js`: Discord admin alert DM payloads, recipient
+  validation, bot REST DM channel caching/retries, dedupe/rate limits, safe
+  failure logging, configuration example and player-server event wiring.
 - `social-card.test.js`: dynamic social-card query normalization, truncation,
   caching and rendering with a mocked canvas, plus profile card URL wiring.
 - `seo-guides.test.js`: guide and About page metadata/copy, internal/external

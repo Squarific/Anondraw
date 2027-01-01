@@ -214,6 +214,14 @@ test("getRuntimeMetrics reports connections, ppb queue and event-loop data", fun
 		ppBatchMaxEntries: 2,
 		roomCleanups: 1,
 		roomCleanupErrors: 0,
+		entitlementChecks: 4,
+		entitlementSuccesses: 3,
+		entitlementFailures: 1,
+		entitlementInvalidSessions: 1,
+		entitlementStale: 2,
+		entitlementWaits: 5,
+		capacityBypassGrants: 2,
+		capacityBypassJoinAllows: 3,
 		eventLoopLagLastMs: 3,
 		eventLoopLagMaxMs: 8,
 		eventLoopLagTotalMs: 12,
@@ -230,7 +238,7 @@ test("getRuntimeMetrics reports connections, ppb queue and event-loop data", fun
 			sockets: new Map([
 				["s1", { room: "main" }],
 				["s2", { room: "main" }],
-				["s3", {}]
+				["s3", { capacityBypass: true }]
 			])
 		}
 	};
@@ -247,6 +255,17 @@ test("getRuntimeMetrics reports connections, ppb queue and event-loop data", fun
 	assert.equal(metrics.ppb.pendingRooms, 1);
 	assert.equal(metrics.ppb.pendingPoints, 3);
 	assert.equal(metrics.roomCleanup.unloaded, 1);
+	assert.deepEqual(JSON.parse(JSON.stringify(metrics.entitlements)), {
+		checks: 4,
+		successes: 3,
+		failures: 1,
+		invalidSessions: 1,
+		stale: 2,
+		waits: 5,
+		capacityBypassGrants: 2,
+		capacityBypassJoinAllows: 3,
+		capacityBypassCurrent: 1
+	});
 	assert.deepEqual(JSON.parse(JSON.stringify(metrics.eventLoopLagMs)), { last: 3, avg: 3, max: 8 });
 	assert.equal(typeof metrics.memoryMB.rss, "number");
 });
@@ -483,6 +502,37 @@ function createRealtimeJoinHarness(options) {
 	protocol.drawingActivity = {};
 	protocol.roomCleanupTimers = {};
 	protocol.roomCleanupInProgress = {};
+	protocol.metrics = {
+		startedAt: Date.now(),
+		connectionsTotal: 0,
+		disconnectionsTotal: 0,
+		outdatedClientsCurrent: 0,
+		outdatedClientReports: 0,
+		pathPointsAccepted: 0,
+		ppBatchFlushes: 0,
+		ppBatchPoints: 0,
+		ppBatchLastPoints: 0,
+		ppBatchMaxPoints: 0,
+		ppBatchLastEntries: 0,
+		ppBatchMaxEntries: 0,
+		roomCleanups: 0,
+		roomCleanupErrors: 0,
+		entitlementChecks: 0,
+		entitlementSuccesses: 0,
+		entitlementFailures: 0,
+		entitlementInvalidSessions: 0,
+		entitlementStale: 0,
+		entitlementWaits: 0,
+		capacityBypassGrants: 0,
+		capacityBypassJoinAllows: 0,
+		overloadActivations: 0,
+		overloadRejectedJoins: 0,
+		eventLoopLagLastMs: 0,
+		eventLoopLagMaxMs: 0,
+		eventLoopLagTotalMs: 0,
+		eventLoopLagSamples: 0,
+		eventLoopLagHighSamples: 0
+	};
 	const rooms = new Map();
 	const roomCounts = options.roomCounts || {};
 	for (const roomName in roomCounts) {
@@ -633,6 +683,11 @@ test("realtime waits for pending entitlements, enforces hard cap and honors capa
 	assert.equal(socket.capacityBypass, true);
 	assert.equal(joinResult, "joined");
 	assert.equal(socket.room, "full");
+	assert.equal(harness.protocol.metrics.entitlementChecks, 1);
+	assert.equal(harness.protocol.metrics.entitlementSuccesses, 1);
+	assert.equal(harness.protocol.metrics.entitlementWaits, 1);
+	assert.equal(harness.protocol.metrics.capacityBypassGrants, 1);
+	assert.equal(harness.protocol.metrics.capacityBypassJoinAllows, 1);
 
 	// Regular and premium accounts still hit the hard 40-user room cap in realtime.
 	const regularHarness = createRealtimeJoinHarness({ roomCounts: { full: 40 } });
@@ -665,6 +720,10 @@ test("realtime waits for pending entitlements, enforces hard cap and honors capa
 	});
 	assert.equal(premiumResult, "Too many users");
 	assert.equal(premiumSocket.room, undefined);
+	assert.equal(premiumHarness.protocol.metrics.entitlementChecks, 1);
+	assert.equal(premiumHarness.protocol.metrics.entitlementSuccesses, 1);
+	assert.equal(premiumHarness.protocol.metrics.capacityBypassGrants, 0);
+	assert.equal(premiumHarness.protocol.metrics.capacityBypassJoinAllows, 0);
 });
 
 test("realtime auth failures fail closed for capacity and settle queued joins", function () {
@@ -685,6 +744,10 @@ test("realtime auth failures fail closed for capacity and settle queued joins", 
 	assert.equal(socket.capacityBypass, false);
 	assert.equal(fullResult, "Too many users");
 	assert.ok(socket.emitted.some(function (entry) { return entry.event === "invalidsession"; }));
+	assert.equal(harness.protocol.metrics.entitlementChecks, 1);
+	assert.equal(harness.protocol.metrics.entitlementFailures, 1);
+	assert.equal(harness.protocol.metrics.entitlementInvalidSessions, 1);
+	assert.equal(harness.protocol.metrics.entitlementSuccesses, 0);
 
 	// Invalid sessions can still join rooms below the hard cap as regular users.
 	let openResult = "pending";
@@ -715,6 +778,9 @@ test("realtime clearing or replacing uKey cancels stale entitlement bypass", fun
 	});
 	assert.equal(socket.authPending, true);
 	assert.equal(socket.capacityBypass, false);
+	assert.equal(harness.protocol.metrics.entitlementChecks, 2);
+	assert.equal(harness.protocol.metrics.entitlementStale, 1);
+	assert.equal(harness.protocol.metrics.capacityBypassGrants, 0);
 	let result = "pending";
 	socket.handlers.changeroom("full", function (err) {
 		result = err === null ? "joined" : err;
@@ -728,6 +794,7 @@ test("realtime clearing or replacing uKey cancels stale entitlement bypass", fun
 		role: "user"
 	});
 	assert.equal(result, "Too many users");
+	assert.equal(harness.protocol.metrics.entitlementSuccesses, 1);
 
 	// Clearing uKey while auth is pending releases waiters as a guest.
 	socket.handlers.uKey("third-key", false);

@@ -129,8 +129,16 @@ while one request is in flight and send the latest snapshot afterward.
   Aggregated counts and recent drawing activity with `private_` rooms omitted.
   Responses are cached for 1 second (`Cache-Control: public, max-age=1`) and
   rate-limited to 60 requests per 10 seconds per IP.
-- `GET /status?pass=STATUSPASSWORD` -> `{"servers": [...]}`. Operator-only
-  internal status.
+- `GET /status?pass=STATUSPASSWORD` -> `{"servers": [...], "metrics": {"at": ms,
+  "placement": {"requests", "belowSoftAllowed", "entitlementChecks",
+  "premiumAllowed", "capacityBypassAllowed", "roomFullRejected",
+  "entitlementUnavailable"}, "entitlements": {"requests", "guestRequests",
+  "cacheHits", "cacheMisses", "coalesced", "upstreamRequests",
+  "upstreamSuccesses", "upstreamErrors", "invalidSessions", "queueFullErrors",
+  "cacheEntries", "pendingEntries", "maxEntries", "ttlMs", "invalidTtlMs",
+  "timeoutMs"}}}`. Operator-only internal status; the placement counters track
+  `/getserver` outcomes and the entitlement counters track the bounded
+  player-server cache.
 - `GET /closeroom?room=ROOM&code=JOINKEY` -> sent by the load balancer to a
   real-time server to disconnect a room and clear its in-memory caches.
 

@@ -90,6 +90,11 @@ lessons learned.
   - `discord.oauth.clientSecret`: optional Discord OAuth client secret for
     account linking. Keep it only in non-default, gitignored config; the
     tracked example disables linking and leaves credentials empty.
+  - `discord.admin.botToken`: optional Discord bot token used only for
+    outbound admin alert DMs (or `ANONDRAW_DISCORD_ADMIN_BOT_TOKEN`). Keep it
+    only in non-default, gitignored config; never log it. Recipient ids live in
+    `discord.admin.userIds` (or comma-separated
+    `ANONDRAW_DISCORD_ADMIN_USER_IDS`) and are not secrets.
   - `feedback.github.token`: optional GitHub API token used by the player
     server to create a public GitHub issue for each new `/feedback` post
     (`feedback.github.repo` defaults to `Squarific/Anondraw`). The tracked
@@ -107,8 +112,11 @@ lessons learned.
 
 ## Schema initialization vs migrations
 
-`data/start/database.sql` and `data/start/siteplugins.sql` are mounted into
-MySQL's `/docker-entrypoint-initdb.d` directory for fresh local databases.
-`data/migrations/*.sql` contains incremental changes for existing databases.
-There is currently no automatic migration runner; see [database.md](database.md)
-for the normal apply process and the related follow-up issue.
+`data/start/database.sql`, `data/start/schema_migrations.sql` and
+`data/start/siteplugins.sql` are mounted into MySQL's
+`/docker-entrypoint-initdb.d` directory for fresh local databases. Existing
+databases use `src/server/playerServer/scripts/runMigrations.js` (`--dry-run`
+first, one-time `--baseline` only for legacy untracked databases) to apply
+`data/migrations/*.sql` in filename order with `schema_migrations` tracking and
+checksum checks. See [database.md](database.md) for the commands, safety notes
+and migration workflow.

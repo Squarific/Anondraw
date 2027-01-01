@@ -221,6 +221,19 @@ test("PlayerEntitlements fetches and caches entitlements with bounded concurrenc
 
 	// Cache size is bounded by maxEntries (two keys above, session-key is newest).
 	assert.ok(entitlements.cache.size <= 2);
+
+	const metrics = entitlements.getMetrics();
+	assert.equal(metrics.requests, 7);
+	assert.equal(metrics.guestRequests, 1);
+	assert.equal(metrics.cacheMisses, 3);
+	assert.equal(metrics.cacheHits, 3);
+	assert.equal(metrics.coalesced, 0);
+	assert.equal(metrics.upstreamRequests, 3);
+	assert.equal(metrics.upstreamSuccesses, 2);
+	assert.equal(metrics.invalidSessions, 1);
+	assert.equal(metrics.upstreamErrors, 0);
+	assert.equal(metrics.cacheEntries, 2);
+	assert.equal(metrics.pendingEntries, 0);
 });
 
 test("PlayerEntitlements surfaces player-server failures without caching them", function () {
@@ -276,6 +289,14 @@ test("PlayerEntitlements surfaces player-server failures without caching them", 
 	entitlements.get("db-key", function (err) { retryError = err; });
 	assert.ok(retryError);
 	assert.equal(fake.requests.length, 5);
+
+	const metrics = entitlements.getMetrics();
+	assert.equal(metrics.requests, 5);
+	assert.equal(metrics.cacheMisses, 5);
+	assert.equal(metrics.upstreamRequests, 5);
+	assert.equal(metrics.upstreamErrors, 5);
+	assert.equal(metrics.upstreamSuccesses, 0);
+	assert.equal(metrics.cacheEntries, 0);
 });
 
 test("capacity bypass migration, schema, player endpoint and docs are wired up", function () {

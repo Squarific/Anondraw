@@ -120,17 +120,30 @@ changes are in `data/migrations/`.
 
 ## Database changes
 
-- A fresh database runs `data/start/database.sql` and
-  `data/start/siteplugins.sql` once, when the MySQL data directory is empty.
-  Docker does not run `data/migrations/`.
-- There is no automatic migration runner (tracked by #253). Apply files in
-  `data/migrations/` in filename order before deploying servers that need the
-  new schema. Migrations are not all idempotent; take a backup first,
+- A fresh database runs `data/start/database.sql`,
+  `data/start/schema_migrations.sql` and `data/start/siteplugins.sql` once,
+  when the MySQL data directory is empty. Docker does not run
+  `data/migrations/` automatically.
+- Apply incremental migrations with the player-server runner before deploying
+  servers that need the new schema:
+  `cd src/server/playerServer && node -r ./.pnp.cjs ./scripts/runMigrations.js --dry-run`
+  then run the same command without `--dry-run`. In Docker, rebuild the
+  `playerserver` image after runner/migration changes and use
+  `docker compose run --rm playerserver node -r ./.pnp.cjs ./scripts/runMigrations.js ...`.
+  The runner takes a MySQL advisory lock, tracks files in `schema_migrations`
+  and refuses checksum mismatches for applied migrations.
+- Existing databases created before `schema_migrations` existed need a
+  one-time `--baseline` after verifying their schema already matches the
+  existing migration files. `--baseline` refuses to run if the tracking table
+  already has rows. Migrations are not all idempotent; take a backup first,
   especially for data-changing migrations such as duplicate cleanup before
-  adding keys.
-- For schema changes, add a migration for existing installations and keep
-  `data/start/*.sql` in sync for fresh installations. Update the table
-  reference and schema notes in `docs/database.md`.
+  adding keys. A failed migration is not recorded, and MySQL DDL is not
+  transactional, so inspect the schema/restore from backup before retrying.
+- For schema changes, add a migration for existing installations, keep
+  `data/start/*.sql` in sync for fresh installations, and add the new filename
+  plus normalized-LF SHA-256 checksum to `data/start/schema_migrations.sql`
+  (`tests/migrations.test.js` enforces this). Update the table reference and
+  schema notes in `docs/database.md`.
 - Preserve intentional soft deletes, moderation/history rows and legacy tables
   unless the issue explicitly changes them. There are no SQL foreign keys;
   service code and natural primary/unique keys enforce relationships. Do not

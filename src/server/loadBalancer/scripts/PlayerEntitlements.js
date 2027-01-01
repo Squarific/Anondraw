@@ -28,11 +28,48 @@ function PlayerEntitlements(options) {
 	this.maxEntries = options.maxEntries > 0 ? options.maxEntries : 1000;
 	this.cache = new Map();
 	this.pending = new Map();
+	this.metrics = {
+		requests: 0,
+		guestRequests: 0,
+		cacheHits: 0,
+		cacheMisses: 0,
+		coalesced: 0,
+		upstreamRequests: 0,
+		upstreamSuccesses: 0,
+		upstreamErrors: 0,
+		invalidSessions: 0,
+		queueFullErrors: 0
+	};
 }
+
+PlayerEntitlements.prototype.getMetrics = function getMetrics() {
+	var metrics = this.metrics;
+	return {
+		at: this.now(),
+		requests: metrics.requests,
+		guestRequests: metrics.guestRequests,
+		cacheHits: metrics.cacheHits,
+		cacheMisses: metrics.cacheMisses,
+		coalesced: metrics.coalesced,
+		upstreamRequests: metrics.upstreamRequests,
+		upstreamSuccesses: metrics.upstreamSuccesses,
+		upstreamErrors: metrics.upstreamErrors,
+		invalidSessions: metrics.invalidSessions,
+		queueFullErrors: metrics.queueFullErrors,
+		cacheEntries: this.cache.size,
+		pendingEntries: this.pending.size,
+		maxEntries: this.maxEntries,
+		ttlMs: this.ttlMs,
+		invalidTtlMs: this.invalidTtlMs,
+		timeoutMs: this.timeoutMs
+	};
+};
 
 PlayerEntitlements.prototype.get = function get(uKey, callback) {
 	if (typeof callback !== "function") callback = function () {};
+	this.metrics.requests++;
 	if (typeof uKey !== "string" || !uKey || uKey.length > 256) {
+		this.metrics.guestRequests++;
 		callback(null, GUEST_ENTITLEMENTS);
 		return;
 	}
@@ -41,6 +78,7 @@ PlayerEntitlements.prototype.get = function get(uKey, callback) {
 	var cached = this.cache.get(uKey);
 	if (cached) {
 		if (cached.expiresAt > now) {
+			this.metrics.cacheHits++;
 			callback(null, cached.value);
 			return;
 		}
@@ -49,14 +87,18 @@ PlayerEntitlements.prototype.get = function get(uKey, callback) {
 
 	var waiting = this.pending.get(uKey);
 	if (waiting) {
+		this.metrics.coalesced++;
 		waiting.push(callback);
 		return;
 	}
 	if (this.pending.size >= this.maxEntries) {
+		this.metrics.queueFullErrors++;
 		callback(new Error("Player server entitlement lookup queue is full."));
 		return;
 	}
 
+	this.metrics.cacheMisses++;
+	this.metrics.upstreamRequests++;
 	this.pending.set(uKey, [callback]);
 	this.fetchEntitlements(uKey);
 };
@@ -85,7 +127,12 @@ PlayerEntitlements.prototype.fetchEntitlements = function fetchEntitlements(uKey
 		finished = true;
 		var waiting = self.pending.get(uKey) || [];
 		self.pending.delete(uKey);
-		if (!err && value) self.store(uKey, value, ttlMs);
+		if (err) {
+			self.metrics.upstreamErrors++;
+		} else if (value) {
+			self.store(uKey, value, ttlMs);
+			if (value.authenticated === true) self.metrics.upstreamSuccesses++;
+		}
 		for (var k = 0; k < waiting.length; k++) {
 			try {
 				waiting[k](err || null, value || null);
@@ -138,6 +185,7 @@ PlayerEntitlements.prototype.fetchEntitlements = function fetchEntitlements(uKey
 				var responseError = parsed.error || parsed.err;
 				if (responseError) {
 					if (isInvalidSessionError(responseError)) {
+						self.metrics.invalidSessions++;
 						finish(null, GUEST_ENTITLEMENTS, self.invalidTtlMs);
 						return;
 					}

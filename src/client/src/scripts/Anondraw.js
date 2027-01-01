@@ -162,6 +162,11 @@ Anondraw.prototype.createRouter = function createRouter () {
 		ga('set', 'page', '/messages');
 		ga('send', 'pageview');
 	}.bind(this))
+	.on('/feedback', function () {
+		this.setContent(this.createFeedbackPage());
+		ga('set', 'page', '/feedback');
+		ga('send', 'pageview');
+	}.bind(this))
 	.on('/feed*', function () {
 		this.setContent(this.createFeed());
 		ga('set', 'page', '/feed');
@@ -240,11 +245,6 @@ Anondraw.prototype.createRouter = function createRouter () {
 	.on('/faq*', function () {
 		this.setContent(this.createFaqPage());
 		ga('set', 'page', '/faq');
-		ga('send', 'pageview');
-	}.bind(this))
-	.on('/feedback', function () {
-		this.setContent(this.createFeedbackPage());
-		ga('set', 'page', '/feedback');
 		ga('send', 'pageview');
 	}.bind(this))
 	.on('/draw-online', function () {

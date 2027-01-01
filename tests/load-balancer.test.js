@@ -387,6 +387,58 @@ test("load balancer caches entitlement replies briefly and retries transient fai
 	assert.equal(playerRequests.filter(function (entry) { return entry.uKey === "flaky"; }).length, 2);
 });
 
+test("load balancer status endpoint exposes placement and entitlement metrics", function () {
+	const fullServer = { id: "srv1", url: "rt1.test:2556", rooms: { main: 25 }, activity: {}, load: 0 };
+	const playerRequests = [];
+	const playerResponses = {
+		premium: { body: { memberlevel: 1, premium: true, capacityBypass: false } },
+		guest: { body: { error: "User not logged in!" } },
+		broken: { body: { error: "Database down" } }
+	};
+	const harness = loadSwitch({
+		now: 1000,
+		servers: [fullServer],
+		playerRequest: createPlayerLookup(playerResponses, playerRequests)
+	});
+
+	request(harness, "/getserver?room=main", "203.0.113.60");
+	request(harness, "/getserver?room=main&uKey=premium", "203.0.113.61");
+	request(harness, "/getserver?room=main&uKey=premium", "203.0.113.62");
+	request(harness, "/getserver?room=main&uKey=guest", "203.0.113.63");
+	request(harness, "/getserver?room=main&uKey=broken", "203.0.113.64");
+	fullServer.rooms.main = 24;
+	request(harness, "/getserver?room=main", "203.0.113.65");
+
+	const unauthorized = request(harness, "/status?pass=wrong", "203.0.113.66");
+	assert.equal(unauthorized.json.code, "unauthorized");
+	assert.equal(unauthorized.json.metrics, undefined);
+
+	const status = request(harness, "/status?pass=statussecret", "203.0.113.66");
+	assert.equal(status.status, 200);
+	assert.ok(Array.isArray(status.json.servers));
+	assert.equal(status.json.metrics.at, 1000);
+	assert.deepEqual(JSON.parse(JSON.stringify(status.json.metrics.placement)), {
+		requests: 6,
+		belowSoftAllowed: 1,
+		entitlementChecks: 4,
+		premiumAllowed: 2,
+		capacityBypassAllowed: 0,
+		roomFullRejected: 2,
+		entitlementUnavailable: 1
+	});
+	const entitlements = status.json.metrics.entitlements;
+	assert.equal(entitlements.requests, 4);
+	assert.equal(entitlements.guestRequests, 0);
+	assert.equal(entitlements.cacheMisses, 3);
+	assert.equal(entitlements.cacheHits, 1);
+	assert.equal(entitlements.upstreamRequests, 3);
+	assert.equal(entitlements.upstreamSuccesses, 1);
+	assert.equal(entitlements.upstreamErrors, 1);
+	assert.equal(entitlements.invalidSessions, 1);
+	assert.equal(entitlements.cacheEntries, 2);
+	assert.equal(entitlements.pendingEntries, 0);
+});
+
 test("RateLimiter resets windows and reports retry delays", function () {
 	const limiter = new RateLimiter({ windowMs: 1000, max: 2 });
 	assert.equal(limiter.check("a", 0).allowed, true);

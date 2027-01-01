@@ -63,13 +63,24 @@
 	font-weight: 700;
 	white-space: nowrap;
 	box-shadow: none;
-	transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+	touch-action: manipulation;
+	transition: background-color 0.06s ease, color 0.06s ease, border-color 0.06s ease, box-shadow 0.06s ease, transform 0.06s ease;
 }
 
 .drawtogether-control-container .control-button:hover {
 	background: var(--ui-brand);
 	border-color: var(--ui-brand);
 	color: #ffffff;
+	box-shadow: 0 2px 5px rgba(47, 78, 107, 0.22);
+	transform: translateY(-1px);
+}
+
+.drawtogether-control-container .control-button:active {
+	background: var(--ui-brand-strong);
+	border-color: var(--ui-brand-strong);
+	color: #ffffff;
+	box-shadow: none;
+	transform: translateY(1px);
 }
 
 /* Shared dialog buttons */
@@ -81,7 +92,8 @@
 	font: inherit;
 	font-weight: 600;
 	line-height: 1.2;
-	transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+	touch-action: manipulation;
+	transition: background-color 0.08s ease, box-shadow 0.08s ease, transform 0.08s ease;
 }
 
 .drawtogether-button:hover {
@@ -90,7 +102,7 @@
 }
 
 .drawtogether-button:active {
-	transform: translateY(0);
+	transform: translateY(1px);
 }
 
 .drawtogether-button.drawtogether-close-button {
@@ -132,11 +144,17 @@
 	font-weight: 700;
 	line-height: 1;
 	cursor: pointer;
-	transition: background-color 0.15s ease, color 0.15s ease;
+	touch-action: manipulation;
+	transition: background-color 0.08s ease, color 0.08s ease;
 }
 
 .dialog-close-button:hover {
 	background: #8a3b3b;
+	color: #ffffff;
+}
+
+.dialog-close-button:active {
+	background: #743030;
 	color: #ffffff;
 }
 

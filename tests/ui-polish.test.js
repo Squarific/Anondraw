@@ -894,6 +894,15 @@ test("private chat messages include day separators", function () {
 	assert.equal(fakeDom.findAllByClass(win.messageContainer, "message").length, 2);
 });
 
+test("control bar and dialog buttons have fast hover and press feedback", function () {
+	const css = fs.readFileSync(path.join(root, "src", "client", "src", "css", "menus.css"), "utf8");
+	assert.match(css, /\.drawtogether-control-container \.control-button \{[^}]*touch-action: manipulation;[^}]*transition: background-color 0\.06s ease/);
+	assert.match(css, /\.drawtogether-control-container \.control-button:hover \{[^}]*transform: translateY\(-1px\)/);
+	assert.match(css, /\.drawtogether-control-container \.control-button:active \{[^}]*transform: translateY\(1px\)/);
+	assert.match(css, /\.drawtogether-button \{[^}]*touch-action: manipulation;[^}]*transition: background-color 0\.08s ease/);
+	assert.match(css, /\.drawtogether-button:active \{[^}]*transform: translateY\(1px\)/);
+});
+
 test("mod store submissions and dependency rows expose loading, retry and linked details", async function () {
 	const loaded = loadScripts(["libraries/Brightfox.min.js"]);
 	const store = Object.create(loaded.sandbox.BrightfoxStore.prototype);

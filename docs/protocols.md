@@ -35,7 +35,7 @@ lowercase).
 | `GET /isourroom` | `room`, `id` | `{"isours":true}` or `{"isours":false}` | Used by the real-time server during `changeroom` to ask whether it owns the room. It returns an error if no server has the room. |
 | `GET /register` | `key=JOINKEY`, `url=host:port` | `{"success":"Registered","id":"..."}` | Internal registration; same URL re-registering resets its rooms/load and keeps the id. |
 | `POST /update` | JSON body `{"id":"...","rooms":{"main":12},"activity":{"main":{"drawingSince":1700000000000,"lastDrawingAt":1700000060000}}}` (legacy `GET /update?id=...&rooms=<JSON>&activity=<JSON>` is still accepted) | `{"success":"Player count updated"}` | Replaces the server's room map, drawing activity map and load. Real-time servers send this every 120 seconds, after room changes and while drawing activity is changing (at most every 15 seconds); overlapping updates are coalesced so only the latest queued snapshot is sent. |
-| `GET /status` | `pass=STATUSPASSWORD` | `{"servers":[...]}` | Operator status dump. |
+| `GET /status` | `pass=STATUSPASSWORD` | `{"servers":[...],"metrics":{...}}` | Operator status dump, including placement counters and entitlement cache/upstream metrics. |
 | `GET /closeroom` | `room`, `code=JOINKEY` | `{"success":"..."}` | Sent by the load balancer to a real-time server to evict everyone from a room and discard its room caches. |
 
 Notes on load-balancer behavior:
@@ -65,7 +65,13 @@ Notes on load-balancer behavior:
   be reached, `/getserver` returns HTTP 503 `entitlement_unavailable` with
   `Retry-After` and `retryAfterMs`, which clients retry like a transient error
   rather than advancing numbered rooms. These rules only change capacity, not
-  room permissions, region gates or bans. `/getrooms` responses are cached for
+  room permissions, region gates or bans. `/status` reports placement counters
+  (`requests`, `belowSoftAllowed`, `entitlementChecks`, `premiumAllowed`,
+  `capacityBypassAllowed`, `roomFullRejected`, `entitlementUnavailable`) and
+  entitlement-cache counters (`requests`, `guestRequests`, `cacheHits`,
+  `cacheMisses`, `coalesced`, `upstreamRequests`, `upstreamSuccesses`,
+  `upstreamErrors`, `invalidSessions`, `queueFullErrors`, `cacheEntries`,
+  `pendingEntries`). `/getrooms` responses are cached for
   one second (`Cache-Control: public, max-age=1`) and invalidated by
   `/register` and successful `/update` calls.
 - The client retries transient room-load errors on the same room using
@@ -104,9 +110,11 @@ The real-time HTTPS server also exposes an internal operator endpoint
 `GET /status?pass=<load-balancer status password>` on its Socket.IO port. It
 returns runtime metrics under `metrics`: active sockets/rooms, connection and
 disconnection totals, outdated-client counts, accepted path points, `ppb`
-batch/flush/pending statistics, idle room cleanup counts, load-shedding state,
-event-loop lag, and heap/RSS memory. Do not expose this endpoint publicly
-without network filtering.
+batch/flush/pending statistics, idle room cleanup counts, entitlement lookup
+counters (`checks`, `successes`, `failures`, `invalidSessions`, `stale`,
+`waits`, `capacityBypassGrants`, `capacityBypassJoinAllows`,
+`capacityBypassCurrent`), load-shedding state, event-loop lag, and heap/RSS
+memory. Do not expose this endpoint publicly without network filtering.
 
 ### Adaptive overload protection
 
@@ -905,10 +913,10 @@ Authentication uses a JWT issued by the player server:
 
 ## 8. Discord integration
 
-The player server supports optional Discord webhooks, bot slash commands and
-OAuth account linking. All Discord features are disabled by default in the
-tracked example config. Webhook URLs and OAuth secrets must never be committed
-or logged.
+The player server supports optional Discord webhooks, bot slash commands,
+OAuth account linking and admin DM alerts. All Discord features are disabled by
+default in the tracked example config. Webhook URLs, bot tokens and OAuth
+secrets must never be committed or logged.
 
 ### 8.1 Discord activity webhook
 
@@ -995,16 +1003,38 @@ it is enabled when `discord.bot.enabled` is true and `discord.bot.publicKey`
 contains the application's Ed25519 public key (64 hex characters). The handler
 verifies `x-signature-ed25519` over `x-signature-timestamp` + the raw request
 body, returning `401` for bad signatures. Discord `PING` (`type: 1`) returns
-`{"type":1}`; application commands return a type-4 response with embeds/content.
+`{"type":1}`; application commands (`type: 2`) return type-4 responses; message
+component interactions (`type: 3`) update a message (`type: 7`) or return an
+ephemeral response; autocomplete interactions (`type: 4`) return type-8 choices.
+Ephemeral responses use `flags: 64`, link/custom buttons are returned through
+`components` action rows, and all response payloads set
+`allowed_mentions: { parse: [] }`.
 
 Supported commands (registered on the Discord application by the operator):
 - `/anondraw status` (or `/status`) and `/anondraw rooms` (or `/rooms`): live
   public room counts from the load balancer, with room links
   `<siteUrl>/collab#<room>`;
+- `/anondraw room [room]`: stats for a public drawing room (defaults to the
+  busiest public room, or `main` when quiet). The optional `room` option has
+  autocomplete suggestions from active public rooms; private and game rooms are
+  rejected. Shows the live player count, sustained drawing status and an
+  **Open room** link button;
 - `/anondraw latest` (or `/latest`): the latest indexable public artworks/posts
   with `/post/<id>` links (via `PlayerDatabase.getLatestPublicDrawings`);
+- `/anondraw random`: one random indexable public artwork/post via
+  `PlayerDatabase.getRandomPublicDrawing`, with an **Open artwork** link button
+  and an **Another random** button (`custom_id: anondraw:random`) that edits the
+  message in place with a new random post;
+- `/anondraw profile <user>`: resolves a username or numeric user id using
+  `PlayerDatabase.searchUsers`/`getProfileData` and shows public bio, reputation,
+  friend count, join date and whether Discord is linked (not the linked Discord
+  username), with an **Open profile** link button;
+- `/anondraw contest`: the current contest from
+  `ContestManager.getContestOverview`, including theme, phase and entry/voting
+  dates, with a **View contest** link button;
 - `/anondraw invite` (or `/invite`): the public canvas and configured Discord
-  invite URL (`discord.bot.inviteUrl`).
+  invite URL (`discord.bot.inviteUrl`);
+- `/anondraw help`: an ephemeral list of available commands.
 
 ### 8.4 Discord account linking (OAuth)
 
@@ -1026,6 +1056,42 @@ player server exposes optional OAuth2 `identify` linking:
 
 The account window shows a "Connect Discord" link when linking is enabled and
 displays the linked username with a "Disconnect Discord" button once linked.
+
+### 8.5 Discord admin DM alerts
+
+When `discord.admin.enabled` is true, `discord.admin.botToken` is set (or
+`ANONDRAW_DISCORD_ADMIN_BOT_TOKEN` is provided) and `discord.admin.userIds`
+contains at least one numeric Discord user id (or
+`ANONDRAW_DISCORD_ADMIN_USER_IDS` is a comma-separated list), the player server
+sends best-effort admin alert DMs through the Discord bot REST API. It does not
+open a gateway connection. The bot token is a secret credential and is never
+logged or committed; admin user ids are not secret.
+
+Alerts are sent for:
+
+- successful `GET /reportpost` reports, with the post link, report reason and
+  reporter profile link;
+- new feedback created by `POST /createfeedback`, with the feedback title,
+  category, body preview, author and public feedback link;
+- custom emote saves through `/saveemote` that return to `pending` review, with
+  the owner profile link, emote name and dimensions.
+
+The notifier creates a DM channel with
+`POST /users/@me/channels` (`{"recipient_id":"<userId>"}`) using the bot token,
+caches the resulting channel id in memory, and sends an embed with
+`POST /channels/<channelId>/messages`. If a cached channel returns `404`, it is
+cleared and recreated once. The bot must share a server with the recipient and
+the recipient must accept DMs from server members.
+
+Notification delivery is serialized across events, delayed by at least
+`discord.admin.minIntervalMs` (default `1500` ms) between sends, and
+de-duplicated by event key for `discord.admin.duplicateWindowMs` (default
+`60000` ms). Individual event categories can be disabled with
+`discord.admin.events.reports`, `.feedback` and `.emotes` booleans (all default
+`true`). Payloads set `allowed_mentions: { parse: [] }` and truncate embed
+title/description/field values to Discord limits. Failures are logged without the
+token and never fail or delay the underlying report, feedback or emote request;
+failed sends are not retried automatically.
 
 ## 9. Protocol audit notes and follow-ups
 

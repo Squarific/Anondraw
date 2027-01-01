@@ -10,7 +10,8 @@
     "socket.io": "^4.8.4"
   },
   "scripts": {
-    "server": "node ./playerserver.js"
+    "server": "node ./playerserver.js",
+    "migrate": "node ./scripts/runMigrations.js"
   },
   "repository": {
     "type": "git",
