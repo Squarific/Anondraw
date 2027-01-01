@@ -1399,6 +1399,28 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 		self.setPlayerPosition(id, point, Date.now());
 	});
 
+	this.network.on("ppb", function (batches) {
+		if (!Array.isArray(batches)) return;
+		var ownSocketId = self.network && self.network.socket ? self.network.socket.id : null;
+		for (var b = 0; b < batches.length; b++) {
+			var entry = batches[b];
+			if (!Array.isArray(entry) || entry.length < 2 || entry[0] === ownSocketId) continue;
+			var id = entry[0];
+			var points = entry[1];
+			if (!Array.isArray(points) || points.length === 0) continue;
+			var lastPoint = null;
+			for (var p = 0; p < points.length; p++) {
+				if (!Array.isArray(points[p])) continue;
+				self.paint.addPathPoint(id, points[p]);
+				lastPoint = points[p];
+			}
+			if (lastPoint) {
+				if (self.paint.paths[id]) self.recordRecentDrawing(id, self.paint.paths[id], Date.now());
+				self.setPlayerPosition(id, lastPoint, Date.now());
+			}
+		}
+	});
+
 	this.network.on("paths", function (paths) {
 		for (var id in paths) {
 			paths[id].color = tinycolor(paths[id].color);
@@ -2085,7 +2107,8 @@ DrawTogether.prototype.getClientVersionInfo = function getClientVersionInfo() {
 		version: buildSettings.version ? String(buildSettings.version) : "",
 		commit: buildSettings.commit ? String(buildSettings.commit) : "",
 		builtAt: buildSettings.builtAt ? String(buildSettings.builtAt) : "",
-		clientVersion: this.CLIENT_VERSION
+		clientVersion: this.CLIENT_VERSION,
+		capabilities: ["ppbatch"]
 	};
 };
 

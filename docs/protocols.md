@@ -239,12 +239,17 @@ Important connection flow:
    `socket.broadcast.to(room)`, so a client only receives broadcasts for its
    current room.
 
-Clients send `clientversion({version, commit, builtAt, clientVersion})` on
+Clients send `clientversion({version, commit, builtAt, clientVersion, capabilities})` on
 connect so other players in the room can inspect their build. The realtime
 server validates and truncates the fields, stores them on the socket, includes
 the sanitized object as `clientversion` in `playerlist` and `join` payloads, and
 broadcasts `playerlist` when it changes. Older clients that do not send it are
-listed with `clientversion: null`.
+listed with `clientversion: null`. The optional `capabilities` array currently
+supports `"ppbatch"`: capable clients join an internal `room + ":ppb"` subroom
+and receive live path points in batched `ppb` events, while legacy clients stay
+in a `room + ":pp"` fallback subroom and keep receiving individual `pp` events.
+The realtime server keeps both paths, so it can be deployed before the client
+build; until clients load the new build they continue using legacy `pp`.
 
 Event groups handled by `Network.js`:
 
@@ -255,7 +260,10 @@ Event groups handled by `Network.js`:
   `playerfromsocketid`, `undo`, `redo`, `drawingstatus`, `cursor`, `roomstatus`
   (read-only current-room save status)
 - Drawing/live collaboration: `drawing`, `sp`, `pp`, `ep`, `layerid`,
-  `addlayer`; the server emits `finalize` to the room
+  `addlayer`; the server emits `finalize` to the room. Live path points are
+  normally batched for capable clients into a server `ppb` event (about 33 ms
+  batches keyed by socket id); pending batches are flushed before `sp`/`ep`,
+  undo, room changes and disconnects, while legacy clients receive `pp`.
 - Chat/moderation: `chatmessage`, `chatanimation`, `getchathistory`, `upvote`,
   `kickban`, `setpermission`; the server emits `emote` and `setreputation`
 - Protected regions: `createprotectedregion`, `resetprotectedregions`,

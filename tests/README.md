@@ -42,8 +42,9 @@ checks:
   accessibility controls, player-list/layer buttons, plugin card fallbacks and
   in-app destructive confirmations.
 - `network.test.js`: protected-region fast paths, cached spawn SAT checks,
-  bounding-box brush rejection before SAT allocation, room drawing-activity
-  session tracking, shared-IP ink calculation and idle room cleanup.
+  bounding-box brush rejection before SAT allocation, `pp`/`ppb` capability
+  batching and room-membership routing, room drawing-activity session tracking,
+  shared-IP ink calculation and idle room cleanup.
 - `load-balancer.test.js`: load-balancer override rejection, structured error
   codes/statuses, public rate limiting and `getrooms` caching, client
   `Retry-After` parsing, room fallback bounds, and jittered retry backoff.

@@ -39,6 +39,27 @@ function loadDrawTogether() {
 	};
 }
 
+test("client capability metadata advertises ppbatching", function () {
+	const { DrawTogether } = loadDrawTogether();
+	const dt = Object.create(DrawTogether.prototype);
+	dt.settings = {
+		buildInfo: {
+			version: "abc123-xyz",
+			commit: "abc123",
+			builtAt: "2026-12-31T00:00:00.000Z"
+		}
+	};
+	dt.CLIENT_VERSION = 14;
+	const info = dt.getClientVersionInfo();
+	assert.deepEqual(plain(info), {
+		version: "abc123-xyz",
+		commit: "abc123",
+		builtAt: "2026-12-31T00:00:00.000Z",
+		clientVersion: 14,
+		capabilities: ["ppbatch"]
+	});
+});
+
 test("client version normalization and formatting handles valid and missing data", function () {
 	const { DrawTogether } = loadDrawTogether();
 	const dt = Object.create(DrawTogether.prototype);

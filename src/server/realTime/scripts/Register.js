@@ -60,6 +60,9 @@ function Register(server, key, io, port, listenServer) {
 				if (typeof this.protocol.cancelRoomCleanup === "function") {
 					this.protocol.cancelRoomCleanup(room);
 				}
+				if (typeof this.protocol.clearPpBatch === "function") {
+					this.protocol.clearPpBatch(room);
+				}
 				delete this.protocol.protectedRegions[room];
 				delete this.protocol.clickableAreas[room];
 				delete this.protocol.gameRooms[room];

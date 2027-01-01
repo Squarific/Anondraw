@@ -108,6 +108,19 @@ function normalizeClientVersion (value) {
 	};
 }
 
+function normalizeCapabilities (value) {
+	if (!Array.isArray(value)) return [];
+	var capabilities = [];
+	for (var k = 0; k < value.length && capabilities.length < 8; k++) {
+		var capability = value[k];
+		if (typeof capability !== "string" || capability.length > 32) continue;
+		if (SUPPORTED_CAPABILITIES.indexOf(capability) === -1) continue;
+		if (capabilities.indexOf(capability) !== -1) continue;
+		capabilities.push(capability);
+	}
+	return capabilities;
+}
+
 function normalizeChatMessage (value, maxLength) {
 	if (typeof value !== "string") return { error: "invalid" };
 	if (value.length > maxLength * 4) return { error: "too_long" };
@@ -406,6 +419,8 @@ var FORGET_SOCKET_AFTER = 18 * 60 * 1000;
 // at least this often. Used only for coarse activity telemetry, not gameplay.
 var DRAWING_SESSION_GAP_MS = 30 * 1000;
 var DRAWING_ACTIVITY_REPORT_INTERVAL_MS = 15 * 1000;
+var PP_BATCH_INTERVAL_MS = 33;
+var SUPPORTED_CAPABILITIES = ["ppbatch"];
 // Idle rooms keep their caches for a short grace period, then unsaved drawings
 // are flushed and room-scoped caches are released.
 var ROOM_IDLE_CLEANUP_MS = 60 * 1000;
@@ -473,6 +488,8 @@ function Protocol (io, drawtogether, imgur, players, register, saveAndShutdown) 
 	this.drawingActivity = {};
 	this.roomCleanupTimers = {};
 	this.roomCleanupInProgress = {};
+	this.ppBatches = {};
+	this.ppBatchTimers = {};
 	this.activityReportTimer = null;
 	this.lastActivityReportAt = 0;
 	setInterval(this.inkTick.bind(this), 5 * 1000);
@@ -540,6 +557,80 @@ Protocol.prototype.clearRoomDrawingActivity = function clearRoomDrawingActivity 
 	if (room) delete this.drawingActivity[room];
 };
 
+Protocol.prototype.joinPpRoom = function joinPpRoom (socket, room) {
+	if (!socket || !room || typeof socket.join !== "function") return;
+	socket.join(room + (socket.ppBatchEnabled ? ":ppb" : ":pp"));
+};
+
+Protocol.prototype.leavePpRoom = function leavePpRoom (socket, room) {
+	if (!socket || !room || typeof socket.leave !== "function") return;
+	socket.leave(room + ":ppb");
+	socket.leave(room + ":pp");
+};
+
+Protocol.prototype.refreshPpRoomMembership = function refreshPpRoomMembership (socket, room) {
+	if (!socket || !room) return;
+	this.leavePpRoom(socket, room);
+	this.joinPpRoom(socket, room);
+};
+
+Protocol.prototype.queuePpBroadcast = function queuePpBroadcast (room, socketId, point) {
+	if (!room || !socketId || !Array.isArray(point)) return;
+	if (!this.ppBatches) this.ppBatches = {};
+	if (!this.ppBatchTimers) this.ppBatchTimers = {};
+	var roomBatch = this.ppBatches[room];
+	if (!roomBatch) roomBatch = this.ppBatches[room] = Object.create(null);
+	var points = roomBatch[socketId];
+	if (!points) points = roomBatch[socketId] = [];
+	points.push(point);
+	if (!this.ppBatchTimers[room]) {
+		var self = this;
+		var timer = setTimeout(function () {
+			self.flushPpBatch(room);
+		}, PP_BATCH_INTERVAL_MS);
+		if (timer && typeof timer.unref === "function") timer.unref();
+		this.ppBatchTimers[room] = timer;
+	}
+};
+
+Protocol.prototype.flushPpBatch = function flushPpBatch (room) {
+	if (!room) return;
+	if (this.ppBatchTimers && this.ppBatchTimers[room]) {
+		clearTimeout(this.ppBatchTimers[room]);
+		delete this.ppBatchTimers[room];
+	}
+	if (!this.ppBatches || !this.ppBatches[room]) return;
+	var roomBatch = this.ppBatches[room];
+	delete this.ppBatches[room];
+	var payload = [];
+	for (var socketId in roomBatch) {
+		if (roomBatch[socketId] && roomBatch[socketId].length) payload.push([socketId, roomBatch[socketId]]);
+	}
+	if (payload.length) this.io.to(room + ":ppb").emit("ppb", payload);
+};
+
+Protocol.prototype.clearPpBatch = function clearPpBatch (room) {
+	if (!room) return;
+	if (this.ppBatchTimers && this.ppBatchTimers[room]) {
+		clearTimeout(this.ppBatchTimers[room]);
+		delete this.ppBatchTimers[room];
+	}
+	if (this.ppBatches) delete this.ppBatches[room];
+};
+
+Protocol.prototype.broadcastPathPoint = function broadcastPathPoint (socket, room, cleanPoint) {
+	if (!socket || !room || !this.io || !this.io.sockets || !this.io.sockets.adapter) return;
+	var rooms = this.io.sockets.adapter.rooms;
+	var legacyRoom = rooms.get(room + ":pp");
+	if (legacyRoom && legacyRoom.size > (socket.ppBatchEnabled ? 0 : 1)) {
+		socket.broadcast.to(room + ":pp").emit("pp", socket.id, cleanPoint);
+	}
+	var ppbRoom = rooms.get(room + ":ppb");
+	if (ppbRoom && ppbRoom.size > (socket.ppBatchEnabled ? 1 : 0)) {
+		this.queuePpBroadcast(room, socket.id, cleanPoint);
+	}
+};
+
 Protocol.prototype.cancelRoomCleanup = function cancelRoomCleanup (room) {
 	if (!room || !this.roomCleanupTimers) return;
 	var timer = this.roomCleanupTimers[room];
@@ -584,6 +675,7 @@ Protocol.prototype.cleanupIdleRoom = function cleanupIdleRoom (room) {
 		delete self.protectedRegions[room];
 		delete self.clickableAreas[room];
 		delete self.gameRooms[room];
+		if (typeof self.clearPpBatch === "function") self.clearPpBatch(room);
 		if (typeof self.clearRoomDrawingActivity === "function") self.clearRoomDrawingActivity(room);
 		if (drawTogether && typeof drawTogether.unloadRoom === "function") drawTogether.unloadRoom(room);
 	}
@@ -1384,6 +1476,8 @@ Protocol.prototype.bindIO = function bindIO () {
 		socket.lastIpInkMessage = Date.now();
 
 		socket.permissions = {}; //{someid: true/false}
+		socket.capabilities = [];
+		socket.ppBatchEnabled = false;
 		socket.messages = {};
 		socket.ip = socket.handshake.address;
 
@@ -1914,9 +2008,17 @@ Protocol.prototype.bindIO = function bindIO () {
 		socket.on("clientversion", function (data) {
 			var version = normalizeClientVersion(data);
 			if (!version) return;
-			if (JSON.stringify(socket.clientversion || null) === JSON.stringify(version)) return;
+			var capabilities = normalizeCapabilities(data && data.capabilities);
+			var versionChanged = JSON.stringify(socket.clientversion || null) !== JSON.stringify(version);
+			var capabilitiesChanged = JSON.stringify(socket.capabilities || []) !== JSON.stringify(capabilities);
+			if (!versionChanged && !capabilitiesChanged) return;
 			socket.clientversion = version;
-			if (socket.room) {
+			socket.capabilities = capabilities;
+			socket.ppBatchEnabled = capabilities.indexOf("ppbatch") !== -1;
+			if (socket.room && capabilitiesChanged) {
+				protocol.refreshPpRoomMembership(socket, socket.room);
+			}
+			if (socket.room && versionChanged) {
 				protocol.io.to(socket.room).emit("playerlist", protocol.getUserList(socket.room));
 			}
 		});
@@ -2247,6 +2349,7 @@ Protocol.prototype.bindIO = function bindIO () {
             socket.lastPathSize = size;
             delete socket.lastPathPoint;
             delete socket.firstPathPoint;
+            protocol.flushPpBatch(socket.room);
             socket.broadcast.to(socket.room).emit("sp", broadcastProps);
         });
 
@@ -2256,6 +2359,7 @@ Protocol.prototype.bindIO = function bindIO () {
 				callback(socket.id, false);
 				return;
 			}
+			protocol.flushPpBatch(socket.room);
 			protocol.drawTogether.finalizePath(socket.room, socket.id, callback.bind(undefined, socket.id));
 			socket.broadcast.to(socket.room).emit("ep", socket.id);
 		});
@@ -2403,7 +2507,7 @@ Protocol.prototype.bindIO = function bindIO () {
 			callback(addedPoint);
 			if (addedPoint) {
 				protocol.noteRoomDrawingActivity(socket.room);
-				socket.broadcast.to(socket.room).emit("pp", socket.id, cleanPoint);
+				protocol.broadcastPathPoint(socket, socket.room, cleanPoint);
 			}
 		});
 
@@ -2529,11 +2633,14 @@ Protocol.prototype.bindIO = function bindIO () {
 					socket.isDrawing = false;
 					socket.cursor = null;
 					if (socket.room) {
-						socket.broadcast.to(socket.room).emit("leave", { id: socket.id });
-						protocol.drawTogether.finalizePath(socket.room, socket.id);
-						socket.broadcast.to(socket.room).emit("ep", socket.id);
-						socket.leave(socket.room);
-						protocol.scheduleRoomCleanup(socket.room);
+						var previousRoom = socket.room;
+						socket.broadcast.to(previousRoom).emit("leave", { id: socket.id });
+						protocol.flushPpBatch(previousRoom);
+						protocol.drawTogether.finalizePath(previousRoom, socket.id);
+						socket.broadcast.to(previousRoom).emit("ep", socket.id);
+						socket.leave(previousRoom);
+						protocol.leavePpRoom(socket, previousRoom);
+						protocol.scheduleRoomCleanup(previousRoom);
 					}
 
 					// If this is a GameRoom, create one for it
@@ -2559,6 +2666,7 @@ Protocol.prototype.bindIO = function bindIO () {
 					// Join this room
 					protocol.cancelRoomCleanup(room);
 					socket.join(room);
+					protocol.joinPpRoom(socket, room);
 					socket.room = room;
 					socket.activeLayer = protocol.drawTogether.resolveLayerId(room, undefined);
 					socket.emit("protectedregions", protocol.getPublicProtectedRegions(room));
@@ -2622,6 +2730,7 @@ Protocol.prototype.bindIO = function bindIO () {
 
 		socket.on("undo", function () {
 			if (!socket.room) return;
+			protocol.flushPpBatch(socket.room);
 			var undone = protocol.drawTogether.undoDrawings(socket.room, socket.id);
 			if (undone) {
 				socket.redoStack = socket.redoStack || [];
@@ -3166,6 +3275,7 @@ Protocol.prototype.bindIO = function bindIO () {
 			setTimeout(protocol.register.updatePlayerCount.bind(protocol.register), 500);
 
 			if (socket.room) {
+				protocol.flushPpBatch(socket.room);
 				protocol.drawTogether.finalizePath(socket.room, socket.id);
 				socket.broadcast.to(socket.room).emit("ep", socket.id);
 				protocol.scheduleRoomCleanup(socket.room);
