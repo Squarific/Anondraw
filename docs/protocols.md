@@ -988,16 +988,38 @@ it is enabled when `discord.bot.enabled` is true and `discord.bot.publicKey`
 contains the application's Ed25519 public key (64 hex characters). The handler
 verifies `x-signature-ed25519` over `x-signature-timestamp` + the raw request
 body, returning `401` for bad signatures. Discord `PING` (`type: 1`) returns
-`{"type":1}`; application commands return a type-4 response with embeds/content.
+`{"type":1}`; application commands (`type: 2`) return type-4 responses; message
+component interactions (`type: 3`) update a message (`type: 7`) or return an
+ephemeral response; autocomplete interactions (`type: 4`) return type-8 choices.
+Ephemeral responses use `flags: 64`, link/custom buttons are returned through
+`components` action rows, and all response payloads set
+`allowed_mentions: { parse: [] }`.
 
 Supported commands (registered on the Discord application by the operator):
 - `/anondraw status` (or `/status`) and `/anondraw rooms` (or `/rooms`): live
   public room counts from the load balancer, with room links
   `<siteUrl>/collab#<room>`;
+- `/anondraw room [room]`: stats for a public drawing room (defaults to the
+  busiest public room, or `main` when quiet). The optional `room` option has
+  autocomplete suggestions from active public rooms; private and game rooms are
+  rejected. Shows the live player count, sustained drawing status and an
+  **Open room** link button;
 - `/anondraw latest` (or `/latest`): the latest indexable public artworks/posts
   with `/post/<id>` links (via `PlayerDatabase.getLatestPublicDrawings`);
+- `/anondraw random`: one random indexable public artwork/post via
+  `PlayerDatabase.getRandomPublicDrawing`, with an **Open artwork** link button
+  and an **Another random** button (`custom_id: anondraw:random`) that edits the
+  message in place with a new random post;
+- `/anondraw profile <user>`: resolves a username or numeric user id using
+  `PlayerDatabase.searchUsers`/`getProfileData` and shows public bio, reputation,
+  friend count, join date and whether Discord is linked (not the linked Discord
+  username), with an **Open profile** link button;
+- `/anondraw contest`: the current contest from
+  `ContestManager.getContestOverview`, including theme, phase and entry/voting
+  dates, with a **View contest** link button;
 - `/anondraw invite` (or `/invite`): the public canvas and configured Discord
-  invite URL (`discord.bot.inviteUrl`).
+  invite URL (`discord.bot.inviteUrl`);
+- `/anondraw help`: an ephemeral list of available commands.
 
 ### 8.4 Discord account linking (OAuth)
 

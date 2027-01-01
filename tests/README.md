@@ -77,8 +77,10 @@ checks:
   hysteresis, cooldown deferral, retry/persistence, and webhook payload/error
   handling.
 - `discord-integration.test.js`: Discord artwork announcement embeds, bot
-  interaction signature verification and status/latest/invite commands, OAuth
-  authorize/state/callback exchange, and player-server route wiring.
+  interaction signature verification, room/random/profile/contest/help commands,
+  autocomplete and button-component replies, random-artwork query, OAuth
+  authorize/state/callback exchange, command definitions and player-server
+  wiring.
 - `discord-admin.test.js`: Discord admin alert DM payloads, recipient
   validation, bot REST DM channel caching/retries, dedupe/rate limits, safe
   failure logging, configuration example and player-server event wiring.

@@ -5,6 +5,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
+const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "..");
 const scripts = path.join(root, "src", "server", "playerServer", "scripts");
@@ -113,6 +114,254 @@ test("Discord bot summarizes public drawing rooms only", function () {
 	]);
 });
 
+test("Discord bot supports room, random, profile, contest, help, autocomplete and button interactions", async function () {
+	const keyPair = crypto.generateKeyPairSync("ed25519");
+	const publicDer = keyPair.publicKey.export({ type: "spki", format: "der" });
+	const publicKeyHex = Buffer.from(publicDer).subarray(-32).toString("hex");
+	const searchCalls = [];
+	const profileIds = [];
+	let randomCalls = 0;
+	const bot = new DiscordBot({
+		publicKey: publicKeyHex,
+		siteUrl: "https://www.anondraw.com/",
+		now: function () { return 60000; },
+		fetchStatus: async function () {
+			return {
+				rooms: { main: 3, user_5: 1, private_abc: 9, game_x: 2 },
+				activity: { user_5: { drawingSince: -25000, lastDrawingAt: 50000 } }
+			};
+		},
+		getRandomDrawing: function (callback) {
+			randomCalls++;
+			callback(null, {
+				id: 6 + randomCalls,
+				userid: 12,
+				last_username: "Alice",
+				story: randomCalls === 1 ? "A cat" : "A dog",
+				image: "b".repeat(48),
+				created: "2027-01-01T10:00:00.000Z"
+			});
+		},
+		searchUsers: function (query, limit, callback) {
+			searchCalls.push({ query: query, limit: limit });
+			if (query === "Zed") callback(null, []);
+			else callback(null, [{ id: 12, last_username: "Alice", reputation: 5 }]);
+		},
+		getProfileData: function (userId, callback) {
+			profileIds.push(userId);
+			callback(null, {
+				last_username: "Alice",
+				bio: "Hello bio",
+				reputation: 12,
+				friendCount: 3,
+				registered: "2026-01-02T00:00:00.000Z",
+				profileImage: "c".repeat(48)
+			});
+		},
+		getDiscordLink: function (userId, callback) {
+			callback(null, { discordUserId: "42", username: "AliceDiscord" });
+		},
+		getContestOverview: function (callback) {
+			callback(null, {
+				contest: {
+					id: 1,
+					month: 1,
+					year: 2027,
+					theme: "Cats",
+					phase: "entry",
+					entryStart: new Date(Date.UTC(2027, 0, 1)),
+					entryEnd: new Date(Date.UTC(2027, 0, 21, 23, 59, 59)),
+					votingStart: new Date(Date.UTC(2027, 0, 22)),
+					votingEnd: new Date(Date.UTC(2027, 0, 27, 23, 59, 59))
+				},
+				winners: []
+			});
+		}
+	});
+
+	function signed(payload, timestamp) {
+		timestamp = timestamp || "1700000000";
+		const rawBody = typeof payload === "string" ? payload : JSON.stringify(payload);
+		const signature = crypto.sign(null, Buffer.from(timestamp + rawBody), keyPair.privateKey).toString("hex");
+		return bot.handleInteraction({
+			"x-signature-ed25519": signature,
+			"x-signature-timestamp": timestamp
+		}, rawBody);
+	}
+
+	const room = await signed({
+		type: 2,
+		data: { name: "anondraw", options: [{ type: 1, name: "room", options: [{ type: 3, name: "room", value: "user_5" }] }] }
+	});
+	assert.equal(room.body.type, 4);
+	assert.equal(room.body.data.embeds[0].title, "AnonDraw room: user_5");
+	assert.match(room.body.data.embeds[0].description, /1 person is in this public room/);
+	assert.match(room.body.data.embeds[0].description, /Sustained drawing activity/);
+	assert.deepEqual(room.body.data.components[0].components[0], {
+		type: 2,
+		style: 5,
+		label: "Open room",
+		url: "https://www.anondraw.com/collab#user_5"
+	});
+
+	const defaultRoom = await signed({
+		type: 2,
+		data: { name: "anondraw", options: [{ type: 1, name: "room" }] }
+	});
+	assert.equal(defaultRoom.body.data.embeds[0].title, "AnonDraw room: main");
+	assert.match(defaultRoom.body.data.embeds[0].description, /3 people are in this public room/);
+
+	const privateRoom = await signed({
+		type: 2,
+		data: { name: "anondraw", options: [{ type: 1, name: "room", options: [{ type: 3, name: "room", value: "private_abc" }] }] }
+	});
+	assert.equal(privateRoom.body.type, 4);
+	assert.equal(privateRoom.body.data.flags, 64);
+	assert.match(privateRoom.body.data.content, /Private and game rooms/);
+	assert.equal(privateRoom.body.data.embeds, undefined);
+
+	const random = await signed({
+		type: 2,
+		data: { name: "anondraw", options: [{ type: 1, name: "random" }] }
+	});
+	assert.equal(random.body.type, 4);
+	assert.equal(random.body.data.embeds[0].title, "Random AnonDraw artwork by Alice");
+	assert.equal(random.body.data.embeds[0].url, "https://www.anondraw.com/post/7");
+	assert.equal(random.body.data.embeds[0].image.url, "https://www.anondraw.com/userimages/" + "b".repeat(48) + ".png");
+	assert.equal(random.body.data.components[0].components[0].url, "https://www.anondraw.com/post/7");
+	assert.equal(random.body.data.components[0].components[1].custom_id, "anondraw:random");
+	assert.equal(random.body.data.components[0].components[1].style, 1);
+
+	const anotherRandom = await signed({
+		type: 3,
+		data: { custom_id: "anondraw:random", component_type: 2 }
+	});
+	assert.equal(anotherRandom.body.type, 7);
+	assert.equal(anotherRandom.body.data.embeds[0].url, "https://www.anondraw.com/post/8");
+	assert.deepEqual(anotherRandom.body.data.allowed_mentions, { parse: [] });
+	assert.equal(randomCalls, 2);
+
+	const unknownButton = await signed({
+		type: 3,
+		data: { custom_id: "anondraw:removed", component_type: 2 }
+	});
+	assert.equal(unknownButton.body.type, 4);
+	assert.equal(unknownButton.body.data.flags, 64);
+	assert.match(unknownButton.body.data.content, /no longer supported/);
+
+	const profile = await signed({
+		type: 2,
+		data: { name: "anondraw", options: [{ type: 1, name: "profile", options: [{ type: 3, name: "user", value: "Alice" }] }] }
+	});
+	assert.equal(profile.body.type, 4);
+	assert.equal(profile.body.data.embeds[0].title, "Alice — AnonDraw profile");
+	assert.match(profile.body.data.embeds[0].description, /Hello bio/);
+	assert.equal(profile.body.data.embeds[0].thumbnail.url, "https://www.anondraw.com/userimages/" + "c".repeat(48) + ".png");
+	assert.equal(profile.body.data.embeds[0].fields.find(function (field) { return field.name === "Discord"; }).value, "Linked");
+	assert.equal(profile.body.data.components[0].components[0].url, "https://www.anondraw.com/profile/12");
+	assert.deepEqual(searchCalls[0], { query: "Alice", limit: 5 });
+	assert.deepEqual(profileIds.slice(-1), [12]);
+
+	const numericProfile = await signed({
+		type: 2,
+		data: { name: "anondraw", options: [{ type: 1, name: "profile", options: [{ type: 3, name: "user", value: "12" }] }] }
+	});
+	assert.equal(numericProfile.body.data.embeds[0].title, "Alice — AnonDraw profile");
+	assert.equal(searchCalls.length, 1);
+	assert.equal(profileIds[profileIds.length - 1], 12);
+
+	const missingProfile = await signed({
+		type: 2,
+		data: { name: "anondraw", options: [{ type: 1, name: "profile", options: [{ type: 3, name: "user", value: "Zed" }] }] }
+	});
+	assert.equal(missingProfile.body.type, 4);
+	assert.equal(missingProfile.body.data.flags, 64);
+	assert.match(missingProfile.body.data.content, /No AnonDraw profile found/);
+
+	const contest = await signed({
+		type: 2,
+		data: { name: "anondraw", options: [{ type: 1, name: "contest" }] }
+	});
+	assert.equal(contest.body.type, 4);
+	assert.equal(contest.body.data.embeds[0].title, "AnonDraw contest — January 2027");
+	assert.equal(contest.body.data.embeds[0].description, "Theme: Cats");
+	assert.equal(contest.body.data.embeds[0].fields.find(function (field) { return field.name === "Phase"; }).value, "Entries open");
+	assert.equal(contest.body.data.embeds[0].fields.find(function (field) { return field.name === "Entries"; }).value, "2027-01-01 to 2027-01-21 UTC");
+	assert.equal(contest.body.data.components[0].components[0].url, "https://www.anondraw.com/contest");
+
+	const autocomplete = await signed({
+		type: 4,
+		data: {
+			name: "anondraw",
+			options: [{ type: 1, name: "room", options: [{ type: 3, name: "room", value: "us", focused: true }] }]
+		}
+	});
+	assert.equal(autocomplete.body.type, 8);
+	assert.deepEqual(autocomplete.body.data.choices, [{ name: "user_5 (1 online)", value: "user_5" }]);
+
+	const help = await signed({
+		type: 2,
+		data: { name: "anondraw", options: [{ type: 1, name: "help" }] }
+	});
+	assert.equal(help.body.type, 4);
+	assert.equal(help.body.data.flags, 64);
+	assert.match(help.body.data.content, /\/anondraw random/);
+});
+
+test("Discord bot exposes matching application command definitions and random public artwork query", function () {
+	const definitions = DiscordBot.buildCommandDefinitions();
+	assert.equal(definitions.length, 1);
+	assert.equal(definitions[0].name, "anondraw");
+	const optionNames = definitions[0].options.map(function (option) { return option.name; });
+	assert.deepEqual(optionNames, ["status", "rooms", "latest", "random", "room", "profile", "contest", "invite", "help"]);
+	const roomOption = definitions[0].options.find(function (option) { return option.name === "room"; }).options[0];
+	assert.equal(roomOption.autocomplete, true);
+	assert.equal(roomOption.required, false);
+	const profileOption = definitions[0].options.find(function (option) { return option.name === "profile"; }).options[0];
+	assert.equal(profileOption.name, "user");
+	assert.equal(profileOption.required, true);
+
+	const sandbox = {
+		console: console,
+		Buffer: Buffer,
+		module: { exports: {} },
+		require: function (name) {
+			if (name === "crypto-js/sha256") return function () { return { toString: function () { return ""; } }; };
+			if (name === "crypto") {
+				return {
+					createHash: function () { return { update: function () { return this; }, digest: function () { return ""; } }; },
+					randomBytes: function () { return Buffer.alloc(16); }
+				};
+			}
+			if (name === "./Analytics.js") return {};
+			throw new Error("Unexpected require: " + name);
+		}
+	};
+	vm.createContext(sandbox);
+	const databasePath = path.join(scripts, "PlayerDatabase.js");
+	vm.runInContext(fs.readFileSync(databasePath, "utf8"), sandbox, { filename: databasePath });
+	const PlayerDatabase = sandbox.module.exports;
+	let captured = null;
+	const fakeDatabase = {
+		query: function (sql, args, callback) {
+			captured = { sql: sql, args: args };
+			callback(null, [{ id: 7, userid: 12, last_username: "Alice", image: "b".repeat(48), story: "A cat", created: "2027-01-01" }]);
+		}
+	};
+	let randomPost = null;
+	new PlayerDatabase(fakeDatabase).getRandomPublicDrawing(function (err, post) {
+		assert.equal(err, null);
+		randomPost = post;
+	});
+	assert.match(captured.sql, /posttype = 'story'/);
+	assert.match(captured.sql, /deleted_at IS NULL/);
+	assert.match(captured.sql, /nsfw = 0/);
+	assert.match(captured.sql, /search_indexable = 1/);
+	assert.match(captured.sql, /ORDER BY RAND\(\) LIMIT 1/);
+	assert.equal(randomPost.id, 7);
+	assert.equal(randomPost.last_username, "Alice");
+});
+
 test("Discord OAuth builds authorize URLs and links users through injected API", async function () {
 	let clock = 1000;
 	const requests = [];
@@ -175,4 +424,7 @@ test("player server wires the Discord bot, artwork, OAuth and activity routes", 
 	assert.match(source, /parsedUrl\.pathname == "\/getdiscordlink"/);
 	assert.match(source, /parsedUrl\.pathname == "\/unlinkdiscord"/);
 	assert.match(source, /announceDiscordArtwork/);
+	assert.match(source, /getRandomPublicDrawing/);
+	assert.match(source, /getContestOverview: contestManager\.getContestOverview/);
+	assert.match(source, /getDiscordLink: playerDatabase\.getDiscordLink/);
 });

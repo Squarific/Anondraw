@@ -150,7 +150,12 @@ if (discordBotConfig && discordBotConfig.enabled) {
 				port: config.service.loadbalancer.port,
 				rejectUnauthorized: config.insecure
 			},
-			getLatestDrawings: playerDatabase.getLatestPublicDrawings.bind(playerDatabase)
+			getLatestDrawings: playerDatabase.getLatestPublicDrawings.bind(playerDatabase),
+			getRandomDrawing: playerDatabase.getRandomPublicDrawing.bind(playerDatabase),
+			searchUsers: playerDatabase.searchUsers.bind(playerDatabase),
+			getProfileData: playerDatabase.getProfileData.bind(playerDatabase),
+			getDiscordLink: playerDatabase.getDiscordLink.bind(playerDatabase),
+			getContestOverview: contestManager.getContestOverview.bind(contestManager)
 		});
 	}
 }

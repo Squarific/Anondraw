@@ -8,11 +8,20 @@ var DEFAULTS = {
 	inviteUrl: "https://discord.gg/MD5x8qE"
 };
 
+var MONTH_NAMES = [
+	"January", "February", "March", "April", "May", "June",
+	"July", "August", "September", "October", "November", "December"
+];
+
 function isPublicDrawingRoom(room) {
 	if (typeof room !== "string" || !room) return false;
 	if (room.indexOf("private_") === 0) return false;
 	if (room.indexOf("game_") === 0 || room.indexOf("private_game_") === 0) return false;
 	return true;
+}
+
+function isValidRoomName(room) {
+	return typeof room === "string" && room.length > 0 && room.length <= 64 && /^[a-z0-9_]+$/i.test(room);
 }
 
 function summarizeRooms(status) {
@@ -39,14 +48,135 @@ function summarizeRooms(status) {
 	};
 }
 
+function buildSiteBase(siteUrl) {
+	return String(siteUrl || DEFAULTS.siteUrl).replace(/\/+$/, "");
+}
+
 function buildRoomUrl(siteUrl, room) {
-	var base = String(siteUrl || DEFAULTS.siteUrl).replace(/\/+$/, "");
-	return base + "/collab#" + encodeURIComponent(room);
+	return buildSiteBase(siteUrl) + "/collab#" + encodeURIComponent(room || "main");
 }
 
 function buildPostUrl(siteUrl, postId) {
-	var base = String(siteUrl || DEFAULTS.siteUrl).replace(/\/+$/, "");
-	return base + "/post/" + encodeURIComponent(String(postId));
+	return buildSiteBase(siteUrl) + "/post/" + encodeURIComponent(String(postId));
+}
+
+function buildProfileUrl(siteUrl, userId) {
+	return buildSiteBase(siteUrl) + "/profile/" + encodeURIComponent(String(userId));
+}
+
+function normalizeText(value) {
+	return String(value == null ? "" : value).replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
+}
+
+function truncateText(value, maxLength) {
+	value = normalizeText(value);
+	if (value.length <= maxLength) return value;
+	return value.slice(0, maxLength - 3).replace(/\s+\S*$/, "") + "...";
+}
+
+function formatUtcDate(value) {
+	if (!value) return "Unknown";
+	var date = value instanceof Date ? value : new Date(value);
+	if (isNaN(date.getTime())) return "Unknown";
+	return date.toISOString().slice(0, 10);
+}
+
+function formatDateRange(start, end) {
+	var startText = formatUtcDate(start);
+	var endText = formatUtcDate(end);
+	if (startText === "Unknown" && endText === "Unknown") return "Dates to be announced";
+	if (startText === endText) return startText + " UTC";
+	return startText + " to " + endText + " UTC";
+}
+
+function contestPhaseLabel(phase) {
+	if (phase === "entry") return "Entries open";
+	if (phase === "voting") return "Voting open";
+	if (phase === "between") return "Entries closed - voting starts soon";
+	if (phase === "finalized") return "Finalized";
+	if (phase === "ended") return "Ended";
+	if (phase === "upcoming") return "Upcoming";
+	return phase ? String(phase) : "Unknown";
+}
+
+function linkButton(label, url) {
+	return {
+		type: 2,
+		style: 5,
+		label: label,
+		url: url
+	};
+}
+
+function actionButton(label, customId, style) {
+	return {
+		type: 2,
+		style: style || 1,
+		label: label,
+		custom_id: customId
+	};
+}
+
+function actionRow(components) {
+	return {
+		type: 1,
+		components: components
+	};
+}
+
+function ephemeralData(content) {
+	return {
+		content: content,
+		flags: 64
+	};
+}
+
+function finalizeResponseData(data) {
+	var result = Object.assign({}, data || {});
+	result.allowed_mentions = { parse: [] };
+	return result;
+}
+
+function parseCommandPayload(payload) {
+	var data = payload && payload.data ? payload.data : {};
+	var command = String(data.name || "").toLowerCase();
+	var options = Array.isArray(data.options) ? data.options : [];
+	var subcommand = "";
+	var subcommandOptions = [];
+	for (var k = 0; k < options.length; k++) {
+		if (options[k] && options[k].type === 1 && options[k].name) {
+			subcommand = String(options[k].name).toLowerCase();
+			subcommandOptions = Array.isArray(options[k].options) ? options[k].options : [];
+			break;
+		}
+	}
+	if (command === "anondraw" && subcommand) {
+		command = subcommand;
+	} else if (command === "anondraw") {
+		command = "status";
+		subcommandOptions = options;
+	}
+	var parsedOptions = {};
+	for (var o = 0; o < subcommandOptions.length; o++) {
+		var option = subcommandOptions[o];
+		if (!option || !option.name || option.value === undefined || option.value === null) continue;
+		parsedOptions[String(option.name).toLowerCase()] = option.value;
+	}
+	return { command: command, options: parsedOptions };
+}
+
+function findFocusedOption(options) {
+	options = Array.isArray(options) ? options : [];
+	for (var k = 0; k < options.length; k++) {
+		var option = options[k];
+		if (!option || typeof option !== "object") continue;
+		if (option.focused) return option;
+		if (Array.isArray(option.options)) {
+			var nested = findFocusedOption(option.options);
+			if (nested) return nested;
+		}
+	}
+	return null;
 }
 
 function verifyInteractionSignature(publicKeyHex, signatureHex, timestamp, rawBody) {
@@ -68,6 +198,48 @@ function verifyInteractionSignature(publicKeyHex, signatureHex, timestamp, rawBo
 	}
 }
 
+function buildCommandDefinitions() {
+	return [{
+		name: "anondraw",
+		description: "Explore AnonDraw live rooms, artwork, profiles and contests",
+		type: 1,
+		options: [
+			{ type: 1, name: "status", description: "Show live public drawing rooms and player counts" },
+			{ type: 1, name: "rooms", description: "Show live public drawing rooms and player counts" },
+			{ type: 1, name: "latest", description: "Show the latest public artwork" },
+			{ type: 1, name: "random", description: "Show a random public artwork" },
+			{
+				type: 1,
+				name: "room",
+				description: "Show a public drawing room and its join link",
+				options: [{
+					type: 3,
+					name: "room",
+					description: "Public room name (leave empty for the busiest room)",
+					required: false,
+					autocomplete: true
+				}]
+			},
+			{
+				type: 1,
+				name: "profile",
+				description: "Show a public AnonDraw profile",
+				options: [{
+					type: 3,
+					name: "user",
+					description: "AnonDraw username or numeric user id",
+					required: true,
+					min_length: 1,
+					max_length: 64
+				}]
+			},
+			{ type: 1, name: "contest", description: "Show the current AnonDraw drawing contest" },
+			{ type: 1, name: "invite", description: "Get the canvas and Discord invite links" },
+			{ type: 1, name: "help", description: "List available AnonDraw bot commands" }
+		]
+	}];
+}
+
 function DiscordBot(options) {
 	options = options || {};
 	this.publicKey = typeof options.publicKey === "string" ? options.publicKey : "";
@@ -80,6 +252,21 @@ function DiscordBot(options) {
 	this.getLatestDrawings = options.getLatestDrawings || function (limit, callback) {
 		callback(null, []);
 	};
+	this.getRandomDrawing = options.getRandomDrawing || function (callback) {
+		callback(null, null);
+	};
+	this.searchUsers = options.searchUsers || function (query, limit, callback) {
+		callback(null, []);
+	};
+	this.getProfileData = options.getProfileData || function (userId, callback) {
+		callback("Profile not found!");
+	};
+	this.getDiscordLink = options.getDiscordLink || function (userId, callback) {
+		callback(null, null);
+	};
+	this.getContestOverview = options.getContestOverview || function (callback) {
+		callback(null, null);
+	};
 }
 
 DiscordBot.DEFAULTS = DEFAULTS;
@@ -87,6 +274,8 @@ DiscordBot.summarizeRooms = summarizeRooms;
 DiscordBot.verifyInteractionSignature = verifyInteractionSignature;
 DiscordBot.buildRoomUrl = buildRoomUrl;
 DiscordBot.buildPostUrl = buildPostUrl;
+DiscordBot.buildProfileUrl = buildProfileUrl;
+DiscordBot.buildCommandDefinitions = buildCommandDefinitions;
 
 DiscordBot.prototype.fetchStatusFromLoadBalancer = async function fetchStatusFromLoadBalancer() {
 	if (!this.loadBalancer.host || !this.loadBalancer.port) {
@@ -113,6 +302,76 @@ DiscordBot.prototype.getLatestDrawingsAsync = function getLatestDrawingsAsync(li
 			self.getLatestDrawings(limit, function (err, rows) {
 				if (err) reject(err);
 				else resolve(Array.isArray(rows) ? rows : []);
+			});
+		} catch (e) {
+			reject(e);
+		}
+	});
+};
+
+DiscordBot.prototype.getRandomDrawingAsync = function getRandomDrawingAsync() {
+	var self = this;
+	return new Promise(function (resolve, reject) {
+		try {
+			self.getRandomDrawing(function (err, row) {
+				if (err) reject(err);
+				else resolve(row || null);
+			});
+		} catch (e) {
+			reject(e);
+		}
+	});
+};
+
+DiscordBot.prototype.searchUsersAsync = function searchUsersAsync(query, limit) {
+	var self = this;
+	return new Promise(function (resolve, reject) {
+		try {
+			self.searchUsers(query, limit, function (err, rows) {
+				if (err) reject(err);
+				else resolve(Array.isArray(rows) ? rows : []);
+			});
+		} catch (e) {
+			reject(e);
+		}
+	});
+};
+
+DiscordBot.prototype.getProfileDataAsync = function getProfileDataAsync(userId) {
+	var self = this;
+	return new Promise(function (resolve, reject) {
+		try {
+			self.getProfileData(userId, function (err, profile) {
+				if (err) reject(err);
+				else resolve(profile || null);
+			});
+		} catch (e) {
+			reject(e);
+		}
+	});
+};
+
+DiscordBot.prototype.getDiscordLinkAsync = function getDiscordLinkAsync(userId) {
+	var self = this;
+	return new Promise(function (resolve, reject) {
+		try {
+			self.getDiscordLink(userId, function (err, link) {
+				if (err) reject(err);
+				else resolve(link || null);
+			});
+		} catch (e) {
+			reject(e);
+		}
+	});
+};
+
+DiscordBot.prototype.getContestOverviewAsync = function getContestOverviewAsync() {
+	var self = this;
+	return new Promise(function (resolve, reject) {
+		try {
+			self.getContestOverview(function (err, data) {
+				if (err) reject(err);
+				else resolve(data || null);
 			});
 		} catch (e) {
 			reject(e);
@@ -163,38 +422,307 @@ DiscordBot.prototype.buildLatestResponse = async function buildLatestResponse() 
 	};
 };
 
-DiscordBot.prototype.buildCommandResponse = async function buildCommandResponse(payload) {
-	var data = payload && payload.data ? payload.data : {};
-	var command = String(data.name || "").toLowerCase();
-	var options = Array.isArray(data.options) ? data.options : [];
-	var subcommand = "";
-	for (var k = 0; k < options.length; k++) {
-		if (options[k] && options[k].type === 1 && options[k].name) {
-			subcommand = String(options[k].name).toLowerCase();
+DiscordBot.prototype.buildRandomResponse = async function buildRandomResponse() {
+	var self = this;
+	var post = await self.getRandomDrawingAsync();
+	if (!post || !post.id) {
+		return ephemeralData("No public artwork has been shared yet. Be the first: " + buildRoomUrl(self.siteUrl, "main"));
+	}
+	var author = normalizeText(post.last_username) || ("User " + (post.userid || ""));
+	var postUrl = buildPostUrl(self.siteUrl, post.id);
+	var imageId = typeof post.image === "string" && /^[a-z0-9]{48}$/.test(post.image) ? post.image : "";
+	var story = truncateText(post.story, 500);
+	var embed = {
+		title: truncateText("Random AnonDraw artwork by " + author, 256),
+		url: postUrl,
+		description: story || "A public artwork shared on AnonDraw.",
+		color: 0x4f8cff,
+		fields: [{
+			name: "Artist",
+			value: "[" + author.replace(/[\[\]]/g, "") + "](" + buildProfileUrl(self.siteUrl, post.userid || "") + ")",
+			inline: true
+		}],
+		footer: { text: "AnonDraw public gallery" }
+	};
+	if (imageId) embed.image = { url: buildSiteBase(self.siteUrl) + "/userimages/" + imageId + ".png" };
+	if (post.created) {
+		var created = new Date(post.created);
+		if (!isNaN(created.getTime())) embed.timestamp = created.toISOString();
+	}
+	return {
+		embeds: [embed],
+		components: [actionRow([
+			linkButton("Open artwork", postUrl),
+			actionButton("Another random", "anondraw:random", 1)
+		])]
+	};
+};
+
+DiscordBot.prototype.roomDrawingActive = function roomDrawingActive(status, room) {
+	var activity = status && status.activity && typeof status.activity === "object" ? status.activity[room] : null;
+	if (!activity || typeof activity !== "object") return false;
+	var drawingSince = Number(activity.drawingSince);
+	var lastDrawingAt = Number(activity.lastDrawingAt);
+	if (!isFinite(drawingSince) || !isFinite(lastDrawingAt)) return false;
+	if (lastDrawingAt < drawingSince) return false;
+	if (lastDrawingAt - drawingSince < 60000) return false;
+	return this.now() - lastDrawingAt <= 45000;
+};
+
+DiscordBot.prototype.buildRoomResponse = async function buildRoomResponse(roomInput) {
+	var status = await this.fetchStatus();
+	var summary = summarizeRooms(status);
+	var requested = typeof roomInput === "string" ? roomInput.trim() : "";
+	if (!requested) requested = summary.rooms.length ? summary.rooms[0].room : "main";
+	if (!isValidRoomName(requested)) {
+		return ephemeralData("That doesn't look like a valid public room name. Room names use letters, numbers and underscores.");
+	}
+	if (!isPublicDrawingRoom(requested)) {
+		return ephemeralData("Private and game rooms are not listed by the bot.");
+	}
+	var active = null;
+	for (var k = 0; k < summary.rooms.length; k++) {
+		if (summary.rooms[k].room === requested) {
+			active = summary.rooms[k];
 			break;
 		}
 	}
-	if (command === "anondraw" && subcommand) command = subcommand;
-	else if (command === "anondraw") command = "status";
+	var drawing = this.roomDrawingActive(status, requested);
+	var roomUrl = buildRoomUrl(this.siteUrl, requested);
+	var description = active
+		? active.players + (active.players === 1 ? " person is" : " people are") + " in this public room right now."
+		: "This public room is quiet right now - be the first to draw.";
+	if (drawing) description += " Sustained drawing activity is happening here.";
+	var fields = [];
+	if (active) fields.push({ name: "Players", value: String(active.players), inline: true });
+	fields.push({ name: "Drawing", value: drawing ? "Active" : "No sustained activity", inline: true });
+	return {
+		embeds: [{
+			title: truncateText("AnonDraw room: " + requested, 256),
+			url: roomUrl,
+			description: description,
+			color: active ? 0x4f8cff : 0x64748b,
+			fields: fields,
+			footer: { text: "Live counts from AnonDraw" }
+		}],
+		components: [actionRow([linkButton("Open room", roomUrl)])]
+	};
+};
 
-	var responseData;
-	if (command === "status" || command === "rooms") {
-		responseData = await this.buildStatusResponse();
-	} else if (command === "latest") {
-		responseData = await this.buildLatestResponse();
-	} else if (command === "invite") {
-		responseData = {
-			content: "Draw with the AnonDraw community: " + buildRoomUrl(this.siteUrl, "main") + "\nJoin the Discord: " + this.inviteUrl
-		};
-	} else {
-		responseData = {
-			content: "AnonDraw commands: `/anondraw status`, `/anondraw rooms`, `/anondraw latest`, `/anondraw invite`."
-		};
+DiscordBot.prototype.resolveProfileUser = async function resolveProfileUser(query) {
+	query = normalizeText(query);
+	if (!query) return null;
+	var profileId = 0;
+	var profile = null;
+	if (/^\d{1,10}$/.test(query)) {
+		profileId = parseInt(query, 10);
+		if (profileId > 0) {
+			try {
+				profile = await this.getProfileDataAsync(profileId);
+			} catch (e) {
+				profile = null;
+			}
+		}
 	}
-	responseData.allowed_mentions = { parse: [] };
+	if (profile && profileId) return { id: profileId, profile: profile };
+	if (query.length < 2) return null;
+	var rows = await this.searchUsersAsync(query.slice(0, 64), 5);
+	if (!rows.length) return null;
+	var lower = query.toLowerCase();
+	var chosen = rows[0];
+	for (var k = 0; k < rows.length; k++) {
+		if (String(rows[k].last_username || "").toLowerCase() === lower) {
+			chosen = rows[k];
+			break;
+		}
+	}
+	profileId = parseInt(chosen.id, 10);
+	if (!profileId || profileId < 1) return null;
+	profile = await this.getProfileDataAsync(profileId);
+	if (!profile) return null;
+	return { id: profileId, profile: profile };
+};
+
+DiscordBot.prototype.buildProfileResponse = async function buildProfileResponse(userInput) {
+	var query = normalizeText(userInput);
+	if (!query) return ephemeralData("Provide an AnonDraw username or numeric user id.");
+	var resolved;
+	try {
+		resolved = await this.resolveProfileUser(query);
+	} catch (e) {
+		this.logger.log("[DISCORD BOT] Profile lookup failed: " + (e && e.message ? e.message : e));
+		return ephemeralData("Could not load that AnonDraw profile. Please try again later.");
+	}
+	if (!resolved) return ephemeralData("No AnonDraw profile found for \"" + truncateText(query, 80) + "\".");
+	var profile = resolved.profile;
+	var name = normalizeText(profile.last_username) || ("User " + resolved.id);
+	var profileUrl = buildProfileUrl(this.siteUrl, resolved.id);
+	var bio = truncateText(profile.bio, 600);
+	var linked = false;
+	try {
+		linked = !!(await this.getDiscordLinkAsync(resolved.id));
+	} catch (e) {
+		linked = false;
+	}
+	var embed = {
+		title: truncateText(name + " — AnonDraw profile", 256),
+		url: profileUrl,
+		description: bio || "No bio yet.",
+		color: 0x4f8cff,
+		fields: [
+			{ name: "Reputation", value: String(Number(profile.reputation) || 0), inline: true },
+			{ name: "Friends", value: String(Number(profile.friendCount) || 0), inline: true },
+			{ name: "Joined", value: formatUtcDate(profile.registered), inline: true },
+			{ name: "Discord", value: linked ? "Linked" : "Not linked", inline: true }
+		],
+		footer: { text: "AnonDraw profile" }
+	};
+	if (typeof profile.profileImage === "string" && /^[a-z0-9]{48}$/.test(profile.profileImage)) {
+		embed.thumbnail = { url: buildSiteBase(this.siteUrl) + "/userimages/" + profile.profileImage + ".png" };
+	}
+	return {
+		embeds: [embed],
+		components: [actionRow([linkButton("Open profile", profileUrl)])]
+	};
+};
+
+DiscordBot.prototype.buildContestResponse = async function buildContestResponse() {
+	var data;
+	try {
+		data = await this.getContestOverviewAsync();
+	} catch (e) {
+		this.logger.log("[DISCORD BOT] Contest lookup failed: " + (e && e.message ? e.message : e));
+		return ephemeralData("Could not load the current contest. Please try again later.");
+	}
+	var contest = data && data.contest ? data.contest : null;
+	if (!contest) return ephemeralData("No AnonDraw contest is available right now.");
+	var month = parseInt(contest.month, 10);
+	var year = parseInt(contest.year, 10);
+	var monthName = month >= 1 && month <= 12 ? MONTH_NAMES[month - 1] : String(contest.month || "");
+	var title = truncateText("AnonDraw contest — " + monthName + " " + (year || ""), 256);
+	var contestUrl = buildSiteBase(this.siteUrl) + "/contest";
+	return {
+		embeds: [{
+			title: title,
+			url: contestUrl,
+			description: contest.theme ? "Theme: " + truncateText(contest.theme, 500) : "Open theme",
+			color: 0x7c6cff,
+			fields: [
+				{ name: "Phase", value: contestPhaseLabel(contest.phase), inline: true },
+				{ name: "Entries", value: formatDateRange(contest.entryStart, contest.entryEnd), inline: false },
+				{ name: "Voting", value: formatDateRange(contest.votingStart, contest.votingEnd), inline: false }
+			],
+			footer: { text: "AnonDraw contests" }
+		}],
+		components: [actionRow([linkButton("View contest", contestUrl)])]
+	};
+};
+
+DiscordBot.prototype.buildHelpResponse = function buildHelpResponse() {
+	return {
+		content: [
+			"AnonDraw commands:",
+			"- `/anondraw status` / `/anondraw rooms` — live public room counts",
+			"- `/anondraw room [room]` — stats and join link for a public room",
+			"- `/anondraw latest` — latest public artwork",
+			"- `/anondraw random` — a random public artwork",
+			"- `/anondraw profile <user>` — public artist profile",
+			"- `/anondraw contest` — current drawing contest",
+			"- `/anondraw invite` — canvas and Discord invite links",
+			"- `/anondraw help` — this message"
+		].join("\n"),
+		flags: 64
+	};
+};
+
+DiscordBot.prototype.buildCommandResponse = async function buildCommandResponse(payload) {
+	var parsed = parseCommandPayload(payload);
+	var command = parsed.command;
+	var responseData;
+	try {
+		if (command === "status" || command === "rooms") {
+			responseData = await this.buildStatusResponse();
+		} else if (command === "latest") {
+			responseData = await this.buildLatestResponse();
+		} else if (command === "random") {
+			responseData = await this.buildRandomResponse();
+		} else if (command === "room") {
+			responseData = await this.buildRoomResponse(parsed.options.room);
+		} else if (command === "profile") {
+			responseData = await this.buildProfileResponse(parsed.options.user);
+		} else if (command === "contest") {
+			responseData = await this.buildContestResponse();
+		} else if (command === "invite") {
+			responseData = {
+				content: "Draw with the AnonDraw community: " + buildRoomUrl(this.siteUrl, "main") + "\nJoin the Discord: " + this.inviteUrl
+			};
+		} else {
+			responseData = this.buildHelpResponse();
+		}
+	} catch (e) {
+		this.logger.log("[DISCORD BOT] Command failed for " + command + ": " + (e && e.message ? e.message : e));
+		responseData = ephemeralData("Something went wrong while running that command. Please try again.");
+	}
 	return {
 		type: 4,
-		data: responseData
+		data: finalizeResponseData(responseData)
+	};
+};
+
+DiscordBot.prototype.buildAutocompleteResponse = async function buildAutocompleteResponse(payload) {
+	var data = payload && payload.data ? payload.data : {};
+	var focused = findFocusedOption(data.options);
+	if (!focused || String(focused.name || "").toLowerCase() !== "room") {
+		return { type: 8, data: { choices: [] } };
+	}
+	var query = normalizeText(focused.value).toLowerCase();
+	try {
+		var status = await this.fetchStatus();
+		var summary = summarizeRooms(status);
+		var choices = [];
+		var seen = Object.create(null);
+		function addChoice(room, label) {
+			if (!room || seen[room]) return;
+			if (query && String(room).toLowerCase().indexOf(query) === -1) return;
+			seen[room] = true;
+			choices.push({ name: truncateText(label, 100), value: room.slice(0, 100) });
+		}
+		for (var k = 0; k < summary.rooms.length; k++) {
+			var entry = summary.rooms[k];
+			addChoice(entry.room, entry.room + " (" + entry.players + " online)");
+		}
+		addChoice("main", "main (public canvas)");
+		return { type: 8, data: { choices: choices.slice(0, 25) } };
+	} catch (e) {
+		this.logger.log("[DISCORD BOT] Autocomplete failed: " + (e && e.message ? e.message : e));
+		return { type: 8, data: { choices: [] } };
+	}
+};
+
+DiscordBot.prototype.buildComponentResponse = async function buildComponentResponse(payload) {
+	var data = payload && payload.data ? payload.data : {};
+	var customId = typeof data.custom_id === "string" ? data.custom_id : "";
+	if (customId === "anondraw:random") {
+		try {
+			var randomData = await this.buildRandomResponse();
+			if (randomData && Array.isArray(randomData.embeds) && randomData.embeds.length) {
+				return { type: 7, data: finalizeResponseData(randomData) };
+			}
+			return {
+				type: 4,
+				data: finalizeResponseData(ephemeralData(randomData && randomData.content ? randomData.content : "No public artwork is available right now."))
+			};
+		} catch (e) {
+			this.logger.log("[DISCORD BOT] Random button failed: " + (e && e.message ? e.message : e));
+			return {
+				type: 4,
+				data: finalizeResponseData(ephemeralData("Could not load another random artwork. Please try again."))
+			};
+		}
+	}
+	return {
+		type: 4,
+		data: finalizeResponseData(ephemeralData("That button is no longer supported."))
 	};
 };
 
@@ -219,6 +747,12 @@ DiscordBot.prototype.handleInteraction = async function handleInteraction(header
 	}
 	if (payload.type === 2) {
 		return { statusCode: 200, body: await this.buildCommandResponse(payload) };
+	}
+	if (payload.type === 3) {
+		return { statusCode: 200, body: await this.buildComponentResponse(payload) };
+	}
+	if (payload.type === 4) {
+		return { statusCode: 200, body: await this.buildAutocompleteResponse(payload) };
 	}
 	return { statusCode: 400, body: { error: "Unsupported interaction type" } };
 };

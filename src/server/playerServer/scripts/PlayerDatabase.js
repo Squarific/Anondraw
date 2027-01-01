@@ -3013,6 +3013,25 @@ PlayerDatabase.prototype.getLatestPublicDrawings = function getLatestPublicDrawi
 	);
 };
 
+PlayerDatabase.prototype.getRandomPublicDrawing = function getRandomPublicDrawing(callback) {
+	this.database.query(
+		"SELECT p.id, p.userid, u.last_username, p.image, p.story, p.created " +
+		"FROM imageposts p JOIN users u ON p.userid = u.id " +
+		"WHERE p.posttype = 'story' AND p.deleted_at IS NULL AND p.nsfw = 0 AND p.search_indexable = 1 " +
+		"AND ((p.image IS NOT NULL AND p.image <> '') OR (p.story IS NOT NULL AND p.story <> '')) " +
+		"ORDER BY RAND() LIMIT 1",
+		[],
+		function (err, rows) {
+			if (err) {
+				console.log("GET RANDOM PUBLIC DRAWING DB ERROR", err);
+				callback("Could not load a random artwork.");
+				return;
+			}
+			callback(null, rows && rows[0] ? rows[0] : null);
+		}
+	);
+};
+
 PlayerDatabase.prototype.getDiscordLink = function getDiscordLink(userid, callback) {
 	this.database.query(
 		"SELECT discord_user_id, discord_username, discord_avatar, linked_at FROM discord_account_links WHERE userid = ? LIMIT 1",
