@@ -43,16 +43,20 @@ checks:
   in-app destructive confirmations.
 - `network.test.js`: protected-region fast paths, cached spawn SAT checks,
   bounding-box brush rejection before SAT allocation, `ppb` batching, runtime
-  metrics, adaptive overload load-shedding and minimum-client-version
-  signalling, room drawing-activity session tracking, shared-IP ink calculation,
+  metrics, adaptive overload load-shedding (including join rejection retry
+  metadata, existing-client preservation, load-balancer notifications and
+  cooldown recovery) and minimum-client-version signalling, room
+  drawing-activity session tracking, shared-IP ink calculation,
   idle room cleanup, realtime pending-auth capacity waiting, entitlement
   grant/wait/failure metrics, hard 40-user room cap for regular/premium
   accounts, removal of name-based bypass, `capacityBypass` rooms, fail-closed
   auth errors and stale-uKey races.
 - `load-balancer.test.js`: load-balancer override and client-flag rejection,
-  server-side premium/capacityBypass placement limits and entitlement caching,
-  placement/entitlement `/status` metrics, structured error codes/statuses,
-  public rate limiting and `getrooms` caching, client `uKey` forwarding,
+  overload-aware placement (skipping overloaded servers for new rooms/games
+  while keeping existing rooms), server-side premium/capacityBypass placement
+  limits and entitlement caching, placement/entitlement `/status` metrics,
+  structured error codes/statuses, public rate limiting and `getrooms` caching,
+  client `uKey` forwarding,
   `Retry-After` parsing, room fallback bounds and jittered retry backoff.
 - `migrations.test.js`: migration runner flag parsing, filename ordering,
   normalized-LF checksums, advisory locking, pending application, checksum-drift
@@ -63,12 +67,14 @@ checks:
   short-TTL caching, invalid-session handling, coalesced requests, and
   retryable player-server failures.
 - `background.test.js`: chunked/backpressured streaming JSON serialization.
-- `load-balancer-update.test.js`: POST/GET `/update` payload validation,
-  legacy GET compatibility and coalesced real-time registration updates.
+- `load-balancer-update.test.js`: POST/GET `/update` payload validation
+  (including the overload flag), legacy GET compatibility and coalesced
+  real-time registration updates.
 - `real-time-draw-together.test.js`: forced room flushes, in-flight save
   waiting and failed-save retry state.
 - `image-server-chunks.test.js`: cached chunk responses, ETag/304 handling,
-  cache invalidation/bounds and empty/missing chunk placeholders.
+  cache invalidation/bounds, hit/miss/eviction counters, authenticated
+  `/status` cache stats and empty/missing chunk placeholders.
 - `image-server-save.test.js`: bounded concurrent chunk encoding/writes during
   server-side room saves.
 - `discord-activity.test.js`: Discord activity announcement filtering (two

@@ -188,6 +188,8 @@ test("overload mode lowers room limits and recovers after cooldown", function ()
 	const protocol = Object.create(Protocol.prototype);
 	protocol.metrics = { overloadActivations: 0, overloadRejectedJoins: 0 };
 	protocol.overload = { active: false, until: 0, reason: "", activations: 0, rejectedJoins: 0 };
+	let lbUpdates = 0;
+	protocol.register = { updatePlayerCount: function () { lbUpdates++; } };
 
 	const now = Date.now();
 	assert.equal(protocol.isOverloaded(now), false);
@@ -198,9 +200,11 @@ test("overload mode lowers room limits and recovers after cooldown", function ()
 	assert.equal(protocol.getEffectiveMaxUsersInRoom(now), 15);
 	assert.equal(protocol.overload.reason, "event_loop_lag");
 	assert.equal(protocol.metrics.overloadActivations, 1);
+	assert.equal(lbUpdates, 1, "overload activation should notify the load balancer");
 
 	protocol.activateOverload("event_loop_lag", now + 1000);
 	assert.equal(protocol.metrics.overloadActivations, 1, "sustained overload should extend, not recount");
+	assert.equal(lbUpdates, 1, "extending overload should not churn the load balancer");
 
 	const runtime = protocol.getRuntimeMetrics();
 	assert.equal(runtime.overload.active, true);
@@ -208,6 +212,7 @@ test("overload mode lowers room limits and recovers after cooldown", function ()
 
 	assert.equal(protocol.isOverloaded(now + 31000), false);
 	assert.equal(protocol.getEffectiveMaxUsersInRoom(now + 31000), 40);
+	assert.equal(lbUpdates, 2, "overload recovery should notify the load balancer");
 });
 
 test("event-loop monitor measures each interval and recovers after delayed startup samples", function () {
@@ -708,6 +713,47 @@ function createRealtimeJoinHarness(options) {
 		rooms: rooms
 	};
 }
+
+test("overload shedding rejects excess joins with retry metadata and preserves existing clients", function () {
+	const harness = createRealtimeJoinHarness({ roomCounts: { busy: 15, open: 1 } });
+	const now = Date.now();
+	harness.protocol.activateOverload("event_loop_lag", now);
+
+	const existingClients = harness.rooms.get("busy");
+	assert.equal(existingClients.size, 15);
+	const socket = harness.connectSocket();
+
+	let rejected = "pending";
+	socket.handlers.changeroom("busy", function (err) {
+		rejected = err;
+	});
+	assert.equal(typeof rejected, "object");
+	assert.equal(rejected.code, "server_unavailable");
+	assert.equal(rejected.retryAfterMs, 5000);
+	assert.match(rejected.message, /busy right now/i);
+	assert.equal(socket.room, undefined);
+	assert.equal(harness.protocol.metrics.overloadRejectedJoins, 1);
+	assert.equal(harness.protocol.overload.rejectedJoins, 1);
+	assert.equal(harness.rooms.get("busy"), existingClients);
+	assert.equal(existingClients.size, 15, "existing clients must stay connected during overload");
+
+	// Joins below the reduced limit are still accepted while overloaded.
+	let openResult = "pending";
+	socket.handlers.changeroom("open", function (err) {
+		openResult = err === null ? "joined" : err;
+	});
+	assert.equal(openResult, "joined");
+	assert.equal(socket.room, "open");
+
+	// After the cooldown expires the normal 40-user room limit returns.
+	assert.equal(harness.protocol.isOverloaded(now + 31 * 1000), false);
+	let recovered = "pending";
+	socket.handlers.changeroom("busy", function (err) {
+		recovered = err === null ? "joined" : err;
+	});
+	assert.equal(recovered, "joined");
+	assert.equal(socket.room, "busy");
+});
 
 test("realtime waits for pending entitlements, enforces hard cap and honors capacityBypass", function () {
 	const pendingMemberLevels = [];

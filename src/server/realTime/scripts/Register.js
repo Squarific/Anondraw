@@ -224,10 +224,16 @@ Register.prototype.sendPlayerCountUpdate = function sendPlayerCountUpdate() {
 		}
 	}
 
+	var overloaded = false;
+	if (this.protocol && typeof this.protocol.isOverloaded === "function") {
+		overloaded = this.protocol.isOverloaded() === true;
+	}
+
 	var payload = Buffer.from(JSON.stringify({
 		id: this.id,
 		rooms: rooms,
-		activity: activity
+		activity: activity,
+		overloaded: overloaded
 	}));
 
 	var req = https.request({

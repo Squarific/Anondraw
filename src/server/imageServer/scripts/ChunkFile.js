@@ -18,6 +18,12 @@ var maxEntryBytes = DEFAULT_MAX_ENTRY_BYTES;
 var cache = new Map();
 var cacheKeys = [];
 var cacheBytes = 0;
+var cacheStats = {
+	hits: 0,
+	misses: 0,
+	evictions: 0,
+	invalidations: 0
+};
 
 function cacheKey(file) {
 	return path.resolve(file);
@@ -61,13 +67,17 @@ function removeCachedKey (key) {
 
 function invalidateChunk (file) {
 	if (!file) return;
-	removeCachedKey(cacheKey(file));
+	if (removeCachedKey(cacheKey(file))) cacheStats.invalidations++;
 }
 
 function clearChunkCache () {
 	cache.clear();
 	cacheKeys = [];
 	cacheBytes = 0;
+	cacheStats.hits = 0;
+	cacheStats.misses = 0;
+	cacheStats.evictions = 0;
+	cacheStats.invalidations = 0;
 }
 
 function pickEvictionKey () {
@@ -95,7 +105,7 @@ function configureChunkCache (maxBytes, maxEntrySize) {
 	while (cacheBytes > maxCacheBytes && cacheKeys.length > 0) {
 		var victimKey = pickEvictionKey();
 		if (victimKey === null) break;
-		removeCachedKey(victimKey);
+		if (removeCachedKey(victimKey)) cacheStats.evictions++;
 	}
 }
 
@@ -104,14 +114,22 @@ function getChunkCacheStats () {
 		bytes: cacheBytes,
 		entries: cacheKeys.length,
 		maxBytes: maxCacheBytes,
-		maxEntryBytes: maxEntryBytes
+		maxEntryBytes: maxEntryBytes,
+		hits: cacheStats.hits,
+		misses: cacheStats.misses,
+		evictions: cacheStats.evictions,
+		invalidations: cacheStats.invalidations
 	};
 }
 
 function getCachedChunk (key) {
 	var entry = cache.get(key);
-	if (!entry) return null;
+	if (!entry) {
+		cacheStats.misses++;
+		return null;
+	}
 	if (entry.hits < 65535) entry.hits++;
+	cacheStats.hits++;
 	return entry;
 }
 
@@ -122,7 +140,7 @@ function cacheChunk (key, buffer, etag) {
 	while (cacheKeys.length > 0 && cacheBytes + buffer.length > maxCacheBytes) {
 		var victimKey = pickEvictionKey();
 		if (victimKey === null) break;
-		removeCachedKey(victimKey);
+		if (removeCachedKey(victimKey)) cacheStats.evictions++;
 	}
 	if (cacheBytes + buffer.length > maxCacheBytes) return;
 	cache.set(key, {

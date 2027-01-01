@@ -162,6 +162,10 @@ test("hot chunks are served from cache until invalidated", async function () {
 		const stats = ChunkFile.getChunkCacheStats();
 		assert.equal(stats.entries, 1);
 		assert.equal(stats.bytes, Buffer.byteLength("version-2"));
+		assert.equal(stats.hits, 2);
+		assert.equal(stats.misses, 2);
+		assert.equal(stats.evictions, 0);
+		assert.equal(stats.invalidations, 1);
 	}, proxyFs);
 });
 
@@ -181,21 +185,43 @@ test("chunk cache evicts entries to stay within its byte cap", async function ()
 		ChunkFile.configureChunkCache(10, 10);
 		await request(port, "/chunk/a.png");
 		await request(port, "/chunk/b.png");
-		assert.equal(ChunkFile.getChunkCacheStats().entries, 1);
-		assert.equal(ChunkFile.getChunkCacheStats().bytes, 6);
+		let stats = ChunkFile.getChunkCacheStats();
+		assert.equal(stats.entries, 1);
+		assert.equal(stats.bytes, 6);
+		assert.equal(stats.misses, 2);
+		assert.equal(stats.hits, 0);
+		assert.equal(stats.evictions, 1);
 
 		await request(port, "/chunk/a.png");
 		assert.equal(readCalls, 3, "evicted entry should be read from disk again");
-		assert.equal(ChunkFile.getChunkCacheStats().entries, 1);
+		stats = ChunkFile.getChunkCacheStats();
+		assert.equal(stats.entries, 1);
+		assert.equal(stats.misses, 3);
+		assert.equal(stats.evictions, 2);
 
-		// Oversized entries are not cached.
+		// Oversized entries are not cached and clear resets stats/counters.
 		ChunkFile.configureChunkCache(100, 4);
 		ChunkFile.clearChunkCache();
 		const before = readCalls;
 		await request(port, "/chunk/a.png");
 		await request(port, "/chunk/a.png");
 		assert.equal(readCalls, before + 2);
-		assert.equal(ChunkFile.getChunkCacheStats().entries, 0);
+		stats = ChunkFile.getChunkCacheStats();
+		assert.equal(stats.entries, 0);
+		assert.equal(stats.hits, 0);
+		assert.equal(stats.misses, 2);
+		assert.equal(stats.evictions, 0);
+		assert.equal(stats.invalidations, 0);
 		ChunkFile.configureChunkCache(undefined, undefined);
 	}, proxyFs);
+});
+
+test("image server exposes authenticated chunk cache status stats", function () {
+	const source = fs.readFileSync(path.join(root, "src", "server", "imageServer", "imageserver.js"), "utf8");
+	assert.match(source, /parsedUrl\.pathname == "\/status"/);
+	assert.match(source, /parsedUrl\.query\.drawcode !== drawcode/);
+	assert.match(source, /ChunkFile\.getChunkCacheStats\(\)/);
+	assert.match(source, /"Cache-Control": "no-store"/);
+	const protocols = fs.readFileSync(path.join(root, "docs", "protocols.md"), "utf8");
+	assert.ok(protocols.includes("/status?drawcode="));
 });

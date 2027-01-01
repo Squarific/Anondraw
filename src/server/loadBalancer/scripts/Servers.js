@@ -96,6 +96,9 @@ Servers.prototype.getServer = function getServer(field, value) {
 // Returns {server: "url", room: "name"}, serverurl can also be null
 Servers.prototype.getFreePublicGameRoom = function getFreePublicGameRoom() {
 	for (var k = 0; k < this.servers.length; k++) {
+		// Existing clients stay on an overloaded server, but new games should
+		// be placed on a healthy server when one is available.
+		if (this.servers[k].overloaded) continue;
 		for (var name in this.servers[k].rooms) {
 			// Discards none game_ rooms and private_game_ rooms
 			if (name.indexOf("game_") !== 0) continue;
@@ -136,10 +139,12 @@ Servers.prototype.getServerFromRoom = function getServerFromRoom(room) {
 	// Get all servers that have this room
 	var servers = this.getServersFromRoom(room);
 
-	// If no server has this room, just return the least loaded
+	// If no server has this room, just return the least loaded healthy server.
+	// Existing rooms stay on their current server so active clients are not
+	// disconnected while an overloaded server sheds new joins.
 	if (servers.length == 0) {
-		var target = this.getLeastLoad();
-		if (!target) return target;
+		var target = this.getLeastLoad(false);
+		if (!target) return null;
 
 		// Reserve this server so if someone asks again and noone has connected yet
 		// and the loads have been changed then we still give back this one
@@ -150,16 +155,32 @@ Servers.prototype.getServerFromRoom = function getServerFromRoom(room) {
 
 	if (servers.length == 1) return servers[0];
 
+	var healthyServers = [];
+	for (var h = 0; h < servers.length; h++) {
+		if (!servers[h].overloaded) healthyServers.push(servers[h]);
+	}
+	if (healthyServers.length == 1) return healthyServers[0];
+	if (healthyServers.length == 0) {
+		// No healthy server owns this room; keep the room on its least-loaded
+		// existing server without disconnecting current clients.
+		var leastOverloaded = servers[0];
+		for (var o = 1; o < servers.length; o++) {
+			if (servers[o].load < leastOverloaded.load) leastOverloaded = servers[o];
+		}
+		return leastOverloaded;
+	}
+
 	// Multiple servers have this room, should not happen
 	// but if it does we need to take care of it
 	console.log("[GETSERVER][MULITPLE ROOMS]", room, servers);
 	return this.retargetRoom(room);
 };
 
-// Removes the room from all servers and moves it to the least loaded
+// Removes the room from all servers and moves it to the least loaded healthy server
 // Returns the server that the room will be moved to, null if not enough servers
 Servers.prototype.retargetRoom = function retargetRoom(room) {
-	var target = this.getLeastLoad();
+	var target = this.getLeastLoad(false) || this.getLeastLoad(true);
+	if (!target) return null;
 	var servers = this.getServersFromRoom(room);
 
 	var key = servers.indexOf(target);
@@ -264,12 +285,13 @@ Servers.prototype.rebalance = function rebalance() {
 // Set the load for the given server using the usercount in all rooms
 // Load gets calculated by a fixed cost per room and a quadratic cost per players in the rooms
 // Returns true if the load has been set, false if there is no server with this id
-Servers.prototype.setLoad = function (id, rooms, activity) {
+Servers.prototype.setLoad = function (id, rooms, activity, overloaded) {
 	var server = this.getServer("id", id);
 	if (!server) return false;
 
 	server.rooms = rooms
 	server.activity = (activity && typeof activity === "object" && !Array.isArray(activity)) ? activity : {};
+	server.overloaded = overloaded === true;
 	server.lastUpdate = Date.now();
 
 	server.load = 0;
@@ -281,34 +303,38 @@ Servers.prototype.setLoad = function (id, rooms, activity) {
 	return true;
 };
 
-// Returns the server with the lowest load
-// returns null if no servers available
-Servers.prototype.getLeastLoad = function getLeastLoad() {
+// Returns the server with the lowest load.
+// By default overloaded servers are skipped so new rooms and games go to
+// healthy instances. Pass allowOverloaded=true only as a last resort.
+// Returns null if no eligible server is available.
+Servers.prototype.getLeastLoad = function getLeastLoad(allowOverloaded) {
 	if (this.servers.length < 1) return null;
 
-	var lowestKey = 0;
-
-	for (var k = 1; k < this.servers.length; k++) {
-		if (this.servers[k].load < this.servers[lowestKey].load)
-			lowestKey = k;
+	var lowest = null;
+	for (var k = 0; k < this.servers.length; k++) {
+		var server = this.servers[k];
+		if (!allowOverloaded && server.overloaded) continue;
+		if (!lowest || server.load < lowest.load) lowest = server;
 	}
 
-	return this.servers[lowestKey];
+	return lowest;
 };
 
-// Returns the server with the highest load
-// returns null if no servers available
+// Returns the healthy server with the highest load.
+// Overloaded servers are ignored by rebalancing so existing rooms are not
+// disconnected while they recover.
+// returns null if no healthy servers available
 Servers.prototype.getMostLoad = function getMostLoad() {
 	if (this.servers.length < 1) return null;
 
-	var highestKey = 0;
-
-	for (var k = 1; k < this.servers.length; k++) {
-		if (this.servers[k].load > this.servers[highestKey].load)
-			highestKey = k;
+	var highest = null;
+	for (var k = 0; k < this.servers.length; k++) {
+		var server = this.servers[k];
+		if (server.overloaded) continue;
+		if (!highest || server.load > highest.load) highest = server;
 	}
 
-	return this.servers[highestKey];
+	return highest;
 };
 
 // Adds the server to the list and returns the id
@@ -320,6 +346,7 @@ Servers.prototype.add = function add(url) {
 		server.load = 0;
 		server.rooms = {};
 		server.activity = {};
+		server.overloaded = false;
 		server.lastUpdate = Date.now();
 		return server.id;
 	}
@@ -331,7 +358,8 @@ Servers.prototype.add = function add(url) {
 		lastUpdate: Date.now(),
 		rooms: {},
 		activity: {},
-		load: 0
+		load: 0,
+		overloaded: false
 	});
 
 	return id;

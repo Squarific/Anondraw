@@ -18,11 +18,15 @@ real-time server is available, placement endpoints return HTTP `503` with
 `GET /getserver?room=ROOM[&uKey=SESSION]`
 
 Returns a server that has the room or reserves the room on the least-loaded
-server. `uKey` is optional and is the browser's authenticated session key.
-Legacy `specificoverride`, `maxoverride` and any client-supplied
-`premium`/`capacityBypass` flags are ignored: only the player server's account
-lookup can lift capacity limits, and existing clients remain compatible because
-capacity errors keep HTTP 200 and the `"Too many users"` error text.
+healthy server. Servers that last reported `overloaded: true` are skipped for
+new rooms/games; rooms already open on an overloaded server stay there so
+active clients are not disconnected. If every server is overloaded, placement
+returns `server_unavailable` (HTTP 503) for retry. `uKey` is optional and is the
+browser's authenticated session key. Legacy `specificoverride`, `maxoverride`
+and any client-supplied `premium`/`capacityBypass` flags are ignored: only the
+player server's account lookup can lift capacity limits, and existing clients
+remain compatible because capacity errors keep HTTP 200 and the `"Too many
+users"` error text.
 
 Capacity rules (apply uniformly to all room types, including `game_*` and
 `private_game_*`):
@@ -92,19 +96,23 @@ Preferred:
   "rooms": {"main": 12, "user_42": 1},
   "activity": {
     "main": {"drawingSince": 1700000000000, "lastDrawingAt": 1700000060000}
-  }
+  },
+  "overloaded": false
 }
 ```
 
 Legacy compatibility is still supported:
 
-`GET /update?id=YOURID&rooms=<JSON>[&activity=<JSON>]`
+`GET /update?id=YOURID&rooms=<JSON>[&activity=<JSON>][&overloaded=true]`
 
 `rooms` maps room names to current connected player counts. `activity` is an
 optional object mapping room names to coarse drawing session timestamps.
 `drawingSince` is when the current drawing session started and
 `lastDrawingAt` is the latest accepted drawing input. Both are epoch
 milliseconds and `lastDrawingAt` cannot be earlier than `drawingSince`.
+`overloaded` is optional and must be a boolean (`true`/`false` or `1`/`0` in
+legacy query form); real-time servers report it when load shedding toggles so
+new placement can avoid saturated servers.
 The POST body is limited to 1 MiB.
 
 Success: `{"success": "Player count updated"}`
@@ -133,10 +141,11 @@ while one request is in flight and send the latest snapshot afterward.
   Aggregated counts and recent drawing activity with `private_` rooms omitted.
   Responses are cached for 1 second (`Cache-Control: public, max-age=1`) and
   rate-limited to 60 requests per 10 seconds per IP.
-- `GET /status?pass=STATUSPASSWORD` -> `{"servers": [...], "metrics": {"at": ms,
-  "placement": {"requests", "belowSoftAllowed", "entitlementChecks",
-  "premiumAllowed", "capacityBypassAllowed", "roomFullRejected",
-  "entitlementUnavailable"}, "entitlements": {"requests", "guestRequests",
+- `GET /status?pass=STATUSPASSWORD` -> `{"servers": [... with overloaded flags],
+  "metrics": {"at": ms, "placement": {"requests", "belowSoftAllowed",
+  "entitlementChecks", "premiumAllowed", "capacityBypassAllowed",
+  "roomFullRejected", "entitlementUnavailable"}, "entitlements": {"requests",
+  "guestRequests",
   "cacheHits", "cacheMisses", "coalesced", "upstreamRequests",
   "upstreamSuccesses", "upstreamErrors", "invalidSessions", "queueFullErrors",
   "cacheEntries", "pendingEntries", "maxEntries", "ttlMs", "invalidTtlMs",

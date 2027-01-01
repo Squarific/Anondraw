@@ -73,8 +73,8 @@ function loadSwitch() {
 	function FakeServers(code) {
 		this.code = code;
 		this.servers = [];
-		this.setLoad = function (id, rooms, activity) {
-			calls.push({ id: id, rooms: rooms, activity: activity });
+		this.setLoad = function (id, rooms, activity, overloaded) {
+			calls.push({ id: id, rooms: rooms, activity: activity, overloaded: overloaded });
 			return id === "server-1";
 		};
 	}
@@ -156,7 +156,8 @@ test("switch /update accepts POST JSON and keeps legacy GET compatibility", asyn
 		JSON.stringify({
 			id: "server-1",
 			rooms: { main: 2 },
-			activity: { main: { drawingSince: 100, lastDrawingAt: 200 } }
+			activity: { main: { drawingSince: 100, lastDrawingAt: 200 } },
+			overloaded: true
 		})
 	);
 	assert.equal(postResponse.statusCode, 200);
@@ -164,19 +165,22 @@ test("switch /update accepts POST JSON and keeps legacy GET compatibility", asyn
 	assert.deepEqual(JSON.parse(JSON.stringify(lb.calls[0])), {
 		id: "server-1",
 		rooms: { main: 2 },
-		activity: { main: { drawingSince: 100, lastDrawingAt: 200 } }
+		activity: { main: { drawingSince: 100, lastDrawingAt: 200 } },
+		overloaded: true
 	});
 
 	const getResponse = await lb.invoke(
 		"GET",
 		"/update?id=server-1&rooms=" + encodeURIComponent('{"main":1}') +
-			"&activity=" + encodeURIComponent('{"main":{"drawingSince":1,"lastDrawingAt":2}}')
+			"&activity=" + encodeURIComponent('{"main":{"drawingSince":1,"lastDrawingAt":2}}') +
+			"&overloaded=1"
 	);
 	assert.equal(getResponse.body, '{"success": "Player count updated"}');
 	assert.deepEqual(JSON.parse(JSON.stringify(lb.calls[1])), {
 		id: "server-1",
 		rooms: { main: 1 },
-		activity: { main: { drawingSince: 1, lastDrawingAt: 2 } }
+		activity: { main: { drawingSince: 1, lastDrawingAt: 2 } },
+		overloaded: true
 	});
 
 	const badJson = await lb.invoke("POST", "/update", "{oops");
@@ -188,6 +192,13 @@ test("switch /update accepts POST JSON and keeps legacy GET compatibility", asyn
 	}));
 	assert.match(badRooms.body, /invalid room name or player count/);
 
+	const badOverloaded = await lb.invoke("POST", "/update", JSON.stringify({
+		id: "server-1",
+		rooms: {},
+		overloaded: "yes"
+	}));
+	assert.match(badOverloaded.body, /Overloaded must be a boolean/);
+
 	const unknown = await lb.invoke("POST", "/update", JSON.stringify({
 		id: "missing",
 		rooms: {}
@@ -195,7 +206,7 @@ test("switch /update accepts POST JSON and keeps legacy GET compatibility", asyn
 	assert.equal(unknown.body, '{"error": "No server with this id"}');
 });
 
-test("UpdatePayload validates room counts and drawing activity", function () {
+test("UpdatePayload validates room counts, drawing activity and overload flag", function () {
 	assert.equal(UpdatePayload.validateRooms({ main: 3, user_42: 0 }), null);
 	assert.match(UpdatePayload.validateRooms([]), /must be an object/);
 	assert.match(UpdatePayload.validateRooms({ "bad room": 1 }), /invalid room name/);
@@ -213,6 +224,12 @@ test("UpdatePayload validates room counts and drawing activity", function () {
 	assert.match(UpdatePayload.validateActivity({
 		"bad room": { drawingSince: 1, lastDrawingAt: 2 }
 	}), /invalid room or drawing timestamps/);
+
+	assert.equal(UpdatePayload.validateOverloaded(undefined), null);
+	assert.equal(UpdatePayload.validateOverloaded(null), null);
+	assert.equal(UpdatePayload.validateOverloaded(true), null);
+	assert.equal(UpdatePayload.validateOverloaded(false), null);
+	assert.match(UpdatePayload.validateOverloaded("true"), /must be a boolean/);
 });
 
 test("Register.updatePlayerCount posts JSON and coalesces overlapping updates", function () {
@@ -243,9 +260,13 @@ test("Register.updatePlayerCount posts JSON and coalesces overlapping updates", 
 				adapter: { rooms: new Map([["main", new Set(["s1", "s2"])]]) }
 			}
 		};
+		let overloaded = true;
 		register.protocol = {
 			getDrawingActivity: function () {
 				return { main: { drawingSince: 100, lastDrawingAt: 200 } };
+			},
+			isOverloaded: function () {
+				return overloaded;
 			}
 		};
 
@@ -259,13 +280,15 @@ test("Register.updatePlayerCount posts JSON and coalesces overlapping updates", 
 		assert.deepEqual(payload, {
 			id: "server-id",
 			rooms: { main: 2 },
-			activity: { main: { drawingSince: 100, lastDrawingAt: 200 } }
+			activity: { main: { drawingSince: 100, lastDrawingAt: 200 } },
+			overloaded: true
 		});
 		assert.equal(Number(requests[0].options.headers["Content-Length"]), Buffer.byteLength(requests[0].payload));
 
 		// Several updates while one request is in flight coalesce into one follow-up.
 		sockets.set("s3", { room: "user_42" });
 		register.io.sockets.adapter.rooms.set("user_42", new Set(["s3"]));
+		overloaded = false;
 		register.updatePlayerCount();
 		register.updatePlayerCount();
 		assert.equal(requests.length, 1);
@@ -274,7 +297,9 @@ test("Register.updatePlayerCount posts JSON and coalesces overlapping updates", 
 		requests[0].respond('{"success": "Player count updated"}');
 		assert.equal(register.updateInFlight, true);
 		assert.equal(requests.length, 2);
-		assert.deepEqual(JSON.parse(requests[1].payload).rooms, { main: 2, user_42: 1 });
+		const followUp = JSON.parse(requests[1].payload);
+		assert.deepEqual(followUp.rooms, { main: 2, user_42: 1 });
+		assert.equal(followUp.overloaded, false);
 
 		requests[1].respond('{"success": "Player count updated"}');
 		assert.equal(register.updateInFlight, false);
@@ -312,6 +337,7 @@ test("Register.updatePlayerCount re-registers on unknown id and clears in-flight
 		};
 		register.protocol = null;
 		register.updatePlayerCount();
+		assert.equal(JSON.parse(requests[0].payload).overloaded, false);
 		requests[0].respond('{"error": "No server with this id"}');
 		assert.equal(registrations, 1);
 		assert.equal(register.updateInFlight, false);

@@ -16,7 +16,10 @@ const STATIC_ROUTES = [
 	{ path: "/draw-online", h1: true, main: true },
 	{ path: "/draw-with-friends", h1: true, main: true },
 	{ path: "/drawing-game", h1: true, main: true },
-	{ path: "/gallery", h1: true, main: true }
+	{ path: "/gallery", h1: true, main: true },
+	{ path: "/rules", h1: true, main: true, includes: ["Community rules"] },
+	{ path: "/appeal", h1: true, main: false, includes: ["Appeal a ban"] },
+	{ path: "/feedback", h1: true, main: true, includes: ["Feedback"] }
 ];
 
 const FULL_STACK_ROUTES = [

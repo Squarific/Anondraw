@@ -280,8 +280,8 @@ var server = https.createServer(options, function (req, res) {
 	}
 
 	if (parsedUrl.pathname == "/update") {
-		function finishUpdate (id, rooms, activity) {
-			if (!servers.setLoad(id, rooms, activity)) {
+		function finishUpdate (id, rooms, activity, overloaded) {
+			if (!servers.setLoad(id, rooms, activity, overloaded)) {
 				sendJson(res, 200, '{"error": "No server with this id"}');
 				return;
 			}
@@ -327,7 +327,12 @@ var server = https.createServer(options, function (req, res) {
 					sendJson(res, 200, JSON.stringify({ error: activityError }));
 					return;
 				}
-				finishUpdate(payload.id, payload.rooms, activity);
+				var overloadedError = UpdatePayload.validateOverloaded(payload.overloaded);
+				if (overloadedError) {
+					sendJson(res, 200, JSON.stringify({ error: overloadedError }));
+					return;
+				}
+				finishUpdate(payload.id, payload.rooms, activity, payload.overloaded === true);
 			});
 			req.on("error", function () {
 				sendJson(res, 200, '{"error": "Could not read update body."}');
@@ -368,7 +373,8 @@ var server = https.createServer(options, function (req, res) {
 				return;
 			}
 		}
-		finishUpdate(id, rooms, activity);
+		var overloaded = parsedUrl.query.overloaded === "true" || parsedUrl.query.overloaded === "1";
+		finishUpdate(id, rooms, activity, overloaded);
 		return;
 	}
 

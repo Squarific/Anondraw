@@ -200,6 +200,23 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 		var url = require("url");
 		var parsedUrl = url.parse(req.url, true);
 
+		if (parsedUrl.pathname == "/status") {
+			res.writeHead(200, {
+				"Content-Type": "application/json",
+				"Cache-Control": "no-store"
+			});
+			if (req.method !== "GET" || typeof drawcode !== "string" || !drawcode ||
+				parsedUrl.query.drawcode !== drawcode) {
+				res.end(JSON.stringify({ error: "Wrong drawcode" }));
+				return;
+			}
+			res.end(JSON.stringify({
+				chunkCache: ChunkFile.getChunkCacheStats(),
+				uptimeMs: Math.round(process.uptime() * 1000)
+			}));
+			return;
+		}
+
 		if (parsedUrl.pathname == "/social-card") {
 			try {
 				var card = SocialCard.getCardBuffer(parsedUrl.query, Canvas);

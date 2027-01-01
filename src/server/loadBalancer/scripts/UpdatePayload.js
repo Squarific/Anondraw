@@ -29,7 +29,13 @@ function validateActivity (activity) {
 	return null;
 }
 
+function validateOverloaded (value) {
+	if (value === undefined || value === null || typeof value === "boolean") return null;
+	return "Overloaded must be a boolean.";
+}
+
 module.exports = {
 	validateRooms: validateRooms,
-	validateActivity: validateActivity
+	validateActivity: validateActivity,
+	validateOverloaded: validateOverloaded
 };

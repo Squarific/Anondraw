@@ -29,13 +29,13 @@ lowercase).
 
 | Endpoint | Parameters | Response | Notes |
 | --- | --- | --- | --- |
-| `GET /getserver` | `room`, optional `uKey` (legacy `specificoverride`/`maxoverride` flags are ignored) | `{"server":"host:port"}` | Returns a server that has the room, or reserves the room on the least-loaded server. Fails with coded errors if the room is full (`room_full`, HTTP 200), invalid (`invalid_room`/`missing_room`, HTTP 400), unavailable (`server_unavailable`, HTTP 503), account entitlement lookup failed (`entitlement_unavailable`, HTTP 503), or rate-limited (`rate_limited`, HTTP 429). |
-| `GET /getgameroom` | none (legacy `maxoverride` ignored) | `{"room":"game_xxxxxx","server":"host:port"}` | Picks a public `game_` room below the 8-player matchmaking fill target or creates a new room name and reserves it on a server. Rate-limited; returns `server_unavailable` (HTTP 503) when no server is available. |
+| `GET /getserver` | `room`, optional `uKey` (legacy `specificoverride`/`maxoverride` flags are ignored) | `{"server":"host:port"}` | Returns a server that has the room, or reserves the room on the least-loaded healthy server. New rooms skip servers reporting `overloaded`; existing rooms stay on their current server without disconnecting clients. Fails with coded errors if the room is full (`room_full`, HTTP 200), invalid (`invalid_room`/`missing_room`, HTTP 400), unavailable (`server_unavailable`, HTTP 503, including when every server is overloaded), account entitlement lookup failed (`entitlement_unavailable`, HTTP 503), or rate-limited (`rate_limited`, HTTP 429). |
+| `GET /getgameroom` | none (legacy `maxoverride` ignored) | `{"room":"game_xxxxxx","server":"host:port"}` | Picks a public `game_` room below the 8-player matchmaking fill target on a healthy server or creates a new room name and reserves it on a healthy server. Rate-limited; returns `server_unavailable` (HTTP 503) when no healthy server is available. |
 | `GET /getrooms` | none | `{"rooms":{"room":count},"activity":{"room":{"drawingSince":ms,"lastDrawingAt":ms}}}` | Aggregates room player counts and recent drawing activity; rooms beginning with `private_` are omitted. Cached for 1 second and rate-limited per IP. |
 | `GET /isourroom` | `room`, `id` | `{"isours":true}` or `{"isours":false}` | Used by the real-time server during `changeroom` to ask whether it owns the room. It returns an error if no server has the room. |
 | `GET /register` | `key=JOINKEY`, `url=host:port` | `{"success":"Registered","id":"..."}` | Internal registration; same URL re-registering resets its rooms/load and keeps the id. |
-| `POST /update` | JSON body `{"id":"...","rooms":{"main":12},"activity":{"main":{"drawingSince":1700000000000,"lastDrawingAt":1700000060000}}}` (legacy `GET /update?id=...&rooms=<JSON>&activity=<JSON>` is still accepted) | `{"success":"Player count updated"}` | Replaces the server's room map, drawing activity map and load. Real-time servers send this every 120 seconds, after room changes and while drawing activity is changing (at most every 15 seconds); overlapping updates are coalesced so only the latest queued snapshot is sent. |
-| `GET /status` | `pass=STATUSPASSWORD` | `{"servers":[...],"metrics":{...}}` | Operator status dump, including placement counters and entitlement cache/upstream metrics. |
+| `POST /update` | JSON body `{"id":"...","rooms":{"main":12},"activity":{"main":{"drawingSince":1700000000000,"lastDrawingAt":1700000060000}},"overloaded":false}` (legacy `GET /update?id=...&rooms=<JSON>&activity=<JSON>&overloaded=true` is still accepted) | `{"success":"Player count updated"}` | Replaces the server's room map, drawing activity map, load and `overloaded` state. Real-time servers send this every 120 seconds, after room changes, while drawing activity is changing (at most every 15 seconds) and immediately when overload activates or recovers; overlapping updates are coalesced so only the latest queued snapshot is sent. |
+| `GET /status` | `pass=STATUSPASSWORD` | `{"servers":[...],"metrics":{...}}` | Operator status dump, including each server's `overloaded` flag, placement counters and entitlement cache/upstream metrics. |
 | `GET /closeroom` | `room`, `code=JOINKEY` | `{"success":"..."}` | Sent by the load balancer to a real-time server to evict everyone from a room and discard its room caches. |
 
 Notes on load-balancer behavior:
@@ -44,7 +44,12 @@ Notes on load-balancer behavior:
   re-registration).
 - Server load is `sum(50 + players_in_room^2)` over its rooms. Rebalancing
   checks every 40 seconds and moves a room when the highest load exceeds the
-  least load by `REBALANCE_LOAD` (400) within the configured margin.
+  least load by `REBALANCE_LOAD` (400) within the configured margin, ignoring
+  overloaded servers.
+- Real-time servers report `overloaded` in `/update`; new room/game placement
+  skips overloaded servers while existing rooms remain on their current server
+  so active clients are not disconnected. If every server is overloaded, new
+  placement returns `server_unavailable` (HTTP 503) and the client retries.
 - Public errors carry a stable `code` alongside `error`. Capacity failures keep
   HTTP 200 and `"Too many users"` for backward compatibility with older clients;
   missing/invalid rooms use HTTP 400, unavailable backends use HTTP 503 with
@@ -108,7 +113,7 @@ The real-time server keeps a persistent registration and makes these calls:
 | --- | --- | --- |
 | Register | `GET /register?key=<join>&url=<host:port>` | Obtains the server id and starts periodic room-count updates. |
 | Ownership check | `GET /isourroom?room=<room>&id=<serverId>` | Performed inside `changeroom` before accepting a socket into a room. If the load balancer reports no server, the real-time server re-registers. |
-| Player counts and drawing activity | `POST /update` with JSON `{id, rooms, activity}` (legacy `GET /update?id=...&rooms=<JSON>&activity=<JSON>` remains accepted) | Reports every non-empty room, its connected socket count and coarse per-room drawing session timestamps (`drawingSince`, `lastDrawingAt`). Overlapping updates are coalesced while a request is in flight. |
+| Player counts, activity and overload state | `POST /update` with JSON `{id, rooms, activity, overloaded}` (legacy `GET /update?id=...&rooms=<JSON>&activity=<JSON>&overloaded=true` remains accepted) | Reports every non-empty room, its connected socket count, coarse per-room drawing session timestamps (`drawingSince`, `lastDrawingAt`) and whether load shedding is active. Overlapping updates are coalesced while a request is in flight. |
 | Close room | Inbound `GET /closeroom?room=<room>&code=<join>` from the load balancer | Disconnects room sockets and clears protected-region/clickable-area/game-room caches. Missing rooms are now a safe no-op. |
 
 The real-time HTTPS server also exposes an internal operator endpoint
@@ -134,6 +139,10 @@ The real-time server protects its event loop and memory without restarting:
   `retryAfterMs: 5000`, which the client already handles with jittered retry
   and a user-visible warning. Normal full rooms still return `Too many users`
   so clients can try the next numbered room.
+- Overload activation and recovery push an immediate `/update` with the new
+  `overloaded` flag; the tick monitor also checks cooldown expiry so recovery
+  is reported even during quiet periods. The load balancer skips overloaded
+  servers for new room/game placement while existing clients stay connected.
 
 ## 3. Real-time server -> player/account server
 
@@ -235,6 +244,7 @@ The image server persists room layers, saved drawings and tile images. Its
 | `GET /chunk` | `?room=<room>&layer=<id>&x=<x>&y=<y>` | Returns a PNG tile, or a 1×1 transparent PNG placeholder when the tile is absent/empty/invalid. Responses include `ETag` and `Cache-Control: no-cache`; a matching `If-None-Match` returns `304` without re-reading the file. |
 | `GET /tiles` | `?room=<room>` | Lists legacy layer-0 (`*.png`) tile names for a room. |
 | `GET /randomdrawing` | `?room=<room>` | Picks a random opaque pixel from a tile and returns `{error, drawing:{x,y,layer}}` (or `null` if none). |
+| `GET /status` | `?drawcode=<draw>` | Internal operator status endpoint authenticated with the image-server `drawcode`. Returns `{chunkCache:{bytes,entries,maxBytes,maxEntryBytes,hits,misses,evictions,invalidations},uptimeMs}` with `Cache-Control: no-store`; wrong/missing drawcode returns `{error:"Wrong drawcode"}`. Do not expose publicly without network filtering. |
 
 ### Public social cards
 
@@ -260,7 +270,10 @@ full tile canvas. The image server keeps a bounded in-memory cache of hot
 chunk responses (16 MB total / 2 MB per chunk by default, sampling cold
 entries for eviction) and invalidates an entry before and after rewriting that
 chunk, so repeated requests and ETag revalidation avoid disk reads without
-unbounded RAM growth. Deploy the image server before a
+unbounded RAM growth. `GET /status?drawcode=<draw>` exposes cache stats
+(`bytes`, `entries`, `maxBytes`, `maxEntryBytes`, `hits`, `misses`,
+`evictions`, `invalidations`) plus server uptime for internal monitoring.
+Deploy the image server before a
 client build that relies on the placeholder/ETag contract.
 
 ## 5. Browser -> real-time server (Socket.IO)

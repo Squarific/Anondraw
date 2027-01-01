@@ -14,6 +14,42 @@ const RateLimiter = require("../src/server/loadBalancer/scripts/RateLimiter.js")
 const UpdatePayload = require("../src/server/loadBalancer/scripts/UpdatePayload.js");
 const PlayerEntitlements = require("../src/server/loadBalancer/scripts/PlayerEntitlements.js");
 
+function loadServersModule() {
+	const serversPath = path.join(root, "src", "server", "loadBalancer", "scripts", "Servers.js");
+	const sandbox = {
+		console: { log: function () {}, error: function () {} },
+		Date: Date,
+		Math: Math,
+		Buffer: Buffer,
+		Object: Object,
+		Array: Array,
+		JSON: JSON,
+		isFinite: isFinite,
+		encodeURIComponent: encodeURIComponent,
+		setInterval: function () { return 0; },
+		clearInterval: function () {},
+		require: function (id) {
+			if (id === "https") return { request: function () { return { on: function () {}, end: function () {} }; } };
+			if (id === "url") return require("node:url");
+			if (id === "../environment.js") return { config: "./mockconfig.js" };
+			if (id === "./mockconfig.js" || id === ".././mockconfig.js") {
+				return {
+					permfolder: "/certs",
+					insecure: true,
+					service: { loadbalancer: { port: 3552 } }
+				};
+			}
+			if (id === "fs") return { readFileSync: function () { return Buffer.from(""); } };
+			throw new Error("Unexpected require: " + id);
+		},
+		module: { exports: {} },
+		exports: {}
+	};
+	vm.createContext(sandbox);
+	vm.runInContext(fs.readFileSync(serversPath, "utf8"), sandbox, { filename: serversPath });
+	return sandbox.module.exports;
+}
+
 function loadSwitch(options) {
 	options = options || {};
 	const state = {
@@ -58,12 +94,13 @@ function loadSwitch(options) {
 		if (typeof options.getActivity === "function") return options.getActivity();
 		return state.activity;
 	};
-	FakeServers.prototype.setLoad = function (id, rooms, activity) {
-		state.setLoads.push({ id: id, rooms: rooms, activity: activity });
+	FakeServers.prototype.setLoad = function (id, rooms, activity, overloaded) {
+		state.setLoads.push({ id: id, rooms: rooms, activity: activity, overloaded: overloaded });
 		const server = this.servers.find(function (entry) { return entry.id === id; });
 		if (!server) return false;
 		server.rooms = rooms;
 		server.activity = activity || {};
+		server.overloaded = overloaded === true;
 		state.rooms = rooms;
 		return true;
 	};
@@ -145,6 +182,48 @@ function request(harness, url, ip) {
 	return result;
 }
 
+test("overloaded servers are skipped for new rooms and games but keep existing rooms", function () {
+	const Servers = loadServersModule();
+	const servers = new Servers("join-code");
+	const overloadedId = servers.add("rt-overloaded.test:2556");
+	const healthyId = servers.add("rt-healthy.test:2556");
+
+	// Overloaded server has zero load, healthy has room load, but placement skips it.
+	servers.setLoad(overloadedId, {}, {}, true);
+	servers.setLoad(healthyId, { main: 2 }, {}, false);
+	assert.equal(servers.getLeastLoad().url, "rt-healthy.test:2556");
+	assert.equal(servers.getLeastLoad(false).url, "rt-healthy.test:2556");
+	assert.equal(servers.getLeastLoad(true).url, "rt-overloaded.test:2556");
+
+	const newRoom = servers.getServerFromRoom("new_room");
+	assert.equal(newRoom.url, "rt-healthy.test:2556");
+	assert.equal(newRoom.rooms.new_room, 0);
+
+	// Existing rooms remain on their current overloaded server so active clients
+	// are not disconnected during overload shedding.
+	servers.setLoad(overloadedId, { existing: 3 }, {}, true);
+	servers.setLoad(healthyId, {}, {}, false);
+	const existingRoom = servers.getServerFromRoom("existing");
+	assert.equal(existingRoom.url, "rt-overloaded.test:2556");
+
+	// New game rooms skip an overloaded server even if it already hosts a game room.
+	servers.setLoad(overloadedId, { game_abc123: 1 }, {}, true);
+	servers.setLoad(healthyId, {}, {}, false);
+	const game = servers.getFreePublicGameRoom();
+	assert.equal(game.server.url, "rt-healthy.test:2556");
+	assert.match(game.room, /^game_/);
+
+	// When every server is overloaded, new room placement asks clients to retry.
+	servers.setLoad(healthyId, {}, {}, true);
+	assert.equal(servers.getServerFromRoom("another_room"), null);
+	assert.equal(servers.getFreePublicGameRoom().server, null);
+
+	// A reset/update clears the overload flag and restores placement.
+	servers.setLoad(healthyId, {}, {}, false);
+	assert.equal(servers.getServerFromRoom("another_room").url, "rt-healthy.test:2556");
+	assert.equal(servers.getLeastLoad().url, "rt-healthy.test:2556");
+});
+
 test("load balancer ignores client capacity overrides and returns structured errors", function () {
 	const fullServer = { id: "srv1", url: "rt1.test:2556", rooms: { main: 25 }, activity: {}, load: 0 };
 	const harness = loadSwitch({ servers: [fullServer] });
@@ -205,6 +284,47 @@ test("load balancer returns 503 server_unavailable with Retry-After and rate-lim
 	const afterWindow = request(harness, "/getserver?room=main", "203.0.113.30");
 	assert.equal(afterWindow.status, 200);
 	assert.equal(afterWindow.json.server, "rt1.test:2556");
+});
+
+test("load balancer keeps overload state across updates and clears it on recovery", function () {
+	const servers = [{ id: "srv1", url: "rt1.test:2556", rooms: {}, activity: {}, load: 0, overloaded: false }];
+	let currentRooms = { main: 1 };
+	const harness = loadSwitch({
+		servers: servers,
+		getServerFromRoom: function () {
+			if (servers[0].overloaded) return null;
+			return servers[0];
+		},
+		getRooms: function () { return currentRooms; }
+	});
+
+	const marked = request(
+		harness,
+		"/getserver?room=main",
+		"203.0.113.70"
+	);
+	assert.equal(marked.json.server, "rt1.test:2556");
+
+	const overloadUpdate = request(
+		harness,
+		"/update?id=srv1&rooms=" + encodeURIComponent(JSON.stringify({ main: 1 })) + "&overloaded=true"
+	);
+	assert.equal(overloadUpdate.json.success, "Player count updated");
+	assert.equal(servers[0].overloaded, true);
+	assert.equal(harness.state.setLoads[harness.state.setLoads.length - 1].overloaded, true);
+	const busy = request(harness, "/getserver?room=main", "203.0.113.71");
+	assert.equal(busy.status, 503);
+	assert.equal(busy.json.code, "server_unavailable");
+
+	const recoveryUpdate = request(
+		harness,
+		"/update?id=srv1&rooms=" + encodeURIComponent(JSON.stringify({ main: 1 })) + "&overloaded=false"
+	);
+	assert.equal(recoveryUpdate.json.success, "Player count updated");
+	assert.equal(servers[0].overloaded, false);
+	const recovered = request(harness, "/getserver?room=main", "203.0.113.72");
+	assert.equal(recovered.status, 200);
+	assert.equal(recovered.json.server, "rt1.test:2556");
 });
 
 test("load balancer caches getrooms briefly and invalidates on updates", function () {

@@ -1134,6 +1134,9 @@ TiledCanvas.prototype.save = function save (saveFunction, callback) {
     schedule();
 };
 
+// Keep native encode/write bursts bounded. Node-canvas benchmarks showed no
+// material RSS difference from lowering this further, so 4 remains the
+// practical concurrency limit while layers are saved sequentially (2 at once).
 TiledCanvas.MAX_CONCURRENT_CHUNK_SAVES = 4;
 
 module.exports = TiledCanvas;

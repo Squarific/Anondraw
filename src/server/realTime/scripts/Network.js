@@ -584,6 +584,9 @@ Protocol.prototype.recordEventLoopSample = function recordEventLoopSample (now) 
 			this.activateOverload("memory", now);
 		}
 	}
+	// Check cooldown expiry from the monitor tick as well as during joins so
+	// the load balancer learns about recovery even when traffic is quiet.
+	if (this.overload && this.overload.active) this.isOverloaded(now);
 	return lag;
 };
 
@@ -595,6 +598,11 @@ Protocol.prototype.startEventLoopMonitor = function startEventLoopMonitor () {
 	}, 1000);
 	if (timer && typeof timer.unref === "function") timer.unref();
 	this.eventLoopMonitor = timer;
+};
+
+Protocol.prototype.notifyLoadBalancerOverloadState = function notifyLoadBalancerOverloadState () {
+	if (!this.register || typeof this.register.updatePlayerCount !== "function") return;
+	this.register.updatePlayerCount();
 };
 
 Protocol.prototype.activateOverload = function activateOverload (reason, now) {
@@ -610,6 +618,7 @@ Protocol.prototype.activateOverload = function activateOverload (reason, now) {
 		this.overload.activations++;
 		if (this.metrics) this.metrics.overloadActivations = (this.metrics.overloadActivations || 0) + 1;
 		console.log("[OVERLOAD] Entering load-shedding mode:", this.overload.reason, "roomLimit=" + OVERLOAD_ROOM_LIMIT);
+		this.notifyLoadBalancerOverloadState();
 	}
 };
 
@@ -620,6 +629,7 @@ Protocol.prototype.isOverloaded = function isOverloaded (now) {
 		this.overload.active = false;
 		this.overload.reason = "";
 		console.log("[OVERLOAD] Recovered; restoring normal room limits");
+		this.notifyLoadBalancerOverloadState();
 		return false;
 	}
 	return true;
