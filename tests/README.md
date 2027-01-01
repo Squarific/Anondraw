@@ -65,6 +65,10 @@ checks:
 - `moderation.test.js`: user report API/UI, duplicate/own/missing post handling,
   admin report grouping and resolved-report history, moderate actions, schema
   migration and admin review window wiring.
+- `contest-pages.test.js`: dynamic contest archive SEO pages (winners/entries,
+  artist links, share previews, JSON-LD), empty/missing contest behavior,
+  ContestManager page/sitemap queries, client all-entries metadata/share wiring
+  and sitemap contest URLs.
 
 These unit tests complement, rather than replace, the local verification steps
 in `AGENTS.md` (`docker compose config`, client builds, and targeted runtime/API

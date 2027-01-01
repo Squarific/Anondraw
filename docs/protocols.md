@@ -533,8 +533,9 @@ updates flags or soft-deletes a post and resolves its open reports.
 
 ### Public SEO pages and sitemaps
 
-The public nginx site proxies `/profile/:id`, `/sitemap.xml`,
-`/sitemap-pages.xml` and `/sitemap-profiles-N.xml` to the player server's
+The public nginx site proxies `/profile/:id`, `/post/:id`,
+`/allentries/:month/:year`, `/sitemap.xml`, `/sitemap-pages.xml`,
+`/sitemap-profiles-N.xml` and `/sitemap-posts-N.xml` to the player server's
 `/seo/*` handlers. These are public, unauthenticated GET endpoints:
 
 - `GET /seo/post/:id` returns the public artwork page HTML with post-specific
@@ -548,9 +549,17 @@ The public nginx site proxies `/profile/:id`, `/sitemap.xml`,
   from `src/client/dist/index.html` (cached by mtime, with a minimal fallback
   shell) so asset versions stay in sync with the latest client build.
   Unknown profiles return `404` with `noindex` metadata.
+- `GET /seo/allentries/:month/:year` returns the dynamic contest archive page
+  with a month/year heading, contest theme/finalization metadata, ranked entries
+  (top three labelled as winners), artist profile links, share links and
+  `CollectionPage`/`ItemList` JSON-LD. Pages with entries are indexable and use
+  the top entry image as the Open Graph/Twitter preview; valid contests with no
+  entries return `200` with `noindex, follow` and the generic OG card; unknown
+  contest months/years return a `404` noindex page.
 - `GET /seo/sitemap.xml` returns a sitemap index for the static pages plus
   profile sitemap chunks of 5000 profiles (`sitemap-profiles-1.xml`, ...).
-- `GET /seo/sitemap-pages.xml` lists the public static routes.
+- `GET /seo/sitemap-pages.xml` lists the public static routes plus finalized
+  contests that have results (`/allentries/:month/:year`).
 - `GET /seo/sitemap-profiles-N.xml` lists public profiles with usernames.
 - `GET /seo/sitemap-posts-N.xml` lists indexable, non-NSFW public posts with
   image-sitemap entries for their artwork.

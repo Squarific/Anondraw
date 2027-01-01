@@ -106,7 +106,7 @@ test("route metadata picks titles, descriptions and canonical URLs", function ()
 	assert.ok(gal.description.length <= Seo.MAX_DESCRIPTION_LENGTH);
 
 	const contestEntries = Seo.getRouteMeta("/allentries/3/2026");
-	assert.match(contestEntries.title, /3\/2026/);
+	assert.match(contestEntries.title, /March 2026/);
 	assert.equal(contestEntries.canonical, "https://www.anondraw.com/allentries/3/2026");
 
 	const profile = Seo.getRouteMeta("/profile/123");

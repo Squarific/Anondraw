@@ -8,6 +8,10 @@ var DEFAULT_IMAGE_HEIGHT = 630;
 var MAX_DESCRIPTION_LENGTH = 160;
 var PROFILE_CHUNK_SIZE = 5000;
 var POST_CHUNK_SIZE = 5000;
+var CONTEST_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+// Contest entry images are stored on the player server and served from its
+// public /userimage endpoint (the same origin the game client uses).
+var CONTEST_IMAGE_BASE = "https://direct.anondraw.com:4552";
 var STATIC_PAGES = [
 	"/",
 	"/collab",
@@ -618,6 +622,275 @@ function renderPostNotFound(id, template) {
 	});
 }
 
+function getContestMonthName(month) {
+	var index = parseInt(month, 10) - 1;
+	return CONTEST_MONTHS[index] || String(month);
+}
+
+function getContestImageUrl(entry) {
+	if (entry && typeof entry.image === "string" && /^[a-z0-9]{48}$/.test(entry.image)) {
+		return CONTEST_IMAGE_BASE + "/userimage?id=" + encodeURIComponent(entry.image);
+	}
+	return "";
+}
+
+function getContestEntryNames(entry) {
+	var members = (entry && entry.members) || [];
+	var names = [];
+	for (var k = 0; k < members.length; k++) {
+		if (members[k] && members[k].name) names.push(String(members[k].name).trim());
+	}
+	return names.filter(Boolean).join(", ") || "Anonymous artist";
+}
+
+function renderContestArtists(entry) {
+	var members = (entry && entry.members) || [];
+	if (!members.length) return "Anonymous artist";
+	var parts = [];
+	for (var k = 0; k < members.length; k++) {
+		var member = members[k] || {};
+		var name = member.name ? String(member.name).trim() : "";
+		if (!name) name = member.userId ? "User " + member.userId : "Unnamed artist";
+		var html;
+		if (member.userId) {
+			html = '<a href="/profile/' + encodeURIComponent(String(member.userId)) + '" data-navigo>' + escapeHtml(name) + "</a>";
+		} else if (member.social && /^https?:\/\//i.test(member.social)) {
+			html = '<a href="' + escapeHtml(member.social) + '" target="_blank" rel="noopener noreferrer nofollow">' + escapeHtml(name) + "</a>";
+		} else {
+			html = "<span>" + escapeHtml(name) + "</span>";
+		}
+		parts.push(html);
+	}
+	return parts.join(", ");
+}
+
+function buildContestMetadata(month, year, data) {
+	var monthName = getContestMonthName(month);
+	var contest = (data && data.contest) || {};
+	var entries = (data && data.entries) || [];
+	var finalized = !!(contest.finalizedAt || contest.finalized_at);
+	var baseTitle = finalized && entries.length
+		? monthName + " " + year + " Drawing Contest Winners & Entries"
+		: monthName + " " + year + " Drawing Contest Entries";
+	var description = entries.length
+		? "Browse all " + entries.length + " entries from the " + monthName + " " + year + " AnonDraw drawing contest, including winners and participating artists."
+		: "View the " + monthName + " " + year + " AnonDraw drawing contest archive. No entries were submitted for this contest.";
+	return {
+		monthName: monthName,
+		title: baseTitle + " | " + SITE_NAME,
+		description: normalizeDescription(description),
+		canonical: SITE_URL + "/allentries/" + parseInt(month, 10) + "/" + parseInt(year, 10)
+	};
+}
+
+function renderContestPage(month, year, data, template) {
+	var base = template || FALLBACK_TEMPLATE;
+	if (!data || !data.contest) return renderContestNotFound(month, year, base);
+	var contest = data.contest;
+	var entries = (data.entries || []).slice();
+	var meta = buildContestMetadata(month, year, data);
+	var finalized = !!(contest.finalizedAt || contest.finalized_at);
+	var indexable = entries.length > 0;
+
+	var metaParts = [];
+	if (contest.theme && !/^archived contest$/i.test(String(contest.theme))) {
+		metaParts.push("Theme: <strong>" + escapeHtml(contest.theme) + "</strong>");
+	}
+	metaParts.push(entries.length + (entries.length === 1 ? " entry" : " entries"));
+	var finalizedDate = parseDate(contest.finalizedAt || contest.finalized_at);
+	if (finalizedDate) {
+		metaParts.push('Finalized <time datetime="' + escapeHtml(finalizedDate.toISOString()) + '">' + escapeHtml(finalizedDate.toISOString().slice(0, 10)) + "</time>");
+	}
+	var metaHtml = '<p class="seo-contest-meta">' + metaParts.join(" \u00b7 ") + "</p>";
+
+	var topImageUrl = "";
+	var topImageAlt = "";
+	var listItems = [];
+	var entriesHtml = ['<div class="seo-contest-entry-list">'];
+	for (var k = 0; k < entries.length; k++) {
+		var entry = entries[k] || {};
+		var rank = parseInt(entry.rank, 10) || (k + 1);
+		var isWinner = finalized && rank <= 3;
+		var names = getContestEntryNames(entry);
+		var imageUrl = getContestImageUrl(entry);
+		var alt = "Contest entry by " + names + " for the " + meta.monthName + " " + year + " AnonDraw drawing contest";
+		if (!topImageUrl && imageUrl) {
+			topImageUrl = imageUrl;
+			topImageAlt = alt;
+		}
+		var imageHtml = imageUrl
+			? '<a class="seo-contest-image" href="' + escapeHtml(imageUrl) + '"><img src="' + escapeHtml(imageUrl) + '" alt="' + escapeHtml(alt) + '" loading="lazy"></a>'
+			: "";
+		var statParts = [];
+		if (typeof entry.voteCount !== "undefined") statParts.push(Number(entry.voteCount) + (Number(entry.voteCount) === 1 ? " vote" : " votes"));
+		var statsHtml = statParts.length
+			? '<p class="seo-contest-entry-meta">' + escapeHtml(statParts.join(" \u00b7 ")) + "</p>"
+			: "";
+		entriesHtml.push(
+			'<article class="seo-contest-entry' + (isWinner ? " seo-contest-entry-winner" : "") + '" id="entry-' + rank + '">' +
+			imageHtml +
+			'<div class="seo-contest-entry-body">' +
+			'<p class="seo-contest-rank">' + escapeHtml(isWinner ? "Winner #" + rank : "#" + rank) + "</p>" +
+			'<h3 class="seo-contest-entry-title">Contest entry by ' + renderContestArtists(entry) + "</h3>" +
+			statsHtml +
+			"</div></article>"
+		);
+
+		var creator = null;
+		var members = entry.members || [];
+		for (var m = 0; m < members.length; m++) {
+			if (members[m] && members[m].userId) {
+				creator = {
+					"@type": "Person",
+					"name": members[m].name || ("User " + members[m].userId),
+					"url": SITE_URL + "/profile/" + encodeURIComponent(String(members[m].userId))
+				};
+				break;
+			}
+		}
+		var listItem = {
+			"@type": "ListItem",
+			"position": rank,
+			"item": {
+				"@type": "VisualArtwork",
+				"name": "Contest entry by " + names,
+				"url": meta.canonical + "#entry-" + rank
+			}
+		};
+		if (creator) listItem.item.creator = creator;
+		if (imageUrl) listItem.item.image = imageUrl;
+		listItems.push(listItem);
+	}
+	entriesHtml.push("</div>");
+	var entriesListHtml = entries.length
+		? entriesHtml.join("")
+		: '<div class="seo-contest-empty"><p>No entries were submitted for ' + escapeHtml(meta.monthName + " " + year) + ".</p></div>";
+
+	var actions = [
+		'<div class="seo-actions">',
+		'<a class="button trybutton home-button" href="/contest" data-navigo>View the drawing contest</a>',
+		'<a class="button home-button home-button-secondary" href="/gallery" data-navigo>Browse the gallery</a>',
+		"</div>",
+		renderShareRow(meta.canonical, "Check out the " + meta.monthName + " " + year + " AnonDraw drawing contest entries")
+	].join("");
+
+	var content = [
+		'<div class="seo-page contest-seo-page">',
+		'<header class="seo-page-topbar">',
+		'<a class="logo" href="/" data-navigo>Anondraw</a>',
+		'<nav class="seo-page-nav" aria-label="Site links">',
+		'<a href="/collab" data-navigo>Draw now</a>',
+		'<a href="/contest" data-navigo>Contest</a>',
+		'<a href="/gallery" data-navigo>Gallery</a>',
+		'<a href="/faq" data-navigo>FAQ</a>',
+		'<a class="button signup" href="/register" data-navigo>Sign up</a>',
+		"</nav>",
+		"</header>",
+		'<main class="seo-main">',
+		'<section class="seo-hero seo-hero-compact">',
+		'<span class="seo-eyebrow">AnonDraw drawing contest</span>',
+		"<h1>" + escapeHtml(meta.monthName + " " + year + (finalized && entries.length ? " Drawing Contest Winners & Entries" : " Drawing Contest Entries")) + "</h1>",
+		'<p class="seo-lead">' + escapeHtml(meta.description) + "</p>",
+		metaHtml,
+		actions,
+		"</section>",
+		'<section class="seo-content-section seo-contest-entries-section">',
+		"<h2>" + escapeHtml(finalized && entries.length ? "Contest winners and entries" : "Contest entries") + "</h2>",
+		entriesListHtml,
+		"</section>",
+		'<section class="seo-content-section">',
+		"<h2>About the " + escapeHtml(meta.monthName + " " + year) + " AnonDraw drawing contest</h2>",
+		"<p>AnonDraw runs a monthly community drawing contest on the shared canvas. Artists enter original drawings for the month's theme, the community votes, and the highest-ranked entries are featured as contest winners.</p>",
+		"<p>Browse the entries above, follow the linked artist profiles to see more of their work, or open the collab canvas to create your own contest entry.</p>",
+		'<ul>',
+		'<li><a href="/contest" data-navigo>See the current contest theme and winners</a></li>',
+		'<li><a href="/collab" data-navigo>Open the drawing canvas</a></li>',
+		'<li><a href="/gallery" data-navigo>Browse the public drawing gallery</a></li>',
+		'<li><a href="/draw-online" data-navigo>Draw online free in your browser</a></li>',
+		"</ul>",
+		"</section>",
+		"</main>",
+		"</div>"
+	].join("");
+
+	var schema = {
+		"@context": "https://schema.org",
+		"@type": "CollectionPage",
+		"name": meta.title,
+		"description": meta.description,
+		"url": meta.canonical,
+		"mainEntity": {
+			"@type": "ItemList",
+			"numberOfItems": entries.length,
+			"itemListElement": listItems
+		}
+	};
+	var extraHead = '<script type="application/ld+json">' +
+		JSON.stringify(schema).replace(/</g, "\\u003c") +
+		"</script>";
+	return applyCommonMeta(base, {
+		title: meta.title,
+		description: meta.description,
+		robots: indexable ? "index, follow" : "noindex, follow",
+		type: "website",
+		url: meta.canonical,
+		canonical: meta.canonical,
+		imageUrl: topImageUrl || DEFAULT_IMAGE,
+		imageAlt: topImageUrl ? topImageAlt : SITE_NAME + " - free multiplayer drawing canvas",
+		removeImageDimensions: !!topImageUrl,
+		imageWidth: DEFAULT_IMAGE_WIDTH,
+		imageHeight: DEFAULT_IMAGE_HEIGHT,
+		twitterCard: "summary_large_image",
+		extraHead: extraHead,
+		contentHtml: content
+	});
+}
+
+function renderContestNotFound(month, year, template) {
+	var base = template || FALLBACK_TEMPLATE;
+	var title = "Contest Entries Not Found | " + SITE_NAME;
+	var description = "This AnonDraw drawing contest page could not be found. Browse the contest archive, current contest or public gallery for more community artwork.";
+	var content = [
+		'<div class="seo-page contest-seo-page">',
+		'<header class="seo-page-topbar">',
+		'<a class="logo" href="/" data-navigo>Anondraw</a>',
+		'<nav class="seo-page-nav" aria-label="Site links">',
+		'<a href="/collab" data-navigo>Draw now</a>',
+		'<a href="/contest" data-navigo>Contest</a>',
+		'<a href="/gallery" data-navigo>Gallery</a>',
+		'<a href="/faq" data-navigo>FAQ</a>',
+		"</nav>",
+		"</header>",
+		'<main class="seo-main">',
+		'<section class="seo-hero seo-hero-compact">',
+		'<span class="seo-eyebrow">AnonDraw drawing contest</span>',
+		"<h1>Contest entries not found</h1>",
+		'<p class="seo-lead">' + escapeHtml(description) + "</p>",
+		'<div class="seo-actions">',
+		'<a class="button trybutton home-button" href="/contest" data-navigo>View the drawing contest</a>',
+		'<a class="button home-button home-button-secondary" href="/gallery" data-navigo>Browse the gallery</a>',
+		"</div>",
+		"</section>",
+		"</main>",
+		"</div>"
+	].join("");
+	return applyCommonMeta(base, {
+		title: title,
+		description: description,
+		robots: "noindex, follow",
+		type: "website",
+		url: SITE_URL + "/contest",
+		canonical: null,
+		imageUrl: DEFAULT_IMAGE,
+		imageAlt: SITE_NAME + " - free multiplayer drawing canvas",
+		imageWidth: DEFAULT_IMAGE_WIDTH,
+		imageHeight: DEFAULT_IMAGE_HEIGHT,
+		twitterCard: "summary_large_image",
+		extraHead: "",
+		contentHtml: content
+	});
+}
+
 function renderPostsSitemap(posts) {
 	var xml = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">'];
 	posts = posts || [];
@@ -642,12 +915,23 @@ function renderPostsSitemap(posts) {
 	return xml.join("\n");
 }
 
-function renderPagesSitemap(lastmod) {
+function renderPagesSitemap(lastmod, contests) {
 	var mod = formatLastmod(lastmod);
 	var xml = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'];
 	for (var k = 0; k < STATIC_PAGES.length; k++) {
 		xml.push("<url><loc>" + escapeXml(SITE_URL + STATIC_PAGES[k]) + "</loc>" +
 			(mod ? "<lastmod>" + escapeXml(mod) + "</lastmod>" : "") + "</url>");
+	}
+	contests = contests || [];
+	for (var c = 0; c < contests.length; c++) {
+		var contest = contests[c];
+		if (!contest) continue;
+		var month = parseInt(contest.month, 10);
+		var year = parseInt(contest.year, 10);
+		if (!month || month < 1 || month > 12 || !year || year < 2000) continue;
+		var contestMod = formatLastmod(contest.finalized_at || contest.finalizedAt || contest.lastmod);
+		xml.push("<url><loc>" + escapeXml(SITE_URL + "/allentries/" + month + "/" + year) + "</loc>" +
+			(contestMod ? "<lastmod>" + escapeXml(contestMod) + "</lastmod>" : "") + "</url>");
 	}
 	xml.push("</urlset>");
 	return xml.join("\n");
@@ -712,6 +996,8 @@ module.exports = {
 	renderProfileNotFound: renderProfileNotFound,
 	renderPostPage: renderPostPage,
 	renderPostNotFound: renderPostNotFound,
+	renderContestPage: renderContestPage,
+	renderContestNotFound: renderContestNotFound,
 	renderPagesSitemap: renderPagesSitemap,
 	renderPostsSitemap: renderPostsSitemap,
 	renderProfilesSitemap: renderProfilesSitemap,

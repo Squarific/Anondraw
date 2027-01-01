@@ -587,6 +587,76 @@ ContestManager.prototype.getFullEntries = function getFullEntries(month, year, c
 	load();
 };
 
+ContestManager.prototype.getContestPageData = function getContestPageData(month, year, callback) {
+	var self = this;
+	month = parseInt(month, 10);
+	year = parseInt(year, 10);
+	if (!month || month < 1 || month > 12 || !year || year < 2000) {
+		callback("Invalid contest month/year.");
+		return;
+	}
+
+	self.getContestByYearMonth(year, month, function (err, contest) {
+		if (err) {
+			callback("Could not load contest entries.");
+			return;
+		}
+		if (!contest) {
+			callback(null, null);
+			return;
+		}
+		self.getFullEntries(month, year, function (err, entries) {
+			if (err) {
+				callback(err);
+				return;
+			}
+			self.getContestByYearMonth(year, month, function (err, updated) {
+				if (err) {
+					callback("Could not load contest entries.");
+					return;
+				}
+				if (!updated) {
+					callback(null, null);
+					return;
+				}
+				callback(null, {
+					contest: formatContest(updated, new Date()),
+					entries: entries || []
+				});
+			});
+		});
+	});
+};
+
+ContestManager.prototype.getContestSitemapPages = function getContestSitemapPages(callback) {
+	this.database.query(
+		"SELECT c.year, c.month, c.finalized_at FROM contests c " +
+		"WHERE c.finalized_at IS NOT NULL " +
+		"AND EXISTS (SELECT 1 FROM contest_results r WHERE r.contestId = c.id) " +
+		"ORDER BY c.year ASC, c.month ASC",
+		[],
+		function (err, rows) {
+			if (err) {
+				callback("Could not load contest sitemap.");
+				return;
+			}
+			rows = rows || [];
+			var pages = [];
+			for (var k = 0; k < rows.length; k++) {
+				var month = parseInt(rows[k].month, 10);
+				var year = parseInt(rows[k].year, 10);
+				if (!month || month < 1 || month > 12 || !year || year < 2000) continue;
+				pages.push({
+					month: month,
+					year: year,
+					finalized_at: rows[k].finalized_at
+				});
+			}
+			callback(null, pages);
+		}
+	);
+};
+
 ContestManager.prototype.getWinnerContests = function getWinnerContests(callback) {
 	var self = this;
 	this.database.query(

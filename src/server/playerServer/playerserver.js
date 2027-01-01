@@ -348,8 +348,37 @@ function handleSeoRequest(parsedUrl, res) {
 		return;
 	}
 
+	var contestMatch = pathname.match(/^\/seo\/allentries\/(\d+)\/(\d+)$/);
+	if (contestMatch) {
+		var contestMonth = parseInt(contestMatch[1], 10);
+		var contestYear = parseInt(contestMatch[2], 10);
+		if (!contestMonth || contestMonth < 1 || contestMonth > 12 || !contestYear || contestYear < 2000) {
+			sendSeoResponse(res, 404, "text/html; charset=utf-8", SeoPages.renderContestNotFound(contestMonth, contestYear, loadClientIndexTemplate()), "public, max-age=60");
+			return;
+		}
+		contestManager.getContestPageData(contestMonth, contestYear, function (err, data) {
+			if (err) {
+				console.log("SEO CONTEST DB ERROR", err, contestMonth, contestYear);
+				sendSeoResponse(res, 500, "text/plain; charset=utf-8", "Could not generate contest page.", "no-store");
+				return;
+			}
+			if (!data || !data.contest) {
+				sendSeoResponse(res, 404, "text/html; charset=utf-8", SeoPages.renderContestNotFound(contestMonth, contestYear, loadClientIndexTemplate()), "public, max-age=60");
+				return;
+			}
+			sendSeoResponse(res, 200, "text/html; charset=utf-8", SeoPages.renderContestPage(contestMonth, contestYear, data, loadClientIndexTemplate()), "public, max-age=300");
+		});
+		return;
+	}
+
 	if (pathname === "/seo/sitemap-pages.xml") {
-		sendSeoResponse(res, 200, "application/xml; charset=utf-8", SeoPages.renderPagesSitemap(getClientBuildTime()), "public, max-age=3600");
+		contestManager.getContestSitemapPages(function (err, contests) {
+			if (err) {
+				console.log("SEO CONTEST SITEMAP DB ERROR", err);
+				contests = [];
+			}
+			sendSeoResponse(res, 200, "application/xml; charset=utf-8", SeoPages.renderPagesSitemap(getClientBuildTime(), contests), "public, max-age=3600");
+		});
 		return;
 	}
 
