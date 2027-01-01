@@ -152,13 +152,18 @@ The image server persists room layers, saved drawings and tile images. Its
 | `GET /layers` | `?room=<room>` | Returns saved `layers.json` (or `{error:null,layers:null}` if absent). |
 | `POST /layers` | `?room=<room>&drawcode=<draw>` with JSON `{layers:[...]}` or `[...]` | Validates/sanitizes layer ids/names, writes `images/<room>/layers.json`, returns `{success:"done",layers:[...]}`. |
 | `POST /drawings` | `?room=<room>&drawcode=<draw>` with JSON array of drawing objects | Groups drawings by layer, renders tiles under `images/<room>/...`, returns `{success:"done"}`. Rejects concurrent saves for the same room with `{"error":"This room is busy"}`. Body limit is about 10 MB. |
-| `GET /chunk` | `?room=<room>&layer=<id>&x=<x>&y=<y>` | Returns a PNG tile or a transparent PNG when the tile is absent/invalid. |
+| `GET /chunk` | `?room=<room>&layer=<id>&x=<x>&y=<y>` | Returns a PNG tile, or a 1×1 transparent PNG placeholder when the tile is absent/empty/invalid. Responses include `ETag` and `Cache-Control: no-cache`; a matching `If-None-Match` returns `304` without re-reading the file. |
 | `GET /tiles` | `?room=<room>` | Lists legacy layer-0 (`*.png`) tile names for a room. |
 | `GET /randomdrawing` | `?room=<room>` | Picks a random opaque pixel from a tile and returns `{error, drawing:{x,y,layer}}` (or `null` if none). |
 
 Layer 0 uses the historical path `images/<room>/<x>_<y>.png`. Other layers use
 `images/<room>/layer_<id>/<x>_<y>.png`. The real-time server fetches layers
 before joining a room so persisted layer metadata is available to clients.
+Chunk URLs are stable (clients no longer append a timestamp) so browser HTTP
+caches can revalidate them with `ETag`/`304`. Clients detect the 1×1
+transparent placeholder and record the chunk as empty instead of allocating a
+full tile canvas. Deploy the image server before a client build that relies on
+the placeholder/ETag contract.
 
 ## 5. Browser -> real-time server (Socket.IO)
 

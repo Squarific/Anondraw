@@ -22,6 +22,30 @@ function isValidRoom(room) {
 	return typeof room === "string" && room.length > 0 && room_regex.test(room);
 }
 
+// 1x1 transparent PNG. Clients recognize this placeholder and mark the chunk
+// empty instead of allocating a full-size canvas for empty space.
+var EMPTY_CHUNK_BYTES = Buffer.from(
+	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAALSURBVBhXY2AAAgAABQABqtXIUQAAAABJRU5ErkJggg==",
+	"base64"
+);
+var EMPTY_CHUNK_ETAG = '"empty-chunk"';
+
+function sendEmptyChunk (req, res) {
+	var headers = {
+		"Access-Control-Allow-Origin": "*",
+		"Content-Type": "image/png",
+		"Cache-Control": "no-cache",
+		"ETag": EMPTY_CHUNK_ETAG
+	};
+	if (req && req.headers && req.headers["if-none-match"] === EMPTY_CHUNK_ETAG) {
+		res.writeHead(304, headers);
+		res.end();
+		return;
+	}
+	res.writeHead(200, headers);
+	res.end(EMPTY_CHUNK_BYTES);
+}
+
 function ensureDirectory(folder, callback) {
 	fs.mkdir(folder, { recursive: true }, function (err) {
 		callback(err || null);
@@ -162,12 +186,7 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 	});
 }
 
-fs.readFile("./images/background.png", function (err, transparentBytes) {
-	if (err) throw "Transparent image unavailable! Err: " + err;
-
-	transparent = new Canvas.Image();
-	transparent.src = transparentBytes;
-
+(function () {
 	function newTiledCanvas(room, layerId) {
 		var tiledCanvas = new TiledCanvas();
 		var folder = layerFolder(room, parseInt(layerId, 10) || 0);
@@ -179,12 +198,12 @@ fs.readFile("./images/background.png", function (err, transparentBytes) {
 						console.log("Image load error:", err, folder, x, y);
 					}
 
-					callback(transparent);
+					callback(null);
 					return;
 				}
 
 				if (imgBytes.length == 0) {
-					callback(transparent);
+					callback(null);
 					return;
 				}
 
@@ -209,44 +228,60 @@ fs.readFile("./images/background.png", function (err, transparentBytes) {
 			if (isNaN(layer) || layer < 0) layer = 0;
 
 			if (!isValidRoom(room)) {
-				res.writeHead(200, {
-					"Access-Control-Allow-Origin": "*",
-					"Content-Type": "image/png"
-				});
-				res.end(transparentBytes);
+				sendEmptyChunk(req, res);
 				return;
 			}
 
-			fs.readFile(layerFolder(room, layer) + "/" + x + "_" + y + ".png", function (err, data) {
-				if (err && err.code === "ENOENT") {
-					res.writeHead(200, {
-						"Access-Control-Allow-Origin": "*",
-						"Content-Type": "image/png"
-					});
-					res.end(transparentBytes);
+			var chunkFile = layerFolder(room, layer) + "/" + x + "_" + y + ".png";
+			fs.stat(chunkFile, function (statErr, stat) {
+				if (statErr && statErr.code === "ENOENT") {
+					sendEmptyChunk(req, res);
 					return;
 				}
-
-				if (err) {
-					console.log("Chunk error:", err, x, y);
+				if (statErr) {
+					console.log("Chunk stat error:", statErr, x, y);
 					res.writeHead(502);
 					res.end();
 					return;
 				}
-
-				res.writeHead(200, {
-					"Access-Control-Allow-Origin": "*",
-					"Content-Type": "image/png"
-				});
-
-				if (data.length === 0) {
-					// Shouldn't happen but if it does, just send transparent
-					res.end(transparentBytes);
+				if (!stat.size) {
+					sendEmptyChunk(req, res);
 					return;
 				}
 
-				// TODO: CACHE
-				res.end(data, "binary");
+				var etag = '"' + stat.size.toString(16) + "-" + stat.mtime.getTime().toString(16) + '"';
+				var headers = {
+					"Access-Control-Allow-Origin": "*",
+					"Content-Type": "image/png",
+					"Cache-Control": "no-cache",
+					"ETag": etag
+				};
+				if (req.headers && req.headers["if-none-match"] === etag) {
+					res.writeHead(304, headers);
+					res.end();
+					return;
+				}
+
+				fs.readFile(chunkFile, function (err, data) {
+					if (err) {
+						if (err.code === "ENOENT") {
+							sendEmptyChunk(req, res);
+							return;
+						}
+						console.log("Chunk error:", err, x, y);
+						res.writeHead(502);
+						res.end();
+						return;
+					}
+
+					if (data.length === 0) {
+						sendEmptyChunk(req, res);
+						return;
+					}
+
+					res.writeHead(200, headers);
+					res.end(data, "binary");
+				});
 			});
 			return;
 		}
@@ -629,4 +664,4 @@ fs.readFile("./images/background.png", function (err, transparentBytes) {
 
 		res.end('{"error": "Unknown command"}');
 	}.bind(this)).listen(config.service.image.port);
-});
+})();

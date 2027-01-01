@@ -398,7 +398,16 @@ RecentDrawingsStore.prototype.getEntries = function (socketId, now) {
 };
 
 RecentDrawingsStore.prototype.has = function (socketId, now) {
-	return this.getEntries(socketId, now).length > 0;
+	if (socketId === undefined || socketId === null || socketId === "") return false;
+	var entries = this.players[String(socketId)];
+	if (!entries) return false;
+	now = finiteNumber(now) ? now : Date.now();
+	for (var k = 0; k < entries.length; k++) {
+		var entry = entries[k];
+		if (entry && entry.drawing && now - entry.time <= this.ttl) return true;
+	}
+	if (entries.length) delete this.players[String(socketId)];
+	return false;
 };
 
 RecentDrawingsStore.prototype.removeUndo = function (socketId, all) {

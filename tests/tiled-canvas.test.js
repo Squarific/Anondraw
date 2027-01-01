@@ -1,0 +1,115 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const root = path.resolve(__dirname, "..");
+const tiledCanvasPath = path.join(root, "src", "client", "vendor", "paintjs", "depends", "TiledCanvas.js");
+
+function loadTiledCanvas() {
+	const sandbox = {
+		requestAnimationFrame: function () { return 1; },
+		cancelAnimationFrame: function () {},
+		Date: Date,
+		Math: Math,
+		Object: Object,
+		Number: Number,
+		Array: Array,
+		document: { createElement: function () { return { getContext: function () { return {}; } }; } }
+	};
+	vm.createContext(sandbox);
+	vm.runInContext(fs.readFileSync(tiledCanvasPath, "utf8"), sandbox, { filename: tiledCanvasPath });
+	return sandbox.TiledCanvas;
+}
+
+function makeTiledCanvas(TiledCanvas, maxLoadedChunks) {
+	const canvas = {
+		width: 100,
+		height: 100,
+		ctx: { canvas: { width: 100, height: 100 }, clearRect: function () {}, save: function () {}, restore: function () {}, setTransform: function () {} },
+		getContext: function () { return this.ctx; }
+	};
+	const tc = new TiledCanvas(canvas);
+	tc.settings.maxLoadedChunks = maxLoadedChunks;
+	tc.chunks = {};
+	return tc;
+}
+
+test("TiledCanvas garbage collection enforces the hard chunk cap even for recent chunks", function () {
+	const TiledCanvas = loadTiledCanvas();
+	const tc = makeTiledCanvas(TiledCanvas, 2);
+	const now = Date.now();
+	tc.chunks = {
+		2: { 0: { canvas: { id: "oldest" }, lastDrawn: now - 50, hasBeenDrawnOn: false } },
+		3: { 0: { canvas: { id: "middle" }, lastDrawn: now - 40, hasBeenDrawnOn: false } },
+		4: { 0: { canvas: { id: "newer" }, lastDrawn: now - 30, hasBeenDrawnOn: false } },
+		5: { 0: { canvas: { id: "newest" }, lastDrawn: now - 20, hasBeenDrawnOn: false } }
+	};
+	assert.equal(tc.chunkCount(), 4);
+	tc.garbageCollect();
+	assert.equal(tc.chunkCount(), 2);
+	assert.equal(tc.chunks[2], undefined);
+	assert.equal(tc.chunks[3], undefined);
+	assert.ok(tc.chunks[4] && tc.chunks[4][0]);
+	assert.ok(tc.chunks[5] && tc.chunks[5][0]);
+});
+
+test("TiledCanvas garbage collection preserves visible and locally modified chunks", function () {
+	const TiledCanvas = loadTiledCanvas();
+	const tc = makeTiledCanvas(TiledCanvas, 1);
+	const now = Date.now();
+	tc.chunks = {
+		0: { 0: { canvas: { id: "visible" }, lastDrawn: now - 20, hasBeenDrawnOn: false } },
+		2: { 0: { canvas: { id: "edited" }, lastDrawn: now - 15, hasBeenDrawnOn: true } },
+		3: { 0: { canvas: { id: "evictable" }, lastDrawn: now - 10, hasBeenDrawnOn: false } }
+	};
+	tc.garbageCollect();
+	assert.ok(tc.chunks[0] && tc.chunks[0][0], "visible chunk must stay");
+	assert.ok(tc.chunks[2] && tc.chunks[2][0], "locally edited chunk must stay");
+	assert.equal(tc.chunks[3], undefined, "offscreen unmodified chunk can be evicted");
+});
+
+test("TiledCanvas can skip redraws while hidden", function () {
+	const TiledCanvas = loadTiledCanvas();
+	const tc = makeTiledCanvas(TiledCanvas, 10);
+	let redraws = 0;
+	tc.redrawOnce = function () { redraws++; };
+	tc.reinitializeImageSmoothing = function () {};
+	tc.goto(10, 20, true);
+	assert.equal(tc.leftTopX, 10);
+	assert.equal(tc.leftTopY, 20);
+	assert.equal(redraws, 0);
+	tc.goto(15, 25);
+	assert.equal(redraws, 1);
+	tc.absoluteZoom(2, undefined, undefined, true);
+	assert.equal(tc.zoom, 2);
+	assert.equal(redraws, 1);
+	tc.absoluteZoom(1.5);
+	assert.equal(redraws, 2);
+});
+
+test("TiledCanvas canBeUnloaded accepts an optional age override", function () {
+	const TiledCanvas = loadTiledCanvas();
+	const tc = makeTiledCanvas(TiledCanvas, 10);
+	tc.chunks = {
+		2: { 0: { canvas: {}, lastDrawn: Date.now(), hasBeenDrawnOn: false } }
+	};
+	assert.equal(tc.canBeUnloaded(2, 0), false);
+	assert.equal(tc.canBeUnloaded(2, 0, true), true);
+});
+
+test("TiledCanvas treats a missing image as an empty chunk without allocating a canvas", function () {
+	const TiledCanvas = loadTiledCanvas();
+	const tc = makeTiledCanvas(TiledCanvas, 10);
+	let allocated = 0;
+	tc.newCtx = function () { allocated++; return {}; };
+	tc.redrawOnce = function () {};
+	tc.requestChunkCallbackList = { 0: { 0: [] } };
+	tc.setUserChunk(0, 0, null);
+	assert.equal(tc.chunks[0][0], "empty");
+	assert.equal(allocated, 0);
+	assert.equal(tc.requestChunkCallbackList[0][0], undefined);
+});

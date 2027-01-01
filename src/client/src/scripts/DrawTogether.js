@@ -3697,7 +3697,8 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 		time += 5000 * Math.random() + 2500;
 
 		image.onload = function onChunkImageLoad(event) {
-			callback(image);
+			if (image.naturalWidth === 1 && image.naturalHeight === 1) callback(null);
+			else callback(image);
 		};
 
 		image.onerror = function onChunkImageError(event) {
@@ -3717,7 +3718,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 			callback(image);
 			return;
 		}
-		image.src = this.settings.imageServer + "/chunk?room=" + room + "&layer=" + layer + "&x=" + chunkX + "&y=" + chunkY + "&t=" + (this.lastImageUpdate || Date.now());
+		image.src = this.settings.imageServer + "/chunk?room=" + room + "&layer=" + layer + "&x=" + chunkX + "&y=" + chunkY;
 	}.bind(this);
 
 	this.paint.addEventListener("userdrawing", function (event) {
