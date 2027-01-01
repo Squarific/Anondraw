@@ -7,16 +7,39 @@ var DEFAULTS = {
 	apiBase: "https://discord.com/api",
 	authorizeUrl: "https://discord.com/oauth2/authorize",
 	redirectUri: "https://direct.anondraw.com:4552/discord/oauth/callback",
+	linkedRolesVerificationUrl: "https://www.anondraw.com/discord/linked-roles",
 	siteUrl: "https://www.anondraw.com/",
 	stateTtlMs: 10 * 60 * 1000,
 	maxPendingStates: 1000
 };
+
+var ROLE_CONNECTION_METADATA = [
+	{
+		key: "linked",
+		name: "AnonDraw linked",
+		description: "Linked an AnonDraw account",
+		type: 7
+	},
+	{
+		key: "premium",
+		name: "AnonDraw Premium",
+		description: "Has an active AnonDraw Premium subscription",
+		type: 7
+	},
+	{
+		key: "artworks",
+		name: "Public artworks",
+		description: "Number of public artworks shared on AnonDraw",
+		type: 2
+	}
+];
 
 function DiscordOAuth(options) {
 	options = options || {};
 	this.clientId = typeof options.clientId === "string" ? options.clientId : "";
 	this.clientSecret = typeof options.clientSecret === "string" ? options.clientSecret : "";
 	this.redirectUri = options.redirectUri || DEFAULTS.redirectUri;
+	this.linkedRolesVerificationUrl = options.linkedRolesVerificationUrl || DEFAULTS.linkedRolesVerificationUrl;
 	this.siteUrl = options.siteUrl || DEFAULTS.siteUrl;
 	this.apiBase = (options.apiBase || DEFAULTS.apiBase).replace(/\/+$/, "");
 	this.authorizeUrl = options.authorizeUrl || DEFAULTS.authorizeUrl;
@@ -28,9 +51,14 @@ function DiscordOAuth(options) {
 }
 
 DiscordOAuth.DEFAULTS = DEFAULTS;
+DiscordOAuth.ROLE_CONNECTION_METADATA = ROLE_CONNECTION_METADATA;
 
 DiscordOAuth.prototype.canLink = function canLink() {
 	return !!(this.clientId && this.clientSecret && this.redirectUri);
+};
+
+DiscordOAuth.prototype.canLinkRoles = function canLinkRoles() {
+	return !!(this.clientId && this.clientSecret && this.linkedRolesVerificationUrl);
 };
 
 DiscordOAuth.prototype.pruneStates = function pruneStates() {
@@ -86,7 +114,7 @@ DiscordOAuth.prototype.startLink = function startLink(uKey) {
 	return this.buildAuthorizeUrl(state);
 };
 
-DiscordOAuth.prototype.exchangeCode = async function exchangeCode(code) {
+DiscordOAuth.prototype.exchangeCode = async function exchangeCode(code, redirectUri) {
 	if (!this.canLink()) throw new Error("Discord account linking is not configured");
 	if (typeof code !== "string" || !code) throw new Error("Missing authorization code");
 	var body = new URLSearchParams();
@@ -94,7 +122,7 @@ DiscordOAuth.prototype.exchangeCode = async function exchangeCode(code) {
 	body.set("client_secret", this.clientSecret);
 	body.set("grant_type", "authorization_code");
 	body.set("code", code);
-	body.set("redirect_uri", this.redirectUri);
+	body.set("redirect_uri", redirectUri || this.redirectUri);
 	var response = await this.request(this.apiBase + "/oauth2/token", {
 		method: "POST",
 		headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -130,6 +158,41 @@ DiscordOAuth.prototype.completeLink = async function completeLink(state, code) {
 		uKey: stateEntry.uKey,
 		discordUser: discordUser
 	};
+};
+
+DiscordOAuth.prototype.completeLinkedRoleVerification = async function completeLinkedRoleVerification(code) {
+	if (!this.canLinkRoles()) throw new Error("Discord linked roles are not configured");
+	if (typeof code !== "string" || !code) throw new Error("Missing authorization code");
+	var accessToken = await this.exchangeCode(code, this.linkedRolesVerificationUrl);
+	var discordUser = await this.fetchUser(accessToken);
+	return {
+		discordUser: discordUser,
+		accessToken: accessToken
+	};
+};
+
+DiscordOAuth.prototype.updateRoleConnection = async function updateRoleConnection(accessToken, platformUsername, metadata) {
+	if (!this.clientId) throw new Error("Discord client id is missing");
+	if (typeof accessToken !== "string" || !accessToken) throw new Error("Missing Discord access token");
+	var body = {
+		platform_name: "AnonDraw",
+		platform_username: String(platformUsername || "Not linked").trim().slice(0, 128) || "Not linked",
+		metadata: {}
+	};
+	var keys = ROLE_CONNECTION_METADATA.map(function (entry) { return entry.key; });
+	for (var k = 0; k < keys.length; k++) {
+		var key = keys[k];
+		body.metadata[key] = metadata && metadata[key] !== undefined ? String(metadata[key]) : "0";
+	}
+	var response = await this.request(
+		this.apiBase + "/users/@me/applications/" + encodeURIComponent(this.clientId) + "/role-connection",
+		{
+			method: "PUT",
+			headers: { Authorization: "Bearer " + accessToken },
+			body: body
+		}
+	);
+	return response && response.data ? response.data : null;
 };
 
 DiscordOAuth.prototype.buildResultRedirect = function buildResultRedirect(result) {

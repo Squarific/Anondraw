@@ -75,6 +75,7 @@
             "clientId": "",
             "clientSecret": "",
             "redirectUri": "https://direct.anondraw.com:4552/discord/oauth/callback",
+            "linkedRolesVerificationUrl": "https://www.anondraw.com/discord/linked-roles",
             "siteUrl": "https://www.anondraw.com/"
         },
         "admin": {

@@ -156,7 +156,6 @@ if (discordBotConfig && discordBotConfig.enabled) {
 			getProfileData: function (userId, callback) {
 				playerDatabase.getProfileData(userId, null, callback);
 			},
-			getDiscordLink: playerDatabase.getDiscordLink.bind(playerDatabase),
 			getContestOverview: contestManager.getContestOverview.bind(contestManager)
 		});
 	}
@@ -172,6 +171,7 @@ if (discordOAuthConfig && discordOAuthConfig.enabled) {
 			clientId: discordOAuthConfig.clientId,
 			clientSecret: discordOAuthConfig.clientSecret,
 			redirectUri: discordOAuthConfig.redirectUri,
+			linkedRolesVerificationUrl: discordOAuthConfig.linkedRolesVerificationUrl,
 			siteUrl: discordOAuthConfig.siteUrl
 		});
 	}
@@ -235,6 +235,32 @@ function redirectResponse(res, location) {
 	res.statusCode = 302;
 	res.setHeader("Location", location);
 	res.end();
+}
+
+function escapeHtml(value) {
+	return String(value == null ? "" : value)
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;")
+		.replace(/'/g, "&#39;");
+}
+
+function sendDiscordHtmlResponse(res, statusCode, title, message) {
+	res.statusCode = statusCode;
+	res.setHeader("Content-Type", "text/html; charset=utf-8");
+	res.setHeader("Cache-Control", "no-store");
+	res.end(
+		"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">" +
+		"<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
+		"<title>" + escapeHtml(title) + " | AnonDraw</title>" +
+		"<style>body{font-family:system-ui,-apple-system,sans-serif;background:#f4f7fb;color:#1f2a35;margin:0;padding:2rem;}" +
+		"main{max-width:34rem;margin:4rem auto;background:#fff;border:1px solid #d9e3ee;border-radius:1rem;padding:1.5rem 1.75rem;box-shadow:0 1rem 2.5rem rgba(31,42,53,.08);}" +
+		"h1{margin:0 0 .75rem;font-size:1.35rem;}p{line-height:1.5;margin:.5rem 0;}a{color:#3800a8;font-weight:600;}</style>" +
+		"</head><body><main><h1>" + escapeHtml(title) + "</h1><p>" + escapeHtml(message) + "</p>" +
+		"<p><a href=\"" + escapeHtml(discordOAuth && discordOAuth.siteUrl ? discordOAuth.siteUrl : "https://www.anondraw.com/") + "\">Open AnonDraw</a></p>" +
+		"</main></body></html>"
+	);
 }
 
 function flushSessionsOnExit() {
@@ -607,6 +633,65 @@ var server = https.createServer(options, function (req, res) {
 		return;
 	}
 
+	if (parsedUrl.pathname == "/discord/linked-roles") {
+		if (!discordOAuth || !discordOAuth.canLinkRoles()) {
+			sendDiscordHtmlResponse(res, 503, "Discord Linked Roles unavailable", "Discord Linked Roles are not configured on AnonDraw right now.");
+			return;
+		}
+		var linkedRolesCode = parsedUrl.query.code;
+		if (parsedUrl.query.error || !linkedRolesCode) {
+			sendDiscordHtmlResponse(res, 400, "Discord Linked Roles authorization failed", "Discord did not return an authorization code. Please try connecting again from Discord.");
+			return;
+		}
+		discordOAuth.completeLinkedRoleVerification(String(linkedRolesCode)).then(function (verification) {
+			function finish(linked, stats) {
+				var platformUsername = linked && stats ? stats.username : "Not linked";
+				var metadata = {
+					linked: linked ? "1" : "0",
+					premium: linked && stats && stats.premium ? "1" : "0",
+					artworks: String(linked && stats ? stats.artworks : 0)
+				};
+				return discordOAuth.updateRoleConnection(verification.accessToken, platformUsername, metadata).then(function () {
+					if (!linked) {
+						sendDiscordHtmlResponse(res, 200, "Discord connected", "Your Discord account is connected, but no AnonDraw account is linked to it yet. Connect Discord from your AnonDraw account settings, then retry the connection in Discord.");
+						return;
+					}
+					sendDiscordHtmlResponse(res, 200, "Discord Linked Roles updated", "Your AnonDraw role connection has been updated. You can close this tab and return to Discord.");
+				});
+			}
+
+			playerDatabase.getAnonDrawUserByDiscordId(verification.discordUser.id, function (linkErr, linkedUser) {
+				if (linkErr) {
+					console.log("[DISCORD LINKED ROLES] linked account lookup failed:", linkErr);
+					sendDiscordHtmlResponse(res, 500, "Discord Linked Roles failed", "Could not load your linked AnonDraw account. Please try again later.");
+					return;
+				}
+				if (!linkedUser) {
+					finish(false, null).catch(function (updateErr) {
+						console.log("[DISCORD LINKED ROLES] role connection update failed:", updateErr && updateErr.message ? updateErr.message : updateErr);
+						sendDiscordHtmlResponse(res, 502, "Discord Linked Roles failed", "Could not update your Discord role connection. Please try again later.");
+					});
+					return;
+				}
+				playerDatabase.getDiscordRoleConnectionStats(linkedUser.userid, function (statsErr, stats) {
+					if (statsErr || !stats) {
+						console.log("[DISCORD LINKED ROLES] stats lookup failed:", statsErr || "missing stats");
+						sendDiscordHtmlResponse(res, 500, "Discord Linked Roles failed", "Could not load your AnonDraw profile stats. Please try again later.");
+						return;
+					}
+					finish(true, stats).catch(function (updateErr) {
+						console.log("[DISCORD LINKED ROLES] role connection update failed:", updateErr && updateErr.message ? updateErr.message : updateErr);
+						sendDiscordHtmlResponse(res, 502, "Discord Linked Roles failed", "Could not update your Discord role connection. Please try again later.");
+					});
+				});
+			});
+		}).catch(function (e) {
+			console.log("[DISCORD LINKED ROLES] verification failed:", e && e.message ? e.message : e);
+			sendDiscordHtmlResponse(res, 400, "Discord Linked Roles verification failed", "Discord authorization could not be verified. Please try connecting again from Discord.");
+		});
+		return;
+	}
+
 	if (parsedUrl.pathname == "/discord/oauth/start") {
 		if (!discordOAuth || !discordOAuth.canLink()) {
 			res.statusCode = 503;
@@ -682,6 +767,19 @@ var server = https.createServer(options, function (req, res) {
 				linked: !!link,
 				link: link || null
 			}));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/setdiscordprofilebadge") {
+		var discordBadgeUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		if (!discordBadgeUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		var showDiscordBadge = parsedUrl.query.show === "1" || parsedUrl.query.show === "true";
+		playerDatabase.setDiscordProfileBadge(discordBadgeUser.id, showDiscordBadge, function (err) {
+			res.end(JSON.stringify({ error: err || null, showProfileBadge: showDiscordBadge }));
 		});
 		return;
 	}

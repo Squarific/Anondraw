@@ -614,8 +614,9 @@ The client calls the account server over HTTPS with query parameters and
 `/deletecomment`, `/addfriend`, `/removefriend`, `/acceptfriendrequest`,
 `/declinefriendrequest`, `/cancelfriendrequest`, `/getfriendrequests`,
 `/friendlist`, `/getfavorites`, `/createfavorite`, `/getregionhistory`,
-`/getdiscordlink`, `/unlinkdiscord`, `/discord/oauth/start`,
-`/discord/oauth/callback`, `/getfeedback`, `/createfeedback`,
+`/getdiscordlink`, `/setdiscordprofilebadge`, `/unlinkdiscord`,
+`/discord/oauth/start`, `/discord/oauth/callback`, `/discord/linked-roles`,
+`/getfeedback`, `/createfeedback`,
 `/deletefeedback`, plus the custom emote endpoints below). `/login`, `/register` and `/checklogin` include the account
 `role` (`user` or `admin`), and `/getmemberlevel` includes role, premium level,
 `premium`/`capacityBypass` capacity entitlements and `last_username` for the
@@ -1051,13 +1052,54 @@ player server exposes optional OAuth2 `identify` linking:
   to `<siteUrl>/collab?discord=linked` (or `?discord=error`). OAuth tokens are
   not stored.
 - `GET /getdiscordlink?uKey=<session>` returns
-  `{error, oauthEnabled, linked, link:{discordUserId, username, avatar, linkedAt}}`.
+  `{error, oauthEnabled, linked, link:{discordUserId, username, avatar,
+  showProfileBadge, linkedAt}}`.
+- `GET /setdiscordprofilebadge?uKey=<session>&show=0|1` opts the linked account
+  in or out of the public “Discord linked” profile badge and public Discord
+  status in `/anondraw profile`.
 - `GET /unlinkdiscord?uKey=<session>` deletes the caller's link.
 
-The account window shows a "Connect Discord" link when linking is enabled and
-displays the linked username with a "Disconnect Discord" button once linked.
+The account window shows a "Connect Discord" link when linking is enabled,
+displays the linked username with a "Disconnect Discord" button once linked,
+and shows an opt-in **Show Discord badge on my profile** checkbox for linked
+accounts. Public profile data (`/getprofiledata`, `/seo/profile/:id`) includes
+`discordBadge: true` only when the link has `show_profile_badge = 1`; the client
+renders a “Discord linked” badge in the profile hero and the Discord
+`/anondraw profile` command includes a `Discord: Linked` field only in that
+case. The badge is off by default for new links.
 
-### 8.5 Discord admin DM alerts
+### 8.5 Discord Linked Roles
+
+When OAuth is configured, the player server also supports Discord Linked Roles
+metadata via `GET /discord/linked-roles?code=<code>&state=<state>` (the
+application's Linked Roles Verification URL, configured as
+`discord.oauth.linkedRolesVerificationUrl`, default
+`https://www.anondraw.com/discord/linked-roles`). Discord redirects users here
+with an OAuth2 authorization code; the server:
+
+1. exchanges the code using the verification URL as `redirect_uri`;
+2. fetches the Discord user with `GET /users/@me`;
+3. looks up an AnonDraw account linked to that Discord id in
+   `discord_account_links` and reads role-connection stats (Premium status and
+   public artwork count);
+4. calls `PUT /users/@me/applications/<clientId>/role-connection` with the
+   user's OAuth access token, setting `platform_name: "AnonDraw"`,
+   `platform_username` to the linked AnonDraw username (or `"Not linked"`) and
+   metadata keys `linked` (`"1"`/`"0"`), `premium` (`"1"`/`"0"`) and `artworks`
+   (decimal string);
+5. renders a small HTML result page (200 on success, 400/500/502 on errors).
+   Access tokens are used only for that request and are not stored.
+
+Application Role Connection Metadata registered for the Discord app:
+- `linked` — boolean equal (`type: 7`), “AnonDraw linked”;
+- `premium` — boolean equal (`type: 7`), “AnonDraw Premium”;
+- `artworks` — integer greater than or equal (`type: 2`), “Public artworks”.
+
+The route is proxied publicly from `https://www.anondraw.com/discord/linked-roles`
+to the player server; the verification URL configured in the Discord Developer
+Portal must match it exactly.
+
+### 8.6 Discord admin DM alerts
 
 When `discord.admin.enabled` is true, `discord.admin.botToken` is set (or
 `ANONDRAW_DISCORD_ADMIN_BOT_TOKEN` is provided) and `discord.admin.userIds`

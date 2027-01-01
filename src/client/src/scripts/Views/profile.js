@@ -159,6 +159,13 @@ Anondraw.prototype.createProfileHero = function createProfileHero (data, contain
 	presence.textContent = lastSeen.text;
 	if (lastSeen.title) presence.title = lastSeen.title;
 
+	if (data.discordBadge) {
+		var discordBadge = nameRow.appendChild(document.createElement("span"));
+		discordBadge.className = "profile-badge profile-discord-badge";
+		discordBadge.textContent = "Discord linked";
+		discordBadge.title = "This artist linked their Discord account";
+	}
+
 	var meta = details.appendChild(document.createElement("div"));
 	meta.className = "profile-meta";
 

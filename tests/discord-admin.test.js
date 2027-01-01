@@ -252,7 +252,7 @@ test("player server config and docs wire Discord admin DM alerts", function () {
 	assert.match(playerserver, /discordAdmin\.notifyEmote/);
 
 	const protocols = fs.readFileSync(path.join(root, "docs", "protocols.md"), "utf8");
-	assert.match(protocols, /### 8\.5 Discord admin DM alerts/);
+	assert.match(protocols, /### 8\.6 Discord admin DM alerts/);
 	assert.match(protocols, /discord\.admin\.botToken/);
 	const readme = fs.readFileSync(path.join(root, "docs", "README.md"), "utf8");
 	assert.match(readme, /discord\.admin\.botToken/);

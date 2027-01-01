@@ -323,7 +323,7 @@ PlayerDatabase.prototype.vote = function vote(userid, imageid, callback) {
 };
 
 PlayerDatabase.prototype.getProfileData = function getProfileData(userid, viewerId, callback) {
-	this.database.query("SELECT last_username, bio, last_online, register_datetime as registered, headerImage, profileImage, (SELECT COALESCE(SUM(weight),0) FROM reputations WHERE to_id = ?) as reputation, (SELECT COUNT(*) FROM friendlist WHERE from_id = users.id) as friendCount FROM users WHERE id = ?", [userid, userid], function (err, rows) {
+	this.database.query("SELECT last_username, bio, last_online, register_datetime as registered, headerImage, profileImage, (SELECT COALESCE(SUM(weight),0) FROM reputations WHERE to_id = ?) as reputation, (SELECT COUNT(*) FROM friendlist WHERE from_id = users.id) as friendCount, EXISTS(SELECT 1 FROM discord_account_links dal WHERE dal.userid = users.id AND dal.show_profile_badge = 1) as discordBadge FROM users WHERE id = ?", [userid, userid], function (err, rows) {
 		if (err) {
 			console.log("GETPROFILEDATA DB ERROR", err, userid);
 			callback("Database error, couldn't get profile.");
@@ -336,6 +336,7 @@ PlayerDatabase.prototype.getProfileData = function getProfileData(userid, viewer
 		}
 
 		var profile = rows[0];
+		profile.discordBadge = !!profile.discordBadge;
 		profile.isSelf = !!(viewerId && viewerId == userid);
 		profile.isFriend = false;
 		profile.friendRequestIncoming = false;
@@ -3405,7 +3406,7 @@ PlayerDatabase.prototype.getRandomPublicDrawing = function getRandomPublicDrawin
 
 PlayerDatabase.prototype.getDiscordLink = function getDiscordLink(userid, callback) {
 	this.database.query(
-		"SELECT discord_user_id, discord_username, discord_avatar, linked_at FROM discord_account_links WHERE userid = ? LIMIT 1",
+		"SELECT discord_user_id, discord_username, discord_avatar, show_profile_badge, linked_at FROM discord_account_links WHERE userid = ? LIMIT 1",
 		[userid],
 		function (err, rows) {
 			if (err) {
@@ -3422,7 +3423,78 @@ PlayerDatabase.prototype.getDiscordLink = function getDiscordLink(userid, callba
 				discordUserId: String(row.discord_user_id),
 				username: row.discord_username || "",
 				avatar: row.discord_avatar || null,
+				showProfileBadge: !!row.show_profile_badge,
 				linkedAt: row.linked_at
+			});
+		}
+	);
+};
+
+PlayerDatabase.prototype.setDiscordProfileBadge = function setDiscordProfileBadge(userid, show, callback) {
+	this.database.query(
+		"UPDATE discord_account_links SET show_profile_badge = ? WHERE userid = ?",
+		[show ? 1 : 0, userid],
+		function (err) {
+			if (err) {
+				console.log("SET DISCORD PROFILE BADGE DB ERROR", err, userid);
+				callback("Could not update Discord profile badge.");
+				return;
+			}
+			callback(null);
+		}
+	);
+};
+
+PlayerDatabase.prototype.getAnonDrawUserByDiscordId = function getAnonDrawUserByDiscordId(discordUserId, callback) {
+	var discordId = String(discordUserId == null ? "" : discordUserId).trim();
+	if (!/^\d{1,64}$/.test(discordId)) {
+		callback(null, null);
+		return;
+	}
+	this.database.query(
+		"SELECT l.userid, u.last_username FROM discord_account_links l JOIN users u ON u.id = l.userid WHERE l.discord_user_id = ? LIMIT 1",
+		[discordId],
+		function (err, rows) {
+			if (err) {
+				console.log("GET ANONDRAW USER BY DISCORD ID DB ERROR", err, discordId);
+				callback("Could not load linked AnonDraw account.");
+				return;
+			}
+			if (!rows || !rows[0]) {
+				callback(null, null);
+				return;
+			}
+			callback(null, {
+				userid: Number(rows[0].userid),
+				username: rows[0].last_username || ("User " + rows[0].userid)
+			});
+		}
+	);
+};
+
+PlayerDatabase.prototype.getDiscordRoleConnectionStats = function getDiscordRoleConnectionStats(userid, callback) {
+	this.database.query(
+		"SELECT u.id, u.last_username, " +
+		"EXISTS(SELECT 1 FROM premium p WHERE p.userid = u.id) AS premium, " +
+		"(SELECT COUNT(*) FROM imageposts p WHERE p.userid = u.id AND p.posttype = 'story' AND p.deleted_at IS NULL AND p.nsfw = 0 AND p.search_indexable = 1 " +
+		"AND ((p.image IS NOT NULL AND p.image <> '') OR (p.story IS NOT NULL AND p.story <> ''))) AS publicPosts " +
+		"FROM users u WHERE u.id = ? LIMIT 1",
+		[userid],
+		function (err, rows) {
+			if (err) {
+				console.log("GET DISCORD ROLE CONNECTION STATS DB ERROR", err, userid);
+				callback("Could not load Discord role connection stats.");
+				return;
+			}
+			if (!rows || !rows[0]) {
+				callback(null, null);
+				return;
+			}
+			callback(null, {
+				userid: Number(rows[0].id),
+				username: rows[0].last_username || ("User " + rows[0].id),
+				premium: !!rows[0].premium,
+				artworks: Number(rows[0].publicPosts) || 0
 			});
 		}
 	);

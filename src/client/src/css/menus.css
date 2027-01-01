@@ -504,6 +504,26 @@
 	font-weight: 600;
 }
 
+.drawtogether-accountwindow .drawtogether-discord-badge-toggle {
+	display: flex;
+	align-items: center;
+	gap: 0.45em;
+	margin: 0 0 0.55em;
+	color: #3a4d5f;
+	font-size: 0.86em;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.drawtogether-accountwindow .drawtogether-discord-badge-toggle input {
+	width: 1em;
+	height: 1em;
+	margin: 0;
+	padding: 0;
+	flex: 0 0 auto;
+	accent-color: var(--ui-brand);
+}
+
 /* Keybindings / status windows */
 .drawtogether-keybindings-container,
 .drawtogether-status-container {

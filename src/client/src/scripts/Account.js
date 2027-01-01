@@ -321,6 +321,13 @@ Account.prototype.unlinkDiscord = function unlinkDiscord(callback) {
 	}, this.parseData.bind(this, callback));
 };
 
+Account.prototype.setDiscordProfileBadge = function setDiscordProfileBadge(show, callback) {
+	this.request("/setdiscordprofilebadge", {
+		uKey: this.uKey,
+		show: show ? 1 : 0
+	}, this.parseData.bind(this, callback));
+};
+
 Account.prototype.editPost = function editPost(postid, story, callback) {
 	this.request("/editpost", {
 		uKey: this.uKey,

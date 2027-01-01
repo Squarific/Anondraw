@@ -8732,6 +8732,26 @@ DrawTogether.prototype.renderAccountDiscordLink = function renderAccountDiscordL
 		status.className = "drawtogether-discord-link-label";
 		if (data.linked && data.link) {
 			status.textContent = "Discord: linked as " + (data.link.username || data.link.discordUserId);
+			if (typeof this.account.setDiscordProfileBadge === "function") {
+				var badgeToggle = container.appendChild(document.createElement("label"));
+				badgeToggle.className = "drawtogether-discord-badge-toggle";
+				var badgeCheckbox = badgeToggle.appendChild(document.createElement("input"));
+				badgeCheckbox.type = "checkbox";
+				badgeCheckbox.checked = !!data.link.showProfileBadge;
+				badgeCheckbox.addEventListener("change", function () {
+					badgeCheckbox.disabled = true;
+					this.account.setDiscordProfileBadge(badgeCheckbox.checked, function (badgeErr) {
+						badgeCheckbox.disabled = false;
+						if (badgeErr) {
+							badgeCheckbox.checked = !badgeCheckbox.checked;
+							this.accountError("Couldn't update Discord badge: " + badgeErr);
+							return;
+						}
+						this.renderAccountDiscordLink();
+					}.bind(this));
+				}.bind(this));
+				badgeToggle.appendChild(document.createTextNode(" Show Discord badge on my profile"));
+			}
 			var unlinkButton = container.appendChild(this.createDialogActionButton("Disconnect Discord", "drawtogether-button drawtogether-logout-button"));
 			unlinkButton.addEventListener("click", function () {
 				unlinkButton.disabled = true;

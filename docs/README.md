@@ -88,8 +88,11 @@ lessons learned.
   - `discord.bot.publicKey`: Discord application public key used to verify
     `/discord/interactions` requests.
   - `discord.oauth.clientSecret`: optional Discord OAuth client secret for
-    account linking. Keep it only in non-default, gitignored config; the
-    tracked example disables linking and leaves credentials empty.
+    account linking and Linked Roles. Keep it only in non-default, gitignored
+    config; the tracked example disables linking and leaves credentials empty.
+    `discord.oauth.linkedRolesVerificationUrl` defaults to
+    `https://www.anondraw.com/discord/linked-roles` and must match the
+    application's Discord Linked Roles Verification URL.
   - `discord.admin.botToken`: optional Discord bot token used only for
     outbound admin alert DMs (or `ANONDRAW_DISCORD_ADMIN_BOT_TOKEN`). Keep it
     only in non-default, gitignored config; never log it. Recipient ids live in

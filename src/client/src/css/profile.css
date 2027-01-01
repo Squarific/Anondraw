@@ -108,6 +108,24 @@
 	box-shadow:0 0 0 0.15em rgba(126, 212, 155, 0.2);
 }
 
+.profile-badge {
+	display:inline-flex;
+	align-items:center;
+	padding:0.16em 0.58em;
+	border-radius:999px;
+	font-size:0.78em;
+	font-weight:700;
+	line-height:1.25;
+	letter-spacing:0.01em;
+	white-space:nowrap;
+}
+
+.profile-discord-badge {
+	color:#e6e9ff;
+	background:rgba(88, 101, 242, 0.28);
+	border:1px solid rgba(137, 148, 255, 0.62);
+}
+
 .profile-meta {
 	display:flex;
 	flex-wrap:wrap;

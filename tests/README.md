@@ -84,6 +84,9 @@ checks:
 - `discord-admin.test.js`: Discord admin alert DM payloads, recipient
   validation, bot REST DM channel caching/retries, dedupe/rate limits, safe
   failure logging, configuration example and player-server event wiring.
+- `discord-linked-roles.test.js`: Discord Linked Roles code exchange/metadata
+  updates, opt-in profile badge persistence, role-connection stats queries,
+  migration/schema seed wiring and profile/account/route UI hooks.
 - `social-card.test.js`: dynamic social-card query normalization, truncation,
   caching and rendering with a mocked canvas, plus profile card URL wiring.
 - `seo-guides.test.js`: guide and About page metadata/copy, internal/external

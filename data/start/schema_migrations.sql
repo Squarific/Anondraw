@@ -29,6 +29,7 @@ INSERT IGNORE INTO schema_migrations (filename, checksum) VALUES
     ('20270101_capacity_bypass.sql', 'fb3d7dd2af7b8455392be5ecd045ef9b4ed25621b3bc236a5f89684c3a064942'),
     ('20270101_discord_account_links.sql', 'dcc60fccdd2ae798774b6483d1b3aa4b251e6b3be631e0546db6ab4732bb25b5'),
     ('20270101_discord_activity_message.sql', '504f5ee88bcbb1de86e6cf716b7751c5a206cdcdc03706b96103fd9b88ee5eb9'),
+    ('20270101_discord_profile_badge.sql', 'e31756a158e467513c6bef6522f50a897d55878976f9d2ecadf7f0d2bfa34822'),
     ('20270101_feedback_posts.sql', '2d5861d8ee2e28ad0b0f3e889ff0dad05d4eec97dd6410b85bdc39a37d189089'),
     ('20270101_imagepost_reports.sql', '3608bca8cadfdfd452d352c89fffd1cb2edd8868fefbda033b799681fefc8af2'),
     ('20270101_imagepost_search_visibility.sql', 'dc7f0e71b86807288bc385e86449a3469d42c128ff0d6278ef501211b7712ff9');

@@ -155,11 +155,9 @@ test("Discord bot supports room, random, profile, contest, help, autocomplete an
 				reputation: 12,
 				friendCount: 3,
 				registered: "2026-01-02T00:00:00.000Z",
-				profileImage: "c".repeat(48)
+				profileImage: "c".repeat(48),
+				discordBadge: true
 			});
-		},
-		getDiscordLink: function (userId, callback) {
-			callback(null, { discordUserId: "42", username: "AliceDiscord" });
 		},
 		getContestOverview: function (callback) {
 			callback(null, {
@@ -427,5 +425,4 @@ test("player server wires the Discord bot, artwork, OAuth and activity routes", 
 	assert.match(source, /getRandomPublicDrawing/);
 	assert.match(source, /playerDatabase\.getProfileData\(userId, null, callback\)/);
 	assert.match(source, /getContestOverview: contestManager\.getContestOverview/);
-	assert.match(source, /getDiscordLink: playerDatabase\.getDiscordLink/);
 });

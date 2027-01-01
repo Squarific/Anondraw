@@ -267,9 +267,6 @@ function DiscordBot(options) {
 	this.getProfileData = options.getProfileData || function (userId, callback) {
 		callback("Profile not found!");
 	};
-	this.getDiscordLink = options.getDiscordLink || function (userId, callback) {
-		callback(null, null);
-	};
 	this.getContestOverview = options.getContestOverview || function (callback) {
 		callback(null, null);
 	};
@@ -350,20 +347,6 @@ DiscordBot.prototype.getProfileDataAsync = function getProfileDataAsync(userId) 
 			self.getProfileData(userId, function (err, profile) {
 				if (err) reject(err);
 				else resolve(profile || null);
-			});
-		} catch (e) {
-			reject(e);
-		}
-	});
-};
-
-DiscordBot.prototype.getDiscordLinkAsync = function getDiscordLinkAsync(userId) {
-	var self = this;
-	return new Promise(function (resolve, reject) {
-		try {
-			self.getDiscordLink(userId, function (err, link) {
-				if (err) reject(err);
-				else resolve(link || null);
 			});
 		} catch (e) {
 			reject(e);
@@ -564,23 +547,20 @@ DiscordBot.prototype.buildProfileResponse = async function buildProfileResponse(
 	var name = normalizeText(profile.last_username) || ("User " + resolved.id);
 	var profileUrl = buildProfileUrl(this.siteUrl, resolved.id);
 	var bio = truncateText(profile.bio, 600);
-	var linked = false;
-	try {
-		linked = !!(await this.getDiscordLinkAsync(resolved.id));
-	} catch (e) {
-		linked = false;
+	var fields = [
+		{ name: "Reputation", value: String(Number(profile.reputation) || 0), inline: true },
+		{ name: "Friends", value: String(Number(profile.friendCount) || 0), inline: true },
+		{ name: "Joined", value: formatUtcDate(profile.registered), inline: true }
+	];
+	if (profile.discordBadge) {
+		fields.push({ name: "Discord", value: "Linked", inline: true });
 	}
 	var embed = {
 		title: truncateText(name + " — AnonDraw profile", 256),
 		url: profileUrl,
 		description: bio || "No bio yet.",
 		color: 0x4f8cff,
-		fields: [
-			{ name: "Reputation", value: String(Number(profile.reputation) || 0), inline: true },
-			{ name: "Friends", value: String(Number(profile.friendCount) || 0), inline: true },
-			{ name: "Joined", value: formatUtcDate(profile.registered), inline: true },
-			{ name: "Discord", value: linked ? "Linked" : "Not linked", inline: true }
-		],
+		fields: fields,
 		footer: { text: "AnonDraw profile" }
 	};
 	if (typeof profile.profileImage === "string" && /^[a-z0-9]{48}$/.test(profile.profileImage)) {
