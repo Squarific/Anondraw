@@ -74,16 +74,19 @@ fallbacks with short jittered delays capped at about 2 seconds.
 
 `GET /register?key=JOINKEY&url=YOURHOST:YOURPORT`
 
-Registers a real-time server and returns its id. Re-registering the same URL
-resets its room map/load and returns the existing id.
+Registers a real-time server, persists its lease in `realtime_servers`, and
+returns its id plus lease credentials. Re-registering the same URL resets its
+room map/load, keeps the existing id, and issues a new lease token (invalidating
+the old token).
 
-Success: `{"success": "Registered", "id": "SOMEID"}`
+Success: `{"success": "Registered", "id": "SOMEID", "leaseToken": "...", "leaseEpoch": ms, "leaseTtlMs": 60000, "heartbeatIntervalMs": 20000}`
 
-Failure: `{"error": "...", "code": "..."}` (for example `invalid_key` for a
-wrong key or `missing_url` for a missing `url`).
+Failure: `{"error": "...", "code": "..."}` (for example `invalid_key`, `missing_url`, or HTTP 503 `server_unavailable` if the registry store cannot be written).
 
-Remember `id` for updates. Keep the exact registered `url`; the load balancer
-returns it to clients.
+Remember `id` and `leaseToken` for updates/heartbeats. Keep the exact registered
+`url`; the load balancer returns it to clients. The load balancer reloads
+unexpired leases from `realtime_servers` on startup, so LB restarts preserve
+active room ownership.
 
 ## Update
 
@@ -94,6 +97,7 @@ Preferred:
 ```json
 {
   "id": "YOURID",
+  "leaseToken": "YOURLEASE",
   "rooms": {"main": 12, "user_42": 1},
   "activity": {
     "main": {"drawingSince": 1700000000000, "lastDrawingAt": 1700000060000}
@@ -102,9 +106,25 @@ Preferred:
 }
 ```
 
-Legacy compatibility is still supported:
+Legacy compatibility is still supported for the query shape:
 
-`GET /update?key=JOINKEY&id=YOURID&rooms=<JSON>[&activity=<JSON>][&overloaded=true]`
+`GET /update?key=JOINKEY&id=YOURID&leaseToken=YOURLEASE&rooms=<JSON>[&activity=<JSON>][&overloaded=true]`
+
+Updates refresh lease expiry and persist room state. A missing/expired/mismatched
+lease returns `{"error": "lease_lost"}` and removes the stale server from
+placement.
+
+### Heartbeat, drain and unregister
+
+- `POST /heartbeat?key=JOINKEY` JSON `{"id":"...","leaseToken":"..."}` ->
+  `{"success":"Lease refreshed","leaseExpiresAt":ms}` or `{"error":"lease_lost"}`.
+  Real-time servers refresh every ~20 seconds with jitter; lease TTL is 60
+  seconds.
+- `POST /drain?key=JOINKEY` JSON `{"id":"...","leaseToken":"..."}` ->
+  `{"success":"Draining"}`. Draining servers keep existing rooms but are
+  skipped for new room/game placement.
+- `POST /unregister?key=JOINKEY` JSON `{"id":"...","leaseToken":"..."}` ->
+  `{"success":"Unregistered"}`. Removes the server and its room ownership.
 
 Both update forms require the same join key as `/register`; a missing or wrong
 key returns `{"error": "Wrong update 'key'", "code": "invalid_key"}` and does
@@ -127,9 +147,11 @@ compatibility, e.g. `"No server with this id"` or a rooms/activity validation
 message). Successful updates invalidate the short `/getrooms` cache.
 
 Update every time the room counts change, while drawing activity is changing
-(at most every 15 seconds) and at least once every 120 seconds; registrations
-expire after 140 seconds without an update. Real-time servers coalesce updates
-while one request is in flight and send the latest snapshot afterward.
+(at most every 15 seconds) and at least once every 120 seconds. Leases last 60
+seconds and are refreshed by `/heartbeat` every ~20 seconds as well as by
+`/update`; expired leases are removed promptly and the load balancer reloads
+unexpired rows from `realtime_servers` on startup. Real-time servers coalesce
+updates while one request is in flight and send the latest snapshot afterward.
 
 ## Other endpoints
 
@@ -139,9 +161,11 @@ while one request is in flight and send the latest snapshot afterward.
   does not return `room_full`; explicit game-room joins use `/getserver` and its
   normal capacity rules. Rate-limited to 20 requests per 10 seconds per IP; the
   legacy `maxoverride` flag is ignored.
-- `GET /isourroom?room=ROOM&id=SERVERID` -> `{"isours": true|false}`. Used by
-  real-time servers before allowing a socket into a room. Internal control
-  endpoint, not rate-limited as a public client route.
+- `GET /isourroom?room=ROOM&id=SERVERID` -> `{"isours": true|false}` or
+  `server_not_found`. Read-only ownership lookup used by real-time servers
+  before allowing a socket into a room; it never reserves rooms, rebalances or
+  sends close-room requests. Internal control endpoint, not rate-limited as a
+  public client route.
 - `GET /getrooms` -> `{"rooms": {"room": count, ...}, "activity": {"room": {"drawingSince": ms, "lastDrawingAt": ms}, ...}}`.
   Aggregated counts and recent drawing activity with `private_` rooms omitted.
   Responses are cached for 1 second (`Cache-Control: public, max-age=1`) and
@@ -157,7 +181,10 @@ while one request is in flight and send the latest snapshot afterward.
   "timeoutMs"}, "handoff": {"rebalanceChecks", "rebalancesTriggered",
   "activeRoomsSkipped", "emptyRoomsRetargeted", "activeRoomKeeps",
   "closeRoomActiveSkips", "closeRoomRequests", "closeRoomSuccesses",
-  "closeRoomErrors"}, "runtimeSettings": {"loaded", "lastSuccessAt",
+  "closeRoomErrors"}, "registry": {"registrations", "updates", "heartbeats",
+  "leaseLost", "drains", "unregistrations", "expiredServers",
+  "reloadedServers", "persistErrors", "activeLeases", "drainingServers"},
+  "runtimeSettings": {"loaded", "lastSuccessAt",
   "lastError", "fetchCount", "successCount", "failureCount",
   "refreshIntervalMs", "retryIntervalMs", "settings": {"roomSoftCap",
   "roomHardCap", "overloadRoomLimit", "overloadLagThresholdMs",

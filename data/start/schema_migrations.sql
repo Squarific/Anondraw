@@ -36,4 +36,5 @@ INSERT IGNORE INTO schema_migrations (filename, checksum) VALUES
     ('20270101_imagepost_search_visibility.sql', 'dc7f0e71b86807288bc385e86449a3469d42c128ff0d6278ef501211b7712ff9'),
     ('20270101_harden_auth_tokens.sql', 'd53e1a10d69bed70c5c95e2eaab460a00e7aac27ac3cb1c7ad524fe1b8931603'),
     ('20270101_widen_user_pass.sql', 'a403132e31f25aeabda3f746f2f947c036c46d79ee19da8f09bee1b2d60fe55e'),
-    ('20270101_admin_settings_audit.sql', 'f43b80cd70be061e37b7b7b52cf0e71269f9dfda050408bc5d7cf5b4630beb38');
+    ('20270101_admin_settings_audit.sql', 'f43b80cd70be061e37b7b7b52cf0e71269f9dfda050408bc5d7cf5b4630beb38'),
+    ('20270101_realtime_registry.sql', '2d9b24af39e72c5b32cd73522b4c27e28e240cf2cda65b6b3e287e1a441551f7');

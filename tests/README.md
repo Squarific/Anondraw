@@ -79,8 +79,12 @@ checks:
   retryable player-server failures.
 - `background.test.js`: chunked/backpressured streaming JSON serialization.
 - `load-balancer-update.test.js`: POST/GET `/update` payload validation
-  (including the overload flag), legacy GET compatibility and coalesced
-  real-time registration updates.
+  (including the overload flag), legacy GET compatibility, lease tokens and
+  coalesced real-time registration updates.
+- `load-balancer-registry.test.js`: MySQL-backed realtime registry/lease
+  lifecycle, persistence and reload, heartbeat/drain/unregister, lease-loss
+  fail-fast, expired-lease cleanup, read-only ownership lookup and migration/
+  route/docs wiring.
 - `real-time-draw-together.test.js`: forced room flushes, in-flight save
   waiting and failed-save retry state.
 - `image-server-chunks.test.js`: cached chunk responses, ETag/304 handling,

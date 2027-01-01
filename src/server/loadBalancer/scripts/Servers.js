@@ -1,6 +1,9 @@
 var https = require("https");
+var crypto = require("crypto");
 var url = require('url');
 var TIMEOUT = 140 * 1000;
+var LEASE_TTL_MS = 60 * 1000;
+var HEARTBEAT_INTERVAL_MS = 20 * 1000;
 // Public game matchmaking prefers rooms below this size and creates a fresh
 // game room instead of rejecting when every room is at or above it. It is a
 // matchmaking fill target, not a hard capacity limit; explicit game-room joins
@@ -33,9 +36,38 @@ function randomString(length) {
 	return string;
 }
 
-function Servers(code) {
+function computeLoad(rooms) {
+	var load = 0;
+	for (var name in rooms) {
+		if (Object.prototype.hasOwnProperty.call(rooms, name)) {
+			load += 50;
+			load += rooms[name] * rooms[name];
+		}
+	}
+	return load;
+}
+
+function leaseLostError() {
+	var err = new Error("lease_lost");
+	err.code = "lease_lost";
+	return err;
+}
+
+function Servers(code, store) {
 	this.code = code;
+	this.store = store || null;
 	this.servers = [];
+	this.registry = {
+		registrations: 0,
+		updates: 0,
+		heartbeats: 0,
+		leaseLost: 0,
+		drains: 0,
+		unregistrations: 0,
+		expiredServers: 0,
+		reloadedServers: 0,
+		persistErrors: 0
+	};
 	this.observability = {
 		rebalanceChecks: 0,
 		rebalancesTriggered: 0,
@@ -48,8 +80,12 @@ function Servers(code) {
 		closeRoomErrors: 0
 	};
 	this.recentEvents = [];
-	setInterval(this.clean.bind(this), TIMEOUT);
+	setInterval(this.clean.bind(this), 30 * 1000);
 	setInterval(this.rebalance.bind(this), CHECK_REBALANCE_EVERY);
+}
+
+function serverLeaseExpired(server, now) {
+	return !!(server && server.leaseExpiresAt && now >= server.leaseExpiresAt);
 }
 
 Servers.prototype.recordEvent = function recordEvent(type, message) {
@@ -75,6 +111,252 @@ Servers.prototype.getObservability = function getObservability() {
 		metrics: metrics,
 		recentEvents: (this.recentEvents || []).slice()
 	};
+};
+
+Servers.prototype.getRegistryMetrics = function getRegistryMetrics() {
+	var metrics = {};
+	if (this.registry) {
+		for (var key in this.registry) {
+			if (Object.prototype.hasOwnProperty.call(this.registry, key)) {
+				metrics[key] = this.registry[key];
+			}
+		}
+	}
+	var activeLeases = 0;
+	var drainingServers = 0;
+	for (var k = 0; k < this.servers.length; k++) {
+		if (this.servers[k].leaseToken) activeLeases++;
+		if (this.servers[k].draining) drainingServers++;
+	}
+	metrics.activeLeases = activeLeases;
+	metrics.drainingServers = drainingServers;
+	return metrics;
+};
+
+Servers.prototype.dropServer = function dropServer(server, reason) {
+	var index = this.servers.indexOf(server);
+	if (index !== -1) this.servers.splice(index, 1);
+	if (reason) this.recordEvent("server-removed", "Removed " + server.url + " (" + reason + ")");
+};
+
+Servers.prototype.handleLeaseLost = function handleLeaseLost(server, err) {
+	if (this.registry) this.registry.leaseLost++;
+	this.recordEvent("lease-lost", "Lease lost for " + server.url + (err && err.message ? ": " + err.message : ""));
+	this.dropServer(server, "lease lost");
+};
+
+Servers.prototype.loadFromStore = function loadFromStore(callback) {
+	var self = this;
+	if (!this.store || typeof this.store.loadActive !== "function") {
+		if (typeof callback === "function") callback(null, 0);
+		return;
+	}
+	this.store.loadActive(Date.now(), function (err, entries) {
+		if (err) {
+			if (self.registry) self.registry.persistErrors++;
+			self.recordEvent("registry-error", "Could not reload registry: " + (err.message || err));
+			if (typeof callback === "function") callback(err);
+			return;
+		}
+		self.servers = entries || [];
+		if (self.registry) self.registry.reloadedServers = self.servers.length;
+		self.recordEvent("registry-reloaded", "Loaded " + self.servers.length + " active server lease(s)");
+		if (typeof callback === "function") callback(null, self.servers.length);
+	});
+};
+
+Servers.prototype.register = function register(url, callback) {
+	var self = this;
+	var now = Date.now();
+	var existing = this.getServer("url", url);
+	var entry = {
+		id: existing ? existing.id : randomString(32),
+		url: url,
+		leaseToken: crypto.randomBytes(24).toString("hex"),
+		leaseEpoch: now,
+		leaseExpiresAt: now + LEASE_TTL_MS,
+		lastHeartbeatAt: now,
+		registeredAt: now,
+		lastUpdate: now,
+		rooms: {},
+		activity: {},
+		load: 0,
+		overloaded: false,
+		draining: false
+	};
+	function apply() {
+		var current = self.getServer("url", url);
+		if (current) {
+			for (var key in entry) {
+				if (Object.prototype.hasOwnProperty.call(entry, key)) current[key] = entry[key];
+			}
+		} else {
+			self.servers.push(entry);
+		}
+		if (self.registry) self.registry.registrations++;
+		self.recordEvent("server-registered", "Registered server " + url);
+		callback(null, {
+			id: entry.id,
+			leaseToken: entry.leaseToken,
+			leaseEpoch: entry.leaseEpoch,
+			leaseTtlMs: LEASE_TTL_MS,
+			heartbeatIntervalMs: HEARTBEAT_INTERVAL_MS
+		});
+	}
+	if (!this.store || typeof this.store.register !== "function") {
+		apply();
+		return;
+	}
+	this.store.register(entry, now, entry.leaseExpiresAt, function (err) {
+		if (err) {
+			if (self.registry) self.registry.persistErrors++;
+			self.recordEvent("registry-error", "Register failed for " + url + ": " + (err.message || err));
+			callback(err);
+			return;
+		}
+		apply();
+	});
+};
+
+Servers.prototype.updateLease = function updateLease(id, leaseToken, rooms, activity, overloaded, callback) {
+	var self = this;
+	var server = this.getServer("id", id);
+	if (!server || !leaseToken || server.leaseToken !== leaseToken) {
+		callback(leaseLostError());
+		return;
+	}
+	var now = Date.now();
+	if (server.leaseExpiresAt && now >= server.leaseExpiresAt) {
+		this.handleLeaseLost(server, leaseLostError());
+		callback(leaseLostError());
+		return;
+	}
+	var cleanActivity = (activity && typeof activity === "object" && !Array.isArray(activity)) ? activity : {};
+	var load = computeLoad(rooms);
+	var leaseExpiresAt = now + LEASE_TTL_MS;
+	function apply() {
+		server.rooms = rooms;
+		server.activity = cleanActivity;
+		server.overloaded = overloaded === true;
+		server.load = load;
+		server.lastUpdate = now;
+		server.lastHeartbeatAt = now;
+		server.leaseExpiresAt = leaseExpiresAt;
+		if (self.registry) self.registry.updates++;
+		callback(null, { leaseExpiresAt: leaseExpiresAt });
+	}
+	if (!this.store || typeof this.store.updateLease !== "function") {
+		apply();
+		return;
+	}
+	this.store.updateLease(id, leaseToken, now, leaseExpiresAt, rooms, cleanActivity, overloaded === true, load, function (err) {
+		if (err) {
+			if (err.code === "lease_lost") {
+				self.handleLeaseLost(server, err);
+			} else {
+				if (self.registry) self.registry.persistErrors++;
+				self.recordEvent("registry-error", "Update failed for " + server.url + ": " + (err.message || err));
+			}
+			callback(err);
+			return;
+		}
+		apply();
+	});
+};
+
+Servers.prototype.heartbeatLease = function heartbeatLease(id, leaseToken, callback) {
+	var self = this;
+	var server = this.getServer("id", id);
+	if (!server || !leaseToken || server.leaseToken !== leaseToken) {
+		callback(leaseLostError());
+		return;
+	}
+	var now = Date.now();
+	if (server.leaseExpiresAt && now >= server.leaseExpiresAt) {
+		this.handleLeaseLost(server, leaseLostError());
+		callback(leaseLostError());
+		return;
+	}
+	var leaseExpiresAt = now + LEASE_TTL_MS;
+	function apply() {
+		server.lastUpdate = now;
+		server.lastHeartbeatAt = now;
+		server.leaseExpiresAt = leaseExpiresAt;
+		if (self.registry) self.registry.heartbeats++;
+		callback(null, { leaseExpiresAt: leaseExpiresAt });
+	}
+	if (!this.store || typeof this.store.heartbeat !== "function") {
+		apply();
+		return;
+	}
+	this.store.heartbeat(id, leaseToken, now, leaseExpiresAt, function (err) {
+		if (err) {
+			if (err.code === "lease_lost") {
+				self.handleLeaseLost(server, err);
+			} else {
+				if (self.registry) self.registry.persistErrors++;
+				self.recordEvent("registry-error", "Heartbeat failed for " + server.url + ": " + (err.message || err));
+			}
+			callback(err);
+			return;
+		}
+		apply();
+	});
+};
+
+Servers.prototype.drain = function drain(id, leaseToken, callback) {
+	var self = this;
+	var server = this.getServer("id", id);
+	if (!server || !leaseToken || server.leaseToken !== leaseToken) {
+		callback(leaseLostError());
+		return;
+	}
+	function apply() {
+		server.draining = true;
+		if (self.registry) self.registry.drains++;
+		self.recordEvent("server-draining", "Draining server " + server.url);
+		callback(null);
+	}
+	if (!this.store || typeof this.store.setDraining !== "function") {
+		apply();
+		return;
+	}
+	this.store.setDraining(id, leaseToken, true, function (err) {
+		if (err) {
+			if (err.code === "lease_lost") self.handleLeaseLost(server, err);
+			else if (self.registry) self.registry.persistErrors++;
+			callback(err);
+			return;
+		}
+		apply();
+	});
+};
+
+Servers.prototype.unregister = function unregister(id, leaseToken, callback) {
+	var self = this;
+	var server = this.getServer("id", id);
+	if (server && leaseToken && server.leaseToken !== leaseToken) {
+		callback(leaseLostError());
+		return;
+	}
+	function apply() {
+		if (server) self.dropServer(server, "unregistered");
+		if (self.registry) self.registry.unregistrations++;
+		self.recordEvent("server-unregistered", "Unregistered server " + (server ? server.url : id));
+		callback(null);
+	}
+	if (!this.store || typeof this.store.remove !== "function") {
+		apply();
+		return;
+	}
+	this.store.remove(id, leaseToken, function (err) {
+		if (err) {
+			if (self.registry) self.registry.persistErrors++;
+			callback(err);
+			return;
+		}
+		apply();
+	});
 };
 
 Servers.prototype.getRooms = function getRooms() {
@@ -132,10 +414,12 @@ Servers.prototype.getServer = function getServer(field, value) {
 // Finds a free public gameroom or if none found creates one
 // Returns {server: "url", room: "name"}, serverurl can also be null
 Servers.prototype.getFreePublicGameRoom = function getFreePublicGameRoom() {
+	var now = Date.now();
 	for (var k = 0; k < this.servers.length; k++) {
 		// Existing clients stay on an overloaded server, but new games should
-		// be placed on a healthy server when one is available.
-		if (this.servers[k].overloaded) continue;
+		// be placed on a healthy non-draining server when one is available.
+		if (this.servers[k].overloaded || this.servers[k].draining) continue;
+		if (serverLeaseExpired(this.servers[k], now)) continue;
 		for (var name in this.servers[k].rooms) {
 			// Discards none game_ rooms and private_game_ rooms
 			if (name.indexOf("game_") !== 0) continue;
@@ -158,8 +442,10 @@ Servers.prototype.getFreePublicGameRoom = function getFreePublicGameRoom() {
 // claim to have the given room
 Servers.prototype.getServersFromRoom = function getServersFromRoom(room) {
 	var servers = [];
+	var now = Date.now();
 
 	for (var k = 0; k < this.servers.length; k++) {
+		if (serverLeaseExpired(this.servers[k], now)) continue;
 		if (typeof this.servers[k].rooms[room] == "number") {
 			servers.push(this.servers[k]);
 		}
@@ -195,6 +481,10 @@ Servers.prototype.getServerFromRoom = function getServerFromRoom(room) {
 	var healthyServers = [];
 	for (var h = 0; h < servers.length; h++) {
 		if (!servers[h].overloaded) healthyServers.push(servers[h]);
+	}
+	if (healthyServers.length > 1) {
+		var activeHealthy = healthyServers.filter(function (server) { return !server.draining; });
+		if (activeHealthy.length > 0) healthyServers = activeHealthy;
 	}
 	if (healthyServers.length == 1) return healthyServers[0];
 	if (healthyServers.length == 0) {
@@ -323,14 +613,21 @@ Servers.prototype.sendCloseRoomServer = function sendCloseRoomServer(server, roo
 	if (server.activity) delete server.activity[room];
 };
 
-// Removes all servers that have timed out
+// Removes all servers whose lease has expired (or that timed out in legacy memory-only mode)
 Servers.prototype.clean = function clean() {
+	var now = Date.now();
 	for (var k = 0; k < this.servers.length; k++) {
-		if (Date.now() - this.servers[k].lastUpdate > TIMEOUT) {
-			this.recordEvent("server-expired", "Removed expired server " + this.servers[k].url);
+		var server = this.servers[k];
+		var expired = server.leaseExpiresAt ? now >= server.leaseExpiresAt : (now - server.lastUpdate > TIMEOUT);
+		if (expired) {
+			if (this.registry) this.registry.expiredServers++;
+			this.recordEvent("server-expired", "Removed expired server " + server.url);
 			this.servers.splice(k, 1);
 			k--;
 		}
+	}
+	if (this.store && typeof this.store.cleanupExpired === "function") {
+		this.store.cleanupExpired(now, function () {});
 	}
 };
 
@@ -384,12 +681,7 @@ Servers.prototype.setLoad = function (id, rooms, activity, overloaded) {
 	server.activity = (activity && typeof activity === "object" && !Array.isArray(activity)) ? activity : {};
 	server.overloaded = overloaded === true;
 	server.lastUpdate = Date.now();
-
-	server.load = 0;
-	for (var name in rooms) {
-		server.load += 50;
-		server.load += rooms[name] * rooms[name];
-	}
+	server.load = computeLoad(rooms);
 
 	return true;
 };
@@ -402,8 +694,11 @@ Servers.prototype.getLeastLoad = function getLeastLoad(allowOverloaded) {
 	if (this.servers.length < 1) return null;
 
 	var lowest = null;
+	var now = Date.now();
 	for (var k = 0; k < this.servers.length; k++) {
 		var server = this.servers[k];
+		if (server.draining) continue;
+		if (serverLeaseExpired(server, now)) continue;
 		if (!allowOverloaded && server.overloaded) continue;
 		if (!lowest || server.load < lowest.load) lowest = server;
 	}
@@ -419,9 +714,11 @@ Servers.prototype.getMostLoad = function getMostLoad() {
 	if (this.servers.length < 1) return null;
 
 	var highest = null;
+	var now = Date.now();
 	for (var k = 0; k < this.servers.length; k++) {
 		var server = this.servers[k];
-		if (server.overloaded) continue;
+		if (server.overloaded || server.draining) continue;
+		if (serverLeaseExpired(server, now)) continue;
 		if (!highest || server.load > highest.load) highest = server;
 	}
 
@@ -457,4 +754,6 @@ Servers.prototype.add = function add(url) {
 	return id;
 };
 
+Servers.LEASE_TTL_MS = LEASE_TTL_MS;
+Servers.HEARTBEAT_INTERVAL_MS = HEARTBEAT_INTERVAL_MS;
 module.exports = Servers;

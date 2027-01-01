@@ -99,6 +99,11 @@ function loadSwitch() {
 			if (id === "./scripts/UpdatePayload.js") return UpdatePayload;
 			if (id === "./scripts/RateLimiter.js") return RateLimiter;
 			if (id === "./scripts/PlayerEntitlements.js") return PlayerEntitlements;
+			if (id === "./scripts/RegistryStore.js") {
+				return function FakeRegistryStore() {
+					this.loadActive = function (now, callback) { callback(null, []); };
+				};
+			}
 			if (id === "../../common/runtimeSettingsClient.js") {
 				return function FakeRuntimeSettingsClient() {
 					this.get = function () {
@@ -228,6 +233,55 @@ test("switch /update accepts POST JSON and keeps legacy GET compatibility", asyn
 	assert.match(unauthorized.body, /Wrong update 'key'/);
 });
 
+test("Register.sendHeartbeat refreshes lease expiry and fails fast on lease_lost", function () {
+	const Register = loadRegister();
+	const originalRequest = https.request;
+	const requests = [];
+	https.request = function (options, callback) {
+		const req = makeFakeRequest(callback);
+		req.options = options;
+		requests.push(req);
+		return req;
+	};
+	try {
+		const register = Object.create(Register.prototype);
+		register.id = "server-id";
+		register.key = "join-code";
+		register.server = "lb.test";
+		register.leaseToken = "lease-token";
+		register.leaseTtlMs = 60000;
+		register.heartbeatIntervalMs = 20000;
+		register.leaseExpiresAt = Date.now() + 60000;
+		register.leaseLost = false;
+		register.heartbeatInFlight = false;
+		let scheduledDelay = null;
+		let lostReason = null;
+		register.scheduleHeartbeat = function (delay) { scheduledDelay = delay; };
+		register.handleLeaseLost = function (reason) { lostReason = reason; };
+
+		register.sendHeartbeat();
+		assert.equal(requests.length, 1);
+		assert.equal(requests[0].options.method, "POST");
+		assert.equal(requests[0].options.path, "/heartbeat?key=join-code");
+		assert.deepEqual(JSON.parse(requests[0].payload), { id: "server-id", leaseToken: "lease-token" });
+		const refreshedExpiry = Date.now() + 60000;
+		requests[0].respond('{"success":"Lease refreshed","leaseExpiresAt":' + refreshedExpiry + '}');
+		assert.equal(register.leaseExpiresAt, refreshedExpiry);
+		assert.equal(register.heartbeatInFlight, false);
+		assert.ok(scheduledDelay >= 15000 && scheduledDelay <= 23000);
+
+		register.leaseExpiresAt = Date.now() + 60000;
+		register.sendHeartbeat();
+		assert.equal(requests.length, 2);
+		requests[1].respond('{"error":"lease_lost"}');
+		assert.equal(lostReason, "lease_lost");
+		assert.equal(register.heartbeatInFlight, false);
+	} finally {
+		https.request = originalRequest;
+		delete require.cache[require.resolve(registerPath)];
+	}
+});
+
 test("UpdatePayload validates room counts, drawing activity and overload flag", function () {
 	assert.equal(UpdatePayload.validateRooms({ main: 3, user_42: 0 }), null);
 	assert.match(UpdatePayload.validateRooms([]), /must be an object/);
@@ -270,9 +324,12 @@ test("Register.updatePlayerCount posts JSON and coalesces overlapping updates", 
 		register.id = "server-id";
 		register.key = "join-code";
 		register.server = "lb.test";
+		register.leaseToken = "lease-token-1";
+		register.leaseTtlMs = 60000;
 		register.updateInFlight = false;
 		register.updatePending = false;
 		register.register = function () {};
+		register.scheduleHeartbeat = function () {};
 		const sockets = new Map([
 			["s1", { room: "main" }],
 			["s2", { room: "main" }]
@@ -302,6 +359,7 @@ test("Register.updatePlayerCount posts JSON and coalesces overlapping updates", 
 		const payload = JSON.parse(requests[0].payload);
 		assert.deepEqual(payload, {
 			id: "server-id",
+			leaseToken: "lease-token-1",
 			rooms: { main: 2 },
 			activity: { main: { drawingSince: 100, lastDrawingAt: 200 } },
 			overloaded: true
@@ -334,7 +392,7 @@ test("Register.updatePlayerCount posts JSON and coalesces overlapping updates", 
 	}
 });
 
-test("Register.updatePlayerCount re-registers on unknown id and clears in-flight state", function () {
+test("Register.updatePlayerCount fails fast on lost lease and clears in-flight state", function () {
 	const Register = loadRegister();
 	const originalRequest = https.request;
 	const requests = [];
@@ -348,10 +406,13 @@ test("Register.updatePlayerCount re-registers on unknown id and clears in-flight
 		const register = Object.create(Register.prototype);
 		register.id = "old-id";
 		register.server = "lb.test";
+		register.leaseToken = "old-lease";
 		register.updateInFlight = false;
 		register.updatePending = false;
 		let registrations = 0;
+		let lostReason = null;
 		register.register = function () { registrations++; };
+		register.handleLeaseLost = function (reason) { lostReason = reason; };
 		register.io = {
 			sockets: {
 				sockets: new Map(),
@@ -361,8 +422,9 @@ test("Register.updatePlayerCount re-registers on unknown id and clears in-flight
 		register.protocol = null;
 		register.updatePlayerCount();
 		assert.equal(JSON.parse(requests[0].payload).overloaded, false);
-		requests[0].respond('{"error": "No server with this id"}');
-		assert.equal(registrations, 1);
+		requests[0].respond('{"error": "lease_lost"}');
+		assert.equal(registrations, 0);
+		assert.equal(lostReason, "lease_lost");
 		assert.equal(register.updateInFlight, false);
 	} finally {
 		https.request = originalRequest;

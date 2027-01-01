@@ -20,7 +20,9 @@ var UpdatePayload = require("./scripts/UpdatePayload.js");
 var RateLimiter = require("./scripts/RateLimiter.js");
 var PlayerEntitlements = require("./scripts/PlayerEntitlements.js");
 var RuntimeSettingsClient = require("../../common/runtimeSettingsClient.js");
-var servers = new Servers(JOIN_CODE);
+var RegistryStore = require("./scripts/RegistryStore.js");
+var registryStore = new RegistryStore({ config: config });
+var servers = new Servers(JOIN_CODE, registryStore);
 var MAX_UPDATE_BODY_BYTES = 1024 * 1024;
 
 var playerConfig = (config.service && config.service.player) || {};
@@ -181,6 +183,29 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
+		if (typeof servers.register === "function") {
+			servers.register(url, function (err, registration) {
+				if (err) {
+					sendJson(res, 503, errorPayload(
+						"server_unavailable",
+						"Could not persist server registration.",
+						{ retryAfterMs: 1000 }
+					), { "Retry-After": "1" });
+					return;
+				}
+				roomsCache.body = null;
+				sendJson(res, 200, {
+					success: "Registered",
+					id: registration.id,
+					leaseToken: registration.leaseToken,
+					leaseEpoch: registration.leaseEpoch,
+					leaseTtlMs: registration.leaseTtlMs,
+					heartbeatIntervalMs: registration.heartbeatIntervalMs
+				});
+				console.log("[REGISTERED]", registration.id, url);
+			});
+			return;
+		}
 		var id = servers.add(url);
 		roomsCache.body = null;
 		sendJson(res, 200, { success: "Registered", id: id });
@@ -266,19 +291,19 @@ var server = https.createServer(options, function (req, res) {
 	if (parsedUrl.pathname == "/isourroom") {
 		var room = parsedUrl.query.room;
 		var id = parsedUrl.query.id;
-
-		var server = servers.getServerFromRoom(room);
-		if (!server) {
+		var owners = typeof servers.getServersFromRoom === "function" ? servers.getServersFromRoom(room) : [];
+		if (!owners.length) {
 			sendJson(res, 200, errorPayload("server_not_found", "No server found"));
 			return;
 		}
-
-		if (server.id == id) {
-			sendJson(res, 200, { isours: true });
-			return;
+		var isOurs = false;
+		for (var ownerIndex = 0; ownerIndex < owners.length; ownerIndex++) {
+			if (owners[ownerIndex].id == id) {
+				isOurs = true;
+				break;
+			}
 		}
-
-		sendJson(res, 200, { isours: false });
+		sendJson(res, 200, { isours: isOurs });
 		return;
 	}
 
@@ -307,7 +332,20 @@ var server = https.createServer(options, function (req, res) {
 			sendJson(res, 200, errorPayload("invalid_key", "Wrong update 'key'"));
 			return;
 		}
-		function finishUpdate (id, rooms, activity, overloaded) {
+		function finishUpdate (id, rooms, activity, overloaded, leaseToken) {
+			if (typeof servers.updateLease === "function") {
+				servers.updateLease(id, leaseToken, rooms, activity, overloaded, function (err) {
+					if (err) {
+						sendJson(res, 200, JSON.stringify({
+							error: err.code === "lease_lost" ? "lease_lost" : (err.message || "Could not persist update")
+						}));
+						return;
+					}
+					roomsCache.body = null;
+					sendJson(res, 200, '{"success": "Player count updated"}');
+				});
+				return;
+			}
 			if (!servers.setLoad(id, rooms, activity, overloaded)) {
 				sendJson(res, 200, '{"error": "No server with this id"}');
 				return;
@@ -359,7 +397,7 @@ var server = https.createServer(options, function (req, res) {
 					sendJson(res, 200, JSON.stringify({ error: overloadedError }));
 					return;
 				}
-				finishUpdate(payload.id, payload.rooms, activity, payload.overloaded === true);
+				finishUpdate(payload.id, payload.rooms, activity, payload.overloaded === true, payload.leaseToken);
 			});
 			req.on("error", function () {
 				sendJson(res, 200, '{"error": "Could not read update body."}');
@@ -401,7 +439,92 @@ var server = https.createServer(options, function (req, res) {
 			}
 		}
 		var overloaded = parsedUrl.query.overloaded === "true" || parsedUrl.query.overloaded === "1";
-		finishUpdate(id, rooms, activity, overloaded);
+		finishUpdate(id, rooms, activity, overloaded, parsedUrl.query.leaseToken);
+		return;
+	}
+
+	if (parsedUrl.pathname == "/heartbeat") {
+		if (parsedUrl.query.key !== JOIN_CODE) {
+			sendJson(res, 200, errorPayload("invalid_key", "Wrong heartbeat 'key'"));
+			return;
+		}
+		readJsonBody(req, res, MAX_UPDATE_BODY_BYTES, function (payload) {
+			if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+				sendJson(res, 200, JSON.stringify({ error: "Heartbeat body must be an object." }));
+				return;
+			}
+			if (typeof servers.heartbeatLease !== "function") {
+				sendJson(res, 200, JSON.stringify({ error: "lease_lost" }));
+				return;
+			}
+			servers.heartbeatLease(payload.id, payload.leaseToken, function (err, result) {
+				if (err) {
+					sendJson(res, 200, JSON.stringify({
+						error: err.code === "lease_lost" ? "lease_lost" : (err.message || "Could not refresh lease")
+					}));
+					return;
+				}
+				sendJson(res, 200, JSON.stringify({
+					success: "Lease refreshed",
+					leaseExpiresAt: result && result.leaseExpiresAt
+				}));
+			});
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/drain") {
+		if (parsedUrl.query.key !== JOIN_CODE) {
+			sendJson(res, 200, errorPayload("invalid_key", "Wrong drain 'key'"));
+			return;
+		}
+		readJsonBody(req, res, MAX_UPDATE_BODY_BYTES, function (payload) {
+			if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+				sendJson(res, 200, JSON.stringify({ error: "Drain body must be an object." }));
+				return;
+			}
+			if (typeof servers.drain !== "function") {
+				sendJson(res, 200, JSON.stringify({ error: "Could not drain server" }));
+				return;
+			}
+			servers.drain(payload.id, payload.leaseToken, function (err) {
+				if (err) {
+					sendJson(res, 200, JSON.stringify({
+						error: err.code === "lease_lost" ? "lease_lost" : (err.message || "Could not drain server")
+					}));
+					return;
+				}
+				sendJson(res, 200, JSON.stringify({ success: "Draining" }));
+			});
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/unregister") {
+		if (parsedUrl.query.key !== JOIN_CODE) {
+			sendJson(res, 200, errorPayload("invalid_key", "Wrong unregister 'key'"));
+			return;
+		}
+		readJsonBody(req, res, MAX_UPDATE_BODY_BYTES, function (payload) {
+			if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+				sendJson(res, 200, JSON.stringify({ error: "Unregister body must be an object." }));
+				return;
+			}
+			if (typeof servers.unregister !== "function") {
+				sendJson(res, 200, JSON.stringify({ error: "Could not unregister server" }));
+				return;
+			}
+			servers.unregister(payload.id, payload.leaseToken, function (err) {
+				if (err) {
+					sendJson(res, 200, JSON.stringify({
+						error: err.code === "lease_lost" ? "lease_lost" : (err.message || "Could not unregister server")
+					}));
+					return;
+				}
+				roomsCache.body = null;
+				sendJson(res, 200, JSON.stringify({ success: "Unregistered" }));
+			});
+		});
 		return;
 	}
 
@@ -423,7 +546,8 @@ var server = https.createServer(options, function (req, res) {
 				entitlements: playerEntitlements.getMetrics(),
 				handoff: handoffObservability.metrics || {},
 				recentEvents: handoffObservability.recentEvents || [],
-				runtimeSettings: typeof runtimeSettings.getMetrics === "function" ? runtimeSettings.getMetrics() : {}
+				runtimeSettings: typeof runtimeSettings.getMetrics === "function" ? runtimeSettings.getMetrics() : {},
+				registry: typeof servers.getRegistryMetrics === "function" ? servers.getRegistryMetrics() : {}
 			}
 		});
 		return;
@@ -431,4 +555,50 @@ var server = https.createServer(options, function (req, res) {
 
 	console.log("[URL REQUEST UNKOWN] ", req.connection.remoteAddress, parsedUrl);
 	sendJson(res, 200, errorPayload("unknown_command", "Unknown command"));
-}).listen(config.service.loadbalancer.port);
+});
+
+function readJsonBody (req, res, maxBytes, callback) {
+	if (req.method !== "POST") {
+		sendJson(res, 200, JSON.stringify({ error: "This endpoint requires POST." }));
+		return;
+	}
+	var body = "";
+	var tooLarge = false;
+	req.on("data", function (chunk) {
+		if (tooLarge) return;
+		body += chunk;
+		if (body.length > maxBytes) {
+			tooLarge = true;
+			body = "";
+		}
+	});
+	req.on("end", function () {
+		if (tooLarge) {
+			sendJson(res, 200, JSON.stringify({ error: "Request body is too large." }));
+			return;
+		}
+		var payload;
+		try {
+			payload = JSON.parse(body || "{}");
+		} catch (e) {
+			sendJson(res, 200, JSON.stringify({ error: "Request body was not valid JSON." }));
+			return;
+		}
+		callback(payload);
+	});
+	req.on("error", function () {
+		sendJson(res, 200, JSON.stringify({ error: "Could not read request body." }));
+	});
+}
+
+function startListening () {
+	server.listen(config.service.loadbalancer.port);
+}
+if (typeof servers.loadFromStore === "function") {
+	servers.loadFromStore(function (err) {
+		if (err) console.log("[REGISTRY] Could not reload persisted servers:", err.message || err);
+		startListening();
+	});
+} else {
+	startListening();
+}

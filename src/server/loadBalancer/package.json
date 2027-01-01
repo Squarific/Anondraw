@@ -15,5 +15,8 @@
   "bugs": {
     "url": "https://github.com/Squarific/drawtogether2/issues"
   },
-  "homepage": "http://www.anondraw.com"
+  "homepage": "http://www.anondraw.com",
+  "dependencies": {
+    "mysql": "^2.18.1"
+  }
 }

@@ -22,6 +22,11 @@ var HANDOFF_KEYS = [
 	"emptyRoomsRetargeted", "activeRoomKeeps", "closeRoomActiveSkips",
 	"closeRoomRequests", "closeRoomSuccesses", "closeRoomErrors"
 ];
+var REGISTRY_KEYS = [
+	"registrations", "updates", "heartbeats", "leaseLost", "drains",
+	"unregistrations", "expiredServers", "reloadedServers", "persistErrors",
+	"activeLeases", "drainingServers"
+];
 var REALTIME_TOP_KEYS = [
 	"at", "uptimeMs", "minClientVersion", "activeSockets", "activeRooms",
 	"connectionsTotal", "disconnectionsTotal", "pathPointsAccepted"
@@ -170,6 +175,7 @@ function sanitizeLoadBalancerStatus(raw, now) {
 			placement: pickNumbers(rawMetrics.placement, PLACEMENT_KEYS),
 			entitlements: pickNumbers(rawMetrics.entitlements, ENTITLEMENT_CACHE_KEYS),
 			handoff: pickNumbers(rawMetrics.handoff, HANDOFF_KEYS),
+			registry: pickNumbers(rawMetrics.registry, REGISTRY_KEYS),
 			runtimeSettings: sanitizeRuntimeSettingsMetrics(rawMetrics.runtimeSettings)
 		},
 		recentEvents: sanitizeRecentEvents(rawMetrics.recentEvents)

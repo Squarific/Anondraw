@@ -32,16 +32,25 @@ lowercase).
 | `GET /getserver` | `room`, optional `uKey` (legacy `specificoverride`/`maxoverride` flags are ignored) | `{"server":"host:port"}` | Returns a server that has the room, or reserves the room on the least-loaded healthy server. New rooms skip servers reporting `overloaded`; existing rooms stay on their current server without disconnecting clients. Fails with coded errors if the room is full (`room_full`, HTTP 200), invalid (`invalid_room`/`missing_room`, HTTP 400), unavailable (`server_unavailable`, HTTP 503, including when every server is overloaded), account entitlement lookup failed (`entitlement_unavailable`, HTTP 503), or rate-limited (`rate_limited`, HTTP 429). |
 | `GET /getgameroom` | none (legacy `maxoverride` ignored) | `{"room":"game_xxxxxx","server":"host:port"}` | Picks a public `game_` room below the 8-player matchmaking fill target on a healthy server or creates a new room name and reserves it on a healthy server. Rate-limited; returns `server_unavailable` (HTTP 503) when no healthy server is available. |
 | `GET /getrooms` | none | `{"rooms":{"room":count},"activity":{"room":{"drawingSince":ms,"lastDrawingAt":ms}}}` | Aggregates room player counts and recent drawing activity; rooms beginning with `private_` are omitted. Cached for 1 second and rate-limited per IP. |
-| `GET /isourroom` | `room`, `id` | `{"isours":true}` or `{"isours":false}` | Used by the real-time server during `changeroom` to ask whether it owns the room. It returns an error if no server has the room. |
-| `GET /register` | `key=JOINKEY`, `url=host:port` | `{"success":"Registered","id":"..."}` | Internal registration; same URL re-registering resets its rooms/load and keeps the id. |
-| `POST /update` | `key=JOINKEY` plus JSON body `{"id":"...","rooms":{"main":12},"activity":{"main":{"drawingSince":1700000000000,"lastDrawingAt":1700000060000}},"overloaded":false}` (legacy `GET /update?key=JOINKEY&id=...&rooms=<JSON>&activity=<JSON>&overloaded=true` is still accepted) | `{"success":"Player count updated"}` | Requires the same join key as `/register`; unauthorized calls return `invalid_key`. Replaces the server's room map, drawing activity map, load and `overloaded` state. Real-time servers send this every 120 seconds, after room changes, while drawing activity is changing (at most every 15 seconds) and immediately when overload activates or recovers; overlapping updates are coalesced so only the latest queued snapshot is sent. |
+| `GET /isourroom` | `room`, `id` | `{"isours":true}` or `{"isours":false}` | Read-only room ownership lookup used by the real-time server during `changeroom`; it never reserves rooms, rebalances or closes anything, and returns `server_not_found` if no registered server owns the room. |
+| `GET /register` | `key=JOINKEY`, `url=host:port` | `{"success":"Registered","id":"...","leaseToken":"...","leaseEpoch":ms,"leaseTtlMs":60000,"heartbeatIntervalMs":20000}` | Internal registration persisted in `realtime_servers`; same URL re-registering resets rooms/load, keeps the id and issues a new lease token. Returns HTTP 503 `server_unavailable` if the registry store cannot be written. |
+| `POST /heartbeat` | `key=JOINKEY`, JSON `{"id":"...","leaseToken":"..."}` | `{"success":"Lease refreshed","leaseExpiresAt":ms}` or `{"error":"lease_lost"}` | Refreshes the server lease and heartbeat timestamp. Real-time servers send it every ~20 seconds with jitter; lease TTL is 60 seconds and lost/expired leases fail fast. |
+| `POST /drain` | `key=JOINKEY`, JSON `{"id":"...","leaseToken":"..."}` | `{"success":"Draining"}` | Marks the server draining so new room/game placement skips it while existing clients remain connected. |
+| `POST /unregister` | `key=JOINKEY`, JSON `{"id":"...","leaseToken":"..."}` | `{"success":"Unregistered"}` | Removes registration and room ownership immediately after graceful shutdown room saves. |
+| `POST /update` | `key=JOINKEY` plus JSON body `{"id":"...","leaseToken":"...","rooms":{"main":12},"activity":{"main":{"drawingSince":1700000000000,"lastDrawingAt":1700000060000}},"overloaded":false}` (legacy `GET /update?key=JOINKEY&id=...&leaseToken=...&rooms=<JSON>&activity=<JSON>&overloaded=true` is still accepted) | `{"success":"Player count updated"}` or `{"error":"lease_lost"}` | Requires the same join key as `/register`; unauthorized calls return `invalid_key`. Replaces the server's room map, drawing activity map, load and `overloaded` state, refreshes the lease, and persists to `realtime_servers`. Real-time servers send this every 120 seconds, after room changes, while drawing activity is changing (at most every 15 seconds) and immediately when overload activates or recovers; overlapping updates are coalesced so only the latest queued snapshot is sent. |
 | `GET /status` | `pass=STATUSPASSWORD` | `{"servers":[...],"metrics":{...}}` | Operator status dump, including each server's `overloaded` flag, placement counters and entitlement cache/upstream metrics. |
 | `GET /closeroom` | `room`, `code=JOINKEY` | `{"success":"..."}` | Sent by the load balancer to a real-time server to evict everyone from a room and discard its room caches. |
 
 Notes on load-balancer behavior:
 
-- A registered server expires after 140 seconds without `/update` (or
-  re-registration).
+- Registrations and room ownership are lease-based and persisted in MySQL
+  `realtime_servers`. A lease lasts 60 seconds; realtime refreshes it with
+  `/heartbeat` every ~20 seconds (jittered) plus `/update`, and the load
+  balancer reloads unexpired leases on startup so LB restarts no longer lose
+  active rooms. Expired leases are removed promptly; a realtime server that
+  sees `lease_lost` or expires its own lease drains/saves rooms and exits so
+  the supervisor restarts it cleanly. Draining servers are skipped for new
+  room/game placement, and graceful shutdown unregisters the lease.
 - Server load is `sum(50 + players_in_room^2)` over its rooms. Rebalancing
   checks every 40 seconds and only moves empty rooms (reported player count 0)
   when the highest load exceeds the least load by `REBALANCE_LOAD` (400) within

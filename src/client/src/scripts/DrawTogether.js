@@ -10759,7 +10759,12 @@ DrawTogether.prototype.openObservabilityWindow = function openObservabilityWindo
 			["Active close-room skips", data.metrics.handoff.closeRoomActiveSkips],
 			["Close-room requests", data.metrics.handoff.closeRoomRequests],
 			["Close-room successes", data.metrics.handoff.closeRoomSuccesses],
-			["Close-room errors", data.metrics.handoff.closeRoomErrors]
+			["Close-room errors", data.metrics.handoff.closeRoomErrors],
+			["Active server leases", data.metrics.registry.activeLeases],
+			["Draining servers", data.metrics.registry.drainingServers],
+			["Lease lost events", data.metrics.registry.leaseLost],
+			["Registry reloaded servers", data.metrics.registry.reloadedServers],
+			["Registry persist errors", data.metrics.registry.persistErrors]
 		]);
 
 		var eventsSection = section.appendChild(document.createElement("div"));

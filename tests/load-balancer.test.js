@@ -31,6 +31,7 @@ function loadServersModule() {
 		clearInterval: function () {},
 		require: function (id) {
 			if (id === "https") return { request: function () { return { on: function () {}, end: function () {} }; } };
+			if (id === "crypto") return require("node:crypto");
 			if (id === "url") return require("node:url");
 			if (id === "../environment.js") return { config: "./mockconfig.js" };
 			if (id === "./mockconfig.js" || id === ".././mockconfig.js") {
@@ -161,6 +162,11 @@ function loadSwitch(options) {
 			if (id === "./scripts/UpdatePayload.js") return UpdatePayload;
 			if (id === "./scripts/PlayerEntitlements.js") return PlayerEntitlements;
 			if (id === "../../common/runtimeSettingsClient.js") return FakeRuntimeSettingsClient;
+			if (id === "./scripts/RegistryStore.js") {
+				return function FakeRegistryStore() {
+					this.loadActive = function (now, callback) { callback(null, options.persistedServers || []); };
+				};
+			}
 			throw new Error("Unexpected require: " + id);
 		}
 	};
