@@ -1,0 +1,344 @@
+# AnonDraw security sweep 2 — 2027-01-01 addendum (issue #316)
+
+Follow-up read-only review after the first sweep and its remediation. No
+production files, permissions, services, database rows or firewall rules were
+changed during this sweep. Secret values are deliberately omitted; the report
+records paths, permissions, counts, hashes and non-reversible comparisons only.
+
+## Scope and method
+
+- Code reviewed: `origin/main` at `f34e359` (which contains the first-sweep
+  fixes `04bb0d5`/`d2766e9`, the admin observability panel `4bd7b56` and the
+  client pinch-zoom commit `8f49f22`), plus the Brightfox and
+  simpleRealtimeBroadcast submodules. During the sweep local `main` advanced
+  to `57830e0` ("Add admin runtime settings, capacity bypass controls and
+  audit log"); that commit is not in production and was not part of this
+  review.
+- Production checked read-only over SSH: process/listener inventory, git HEAD
+  (`8f49f22`), nginx config/headers, file permissions, cron/systemd, MySQL
+  grants, logs/backup directory modes, Syncthing summary and public smoke
+  checks. The production `config.json` is still mode `600`, 4,452 bytes, SHA-256
+  `ddff32f4fcc1153d23ef5537d7e318d830fe1919fe56387c8cf4568d007df512`
+  (unchanged from the post-remediation baseline).
+- All service-to-service and workspace dependency audits were run in
+  disposable containers (`yarn npm audit --no-deprecations --json`) for the
+  client, image server, load balancer, player server, realtime server and
+  Brightfox. No known vulnerability advisories were reported; the player
+  workspace still reports a moderate deprecation notice for
+  `crypto-js@4.2.0` (it remains required by `PlayerDatabase.js` for legacy
+  SHA-256 handling).
+- Local reproductions: a small disposable Node/canvas container was used for
+  the PNG decode test and the actual `DrawTogether` class was used for the
+  reserved-room-name test. No destructive requests were sent to production.
+
+## Findings
+
+### H1. Unauthenticated realtime crash via reserved room names (`__proto__`, `constructor`, …)
+
+Evidence:
+
+- Room names are accepted with only `^[a-z0-9_]+$` in both the load balancer
+  (`src/server/loadBalancer/switch.js:16`) and realtime server
+  (`src/server/realTime/scripts/Network.js:12,2940`). There is no maximum
+  length and no reserved-property-name check. Names such as `__proto__`,
+  `constructor`, `prototype`, `toString` and `hasOwnProperty` match.
+- Realtime room caches are plain objects (`src/server/realTime/scripts/DrawTogether.js:11-13`
+  for `layers`, `layersLoaded`, `layersLoading`, `nextLayerId`; also `drawings`,
+  `paths`, `protectedRegions`, `clickableAreas`, `gameRooms`,
+  `roomCleanupTimers`). For `room = "__proto__"` or `"constructor"`,
+  `this.layers[room]` / `this.layersLoaded[room]` resolves an inherited
+  `Object.prototype`/`Object` value instead of an own entry.
+- The join flow calls `resolveLayerId(room, undefined)` at
+  `Network.js:3065`; `getLayers()` then returns the inherited value and
+  `resolveLayerId` executes `layers[0].id`, throwing
+  `TypeError: Cannot read properties of undefined (reading 'id')`
+  (`DrawTogether.js:128`). This happens inside the asynchronous load-balancer
+  response callback without a try/catch. Only a `SIGTERM` handler exists in
+  `src/server/realTime/anondraw.js`; there is no `uncaughtException` handler,
+  so the realtime process exits.
+- The load balancer does not block this path: `getServersFromRoom` only counts
+  numeric values, so `__proto__` is not found as a real room; `getServerFromRoom`
+  chooses the least-loaded server and `target.rooms["__proto__"] = 0` is a
+  no-op on a plain object (`src/server/loadBalancer/scripts/Servers.js:159-189`).
+  On the single production realtime server, `/isourroom` therefore returns
+  `isours: true` for the same server.
+- Local reproduction against the actual `DrawTogether` module printed
+  `getLayers(__proto__) isArray: false`, and both `resolveLayerId("__proto__")`
+  and `resolveLayerId("constructor")` threw
+  `Cannot read properties of undefined (reading 'id')`.
+- Any unauthenticated Socket.IO client can connect to public port `2556`,
+  emit `changeroom` with one of these names, and kill the process; the
+  supervisor restarts it, losing unsaved in-memory room drawings. It can be
+  repeated.
+
+Remediation:
+
+1. Use null-prototype maps (`Object.create(null)`) or `Map` for every
+   room-keyed cache in the realtime server, load balancer and helper modules.
+2. Tighten room validation in both places to an explicit bounded grammar
+   (for example `^[a-z0-9_]{1,64}$`) and reject reserved names or at minimum
+   object-prototype keys (`__proto__`, `constructor`, `prototype`, `toString`,
+   `hasOwnProperty`, `valueOf`). Do not rely on a denylist alone; the
+   null-prototype storage is the primary fix.
+3. Add regression tests that call `changeroom`/room helpers with these names
+   and verify no throw and a clean validation error.
+4. The load balancer's room reservation map should also use null-prototype
+   objects so a requested room name cannot silently fail to reserve.
+
+### H2. Unauthenticated PNG decompression bomb reaches the image server
+
+Evidence:
+
+- Any guest socket can send a `drawing` event of type `move` in mode `move`.
+  `getMoveInfo` (`src/server/realTime/scripts/Network.js:241-261`) checks
+  only coordinate bounds, the `data:image/png;base64,` prefix and a maximum
+  string length (`MAX_MOVE_IMAGE_CHARS = 4000000`). It never parses the PNG
+  header or checks the source image dimensions. Only mode `copy` requires
+  Premium; mode `move` has no reputation/Premium gate.
+- The drawing is cached in the room; when the room becomes idle (60 second
+  cleanup) or reaches the save threshold, `Background.sendDrawings` sends the
+  drawing list to `/drawings` on the image server
+  (`Network.js:893-922`, `src/server/realTime/scripts/Background.js`).
+- The image server decodes every `move`/`image` drawing's base64 PNG with
+  `Canvas.loadImage(imageBytes)` before `TiledCanvas` applies its declared
+  `width`/`height` checks (`src/server/imageServer/imageserver.js:644-659`;
+  `TiledCanvas.js:620-682`). There is no intrinsic-dimension or decoded-pixel
+  cap.
+- Socket.IO's default maximum message size is 1 MB (realtime creates the
+  server without overriding `maxHttpBufferSize` in `anondraw.js:21-23`). That
+  still leaves ample room for a compression bomb.
+- Local isolated verification in the image server container: a valid
+  249 KB PNG declaring an 8000×8000 image (base64 ≈ 332 KB, well under the
+  1 MB socket limit) was decoded by `canvas@3.2.5` into 256 MB of raw RGBA in
+  approximately 312 ms. Larger headers or repeated images can exhaust the
+  image-server process; the same room cache also retains the base64 blobs in
+  realtime memory.
+
+Remediation:
+
+1. Validate source PNG structure and IHDR dimensions before accepting
+   `image`/`move` drawings in realtime and again before `Canvas.loadImage` in
+   the image server. Enforce a small intrinsic pixel/dimension cap (for
+   example at most 4096 on either side and a documented pixel budget tied to
+   `MAX_MOVE_PIXELS`).
+2. Prefer re-encoding/normalizing accepted PNGs server-side or reject data
+   that is not a canonical PNG; do not trust declared `drawing.width`/`height`
+   for resource usage.
+3. Add per-room/per-user image memory and count limits and tests covering
+   oversized/decompression-bomb PNG headers.
+
+### M1. Public `/social-card` endpoint is cheap to abuse for CPU exhaustion
+
+Evidence:
+
+- `GET /social-card` is proxied publicly from nginx to the image server
+  (`/etc/nginx/snippets/anondraw-seo.conf:56-62`) and renders a 1200×630 PNG
+  on demand (`src/server/imageServer/imageserver.js:239-255`). `title` and
+  `subtitle` are caller-controlled up to 64/120 characters and are part of the
+  cache key (`SocialCard.js:39,241-262`); the in-memory cache is capped at 100
+  entries, so unique values force a fresh render and evict existing entries.
+- Production smoke measurements (read-only) returned 200 with about 139 KB
+  PNG responses; after the initial request (about 6.5 s, likely cold start),
+  successive unique cards took about 0.15–0.22 s each. The nginx configuration
+  contains no `limit_req`/`limit_conn` rules anywhere, and the image server has
+  no application-level rate limit on this route.
+- The image server is single-threaded and also serves `/chunk`, `/drawings`
+  saves and `/status`; sustained unique card requests can starve real drawing
+  traffic and consume CPU.
+
+Remediation:
+
+- Add nginx `limit_req`/`limit_conn` rules for `/social-card` (and other
+  expensive public endpoints) and a server-side concurrency/queue cap.
+- Restrict card rendering to canonical values derived from validated profile
+  or room records, or at least avoid arbitrary title/subtitle cache churn;
+  consider caching at the edge/CDN and bounding total render time.
+
+### M2. Brightfox has unbounded authenticated uploads and incomplete response hardening
+
+Evidence:
+
+- Brightfox listens publicly on port `6552`. Any account with a valid AnonDraw
+  JWT (open registration) can call `POST /plugins/new` and
+  `POST /versions/new`. `main-as-module.js:27-28` applies a blanket
+  `express.json({limit: "10mb"})` and `cors()` with no rate limiting or
+  per-account quota.
+- Plugin images are accepted up to 4 MB decoded (`pluginImages.js:67-101`)
+  and versions accept `source` up to the 10 MB JSON limit
+  (`routes/versions/new.js:100`). Plugins and versions can be created
+  repeatedly, and the only cleanup is the small per-request rollback on write
+  failure. This permits disk and database growth by any registered account;
+  `plugins/update` can also replace images repeatedly.
+- Live production headers observed: `/plugins/list` returns
+  `Access-Control-Allow-Origin: *` and `X-Powered-By: Express`; successful
+  `/plugin-images/<file>` responses (200, `Content-Type: image/png`) omit
+  `X-Content-Type-Options: nosniff` (the 404 handler gets Express defaults).
+  Image validation checks magic/header dimensions but does not fully decode or
+  strip trailing/polyglot bytes, so uploaded files can contain extra content
+  served from the Brightfox origin.
+- The client plugin store uses `textContent` for plugin metadata (positive),
+  but the server-side disk/quota and response-header gaps remain.
+
+Remediation:
+
+- Add per-account/IP rate limits and storage quotas for plugin creation,
+  versions and image replacement; enforce a total storage budget with
+  documented cleanup for unverified/orphaned files.
+- Use route-specific body limits (not a blanket 10 MB JSON parser), validate
+  and fully re-encode uploaded images or strip trailing bytes, and set
+  `X-Content-Type-Options: nosniff`, CSP/frame headers and
+  `X-Powered-By: disabled` (or remove the header).
+- Restrict CORS on authenticated/mutating routes to allowed AnonDraw origins
+  instead of `*`.
+
+### M3. Legacy world-writable AnonDraw checkout and shared-host writable web roots
+
+Evidence:
+
+- The legacy checkout `/var/www/clients/client1/web13/anondraw` is 217 MB and
+  contains 4,211 world-writable files and 644 world-writable directories,
+  owned by `anondraw`/`charlie` (including mode `777` `.git` metadata and
+  `.git/config`, and `src/config.json` mode `775`). Its `src/config.json` and
+  `src/new_config.json` contain old mail/MySQL credentials; none matched the
+  current production config values tested, but the files remain readable to
+  other local accounts. `/var/www/clients/client1/web13/web` is a symlink to
+  the old client dist.
+- Enabled nginx sites only reference `/var/www/anondraw-next`; current node
+  process working directories are all under `/var/www/anondraw-next`, so this
+  legacy tree is not used by running services today.
+- Across `/var/www/clients` there are 708 world-writable directories and 4,232
+  world-writable files (other tenants' webroots/statistics and the legacy
+  tree). Any local account or compromised co-hosted site can modify those
+  files; the world-writable legacy `.git` hooks are a persistence risk if the
+  tree is ever operated on again.
+- In the current checkout, `src/server/playerServer/jwtsignkey.key` remains
+  mode `664` (world-readable old key material; current services instead load
+  the active key from `/etc/letsencrypt/live/direct.anondraw.com/private.key`
+  and Brightfox's mode-640 `jwtsignkey.key`).
+
+Remediation:
+
+- Remove or archive the legacy `web13/anondraw` checkout after confirming no
+  rollback needs it, rotate any legacy credentials that may still be active,
+  and audit/fix world-writable modes and ownership in `/var/www/clients`
+  together with the site owners (or isolate AnonDraw on its own host).
+- Remove stale tracked key copies from the deployment and add a deployment
+  check that rejects world-writable application trees and readable private
+  keys.
+
+### M4. Internal TLS certificate verification is effectively disabled
+
+Evidence:
+
+- Every internal HTTPS client passes `rejectUnauthorized: config.insecure`:
+  `src/server/loadBalancer/switch.js:34`,
+  `src/server/loadBalancer/scripts/Servers.js:287`,
+  `src/server/playerServer/playerserver.js:123,194`,
+  `src/server/playerServer/scripts/AdminObservability.js:224`,
+  `src/server/realTime/scripts/Register.js:104,141,251`,
+  `src/server/realTime/scripts/Background.js:44,146`,
+  `src/server/realTime/scripts/Players.js:130`.
+  Production config has `insecure: false`, so Node receives
+  `rejectUnauthorized: false`, meaning certificates are not verified. This is
+  the opposite of the documented meaning of `insecure` and the flag name.
+- Nginx also uses `proxy_ssl_verify off` for all proxied player/image
+  endpoints, and `discordHealthCheck.js:13-14` explicitly sets
+  `rejectUnauthorized: false` for local checks. The active certificate SAN is
+  only `direct.anondraw.com`, while internal hosts use `127.0.0.1`/service
+  names, so simply flipping the flag would fail hostname verification until an
+  internal certificate/CA or SNI setup is provided.
+- Internal calls carry the drawcode, status/join passwords and control
+  requests. Disabling verification removes protection against a local or
+  on-path process/host spoofing an internal endpoint or intercepting those
+  secrets; the shared host and absent firewall increase the realistic risk.
+
+Remediation:
+
+- Replace `config.insecure` with an explicit verification setting that defaults
+  to verifying certificates and invert the existing call sites; provision a
+  dedicated internal CA/certificate with the correct SANs (or connect through
+  loopback HTTP/Unix sockets if acceptable for the threat model).
+- Enable nginx `proxy_ssl_verify` with the internal CA where applicable and
+  remove the explicit `false` health-check exceptions.
+- Note: do not flip the current flag in production without updating the
+  certificate/hostname setup first.
+
+### L1. simpleBroadcast submodule crashes on reserved room names; unauthenticated if enabled
+
+Evidence:
+
+- `src/server/simpleBroadcast/libraries/simpleRealtimeBroadcast/main.js:3`
+  uses `const rooms = {}`; `joinRoom` (`:11-19`) validates only string length
+  5–20 and then does `if (!rooms[room]) rooms[room] = new Room(room); rooms[room].join(socket)`.
+  A client whose first message is `constructor`, `__proto__`, `toString` etc.
+  resolves an inherited property and throws `rooms[room].join is not a
+  function` inside the WebSocket `message` handler, terminating the process.
+  There is no authentication, room/connection cap or periodic empty-room
+  cleanup (cleanup is only on socket close), and default `docker-compose.yml`
+  publishes `0.0.0.0:7552:8080`.
+- Production does not currently run this optional service: no process/listener
+  or container on `7552`/`8080` was present during the sweep, so it is not a
+  current production exposure. It is an upstream submodule defect and a risk
+  whenever the optional compose service/local deployment is used.
+
+Remediation: fix upstream (`Object.create(null)` or `Map`, reject reserved
+names, bind to loopback or add auth, cap rooms/connections/clients, add
+periodic cleanup and rate limits) and update the submodule pointer.
+
+### L2. CI/action pinning and dependency coverage
+
+Evidence:
+
+- `.github/workflows/ci.yml:24,35,49,60` uses mutable major tags
+  `actions/checkout@v4` and `actions/setup-node@v4` rather than commit SHAs.
+  It has safe `permissions: contents: read`, no `pull_request_target`, and does
+  not run a dependency audit.
+- `.github/dependabot.yml` covers npm directories for client, imageServer,
+  loadBalancer, playerServer and realTime, but not the `github-actions`
+  ecosystem, the Brightfox submodule project, or simpleBroadcast (which also
+  has no lockfile).
+- Dependency audit results from this sweep were otherwise clean (see scope);
+  plan removal/replacement of the deprecated `crypto-js` dependency once
+  legacy SHA-256 verification is retired.
+
+Remediation: pin actions to full commit SHAs, add Dependabot coverage for
+actions and submodule projects, add a non-blocking/network-tolerant dependency
+audit job, and add a lockfile for simpleBroadcast.
+
+### L3. Wildcard CORS remains in image chunk responses
+
+Evidence:
+
+- `src/server/imageServer/scripts/ChunkFile.js:34,158,204` hard-codes
+  `Access-Control-Allow-Origin: *` for empty, cached and disk chunk responses,
+  overriding the allowlist set by `imageserver.js:199-210`. Chunk bytes are
+  public drawing data, but the wildcard permits any website to read them and
+  leaves the CORS hardening incomplete. Pass the request's allowlist result
+  into the chunk responder and remove the wildcard.
+
+### L4. Residual hygiene
+
+- Tracked development keys/configs remain in git history and in the checkout;
+  restrict/remove stale copies and consider secret scanning/pre-commit checks.
+- Existing first-sweep items remain open as previously reported: Syncthing GUI
+  `0.0.0.0:8384` and sync `22000` exposed, UFW/iptables permissive, SSH password
+  auth/X11 forwarding enabled, the 165 GB backup archive and 24 GB old logs
+  left in place, session `uKey` still persisted in `localStorage`, and
+  mods/plugins still execute arbitrary JS in the page origin. These were not
+  reclassified as new findings.
+
+## Positive observations from this sweep
+
+- Admin observability requires an admin session/role checked against MySQL,
+  returns `Cache-Control: no-store`, sanitizes service status fields and omits
+  credentials from errors.
+- Brightfox plugin metadata rendering uses DOM text APIs; plugin route writes
+  use UUID validation plus database ownership checks, and plugin image
+  validation enforces magic types and maximum dimensions (aside from the
+  quota/header issues above).
+- The first-sweep production hardening is still present: config mode `600`
+  with unchanged hash, private key/directory permissions, nginx headers/TLS
+  settings, app-only MySQL grant, rotated control secrets, and no new public
+  listeners beyond the pre-existing services (plus Syncthing/SSH).
+- Workspace dependency audits found no known vulnerability advisories at the
+  time of this review.
