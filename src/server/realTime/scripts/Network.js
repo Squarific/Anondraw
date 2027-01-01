@@ -426,6 +426,9 @@ function drawingEventCost (drawing) {
 		return 1 + Math.min(100, Math.ceil(drawing.rects.length / 200));
 	}
 	if (drawing.type === "move" || drawing.type === "image") return 3;
+	if (drawing.type === "shape" && Array.isArray(drawing.points)) {
+		return 1 + Math.min(50, Math.ceil(drawing.points.length / 100));
+	}
 	return 1;
 }
 

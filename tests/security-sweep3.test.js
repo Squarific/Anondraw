@@ -10,6 +10,7 @@ const SafeUrl = require(path.join(root, "src", "common", "SafeUrl.js"));
 const DrawTogether = require(path.join(root, "src", "server", "realTime", "scripts", "DrawTogether.js"));
 const SocialCardLimiter = require(path.join(root, "src", "server", "imageServer", "scripts", "SocialCardLimiter.js"));
 const DiscordBot = require(path.join(root, "src", "server", "playerServer", "scripts", "DiscordBot.js"));
+const McpServer = require(path.join(root, "src", "server", "playerServer", "scripts", "McpServer.js"));
 
 test("clickable targets only allow http(s) URLs or bounded canvas coordinates", function () {
 	assert.equal(SafeUrl.isSafeHttpUrl("https://example.com/share"), true);
@@ -79,6 +80,28 @@ test("Discord interaction timestamps must be fresh and numeric", function () {
 	assert.equal(DiscordBot.isFreshInteractionTimestamp("not-a-timestamp", 1700000000000), false);
 });
 
+test("MCP tool lookup rejects prototype-property names", function () {
+	const mcp = new McpServer({ seoContent: null });
+	assert.equal(Object.getPrototypeOf(mcp.toolsByName), null);
+	let envelope = null;
+	mcp.handleRpcMessage({
+		jsonrpc: "2.0",
+		id: 1,
+		method: "tools/call",
+		params: { name: "__proto__", arguments: {} }
+	}, {}, function (result) {
+		envelope = result;
+	});
+	assert.equal(envelope.statusCode, 200);
+	assert.equal(envelope.body.error.code, -32602);
+	assert.match(envelope.body.error.message, /Unknown tool: __proto__/);
+	let called = "unset";
+	mcp.callTool("constructor", {}, function (err, data) {
+		called = data;
+	});
+	assert.equal(called, null);
+});
+
 test("sweep 3 hardening wiring is present", function () {
 	const network = fs.readFileSync(path.join(root, "src", "server", "realTime", "scripts", "Network.js"), "utf8");
 	assert.match(network, /SafeUrl\.normalizeClickableTarget/);
@@ -92,6 +115,8 @@ test("sweep 3 hardening wiring is present", function () {
 	assert.match(player, /contestUploadLimiter/);
 	assert.match(player, /MAX_SITEMAP_CHUNK_INDEX/);
 	assert.match(player, /discordOAuthLimiter/);
+	assert.match(player, /sessionLookupLimiter/);
+	assert.match(player, /"\/logout"[\s\S]*?logoutErr/);
 	const imageServer = fs.readFileSync(path.join(root, "src", "server", "imageServer", "imageserver.js"), "utf8");
 	assert.match(imageServer, /createRandomDrawingLimiters/);
 	const realtimeMain = fs.readFileSync(path.join(root, "src", "server", "realTime", "anondraw.js"), "utf8");

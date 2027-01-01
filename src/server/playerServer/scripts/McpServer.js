@@ -384,7 +384,7 @@ function McpServer(options) {
 	this.seoContent = options.seoContent !== undefined ? options.seoContent : loadSeoContent(this.seoContentPath);
 	this.roomsCache = { at: 0, data: null, waiters: null };
 	this.tools = createToolDefinitions();
-	this.toolsByName = {};
+	this.toolsByName = Object.create(null);
 	for (var k = 0; k < this.tools.length; k++) this.toolsByName[this.tools[k].name] = this.tools[k];
 }
 
@@ -928,7 +928,7 @@ McpServer.prototype.getCanvasLinks = function getCanvasLinks(args, callback) {
 };
 
 McpServer.prototype.callTool = function callTool(name, args, callback) {
-	var tool = this.toolsByName[name];
+	var tool = Object.prototype.hasOwnProperty.call(this.toolsByName, name) ? this.toolsByName[name] : null;
 	if (!tool) {
 		callback(null, null);
 		return;
@@ -1079,7 +1079,7 @@ McpServer.prototype.handleRpcMessage = function handleRpcMessage(message, contex
 			callback(rpcError(id, -32602, "Invalid params: tool name is required"));
 			return;
 		}
-		var tool = this.toolsByName[params.name];
+		var tool = Object.prototype.hasOwnProperty.call(this.toolsByName, params.name) ? this.toolsByName[params.name] : null;
 		if (!tool) {
 			callback(rpcError(id, -32602, "Unknown tool: " + params.name));
 			return;

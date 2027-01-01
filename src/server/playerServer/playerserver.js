@@ -364,6 +364,7 @@ var feedbackLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 20 });
 var reportLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 30 });
 var adminSettingsLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 120 });
 var userSearchLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 120 });
+var sessionLookupLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 300 });
 var uploadIpLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 120 });
 var uploadAccountLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 30 });
 var contestUploadLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 10 });
@@ -1576,6 +1577,7 @@ function dispatchRequest(req, res, parsedUrl) {
 	}
 
 	if (parsedUrl.pathname == "/getJWT") {
+		if (enforceRateLimit(req, res, sessionLookupLimiter, "Too many session requests. Please wait before trying again.")) return;
 		var uKey = parsedUrl.query.uKey;
 		var user = sessions.getUser("uKey", uKey);
 
@@ -3264,6 +3266,7 @@ function dispatchRequest(req, res, parsedUrl) {
 
 
 	if (parsedUrl.pathname == "/checklogin") {
+		if (enforceRateLimit(req, res, sessionLookupLimiter, "Too many session checks. Please wait before trying again.")) return;
 		var uKey = parsedUrl.query.uKey;
 
 		if (!uKey) {
@@ -3558,7 +3561,13 @@ function dispatchRequest(req, res, parsedUrl) {
 
 	if (parsedUrl.pathname == "/logout") {
 		var uKey = parsedUrl.query.uKey;
-		sessions.logout(uKey, function () {
+		sessions.logout(uKey, function (logoutErr) {
+			if (logoutErr) {
+				res.statusCode = 503;
+				res.setHeader("Retry-After", "2");
+				res.end(JSON.stringify({ error: "Could not complete logout. Please try again." }));
+				return;
+			}
 			res.end('{"success": "You have been logged out."}');
 		});
 		return;

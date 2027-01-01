@@ -1597,6 +1597,11 @@ this change.
     the shared per-account write policy.
   - `isMyOldIpBanned` validates IP-like input and is throttled per socket;
     internal kickban/chat-history comparisons use constant-time comparison.
+  - Shared-session rollout hardening: `/checklogin` and `/getJWT` are rate
+    limited, `/logout` reports shared-store failures instead of claiming
+    success, MCP tool lookup uses an own-property/null-prototype map, and
+    shape drawings consume the realtime drawing budget according to their
+    point count.
 - There is no protocol version negotiation between services. Deploy schema
   migrations and server changes in compatible order; see
   [database.md](database.md).
