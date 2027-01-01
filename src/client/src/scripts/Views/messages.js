@@ -313,6 +313,11 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 				name.className = "conversation-name";
 				name.textContent = item.last_username || ("User " + item.partner);
 
+				var presence = top.appendChild(document.createElement("span"));
+				presence.className = "conversation-presence" + (item.online ? " online" : "");
+				presence.textContent = item.online ? "Online" : "Offline";
+				presence.style.display = item.online ? "" : "none";
+
 				var timeText = formatConversationTime(item.lastSend);
 				if (timeText) {
 					var time = top.appendChild(document.createElement("span"));
@@ -367,6 +372,12 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 				);
 				profileLink.appendChild(document.createTextNode(" " + displayName));
 				conversationHeader.appendChild(profileLink);
+				var conversationEntry = findEntry(conversation);
+				if (conversationEntry && conversationEntry.item.online) {
+					var onlineStatus = conversationHeader.appendChild(document.createElement("span"));
+					onlineStatus.className = "conversation-online-status";
+					onlineStatus.textContent = "Online";
+				}
 
 				var messageContainer = conversationContainer.appendChild(document.createElement("div"));
 				messageContainer.className = "messageContainer";

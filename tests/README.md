@@ -103,6 +103,10 @@ checks:
 - `remember-sessions.test.js`: login/register/reset remember-me checkboxes,
   opaque remember-token client storage and restore wiring, session-management
   window UI, `/remember` and session-management endpoints, schema/docs wiring.
+- `message-sync.test.js`: cross-instance private-message relay polling and
+  local socket delivery without duplicates, shared `message_presence`
+  register/heartbeat/cleanup/online lookups, message polling indexes and
+  server/client/schema/docs wiring for shared notifications and presence.
 - `background.test.js`: chunked/backpressured streaming JSON serialization.
 - `load-balancer-update.test.js`: POST/GET `/update` payload validation
   (including the overload flag), legacy GET compatibility, lease tokens and

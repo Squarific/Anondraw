@@ -1,0 +1,91 @@
+"use strict";
+
+function toNumber(value) {
+	var parsed = Number(value);
+	return isFinite(parsed) ? parsed : 0;
+}
+
+function MessagePresence(database) {
+	if (!database || typeof database.query !== "function") {
+		throw new Error("MessagePresence requires a database connection.");
+	}
+	this.database = database;
+}
+
+MessagePresence.prototype.register = function register(connectionId, userId, instanceId, now, callback) {
+	callback = callback || function () {};
+	this.database.query(
+		"INSERT INTO message_presence (connection_id, user_id, instance_id, connected_at, last_seen_at) " +
+		"VALUES (?, ?, ?, ?, ?) " +
+		"ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), instance_id = VALUES(instance_id), last_seen_at = VALUES(last_seen_at)",
+		[connectionId, userId, instanceId, now, now],
+		function (err, result) {
+			callback(err || null, result);
+		}
+	);
+};
+
+MessagePresence.prototype.touchInstance = function touchInstance(instanceId, now, callback) {
+	callback = callback || function () {};
+	this.database.query(
+		"UPDATE message_presence SET last_seen_at = ? WHERE instance_id = ?",
+		[now, instanceId],
+		function (err, result) {
+			callback(err || null, result && typeof result.affectedRows === "number" ? result.affectedRows : 0);
+		}
+	);
+};
+
+MessagePresence.prototype.remove = function remove(connectionId, callback) {
+	callback = callback || function () {};
+	this.database.query(
+		"DELETE FROM message_presence WHERE connection_id = ?",
+		[connectionId],
+		function (err, result) {
+			callback(err || null, result && typeof result.affectedRows === "number" ? result.affectedRows : 0);
+		}
+	);
+};
+
+MessagePresence.prototype.removeInstance = function removeInstance(instanceId, callback) {
+	callback = callback || function () {};
+	this.database.query(
+		"DELETE FROM message_presence WHERE instance_id = ?",
+		[instanceId],
+		function (err, result) {
+			callback(err || null, result && typeof result.affectedRows === "number" ? result.affectedRows : 0);
+		}
+	);
+};
+
+MessagePresence.prototype.cleanupStale = function cleanupStale(cutoff, callback) {
+	callback = callback || function () {};
+	this.database.query(
+		"DELETE FROM message_presence WHERE last_seen_at <= ?",
+		[cutoff],
+		function (err, result) {
+			callback(err || null, result && typeof result.affectedRows === "number" ? result.affectedRows : 0);
+		}
+	);
+};
+
+MessagePresence.prototype.getOnlineUserIds = function getOnlineUserIds(cutoff, callback) {
+	this.database.query(
+		"SELECT DISTINCT user_id FROM message_presence WHERE last_seen_at > ?",
+		[cutoff],
+		function (err, rows) {
+			if (err) {
+				callback(err);
+				return;
+			}
+			var ids = [];
+			for (var k = 0; k < (rows || []).length; k++) {
+				var id = toNumber(rows[k] && rows[k].user_id);
+				if (id) ids.push(id);
+			}
+			callback(null, ids);
+		}
+	);
+};
+
+module.exports = MessagePresence;

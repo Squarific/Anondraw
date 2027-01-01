@@ -116,4 +116,38 @@ MessageDatabase.prototype.markAllMessagesRead = function markAllMessagesRead (us
 	);
 };
 
+MessageDatabase.prototype.getLatestMessageId = function getLatestMessageId (callback) {
+	this.database.query(
+		"SELECT COALESCE(MAX(id), 0) AS maxId FROM messages",
+		[],
+		function (err, rows) {
+			if (err) {
+				callback(err);
+				return;
+			}
+			var row = rows && rows[0];
+			callback(null, row ? Number(row.maxId) || 0 : 0);
+		}
+	);
+};
+
+MessageDatabase.prototype.getMessagesAfter = function getMessagesAfter (afterId, limit, callback) {
+	var parsedAfter = parseInt(afterId, 10);
+	if (!isFinite(parsedAfter) || parsedAfter < 0) parsedAfter = 0;
+	var parsedLimit = parseInt(limit, 10);
+	if (!isFinite(parsedLimit) || parsedLimit < 1) parsedLimit = 100;
+	if (parsedLimit > 500) parsedLimit = 500;
+	this.database.query(
+		"SELECT id, fromId, toId, message, send FROM messages WHERE id > ? ORDER BY id ASC LIMIT ?",
+		[parsedAfter, parsedLimit],
+		function (err, rows) {
+			if (err) {
+				callback(err);
+				return;
+			}
+			callback(null, rows || []);
+		}
+	);
+};
+
 module.exports = MessageDatabase;

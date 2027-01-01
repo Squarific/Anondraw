@@ -1320,3 +1320,20 @@
 	margin: 0;
 	padding: 0;
 }
+/* Shared private-message presence */
+.conversation-presence {
+  flex: 0 0 auto;
+  color: #8fd69b;
+  font-size: .68em;
+  font-weight: 700;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+}
+.conversation-online-status {
+  margin-left: auto;
+  color: #8fd69b;
+  font-size: .75em;
+  font-weight: 700;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+}

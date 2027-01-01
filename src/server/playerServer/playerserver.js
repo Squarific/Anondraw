@@ -74,6 +74,8 @@ function sendMail(data, callback) {
 
 var PlayerDatabase = require("./scripts/PlayerDatabase.js");
 var MessageDatabase = require("./scripts/MessageDatabase.js");
+var MessagePresence = require("./scripts/MessagePresence.js");
+var MessageRelay = require("./scripts/MessageRelay.js");
 var ContestManager = require("./scripts/ContestManager.js");
 var Sessions = require("./scripts/Sessions.js");
 var DiscordActivity = require("./scripts/DiscordActivity.js");
@@ -93,6 +95,19 @@ var McpServer = require("./scripts/McpServer.js");
 
 var playerDatabase = new PlayerDatabase(database);
 var messageDatabase = new MessageDatabase(database);
+var listeners = {};
+var presenceInstanceId = String(process.env.ANONDRAW_INSTANCE_ID || crypto.randomBytes(8).toString("hex"))
+	.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 48) || "instance";
+var MESSAGE_PRESENCE_TTL_MS = 60 * 1000;
+var MESSAGE_PRESENCE_HEARTBEAT_MS = 20 * 1000;
+var messagePresence = new MessagePresence(database);
+var messageRelay = new MessageRelay({
+	messageDatabase: messageDatabase,
+	listeners: listeners,
+	pollIntervalMs: 500,
+	batchSize: 100
+});
+var presenceHeartbeatTimer = null;
 var contestManager = new ContestManager(database);
 contestManager.start(60 * 1000);
 var sessions = new Sessions({ database: database });
@@ -324,6 +339,11 @@ function sendDiscordHtmlResponse(res, statusCode, title, message) {
 function flushSessionsOnExit() {
 	if (discordActivity) discordActivity.stop();
 	if (discordEvents) discordEvents.stop();
+	if (messageRelay) messageRelay.stop();
+	if (presenceHeartbeatTimer) {
+		clearInterval(presenceHeartbeatTimer);
+		presenceHeartbeatTimer = null;
+	}
 	sessions.flush();
 	process.exit(0);
 }
@@ -3208,10 +3228,7 @@ function dispatchRequest(req, res, parsedUrl) {
 				err: err,
 				id: id
 			}));
-
-			if (!err && listeners[to])
-				for (var k = 0; k < listeners[to].length; k++)
-					listeners[to][k].emit("message", user.id, to, new Date(), message);
+			if (!err && messageRelay) messageRelay.wake();
 		});
 		return;
 	}
@@ -3229,10 +3246,27 @@ function dispatchRequest(req, res, parsedUrl) {
 		}
 
 		messageDatabase.getMessageList(user.id, function (err, list) {
-			res.end(JSON.stringify({
-				err: err,
-				list: list
-			}));
+			if (err) {
+				res.end(JSON.stringify({ err: err, list: list }));
+				return;
+			}
+			list = list || [];
+			if (!list.length) {
+				res.end(JSON.stringify({ err: null, list: list }));
+				return;
+			}
+			messagePresence.getOnlineUserIds(Date.now() - MESSAGE_PRESENCE_TTL_MS, function (presenceErr, onlineIds) {
+				if (presenceErr) {
+					console.log("[MESSAGE PRESENCE] lookup failed", presenceErr && presenceErr.code ? presenceErr.code : "error");
+					onlineIds = [];
+				}
+				var online = Object.create(null);
+				for (var k = 0; k < onlineIds.length; k++) online[onlineIds[k]] = true;
+				for (var l = 0; l < list.length; l++) {
+					list[l].online = !!online[Number(list[l].partner)];
+				}
+				res.end(JSON.stringify({ err: null, list: list }));
+			});
 		});
 		return;
 	}
@@ -4365,20 +4399,58 @@ function handler(req, res) {
 	res.end("Sup");
 }
 
-var listeners = {};
+function removePresence(socket) {
+	if (!socket || !socket.presenceConnectionId) return;
+	var connectionId = socket.presenceConnectionId;
+	socket.presenceConnectionId = null;
+	messagePresence.remove(connectionId, function (err) {
+		if (err) console.log("[MESSAGE PRESENCE] remove failed", err && err.code ? err.code : "error");
+	});
+}
+
+function registerPresence(socket, userid) {
+	removePresence(socket);
+	socket.presenceSeq = (socket.presenceSeq || 0) + 1;
+	var connectionId = (presenceInstanceId + ":" + String(socket.id || "socket") + ":" + socket.presenceSeq).slice(0, 128);
+	socket.presenceConnectionId = connectionId;
+	messagePresence.register(connectionId, userid, presenceInstanceId, Date.now(), function (err) {
+		if (err) console.log("[MESSAGE PRESENCE] register failed", err && err.code ? err.code : "error");
+	});
+}
 
 function addListener(socket, userid) {
 	listeners[userid] = listeners[userid] || [];
-	listeners[userid].push(socket);
+	if (listeners[userid].indexOf(socket) === -1) listeners[userid].push(socket);
 
 	socket.userid = userid;
+	registerPresence(socket, userid);
 }
 
 function removeListener(socket) {
-	if (listeners[socket.userid])
-		while (listeners[socket.userid].indexOf(socket) != -1)
+	if (socket && socket.userid !== undefined && listeners[socket.userid]) {
+		while (listeners[socket.userid].indexOf(socket) !== -1)
 			listeners[socket.userid].splice(listeners[socket.userid].indexOf(socket), 1);
+	}
+	if (socket) {
+		removePresence(socket);
+		delete socket.userid;
+	}
 }
+
+function heartbeatMessagePresence() {
+	var now = Date.now();
+	messagePresence.touchInstance(presenceInstanceId, now, function (err) {
+		if (err) console.log("[MESSAGE PRESENCE] heartbeat failed", err && err.code ? err.code : "error");
+	});
+	messagePresence.cleanupStale(now - MESSAGE_PRESENCE_TTL_MS, function (err) {
+		if (err) console.log("[MESSAGE PRESENCE] cleanup failed", err && err.code ? err.code : "error");
+	});
+}
+
+messageRelay.start();
+heartbeatMessagePresence();
+presenceHeartbeatTimer = setInterval(heartbeatMessagePresence, MESSAGE_PRESENCE_HEARTBEAT_MS);
+if (presenceHeartbeatTimer.unref) presenceHeartbeatTimer.unref();
 
 /*
 	server events:    listen uKey

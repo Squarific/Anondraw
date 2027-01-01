@@ -163,6 +163,34 @@ test("messages page exposes a main heading and loads older pages without losing 
 	assert.equal(historyEnd.textContent, "Beginning of conversation");
 });
 
+test("messages page shows shared online presence for conversation partners", function () {
+	const loaded = loadScripts(["ProfileLink.js", "Views/messages.js"], { Anondraw: function Anondraw() {} });
+	const anondraw = createAnondraw(loaded, {
+		getMessageList: function (callback) {
+			callback(null, {
+				list: [
+					{ partner: 7, last_username: "Bob", lastMessage: "Hi", isRead: true, lastSend: dayMs(0, 11), online: true },
+					{ partner: 8, last_username: "Carol", lastMessage: "Yo", isRead: true, lastSend: dayMs(0, 10), online: false }
+				]
+			});
+		},
+		getMessages: function (partner, before, callback) {
+			callback(null, { messages: [{ id: 1, fromId: partner, message: "Hi", send: dayMs(0, 11) }], hasMore: false });
+		},
+		sendMessage: function () {}
+	});
+	const page = anondraw.createMessagePage();
+	const items = findAllByClass(page, "conversation-item");
+	const indicators = findAllByClass(page, "conversation-presence");
+	assert.equal(indicators.length, 2);
+	assert.equal(indicators[0].textContent, "Online");
+	assert.equal(indicators[0].style.display, "");
+	assert.equal(indicators[1].textContent, "Offline");
+	assert.equal(indicators[1].style.display, "none");
+	items[0].dispatchEvent("click", makeEvent());
+	assert.equal(findByClass(page, "conversation-online-status").textContent, "Online");
+});
+
 test("messages page infinite-scrolls to older pages and preserves a failed-page retry", function () {
 	const loaded = loadScripts(["ProfileLink.js", "Views/messages.js"], { Anondraw: function Anondraw() {} });
 	const calls = [];

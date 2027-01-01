@@ -1090,16 +1090,27 @@ requires a logged-in account, no IP bucket is applied. Blocked sends return an
 Private-message notifications use a separate Socket.IO server on the same
 player server container's `service.messages.port` (2552), with the client using
 the websocket transport. The client emits `listen` with its `uKey`; the server
-records the socket for that account (an invalid/expired `uKey` is ignored).
-After a successful `/sendmessage`, the server emits
-`message(fromId, toId, send, message)` to the recipient's listening sockets.
+records the socket locally and in MySQL `message_presence` for that account (an
+invalid/expired `uKey` is removed/ignored). Each player-server instance polls
+new rows from `messages` (`id > cursor`, ordered by id, ~500 ms cadence) and
+emits `message(fromId, toId, send, message)` only to that recipient's listening
+sockets connected to the same instance. Messages sent through `/sendmessage` on
+one player server are therefore delivered to recipients connected to any
+player-server instance, while no separate queue table is needed; relay cursors
+skip messages that existed before startup and retry safely after database
+errors. Listening sockets register a per-instance opaque `connection_id` in
+`message_presence`; instances heartbeat their rows every 20 seconds and delete
+rows on logout/listen-replacement/disconnect, with rows older than 60 seconds
+cleaned up automatically.
 
 `/getmessagelist` returns one entry per conversation ordered by the most recent
 message (`send DESC, id DESC`), including `{partner, last_username, isRead,
-lastMessage, lastSend, lastFromSelf}`. The message page uses the one-line
-`lastMessage` preview in the conversation list, shows the last-message time and
-an unread marker, and moves a conversation to the top when sending a new
-message from it.
+lastMessage, lastSend, lastFromSelf, online}`. `online` is derived from shared
+`message_presence` rows newer than the 60-second TTL (presence lookup failures
+degrade to `online: false` without failing the list). The message page uses the
+one-line `lastMessage` preview in the conversation list, shows the last-message
+time, unread marker and an **Online** indicator for present partners, and moves
+a conversation to the top when sending a new message from it.
 
 `/getmessages` returns the latest 20 messages for a conversation in
 chronological order as `{err, messages, hasMore}`. Passing `before=<message id>`
