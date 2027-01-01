@@ -590,6 +590,8 @@ input.paint-texttool {
   overflow:hidden;
   pointer-events:none;
   display:none;
+  /* Confine tile z-indexes to the map layer so canvas overlays and UI paint above it. */
+  z-index:0;
 }
 
 .drawtogether-overview-map img.drawtogether-overview-tile {

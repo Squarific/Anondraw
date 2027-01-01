@@ -116,6 +116,7 @@ test("OverviewMap source and CSS are wired into the editor bundle", function () 
 	assert.match(bundleSource, /"OverviewMap\.js"/);
 	const css = fs.readFileSync(path.join(root, "src", "client", "src", "css", "drawtogether.css"), "utf8");
 	assert.match(css, /\.drawtogether-overview-map\s*\{[^}]*pointer-events:none/);
+	assert.match(css, /\.drawtogether-overview-map\s*\{[^}]*z-index:0/);
 	assert.match(css, /\.drawtogether-overview-map img\.drawtogether-overview-tile/);
 	const protocolDoc = fs.readFileSync(path.join(root, "docs", "protocols.md"), "utf8");
 	assert.match(protocolDoc, /level=<L>/);
