@@ -64,4 +64,16 @@
 		<loc>https://www.anondraw.com/about</loc>
 		<lastmod>{{ buildInfo.builtAt }}</lastmod>
 	</url>
+	<url>
+		<loc>https://www.anondraw.com/privacy</loc>
+		<lastmod>{{ buildInfo.builtAt }}</lastmod>
+	</url>
+	<url>
+		<loc>https://www.anondraw.com/terms</loc>
+		<lastmod>{{ buildInfo.builtAt }}</lastmod>
+	</url>
+	<url>
+		<loc>https://www.anondraw.com/rules</loc>
+		<lastmod>{{ buildInfo.builtAt }}</lastmod>
+	</url>
 </urlset>

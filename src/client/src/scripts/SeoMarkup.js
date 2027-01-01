@@ -78,6 +78,9 @@ var SeoMarkup = {
 			'<a href="/guides" data-navigo>Guides</a>',
 			'<a href="/faq" data-navigo>FAQ</a>',
 			'<a href="/about" data-navigo>About</a>',
+			'<a href="/privacy" data-navigo>Privacy</a>',
+			'<a href="/terms" data-navigo>Terms</a>',
+			'<a href="/rules" data-navigo>Rules</a>',
 			'<a href="https://github.com/Squarific/anondraw" rel="noopener noreferrer">GitHub</a>',
 			'</nav>',
 			'</footer>'

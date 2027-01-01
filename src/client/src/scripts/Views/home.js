@@ -257,5 +257,11 @@ Anondraw.prototype.createHome = function createHome () {
 		}));
 	}
 
+	if (typeof SeoMarkup !== "undefined" && SeoMarkup && typeof SeoMarkup.renderFooter === "function") {
+		var footerHost = document.createElement("div");
+		footerHost.innerHTML = SeoMarkup.renderFooter();
+		while (footerHost.firstChild) container.appendChild(footerHost.firstChild);
+	}
+
 	return container;
 };

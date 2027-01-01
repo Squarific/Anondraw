@@ -270,6 +270,21 @@ Anondraw.prototype.createRouter = function createRouter () {
 		ga('set', 'page', '/about');
 		ga('send', 'pageview');
 	}.bind(this))
+	.on('/privacy', function () {
+		this.setContent(this.createLandingPage('/privacy'));
+		ga('set', 'page', '/privacy');
+		ga('send', 'pageview');
+	}.bind(this))
+	.on('/terms', function () {
+		this.setContent(this.createLandingPage('/terms'));
+		ga('set', 'page', '/terms');
+		ga('send', 'pageview');
+	}.bind(this))
+	.on('/rules', function () {
+		this.setContent(this.createLandingPage('/rules'));
+		ga('set', 'page', '/rules');
+		ga('send', 'pageview');
+	}.bind(this))
 	.on('/post/:id', function (params) {
 		this.setContent(this.createPostPage(params.id));
 		ga('set', 'page', '/post/' + params.id);

@@ -28,7 +28,10 @@ var STATIC_PAGES = [
 	"/guides/online-whiteboard-for-teams",
 	"/guides/drawing-games-for-virtual-team-building",
 	"/guides/how-to-draw-on-a-tablet",
-	"/about"
+	"/about",
+	"/privacy",
+	"/terms",
+	"/rules"
 ];
 
 var FALLBACK_TEMPLATE = [

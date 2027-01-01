@@ -255,7 +255,7 @@ test("pages sitemap adds finalized contest archive URLs", function () {
 	assert.match(xml, /<loc>https:\/\/www\.anondraw\.com\/allentries\/12\/2021<\/loc><\/url>/);
 	assert.match(xml, /<loc>https:\/\/www\.anondraw\.com\/allentries\/1\/2020<\/loc><\/url>/);
 	assert.doesNotMatch(xml, /allentries\/13\/2021/);
-	assert.equal((xml.match(/<loc>/g) || []).length, 19);
+	assert.equal((xml.match(/<loc>/g) || []).length, SeoPages.STATIC_PAGES.length + 3);
 });
 
 test("contest SEO routes, client metadata, share links and docs are wired up", function () {
