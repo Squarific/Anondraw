@@ -163,8 +163,11 @@ test("server SEO pages render profile meta, OG tags, JSON-LD and static fallback
 	assert.match(html, /<meta name="description" content="Painter &lt;script&gt;alert\(1\)&lt;\/script&gt; on AnonDraw: Draws robots &amp; landscapes Second line">/);
 	assert.match(html, /<meta property="og:type" content="profile">/);
 	assert.match(html, /<meta property="og:url" content="https:\/\/www\.anondraw\.com\/profile\/42" \/>/);
-	assert.match(html, new RegExp('og:image" content="https://www\\.anondraw\\.com/userimages/' + profileImage + '\\.png"'));
-	assert.match(html, /<meta property="og:image:width" content="512">/);
+	const expectedCard = "https://www.anondraw.com/social-card?title=Painter%20%3Cscript%3Ealert(1)%3C%2Fscript%3E&amp;subtitle=Draws%20robots%20%26%20landscapes%20Second%20line&amp;avatar=" + profileImage;
+	assert.ok(html.includes('<meta property="og:image" content="' + expectedCard + '">'), "dynamic social card OG image missing");
+	assert.match(html, /<meta property="og:image:width" content="1200">/);
+	assert.match(html, /<meta property="og:image:height" content="630">/);
+	assert.match(html, /<meta name="twitter:card" content="summary_large_image">/);
 	assert.match(html, /<meta name="twitter:title" content="Painter/);
 	assert.match(html, /<meta name="robots" content="index, follow">/);
 	assert.doesNotMatch(html, /old home/);
@@ -179,11 +182,11 @@ test("server SEO pages render profile meta, OG tags, JSON-LD and static fallback
 	assert.equal(profileSchema["@type"], "ProfilePage");
 	assert.equal(profileSchema.mainEntity["@type"], "Person");
 	assert.equal(profileSchema.mainEntity.name, "Painter <script>alert(1)</script>");
-	assert.equal(profileSchema.mainEntity.image, "https://www.anondraw.com/userimages/" + profileImage + ".png");
+	assert.equal(profileSchema.mainEntity.image, "https://www.anondraw.com/social-card?title=Painter%20%3Cscript%3Ealert(1)%3C%2Fscript%3E&subtitle=Draws%20robots%20%26%20landscapes%20Second%20line&avatar=" + profileImage);
 
 	const plainProfile = SeoPages.renderProfilePage(7, { last_username: "Bob" }, template);
 	assert.match(plainProfile, /<title>Bob - Artist Profile \| AnonDraw<\/title>/);
-	assert.match(plainProfile, /og:image" content="https:\/\/www\.anondraw\.com\/images\/promotional\/og-card\.png"/);
+	assert.ok(plainProfile.includes('og:image" content="https://www.anondraw.com/social-card?title=Bob&amp;subtitle=Draws%20and%20shares%20art%20on%20AnonDraw"'));
 	assert.match(plainProfile, /<meta property="og:image:width" content="1200">/);
 	assert.match(plainProfile, /<meta property="og:image:height" content="630">/);
 	assert.match(plainProfile, /<meta name="twitter:card" content="summary_large_image">/);
@@ -211,10 +214,10 @@ test("server sitemap generation includes static pages, profile chunks and valid 
 	assert.match(index, /<lastmod>2027-01-01T00:00:00\.000Z<\/lastmod>/);
 
 	const pages = SeoPages.renderPagesSitemap("2027-01-01T00:00:00.000Z");
-	for (const route of ["/", "/collab", "/gallery", "/feed", "/faq", "/contest", "/draw-online", "/draw-with-friends", "/drawing-game"]) {
+	for (const route of ["/", "/collab", "/gallery", "/feed", "/faq", "/contest", "/draw-online", "/draw-with-friends", "/drawing-game", "/guides", "/guides/how-to-draw-with-friends-online", "/guides/how-to-play-drawing-game-online", "/guides/online-whiteboard-for-teams", "/guides/drawing-games-for-virtual-team-building", "/guides/how-to-draw-on-a-tablet", "/about"]) {
 		assert.ok(pages.includes("<loc>https://www.anondraw.com" + route + "</loc>"), route);
 	}
-	assert.equal((pages.match(/<loc>/g) || []).length, 9);
+	assert.equal((pages.match(/<loc>/g) || []).length, 16);
 
 	const profiles = SeoPages.renderProfilesSitemap([
 		{ id: 1, last_online: "2027-01-01T00:00:00.000Z" },

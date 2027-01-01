@@ -48,6 +48,10 @@ checks:
   players in one public room or sustained solo drawing), room/count message
   details, active-message edits, hysteresis, cooldown deferral,
   retry/persistence, and webhook payload/error handling.
+- `social-card.test.js`: dynamic social-card query normalization, truncation,
+  caching and rendering with a mocked canvas, plus profile card URL wiring.
+- `seo-guides.test.js`: guide and About page metadata/copy, internal/external
+  links, guide routes, prerender outputs and sitemap entries.
 
 These unit tests complement, rather than replace, the local verification steps
 in `AGENTS.md` (`docker compose config`, client builds, and targeted runtime/API

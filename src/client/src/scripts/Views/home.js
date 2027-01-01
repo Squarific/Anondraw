@@ -213,6 +213,7 @@ Anondraw.prototype.createHome = function createHome () {
 			{ href: "/draw-online", label: "Draw online free", description: "Use the browser-based online drawing pad." },
 			{ href: "/draw-with-friends", label: "Draw with friends", description: "Create a private drawing room and share the invite link." },
 			{ href: "/drawing-game", label: "Play the drawing game", description: "Take turns drawing prompts while others guess." },
+			{ href: "/guides", label: "Drawing guides", description: "Step-by-step guides for drawing online with friends." },
 			{ href: "/faq", label: "Read the FAQ", description: "Learn about tools, rooms, ink and reputation." }
 		], "Explore AnonDraw");
 		while (relatedWrap.firstChild) main.appendChild(relatedWrap.firstChild);

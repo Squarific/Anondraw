@@ -16,7 +16,14 @@ var STATIC_PAGES = [
 	"/contest",
 	"/draw-online",
 	"/draw-with-friends",
-	"/drawing-game"
+	"/drawing-game",
+	"/guides",
+	"/guides/how-to-draw-with-friends-online",
+	"/guides/how-to-play-drawing-game-online",
+	"/guides/online-whiteboard-for-teams",
+	"/guides/drawing-games-for-virtual-team-building",
+	"/guides/how-to-draw-on-a-tablet",
+	"/about"
 ];
 
 var FALLBACK_TEMPLATE = [
@@ -183,6 +190,19 @@ function renderShareRow(url, text) {
 	].join("");
 }
 
+function buildProfileSocialCardUrl(name, bio, profile) {
+	var subtitle = bio ? bio.replace(/\s+/g, " ").trim() : "Draws and shares art on AnonDraw";
+	if (subtitle.length > 120) subtitle = subtitle.slice(0, 117).replace(/\s+\S*$/, "") + "...";
+	var params = [
+		"title=" + encodeURIComponent(name),
+		"subtitle=" + encodeURIComponent(subtitle)
+	];
+	if (profile && typeof profile.profileImage === "string" && /^[a-z0-9]{48}$/.test(profile.profileImage)) {
+		params.push("avatar=" + profile.profileImage);
+	}
+	return SITE_URL + "/social-card?" + params.join("&");
+}
+
 function renderProfileFallback(id, profile) {
 	var name = getProfileName(profile, id);
 	var bio = getProfileBio(profile);
@@ -287,16 +307,16 @@ function renderProfilePage(id, profile, template) {
 	var base = template || FALLBACK_TEMPLATE;
 	var fallback = renderProfileFallback(id, profile);
 	var canonical = SITE_URL + "/profile/" + id;
-	var imageUrl = fallback.imageUrl;
-	var isCustomImage = !!(profile && profile.profileImage && imageUrl !== DEFAULT_IMAGE);
+	var name = getProfileName(profile, id);
+	var bio = getProfileBio(profile);
+	var imageUrl = buildProfileSocialCardUrl(name, bio, profile);
 	var person = {
 		"@type": "Person",
-		"name": getProfileName(profile, id),
-		"url": canonical
+		"name": name,
+		"url": canonical,
+		"image": imageUrl
 	};
-	var bio = getProfileBio(profile);
 	if (bio) person.description = bio;
-	if (isCustomImage) person.image = imageUrl;
 	var jsonLd = {
 		"@context": "https://schema.org",
 		"@type": "ProfilePage",
@@ -313,10 +333,10 @@ function renderProfilePage(id, profile, template) {
 		url: canonical,
 		canonical: canonical,
 		imageUrl: imageUrl,
-		imageAlt: fallback.alt,
-		imageWidth: isCustomImage ? 512 : DEFAULT_IMAGE_WIDTH,
-		imageHeight: isCustomImage ? 512 : DEFAULT_IMAGE_HEIGHT,
-		twitterCard: isCustomImage ? "summary" : "summary_large_image",
+		imageAlt: name + " - AnonDraw artist profile",
+		imageWidth: DEFAULT_IMAGE_WIDTH,
+		imageHeight: DEFAULT_IMAGE_HEIGHT,
+		twitterCard: "summary_large_image",
 		extraHead: extraHead,
 		contentHtml: fallback.html
 	});
@@ -405,6 +425,7 @@ module.exports = {
 	escapeHtml: escapeHtml,
 	escapeXml: escapeXml,
 	normalizeDescription: normalizeDescription,
+	buildProfileSocialCardUrl: buildProfileSocialCardUrl,
 	renderProfilePage: renderProfilePage,
 	renderProfileNotFound: renderProfileNotFound,
 	renderPagesSitemap: renderPagesSitemap,

@@ -249,6 +249,27 @@ Anondraw.prototype.createRouter = function createRouter () {
 		ga('set', 'page', '/drawing-game');
 		ga('send', 'pageview');
 	}.bind(this))
+	.on('/guides', function () {
+		this.setContent(this.createLandingPage('/guides'));
+		ga('set', 'page', '/guides');
+		ga('send', 'pageview');
+	}.bind(this))
+	.on('/guides/:slug', function (params) {
+		var guidePath = '/guides/' + params.slug;
+		if (typeof SeoContent !== 'undefined' && SeoContent.getPage(guidePath)) {
+			this.setContent(this.createLandingPage(guidePath));
+			ga('set', 'page', guidePath);
+		} else {
+			this.setContent(this.createNotFoundPage());
+			ga('set', 'page', '/notfound');
+		}
+		ga('send', 'pageview');
+	}.bind(this))
+	.on('/about', function () {
+		this.setContent(this.createLandingPage('/about'));
+		ga('set', 'page', '/about');
+		ga('send', 'pageview');
+	}.bind(this))
 	.on('/gallery*', function () {
 		this.setContent(this.createPublicFeed());
 		ga('set', 'page', '/gallery');

@@ -105,7 +105,14 @@ var prerenderRoutes = [
 	{ route: "/profile", output: "profile.html" },
 	{ route: "/new", output: "new.html" },
 	{ route: "/allentries", output: "allentries.html" },
-	{ route: "/404", output: "404.html" }
+	{ route: "/404", output: "404.html" },
+	{ route: "/guides", output: "guides.html" },
+	{ route: "/guides/how-to-draw-with-friends-online", output: "guides/how-to-draw-with-friends-online.html" },
+	{ route: "/guides/how-to-play-drawing-game-online", output: "guides/how-to-play-drawing-game-online.html" },
+	{ route: "/guides/online-whiteboard-for-teams", output: "guides/online-whiteboard-for-teams.html" },
+	{ route: "/guides/drawing-games-for-virtual-team-building", output: "guides/drawing-games-for-virtual-team-building.html" },
+	{ route: "/guides/how-to-draw-on-a-tablet", output: "guides/how-to-draw-on-a-tablet.html" },
+	{ route: "/about", output: "about.html" }
 ];
 
 function createPageConfig (route, config) {
@@ -256,8 +263,10 @@ async function build() {
 				let prerender = prerenderRoutes[r];
 				if (prerender.route === "/") continue;
 				let routeConfig = createPageConfig(prerender.route, config);
+				let outputPath = path.join("dist", prerender.output);
+				fs.mkdirSync(path.dirname(outputPath), { recursive: true });
 				fs.writeFileSync(
-					path.join("dist", prerender.output),
+					outputPath,
 					mustache.render(indexTemplate, routeConfig));
 			}
 			console.log("Templates rebuilt and " + prerenderRoutes.length + " routes prerendered.");

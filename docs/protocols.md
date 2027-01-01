@@ -156,6 +156,20 @@ The image server persists room layers, saved drawings and tile images. Its
 | `GET /tiles` | `?room=<room>` | Lists legacy layer-0 (`*.png`) tile names for a room. |
 | `GET /randomdrawing` | `?room=<room>` | Picks a random opaque pixel from a tile and returns `{error, drawing:{x,y,layer}}` (or `null` if none). |
 
+### Public social cards
+
+`GET /social-card` on the image server is a public endpoint (proxied at
+`https://www.anondraw.com/social-card` in production) that renders a 1200x630
+PNG social card with query parameters `title` (max 64 chars), `subtitle` (max
+120 chars) and optional `avatar` (48-char lowercase alphanumeric image id).
+Values are normalised and truncated server-side; unknown/invalid avatars fall
+back to an initial-letter tile. Rendered buffers are cached in memory (up to
+100 entries, 24 h) and served with `Cache-Control: public, max-age=86400`.
+The player server uses card URLs such as
+`/social-card?title=...&subtitle=...&avatar=...` for `/seo/profile/:id`
+`og:image`/`twitter:image` metadata and falls back to the static
+`images/promotional/og-card.png` elsewhere.
+
 Layer 0 uses the historical path `images/<room>/<x>_<y>.png`. Other layers use
 `images/<room>/layer_<id>/<x>_<y>.png`. The real-time server fetches layers
 before joining a room so persisted layer metadata is available to clients.

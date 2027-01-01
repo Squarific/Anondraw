@@ -15,6 +15,7 @@ var SeoMarkup = {
 			'<nav class="seo-page-nav" aria-label="Site links">',
 			'<a href="/collab" data-navigo>Draw now</a>',
 			'<a href="/draw-online" data-navigo>Draw online</a>',
+			'<a href="/guides" data-navigo>Guides</a>',
 			'<a href="/gallery" data-navigo>Gallery</a>',
 			'<a href="/faq" data-navigo>FAQ</a>',
 			'<a class="button signup" href="/register" data-navigo>Sign up</a>',
@@ -74,7 +75,9 @@ var SeoMarkup = {
 			'<a href="/drawing-game" data-navigo>Drawing game</a>',
 			'<a href="/gallery" data-navigo>Gallery</a>',
 			'<a href="/feed" data-navigo>Feed</a>',
+			'<a href="/guides" data-navigo>Guides</a>',
 			'<a href="/faq" data-navigo>FAQ</a>',
+			'<a href="/about" data-navigo>About</a>',
 			'<a href="https://github.com/Squarific/anondraw" rel="noopener noreferrer">GitHub</a>',
 			'</nav>',
 			'</footer>'
@@ -112,7 +115,9 @@ var SeoMarkup = {
 		html.push('<ul class="seo-related-list">');
 		for (var k = 0; k < items.length; k++) {
 			var item = items[k];
-			html.push('<li><a href="' + this.escapeHtml(item.href) + '" data-navigo><strong>' +
+			var external = /^https?:\/\//i.test(item.href);
+			html.push('<li><a href="' + this.escapeHtml(item.href) + '"' +
+				(external ? ' target="_blank" rel="noopener noreferrer"' : ' data-navigo') + '><strong>' +
 				this.escapeHtml(item.label) + "</strong>" +
 				(item.description ? "<span>" + this.escapeHtml(item.description) + "</span>" : "") +
 				"</a></li>");
@@ -278,6 +283,7 @@ var SeoMarkup = {
 			{ href: "/draw-online", label: "Draw online free", description: "Use the browser-based online drawing pad." },
 			{ href: "/draw-with-friends", label: "Draw with friends", description: "Create a private drawing room and share the invite link." },
 			{ href: "/drawing-game", label: "Play the drawing game", description: "Take turns drawing prompts while others guess." },
+			{ href: "/guides", label: "Drawing guides", description: "Step-by-step guides for drawing online with friends." },
 			{ href: "/faq", label: "Read the FAQ", description: "Learn about tools, rooms, ink and reputation." }
 		], "Explore AnonDraw"));
 

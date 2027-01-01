@@ -304,6 +304,279 @@ var SeoContent = {
 				{ href: "/feed", label: "Community feed", description: "See recent drawings and posts." },
 				{ href: "/collab", label: "Open the canvas", description: "Draw together with players from the community." }
 			]
+		},
+
+		"/guides": {
+			path: "/guides",
+			title: "Drawing Guides - Online Drawing, Games and Whiteboards | AnonDraw",
+			description: "Step-by-step AnonDraw guides for drawing with friends online, playing drawing games, using an online whiteboard and drawing on a tablet.",
+			eyebrow: "AnonDraw guides",
+			heading: "Guides for drawing online with friends",
+			lead: "Practical step-by-step guides for getting the most out of AnonDraw, from setting up a private drawing room to hosting a drawing game night or running a team brainstorm.",
+			highlights: [
+				"Step-by-step tutorials",
+				"Free browser-based drawing",
+				"Tips for friends, teams and classrooms"
+			],
+			sections: [{
+				heading: "Learn how to draw together online",
+				paragraphs: [
+					"AnonDraw is a free multiplayer drawing canvas that runs in your browser. These guides walk through common ways to use it: drawing with friends in a private room, playing the draw-and-guess game, running a whiteboard session with a team and sketching on a tablet or phone.",
+					"Each guide includes practical steps, tool tips and links to the relevant AnonDraw pages so you can start drawing right away."
+				]
+			}, {
+				heading: "Which guide should I start with?",
+				paragraphs: [
+					"If you want to sketch with people you know, start with the guide to drawing with friends online: it covers opening a private room, sharing the invite link and using layers and chat together. For a quick group activity or icebreaker, the drawing game guide explains the rules of the draw-and-guess game and how to score points.",
+					"If you are planning a meeting or workshop, the online whiteboard and virtual team building guides show how to use the infinite canvas for brainstorms, retrospectives and group games. Tablet and phone users can read the mobile drawing guide for touch and stylus tips before joining a room.",
+					"All of these activities use the same free browser canvas. There is nothing to install, and guests can start drawing immediately before deciding whether to create an account."
+				]
+			}],
+			related: [
+				{ href: "/guides/how-to-draw-with-friends-online", label: "How to draw with friends online", description: "Create a private room, share the invite link and sketch together." },
+				{ href: "/guides/how-to-play-drawing-game-online", label: "How to play the drawing game", description: "Learn the rules of the draw-and-guess game." },
+				{ href: "/guides/online-whiteboard-for-teams", label: "Online whiteboard for teams", description: "Use AnonDraw for team brainstorms and planning." },
+				{ href: "/guides/drawing-games-for-virtual-team-building", label: "Drawing games for team building", description: "Ideas for remote team games and icebreakers." },
+				{ href: "/guides/how-to-draw-on-a-tablet", label: "Draw on a tablet or phone", description: "Tips for touchscreen and stylus drawing in the browser." }
+			]
+		},
+
+		"/guides/how-to-draw-with-friends-online": {
+			path: "/guides/how-to-draw-with-friends-online",
+			title: "How to Draw With Friends Online - Step-by-Step Guide | AnonDraw",
+			description: "Learn how to draw with friends online in real time. Create a private AnonDraw room, share the invite link and collaborate on a shared canvas.",
+			eyebrow: "AnonDraw guide",
+			heading: "How to draw with friends online",
+			lead: "Open a private drawing room, send one invite link and sketch together in real time from any browser. Here is the easiest way to set up a shared drawing session with friends.",
+			highlights: [
+				"Takes less than a minute",
+				"No downloads or accounts required",
+				"Works on desktop, tablet and phone"
+			],
+			sections: [{
+				heading: "1. Open the drawing canvas",
+				paragraphs: [
+					"Go to the AnonDraw canvas and join the shared drawing space. You can start drawing immediately as a guest, or create a free account if you want to keep a profile and portfolio. The canvas is infinite, so there is always room for another sketch."
+				]
+			}, {
+				heading: "2. Create a private room",
+				paragraphs: [
+					"Open the room menu from the collab canvas and choose create private room. Give the room a name if you like, then share the invite link that appears in chat with the friends you want to draw with. Only people with the link can join your private room."
+				]
+			}, {
+				heading: "3. Share the invite link",
+				bullets: [
+					"Copy the room link and send it in Discord, WhatsApp, a group chat or email.",
+					"Use the share controls in the room menu to copy the link or post it to X, Reddit or Facebook.",
+					"Friends can open the link in a browser on a computer, tablet or phone."
+				]
+			}, {
+				heading: "4. Start drawing together",
+				paragraphs: [
+					"Pick a brush, shape, text or fill tool from the toolbar, choose a color and start sketching. Every stroke appears live on everyone's screen. Use layers to separate ideas, zoom in for detail and chat in the room panel to plan what to draw next.",
+					"When you are finished, export or share a drawing to your profile or the public feed. You can also try the drawing game mode for a quick group activity."
+				]
+			}],
+			related: [
+				{ href: "/draw-with-friends", label: "Draw with friends online", description: "Open a private drawing room from the canvas." },
+				{ href: "/guides/how-to-play-drawing-game-online", label: "Play the drawing game", description: "Turn your group session into a draw-and-guess game." },
+				{ href: "/faq", label: "AnonDraw FAQ", description: "Answers about rooms, ink, tools and accounts." }
+			]
+		},
+
+		"/guides/how-to-play-drawing-game-online": {
+			path: "/guides/how-to-play-drawing-game-online",
+			title: "How to Play a Drawing Game Online - AnonDraw Guide",
+			description: "Learn how to play AnonDraw's free online drawing game. Take turns drawing a secret word while friends or strangers guess and score points.",
+			eyebrow: "AnonDraw guide",
+			heading: "How to play the online drawing game",
+			lead: "AnonDraw includes a free multiplayer draw-and-guess game. One player sketches a secret word while everyone else races to guess it in chat.",
+			highlights: [
+				"Free to play in the browser",
+				"Works with friends or strangers",
+				"Simple rules for any group"
+			],
+			sections: [{
+				heading: "Drawing game rules",
+				paragraphs: [
+					"The game works like pictionary online. One player is the drawer and receives a word to illustrate on the shared canvas. The other players type their guesses in the room chat. When someone guesses correctly, both the guesser and the drawer earn points, then the next round begins.",
+					"Rounds continue with players taking turns drawing. The scoreboard keeps track of points so you can play a quick game or a full match."
+				]
+			}, {
+				heading: "How to start a game",
+				bullets: [
+					"Open the AnonDraw collab canvas and select the drawing game mode.",
+					"Join a public game with strangers or create a private room for friends.",
+					"When it is your turn, read the prompt and sketch it using the drawing tools.",
+					"Type your guesses in chat when someone else is drawing."
+				]
+			}, {
+				heading: "Tips for better rounds",
+				paragraphs: [
+					"Draw the main shapes first and add details only if players are stuck. Stick to clear visual clues instead of writing words or numbers. If you are guessing, watch the chat for hints from teammates and pay attention to shapes that look like common objects.",
+					"Have a big group? Split into private rooms so everyone gets a turn to draw, or take turns in the same room while others chat and guess."
+				]
+			}],
+			related: [
+				{ href: "/drawing-game", label: "Online drawing game", description: "Open the draw-and-guess game in your browser." },
+				{ href: "/guides/drawing-games-for-virtual-team-building", label: "Drawing games for team building", description: "Ideas for remote teams, classrooms and parties." },
+				{ href: "/guides/how-to-draw-with-friends-online", label: "Draw with friends online", description: "Set up a private room and invite your group." }
+			]
+		},
+
+		"/guides/online-whiteboard-for-teams": {
+			path: "/guides/online-whiteboard-for-teams",
+			title: "Online Whiteboard for Teams - Draw and Plan Together | AnonDraw",
+			description: "Use AnonDraw as a free online whiteboard for team brainstorms, planning and visual collaboration. Share a private room link and draw together in real time.",
+			eyebrow: "AnonDraw guide",
+			heading: "Use AnonDraw as an online whiteboard for teams",
+			lead: "Turn a private AnonDraw room into a shared visual workspace for brainstorming, planning and remote collaboration. No sign-up or downloads needed to start.",
+			highlights: [
+				"Free visual collaboration",
+				"Private invite-only rooms",
+				"Infinite canvas with layers"
+			],
+			sections: [{
+				heading: "Why use a shared drawing canvas for planning?",
+				paragraphs: [
+					"Sometimes a document or slide deck is too rigid for early ideas. A shared whiteboard lets a team sketch flows, cluster sticky-note ideas as text, draw diagrams and react to each other's thinking in real time. AnonDraw's infinite canvas gives you as much space as you need, whether you are planning a sprint, mapping a user journey or running a design brainstorm."
+				]
+			}, {
+				heading: "Set up a team whiteboard session",
+				bullets: [
+					"Create a private room and give it a descriptive name for the meeting.",
+					"Share the room invite link in the meeting chat before you start.",
+					"Use layers to separate rough notes from the final plan.",
+					"Add text boxes and shapes for headings, steps and groupings.",
+					"Zoom in on one area for detailed work, then zoom out to review the whole board."
+				]
+			}, {
+				heading: "Session ideas",
+				paragraphs: [
+					"Try a quick icebreaker where each person draws a small avatar and adds one goal for the meeting, then move into a structured brainstorm: sketch a problem in the center and ask teammates to add solutions around it. For retrospectives, divide the canvas into what went well, what to improve and next steps, then let everyone add notes and drawings.",
+					"Use the drawing game mode as a short break between longer planning blocks, or keep it as a relaxed team social activity."
+				]
+			}],
+			related: [
+				{ href: "/draw-with-friends", label: "Draw with friends online", description: "Create a private room and invite your team." },
+				{ href: "/guides/drawing-games-for-virtual-team-building", label: "Virtual team building games", description: "Remote icebreakers and drawing game ideas." },
+				{ href: "/guides/how-to-draw-on-a-tablet", label: "Draw on a tablet or phone", description: "Use touch or a stylus for whiteboard sketches." }
+			]
+		},
+
+		"/guides/drawing-games-for-virtual-team-building": {
+			path: "/guides/drawing-games-for-virtual-team-building",
+			title: "Drawing Games for Virtual Team Building - Remote Team Ideas | AnonDraw",
+			description: "Fun drawing games for virtual team building, remote icebreakers and online socials. Play free multiplayer drawing games in the browser with AnonDraw.",
+			eyebrow: "AnonDraw guide",
+			heading: "Drawing games for virtual team building",
+			lead: "Need a lighthearted activity for a remote meeting, classroom or online party? These drawing game ideas work in any browser and need almost no setup.",
+			highlights: [
+				"Remote icebreakers and socials",
+				"Free multiplayer drawing",
+				"Great for teams, classrooms and parties"
+			],
+			sections: [{
+				heading: "Why drawing games work for remote teams",
+				paragraphs: [
+					"Drawing games give remote groups a shared activity that is creative, visual and easy to join. Nobody needs to install an app or prepare slides: send a link and everyone can draw, guess and laugh together. They work equally well for team socials, virtual icebreakers, classroom warm-ups and family game nights."
+				]
+			}, {
+				heading: "Drawing game ideas",
+				bullets: [
+					"Classic draw-and-guess: one player sketches a secret word while everyone else guesses in chat.",
+					"Team logo challenge: each pair invents and draws a silly team logo in a private room.",
+					"Doodle story: players take turns adding one shape or scene to a shared picture.",
+					"Speed sketch: give everyone one minute to draw a prompt, then vote for favorites.",
+					"Show and tell: ask everyone to sketch a highlight from their week."
+				]
+			}, {
+				heading: "How to run a smooth session",
+				paragraphs: [
+					"Create a private room for smaller groups or split a larger team into breakout rooms so each group can draw comfortably. Share the invite link at the start of the meeting and keep rounds short so everyone gets a turn. Use the chat for guesses and encouragement, and share a screenshot or drawing to your team chat afterwards so people can see the results."
+				]
+			}],
+			related: [
+				{ href: "/drawing-game", label: "Play the online drawing game", description: "Open the free draw-and-guess game in your browser." },
+				{ href: "/guides/online-whiteboard-for-teams", label: "Online whiteboard for teams", description: "Use the shared canvas for collaborative planning." },
+				{ href: "/guides/how-to-play-drawing-game-online", label: "How to play the drawing game", description: "Learn the rules and tips for better rounds." }
+			]
+		},
+
+		"/guides/how-to-draw-on-a-tablet": {
+			path: "/guides/how-to-draw-on-a-tablet",
+			title: "How to Draw Online on a Tablet or Phone - AnonDraw Guide",
+			description: "Learn how to draw online on a tablet or phone with AnonDraw. Use touch or a stylus on the infinite canvas, zoom and pan, and draw with friends from mobile.",
+			eyebrow: "AnonDraw guide",
+			heading: "How to draw online on a tablet or phone",
+			lead: "AnonDraw runs in modern mobile and tablet browsers, so you can sketch with touch or a stylus from almost anywhere. Here is how to get started and make the most of the canvas on a smaller screen.",
+			highlights: [
+				"Works on iPad, Android tablets and phones",
+				"Touch and stylus friendly",
+				"No app install required"
+			],
+			sections: [{
+				heading: "Open the canvas on your device",
+				paragraphs: [
+					"Visit AnonDraw in your tablet or phone browser and open the collab canvas. The drawing tools are designed to work with touch screens as well as a mouse: tap a tool to select it, choose a color and drag on the canvas to draw. On mobile you can open the chat and menus with their buttons when you need them."
+				]
+			}, {
+				heading: "Touch and stylus tips",
+				bullets: [
+					"Use one finger to draw and keep another gesture for panning or zooming where your browser supports it.",
+					"Zoom in for small details such as eyes, text or outlines, then zoom out to see the whole drawing.",
+					"Use layers to keep background sketches separate from finished lines.",
+					"A stylus gives finer control for handwriting and detailed line work on tablets.",
+					"Rotate your device or use landscape mode when you want more canvas space."
+				]
+			}, {
+				heading: "Draw with friends from mobile",
+				paragraphs: [
+					"Join a public room to add to the community canvas or create a private room and share the invite link. Touch drawing works in real-time rooms just like on desktop, so you can collaborate from a phone or tablet while friends use a computer. Remember that ink refills over time, and creating a free account gives you more ink and a profile to save your art."
+				]
+			}],
+			related: [
+				{ href: "/draw-online", label: "Draw online free", description: "Open the browser-based online drawing pad." },
+				{ href: "/guides/how-to-draw-with-friends-online", label: "Draw with friends online", description: "Create a private room and share the link." },
+				{ href: "/faq", label: "AnonDraw FAQ", description: "Answers about ink, tools, accounts and rooms." }
+			]
+		},
+
+		"/about": {
+			path: "/about",
+			title: "About AnonDraw - Free Multiplayer Drawing Canvas",
+			description: "Learn about AnonDraw, a free multiplayer drawing site with an infinite canvas, public and private rooms, drawing games and open source code.",
+			eyebrow: "About AnonDraw",
+			heading: "About AnonDraw",
+			lead: "AnonDraw is a free browser-based drawing canvas built for drawing together. Sketch with strangers in public rooms, share a private canvas with friends, or play a quick drawing game.",
+			highlights: [
+				"Free multiplayer drawing",
+				"Infinite shared canvas",
+				"Open source on GitHub"
+			],
+			sections: [{
+				heading: "What is AnonDraw?",
+				paragraphs: [
+					"AnonDraw started as a simple multiplayer paint pad and grew into a community for drawing and sharing art online. The idea is simple: open a browser, join a shared canvas and create something together. Public rooms host a huge collaborative canvas, while private rooms let friends, teams and classrooms draw without strangers.",
+					"The drawing tools include brushes, shapes, text, fills, gradients, layers and animations. Players can chat, collect reputation, join monthly drawing contests, build a profile and share drawings in the public gallery and feed."
+				]
+			}, {
+				heading: "Open source and community",
+				paragraphs: [
+					"AnonDraw is built in the open. The client, server services and drawing engine live on GitHub, and community feedback helps shape new features. If you enjoy drawing online, playing the drawing game or building tools for artists, you can follow development, report issues or contribute on the project repository.",
+					"Everyone can draw as a guest, and a free account adds a profile, friends, messages and a portfolio of your artwork."
+				]
+			}, {
+				heading: "Get in touch",
+				paragraphs: [
+					"For bugs, feature ideas and feedback, open an issue on GitHub. For community updates and support, visit the project's GitHub page or join the community on the drawing canvas."
+				]
+			}],
+			related: [
+				{ href: "https://github.com/Squarific/anondraw", label: "AnonDraw on GitHub", description: "View the open source code and report issues." },
+				{ href: "/guides", label: "Drawing guides", description: "Step-by-step guides for drawing online with friends." },
+				{ href: "/faq", label: "AnonDraw FAQ", description: "Answers about rules, licensing, tools and accounts." }
+			]
 		}
 	},
 

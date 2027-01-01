@@ -7,6 +7,7 @@ var drawcode = config.service.image.password.draw;
 
 var Canvas = require("canvas");
 var TiledCanvas = require("./scripts/TiledCanvas.js");
+var SocialCard = require("./scripts/SocialCard.js");
 var fs = require('graceful-fs');
 
 var options = {
@@ -219,6 +220,27 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 	var server = https.createServer(options, function (req, res) {
 		var url = require("url");
 		var parsedUrl = url.parse(req.url, true);
+
+		if (parsedUrl.pathname == "/social-card") {
+			try {
+				var card = SocialCard.getCardBuffer(parsedUrl.query, Canvas);
+				res.writeHead(200, {
+					"Access-Control-Allow-Origin": "*",
+					"Content-Type": "image/png",
+					"Cache-Control": "public, max-age=86400",
+					"Content-Length": card.length
+				});
+				res.end(card);
+			} catch (e) {
+				console.log("SOCIAL CARD ERROR", e);
+				res.writeHead(500, {
+					"Access-Control-Allow-Origin": "*",
+					"Content-Type": "text/plain"
+				});
+				res.end("Could not render social card.");
+			}
+			return;
+		}
 
 		if (parsedUrl.pathname == "/chunk") {
 			var x = parseInt(parsedUrl.query.x);

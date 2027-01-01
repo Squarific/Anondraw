@@ -36,4 +36,32 @@
 		<loc>https://www.anondraw.com/drawing-game</loc>
 		<lastmod>{{ buildInfo.builtAt }}</lastmod>
 	</url>
+	<url>
+		<loc>https://www.anondraw.com/guides</loc>
+		<lastmod>{{ buildInfo.builtAt }}</lastmod>
+	</url>
+	<url>
+		<loc>https://www.anondraw.com/guides/how-to-draw-with-friends-online</loc>
+		<lastmod>{{ buildInfo.builtAt }}</lastmod>
+	</url>
+	<url>
+		<loc>https://www.anondraw.com/guides/how-to-play-drawing-game-online</loc>
+		<lastmod>{{ buildInfo.builtAt }}</lastmod>
+	</url>
+	<url>
+		<loc>https://www.anondraw.com/guides/online-whiteboard-for-teams</loc>
+		<lastmod>{{ buildInfo.builtAt }}</lastmod>
+	</url>
+	<url>
+		<loc>https://www.anondraw.com/guides/drawing-games-for-virtual-team-building</loc>
+		<lastmod>{{ buildInfo.builtAt }}</lastmod>
+	</url>
+	<url>
+		<loc>https://www.anondraw.com/guides/how-to-draw-on-a-tablet</loc>
+		<lastmod>{{ buildInfo.builtAt }}</lastmod>
+	</url>
+	<url>
+		<loc>https://www.anondraw.com/about</loc>
+		<lastmod>{{ buildInfo.builtAt }}</lastmod>
+	</url>
 </urlset>
