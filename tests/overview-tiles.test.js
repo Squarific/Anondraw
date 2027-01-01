@@ -230,6 +230,41 @@ test("OverviewTiles bounds work per root tile and eventually builds larger pyram
 	}
 });
 
+test("OverviewTiles loads render inputs concurrently", async function () {
+	const imagesDir = makeTempImages();
+	try {
+		for (let y = 0; y < 2; y++) {
+			for (let x = 0; x < 2; x++) writeBase(imagesDir, "main", 0, x, y, "chunk-" + x + "-" + y);
+		}
+		let active = 0;
+		let maxActive = 0;
+		const fakeCanvas = {
+			createCanvas: function () {
+				return {
+					getContext: function () {
+						return { imageSmoothingEnabled: false, drawImage: function () {} };
+					},
+					toBuffer: function () { return Buffer.from("fake-png"); }
+				};
+			},
+			loadImage: async function () {
+				active++;
+				maxActive = Math.max(maxActive, active);
+				await new Promise(function (resolve) { setTimeout(resolve, 20); });
+				active--;
+				return { width: 1024, height: 1024 };
+			}
+		};
+		const manager = OverviewTiles.create({ imagesDir: imagesDir, Canvas: fakeCanvas });
+		const ready = await waitForTile(manager, { room: "main", layer: 0, level: 1, x: 0, y: 0 });
+		assert.equal(ready.state, "ready");
+		assert.equal(fs.readFileSync(ready.path, "utf8"), "fake-png");
+		assert.ok(maxActive >= 2, "expected parallel loadImage calls, got " + maxActive);
+	} finally {
+		fs.rmSync(imagesDir, { recursive: true, force: true });
+	}
+});
+
 test("OverviewTiles validates requests and handles missing rooms as empty", async function () {
 	const imagesDir = makeTempImages();
 	try {

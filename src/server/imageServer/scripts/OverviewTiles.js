@@ -275,22 +275,15 @@ function createOverviewTiles(options) {
 		});
 	}
 
-	async function renderTile(inputs, output) {
-		if (customRender) return customRender(inputs, output);
-		if (!CanvasImpl) throw new Error("Canvas is unavailable for overview rendering");
-		var canvas = CanvasImpl.createCanvas(tileSize, tileSize);
-		var ctx = canvas.getContext("2d");
-		if ("imageSmoothingEnabled" in ctx) ctx.imageSmoothingEnabled = true;
-		var half = tileSize / 2;
-		for (var k = 0; k < inputs.length; k++) {
-			var input = inputs[k];
-			var bytes;
-			try {
-				bytes = await fsPromises.readFile(input.path);
-			} catch (e) {
-				continue;
-			}
-			if (!bytes || bytes.length === 0) continue;
+	async function loadRenderInput(input) {
+		var bytes;
+		try {
+			bytes = await fsPromises.readFile(input.path);
+		} catch (e) {
+			return null;
+		}
+		if (!bytes || bytes.length === 0) return null;
+		try {
 			var image;
 			if (typeof CanvasImpl.loadImage === "function") {
 				image = await CanvasImpl.loadImage(bytes);
@@ -298,8 +291,27 @@ function createOverviewTiles(options) {
 				image = new CanvasImpl.Image();
 				image.src = bytes;
 			}
-			ctx.drawImage(image, input.qx * half, input.qy * half, half, half);
-			if ((k & 1) === 1) await immediate();
+			return { input: input, image: image };
+		} catch (e) {
+			return null;
+		}
+	}
+
+	async function renderTile(inputs, output) {
+		if (customRender) return customRender(inputs, output);
+		if (!CanvasImpl) throw new Error("Canvas is unavailable for overview rendering");
+		var canvas = CanvasImpl.createCanvas(tileSize, tileSize);
+		var ctx = canvas.getContext("2d");
+		if ("imageSmoothingEnabled" in ctx) ctx.imageSmoothingEnabled = true;
+		var half = tileSize / 2;
+		// Kick off all child reads/decodes together so disk requests can overlap
+		// with each other and with the synchronous canvas draws.
+		var loaded = await Promise.all(inputs.map(loadRenderInput));
+		for (var k = 0; k < loaded.length; k++) {
+			var item = loaded[k];
+			if (!item) continue;
+			ctx.drawImage(item.image, item.input.qx * half, item.input.qy * half, half, half);
+			await immediate();
 		}
 		var png = canvas.toBuffer("image/png");
 		await writeAtomic(output, png);
