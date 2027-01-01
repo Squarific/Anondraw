@@ -10,8 +10,10 @@ code and, where added by this audit, by natural primary/unique keys.
 | Source | Used for |
 | --- | --- |
 | `data/start/database.sql` | Main fresh-database initialization (accounts, social, feed, favorites, regions, messages, moderation, contest automation and seeded historical contest winners) |
+| `data/start/schema_migrations.sql` | Creates `schema_migrations` and seeds every current migration filename plus normalized-LF SHA-256 checksum, because fresh databases already have the final schema |
 | `data/start/siteplugins.sql` | Brightfox `plugins`, `versions` and `plugin_upvotes` tables in the same database |
-| `data/migrations/*.sql` | Incremental changes for existing databases; apply in filename order. The current set covers favorite visibility, region creation/modification metadata and history, feed features, contest automation and linked members, schema constraints, friend requests, user roles and premium custom emotes, plugin-store metadata, custom images and upvotes for mods/modpacks, persisted room chat history, Discord activity notifier state and message metadata, Discord account links, server-side `capacityBypass` account flag, privacy-friendly analytics aggregates, public feedback posts, post search/report moderation fields, and removal of the obsolete Brightfox `versions.source` column |
+| `data/migrations/*.sql` | Incremental changes for existing databases, applied in filename order by `src/server/playerServer/scripts/runMigrations.js`. The current set covers favorite visibility, region creation/modification metadata and history, feed features, contest automation and linked members, schema constraints, friend requests, user roles and premium custom emotes, plugin-store metadata, custom images and upvotes for mods/modpacks, persisted room chat history, Discord activity notifier state and message metadata, Discord account links, server-side `capacityBypass` account flag, privacy-friendly analytics aggregates, public feedback posts, post search/report moderation fields, and removal of the obsolete Brightfox `versions.source` column |
+| `schema_migrations` table | Runner tracking table: `filename` PK, SHA-256 `checksum` of the normalized-LF migration SQL, and `applied_at` timestamp |
 
 Docker's MySQL entrypoint runs `data/start/*.sql` only when initializing an
 empty data directory. It does **not** run `data/migrations/`. The Brightfox
@@ -135,7 +137,8 @@ migration is not idempotent, matching the existing migration style.
   orphans, and soft-deleted feed rows/history rows intentionally keep
   references after parent rows disappear. A future migration should audit and
   backfill relationships first.
-- **No automatic migration runner** exists; this remains tracked by #253.
+- **Migration tracking** uses the `schema_migrations` table, the runner described
+  below, and checksums over normalized-LF SQL so Windows/Linux checkouts match.
 - **Legacy tables** (`teams`, `members`, `votes`, `usermods`) are left intact
   for compatibility and historical data.
 - **Message pagination** uses a `(send, id)` tuple cursor so messages with
@@ -146,34 +149,83 @@ migration is not idempotent, matching the existing migration style.
   `users.headerImage`, `clickableareas.url`) have no SQL foreign keys because
   files live on the image/player-server filesystems.
 
-## Applying a migration manually
+## Migration runner and applying migrations
 
-For an existing database, apply files from `data/migrations/` in lexical order
-before deploying services that require the new schema. Example for the local
-Docker database (the Compose service does not publish MySQL on a host port, and
-the container has `MYSQL_ROOT_PASSWORD` from `docker-compose.yml`):
+`src/server/playerServer/scripts/runMigrations.js` applies pending files from
+`data/migrations/` in filename order before server code depending on the schema
+is started. It uses the player-server `mysql` dependency and the normal config
+loader (`src/common/config.js`), takes a MySQL advisory lock
+(`anondraw_schema_migrations`), records successful files in
+`schema_migrations`, and refuses checksum drift for already-applied files.
+
+For an existing database, take a backup first, inspect pending work with a
+dry-run, then apply:
+
+```sh
+cd /var/www/anondraw-next/src/server/playerServer   # production checkout path example
+node -r ./.pnp.cjs ./scripts/runMigrations.js --dry-run
+node -r ./.pnp.cjs ./scripts/runMigrations.js
+```
+
+For the local Compose database (rebuild `playerserver` first if the runner or
+provided migrations changed; the service image copies `data/migrations/`):
+
+```sh
+docker compose run --rm playerserver \
+  node -r ./.pnp.cjs ./scripts/runMigrations.js --dry-run
+docker compose run --rm playerserver \
+  node -r ./.pnp.cjs ./scripts/runMigrations.js
+```
+
+**Legacy untracked databases:** databases created before `schema_migrations`
+existed (including production at the time the runner was introduced) already
+have the historical migrations applied manually. After verifying their schema
+matches the files, run the one-time baseline without executing SQL:
+
+```sh
+node -r ./.pnp.cjs ./scripts/runMigrations.js --baseline --dry-run
+node -r ./.pnp.cjs ./scripts/runMigrations.js --baseline
+```
+
+`--baseline` records all local migration files (or only the prefix through
+`--through <filename>`) and refuses to run if `schema_migrations` already has
+rows. Fresh local databases are already seeded by
+`data/start/schema_migrations.sql`, so they do not need baselining.
+
+Safety properties and limits:
+
+- Filenames are applied in lexical order; a failed file stops the run, is not
+  recorded, and later files are not attempted. The advisory lock is released.
+- MySQL DDL implicitly commits and cannot be rolled back as one transaction.
+  A file that fails partway may have applied earlier statements; inspect the
+  schema or restore the pre-migration backup before retrying rather than
+  blindly rerunning a non-idempotent file.
+- Editing an already-applied migration changes its normalized-LF SHA-256
+  checksum and makes the runner fail before applying anything else. Add a new
+  migration instead (or repair `schema_migrations` manually if an applied file
+  was accidentally changed).
+- Migrations are plain MySQL statement files without `DELIMITER` directives;
+  the runner uses `multipleStatements: true`.
+- Historical migrations are not all idempotent. Do not run them on a fresh
+  database that already has the final schema from `data/start/*.sql`.
+
+For schema changes, add a new dated migration for existing installations, mirror
+the final schema in `data/start/*.sql`, and add the new filename plus
+normalized-LF SHA-256 checksum to `data/start/schema_migrations.sql`;
+`tests/migrations.test.js` verifies the seed matches `data/migrations/`.
+
+If a manual SQL fallback is ever required, use the MySQL client only after a
+backup and record the file in `schema_migrations` yourself, for example for the
+local Docker database:
 
 ```sh
 docker compose exec -T database sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" anondraw' \
   < data/migrations/20261226_schema_constraints.sql
 ```
 
-In production substitute your own database credentials. Use a backup or dump
-first on production, and verify with:
-
-```sql
-SHOW CREATE TABLE friendlist;
-SHOW CREATE TABLE friend_requests;
-SHOW CREATE TABLE permissions;
-SHOW CREATE TABLE regions_permissions;
-SHOW CREATE TABLE favorites;
-SHOW CREATE TABLE messages;
-```
-
-Fresh local databases get the final layout from `data/start/database.sql` and
-`data/start/siteplugins.sql`; do not run the incremental migrations on top of a
-brand-new database that already contains later schema changes unless they are
-idempotent (the historical migrations are not all idempotent).
+Verify migration results with `SHOW CREATE TABLE` for affected tables (for
+example `friendlist`, `friend_requests`, `permissions`,
+`regions_permissions`, `favorites`, `messages`).
 
 ### Protected-region historical dates
 

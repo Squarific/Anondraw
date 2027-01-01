@@ -53,6 +53,10 @@ checks:
   structured error codes/statuses, public rate limiting and `getrooms` caching,
   client `uKey` forwarding, `Retry-After` parsing, room fallback bounds, and
   jittered retry backoff.
+- `migrations.test.js`: migration runner flag parsing, filename ordering,
+  normalized-LF checksums, advisory locking, pending application, checksum-drift
+  refusal, failure stop/release behavior, read-only dry-run, legacy baseline and
+  fresh `data/start/schema_migrations.sql` seed parity.
 - `capacity-entitlements.test.js`: `users.capacityBypass` migration/schema and
   docs wiring, player-server `/getmemberlevel` entitlement lookup, bounded
   short-TTL caching, invalid-session handling, coalesced requests, and

@@ -112,8 +112,11 @@ lessons learned.
 
 ## Schema initialization vs migrations
 
-`data/start/database.sql` and `data/start/siteplugins.sql` are mounted into
-MySQL's `/docker-entrypoint-initdb.d` directory for fresh local databases.
-`data/migrations/*.sql` contains incremental changes for existing databases.
-There is currently no automatic migration runner; see [database.md](database.md)
-for the normal apply process and the related follow-up issue.
+`data/start/database.sql`, `data/start/schema_migrations.sql` and
+`data/start/siteplugins.sql` are mounted into MySQL's
+`/docker-entrypoint-initdb.d` directory for fresh local databases. Existing
+databases use `src/server/playerServer/scripts/runMigrations.js` (`--dry-run`
+first, one-time `--baseline` only for legacy untracked databases) to apply
+`data/migrations/*.sql` in filename order with `schema_migrations` tracking and
+checksum checks. See [database.md](database.md) for the commands, safety notes
+and migration workflow.
