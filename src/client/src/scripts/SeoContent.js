@@ -308,11 +308,11 @@ var SeoContent = {
 
 		"/guides": {
 			path: "/guides",
-			title: "Drawing Guides - Online Drawing, Games and Whiteboards | AnonDraw",
-			description: "Step-by-step AnonDraw guides for drawing with friends online, playing drawing games, using an online whiteboard and drawing on a tablet.",
+			title: "Drawing Guides - Private Rooms, Games & Animation | AnonDraw",
+			description: "Step-by-step AnonDraw guides for private drawing rooms, drawing with friends, drawing games, online whiteboards, tablet drawing and animations.",
 			eyebrow: "AnonDraw guides",
 			heading: "Guides for drawing online with friends",
-			lead: "Practical step-by-step guides for getting the most out of AnonDraw, from setting up a private drawing room to hosting a drawing game night or running a team brainstorm.",
+			lead: "Practical step-by-step guides for getting the most out of AnonDraw, from setting up a private drawing room to hosting a drawing game night, running a team brainstorm or animating your art.",
 			highlights: [
 				"Step-by-step tutorials",
 				"Free browser-based drawing",
@@ -321,23 +321,25 @@ var SeoContent = {
 			sections: [{
 				heading: "Learn how to draw together online",
 				paragraphs: [
-					"AnonDraw is a free multiplayer drawing canvas that runs in your browser. These guides walk through common ways to use it: drawing with friends in a private room, playing the draw-and-guess game, running a whiteboard session with a team and sketching on a tablet or phone.",
+					"AnonDraw is a free multiplayer drawing canvas that runs in your browser. These guides walk through common ways to use it: creating a private drawing room, drawing with friends, playing the draw-and-guess game, running a whiteboard session with a team, sketching on a tablet or phone and making frame-by-frame animations.",
 					"Each guide includes practical steps, tool tips and links to the relevant AnonDraw pages so you can start drawing right away."
 				]
 			}, {
 				heading: "Which guide should I start with?",
 				paragraphs: [
-					"If you want to sketch with people you know, start with the guide to drawing with friends online: it covers opening a private room, sharing the invite link and using layers and chat together. For a quick group activity or icebreaker, the drawing game guide explains the rules of the draw-and-guess game and how to score points.",
-					"If you are planning a meeting or workshop, the online whiteboard and virtual team building guides show how to use the infinite canvas for brainstorms, retrospectives and group games. Tablet and phone users can read the mobile drawing guide for touch and stylus tips before joining a room.",
+					"If you want to sketch with people you know, start with the guide to creating a private drawing room or drawing with friends online: they cover opening a private room, sharing the invite link and using layers and chat together. For a quick group activity or icebreaker, the drawing game guide explains the rules of the draw-and-guess game and how to score points.",
+					"If you are planning a meeting or workshop, the online whiteboard and virtual team building guides show how to use the infinite canvas for brainstorms, retrospectives and group games. Tablet and phone users can read the mobile drawing guide for touch and stylus tips before joining a room, and artists who want to bring drawings to life can follow the animation and export guide.",
 					"All of these activities use the same free browser canvas. There is nothing to install, and guests can start drawing immediately before deciding whether to create an account."
 				]
 			}],
 			related: [
+				{ href: "/guides/how-to-create-a-private-drawing-room", label: "Create a private drawing room", description: "Open an invite-only room and share the link with friends." },
 				{ href: "/guides/how-to-draw-with-friends-online", label: "How to draw with friends online", description: "Create a private room, share the invite link and sketch together." },
 				{ href: "/guides/how-to-play-drawing-game-online", label: "How to play the drawing game", description: "Learn the rules of the draw-and-guess game." },
 				{ href: "/guides/online-whiteboard-for-teams", label: "Online whiteboard for teams", description: "Use AnonDraw for team brainstorms and planning." },
 				{ href: "/guides/drawing-games-for-virtual-team-building", label: "Drawing games for team building", description: "Ideas for remote team games and icebreakers." },
-				{ href: "/guides/how-to-draw-on-a-tablet", label: "Draw on a tablet or phone", description: "Tips for touchscreen and stylus drawing in the browser." }
+				{ href: "/guides/how-to-draw-on-a-tablet", label: "Draw on a tablet or phone", description: "Tips for touchscreen and stylus drawing in the browser." },
+				{ href: "/guides/how-to-animate-and-export-drawings", label: "How to make an animation", description: "Animate frames and export a GIF or WebM video." }
 			]
 		},
 
@@ -379,6 +381,7 @@ var SeoContent = {
 			}],
 			related: [
 				{ href: "/draw-with-friends", label: "Draw with friends online", description: "Open a private drawing room from the canvas." },
+				{ href: "/guides/how-to-create-a-private-drawing-room", label: "Create a private drawing room", description: "Step-by-step instructions for an invite-only room." },
 				{ href: "/guides/how-to-play-drawing-game-online", label: "Play the drawing game", description: "Turn your group session into a draw-and-guess game." },
 				{ href: "/faq", label: "AnonDraw FAQ", description: "Answers about rooms, ink, tools and accounts." }
 			]
@@ -538,7 +541,135 @@ var SeoContent = {
 			related: [
 				{ href: "/draw-online", label: "Draw online free", description: "Open the browser-based online drawing pad." },
 				{ href: "/guides/how-to-draw-with-friends-online", label: "Draw with friends online", description: "Create a private room and share the link." },
+				{ href: "/guides/how-to-create-a-private-drawing-room", label: "Create a private drawing room", description: "Step-by-step instructions for an invite-only room." },
 				{ href: "/faq", label: "AnonDraw FAQ", description: "Answers about ink, tools, accounts and rooms." }
+			]
+		},
+
+		"/guides/how-to-create-a-private-drawing-room": {
+			path: "/guides/how-to-create-a-private-drawing-room",
+			title: "How to Create a Private Drawing Room Online | AnonDraw",
+			description: "Learn how to create a private drawing room in AnonDraw, share the invite link with friends and draw together in real time in your browser.",
+			eyebrow: "AnonDraw guide",
+			heading: "How to create a private drawing room",
+			lead: "Want to sketch with only the people you invite? A private AnonDraw room gives you and your friends a shared canvas without strangers. Here is how to create one and invite your group.",
+			highlights: [
+				"Takes less than a minute",
+				"Invite-only room link",
+				"No downloads or accounts required"
+			],
+			sections: [{
+				heading: "1. Open the collaboration canvas",
+				paragraphs: [
+					"Go to the AnonDraw collaboration canvas and wait for the drawing tools to load. You can start as a guest, choose a display name and begin drawing immediately. If you want to keep your art and return to it later, create a free account and sign in first so your drawings are linked to your profile."
+				]
+			}, {
+				heading: "2. Create a private room",
+				paragraphs: [
+					"There are two easy ways to start a private room. On the mode selector, choose Sketch alone or with friends to open a fresh private room instantly. If you are already in a room, open the Rooms menu in the top bar and click Create private room.",
+					"Private rooms use a random room name that starts with private_. The room is not listed in the public rooms list, so people cannot stumble into it from the public canvas."
+				]
+			}, {
+				heading: "3. Share the invite link",
+				paragraphs: [
+					"Treat the invite link like a password: anyone who has it can join the room and see the canvas and chat. Only share it with people you trust, and create a new room if you need a fresh link."
+				],
+				bullets: [
+					"Open the chat panel on the right and copy the link under Invite people. It looks like https://www.anondraw.com/#private_xxxxx.",
+					"Open the Rooms menu to use the room share controls, including copy link and quick share options for X, Reddit, Discord and WhatsApp.",
+					"Send the link to friends, teammates or classmates. Anyone who opens the link in a modern browser joins the same room, whether they are on a computer, tablet or phone."
+				]
+			}, {
+				heading: "4. Draw together in real time",
+				paragraphs: [
+					"Every brush, shape, text or fill appears live on everyone's screen. Use layers to separate sketches from finished lines, zoom in for detail and chat in the room panel to plan what to draw next. Private rooms are a relaxed place for group illustrations, whiteboard sessions or a quick doodle with friends.",
+					"Guests can draw right away, and a free account gives you a permanent profile, a portfolio and extra tools. When you are finished, select your drawing with the selection tool to share it to your profile or the public feed."
+				]
+			}, {
+				heading: "Private room tips",
+				bullets: [
+					"Private rooms do not use the public-room ink limit, so they are ideal for longer drawing sessions.",
+					"Use the room menu to create another private room when you want to reset the canvas for a new activity.",
+					"Look for the Invite people message in chat again if you lose the link; it is posted whenever you enter a room."
+				]
+			}],
+			related: [
+				{ href: "/draw-with-friends", label: "Draw with friends online", description: "Open the canvas and start a private room." },
+				{ href: "/guides/how-to-draw-with-friends-online", label: "How to draw with friends online", description: "Set up a shared session and collaborate with your group." },
+				{ href: "/guides/online-whiteboard-for-teams", label: "Online whiteboard for teams", description: "Use a private room for brainstorms and planning." },
+				{ href: "/guides/how-to-animate-and-export-drawings", label: "How to make an animation", description: "Animate frames and export a GIF or WebM video." }
+			]
+		},
+
+		"/guides/how-to-animate-and-export-drawings": {
+			path: "/guides/how-to-animate-and-export-drawings",
+			title: "How to Make an Animation & Export GIF or Video | AnonDraw",
+			description: "Learn how to make a frame-by-frame animation in AnonDraw, manage keyframes and export your drawing as an animated GIF or WebM video.",
+			eyebrow: "AnonDraw guide",
+			heading: "How to animate drawings and export a GIF or video",
+			lead: "AnonDraw includes frame-by-frame animation tools built into the drawing canvas. Draw a strip of frames, set the timing and export your animation as a GIF or WebM video.",
+			highlights: [
+				"Free browser-based animation",
+				"Export GIF or WebM video",
+				"Video tutorial included"
+			],
+			video: {
+				youtubeId: "wZ47oOPqNAQ",
+				name: "Anondraw animation tutorial",
+				description: "Watch how to turn a strip of drawings on the AnonDraw canvas into a frame-by-frame animation.",
+				uploadDate: "2016-12-27T06:12:17-08:00",
+				duration: "PT3M59S",
+				thumbnailUrl: "https://i.ytimg.com/vi/wZ47oOPqNAQ/maxresdefault.jpg",
+				heading: "Watch the animation tutorial",
+				caption: "A short walkthrough of the animation workflow on AnonDraw."
+			},
+			sections: [{
+				heading: "What you need",
+				paragraphs: [
+					"You can make animations as a guest in any AnonDraw room. For longer projects, create a private room or sign in with a free account so you have plenty of space and easy access to your work. The animation tools live in the collab canvas alongside the regular brushes, shapes, text and layers."
+				]
+			}, {
+				heading: "1. Lay out your animation frames",
+				paragraphs: [
+					"Switch to the Select tool and drag a rectangle where your animation will live. A horizontal strip works well: leave enough width for each frame and keep a small gutter between them.",
+					"Open the selection Actions menu and choose Create grid. Set Squares to the number of frames you want and adjust Gutter if you want spacing between frames. Click Generate to draw the frame grid on the canvas, then click Save for animation manager so AnonDraw remembers the layout."
+				]
+			}, {
+				heading: "2. Draw each frame",
+				paragraphs: [
+					"Use the grid cells to draw one pose or step per square. Because each square becomes one frame in the animation, keep the subject in a consistent position and build small changes from frame to frame.",
+					"Open the Animation Manager from the toolbar (the frames icon) to see your animation. Click Keyframe Manager to adjust the frames per second, add blank hold frames with the plus button, or turn on onion skin to see the previous and next keyframes while you draw."
+				]
+			}, {
+				heading: "3. Preview and tune timing",
+				paragraphs: [
+					"In the Keyframe Manager you can click any keyframe to jump to it, add or remove blank frames between drawings, and set the frame rate from 1 to 240 fps. A lower frame rate such as 8 to 12 fps gives a hand-drawn flipbook feel, while higher frame rates make motion smoother."
+				],
+				bullets: [
+					"Use onion skin to line up moving parts between neighbouring frames.",
+					"Add blank frames to hold a drawing on screen for longer.",
+					"Keep the animation inside one grid so every frame exports at the same size."
+				]
+			}, {
+				heading: "4. Export as GIF or WebM",
+				paragraphs: [
+					"In the Animation Manager click export next to your animation, or select a region on the canvas and choose Export video/gif from the Actions menu. Give the animation a name and click Render.",
+					"Open General export settings to choose the framerate, format (gif or webm), quality and motion blur frames. WebM downloads directly when rendering finishes; GIF opens in a preview window where you can right-click the image to save it. You can also share a drawing to your profile or the public feed from the selection menu."
+				]
+			}, {
+				heading: "Animation tips",
+				bullets: [
+					"Sketch the key poses first and add in-between frames afterwards.",
+					"Keep the canvas at a readable zoom level so details stay consistent across frames.",
+					"Test a short loop before drawing a long sequence; timing changes are easier before you add detail.",
+					"Use layers to keep a sketch layer separate from final lines and colour."
+				]
+			}],
+			related: [
+				{ href: "/guides/how-to-draw-with-friends-online", label: "Draw with friends online", description: "Collaborate on frames or backgrounds in a private room." },
+				{ href: "/guides/how-to-create-a-private-drawing-room", label: "Create a private drawing room", description: "Set up an invite-only canvas for longer animation projects." },
+				{ href: "/guides/how-to-draw-on-a-tablet", label: "Draw on a tablet or phone", description: "Use touch or a stylus for frame-by-frame sketching." },
+				{ href: "/faq", label: "AnonDraw FAQ", description: "Answers about tools, rooms, ink and accounts." }
 			]
 		},
 
@@ -962,7 +1093,7 @@ var SeoContent = {
 	}, {
 		question: "Can I make animations?",
 		category: "Drawing & tools",
-		answer: 'Yes you can, for more info on how making these animations work, you can watch <a href="https://www.youtube.com/watch?v=wZ47oOPqNAQ" target="_blank" rel="noopener noreferrer">this video</a>'
+		answer: 'Yes. You can draw frames in a grid on the canvas and export them as an animated GIF or WebM video. Read the <a href="/guides/how-to-animate-and-export-drawings" rel="noopener">animation guide</a> or watch <a href="https://www.youtube.com/watch?v=wZ47oOPqNAQ" target="_blank" rel="noopener noreferrer">this video</a>.'
 	}, {
 		question: "How big is the canvas?",
 		category: "Drawing & tools",

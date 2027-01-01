@@ -232,20 +232,65 @@ var Seo = {
 			});
 		}
 		if (path === "/faq" || contentPage) {
-			data.push({
-				"@context": "https://schema.org",
-				"@type": "BreadcrumbList",
-				"itemListElement": [{
+			var breadcrumbItems = [{
+				"@type": "ListItem",
+				"position": 1,
+				"name": "Home",
+				"item": this.SITE_URL + "/"
+			}];
+			if (path === "/guides") {
+				breadcrumbItems.push({
 					"@type": "ListItem",
-					"position": 1,
-					"name": "Home",
-					"item": this.SITE_URL + "/"
-				}, {
+					"position": 2,
+					"name": "Guides",
+					"item": this.SITE_URL + "/guides"
+				});
+			} else if (path.indexOf("/guides/") === 0 && contentPage) {
+				breadcrumbItems.push({
+					"@type": "ListItem",
+					"position": 2,
+					"name": "Guides",
+					"item": this.SITE_URL + "/guides"
+				});
+				breadcrumbItems.push({
+					"@type": "ListItem",
+					"position": 3,
+					"name": contentPage.heading,
+					"item": this.absoluteUrl(path)
+				});
+			} else {
+				breadcrumbItems.push({
 					"@type": "ListItem",
 					"position": 2,
 					"name": contentPage ? contentPage.heading : "FAQ",
 					"item": this.absoluteUrl(path)
-				}]
+				});
+			}
+			data.push({
+				"@context": "https://schema.org",
+				"@type": "BreadcrumbList",
+				"itemListElement": breadcrumbItems
+			});
+		}
+		if (contentPage && contentPage.video) {
+			var video = contentPage.video;
+			var embedBase = video.embedBase || "https://www.youtube.com/embed/";
+			var watchBase = video.watchBase || "https://www.youtube.com/watch?v=";
+			data.push({
+				"@context": "https://schema.org",
+				"@type": "VideoObject",
+				"name": video.name,
+				"description": video.description,
+				"thumbnailUrl": video.thumbnailUrl,
+				"uploadDate": video.uploadDate,
+				"duration": video.duration,
+				"embedUrl": embedBase + video.youtubeId,
+				"contentUrl": watchBase + video.youtubeId,
+				"publisher": {
+					"@type": "Organization",
+					"name": this.SITE_NAME,
+					"url": this.SITE_URL
+				}
 			});
 		}
 		return data;

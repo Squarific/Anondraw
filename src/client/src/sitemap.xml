@@ -61,6 +61,14 @@
 		<lastmod>{{ buildInfo.builtAt }}</lastmod>
 	</url>
 	<url>
+		<loc>https://www.anondraw.com/guides/how-to-create-a-private-drawing-room</loc>
+		<lastmod>{{ buildInfo.builtAt }}</lastmod>
+	</url>
+	<url>
+		<loc>https://www.anondraw.com/guides/how-to-animate-and-export-drawings</loc>
+		<lastmod>{{ buildInfo.builtAt }}</lastmod>
+	</url>
+	<url>
 		<loc>https://www.anondraw.com/about</loc>
 		<lastmod>{{ buildInfo.builtAt }}</lastmod>
 	</url>

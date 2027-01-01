@@ -29,7 +29,9 @@ const guideRoutes = [
 	"/guides/how-to-play-drawing-game-online",
 	"/guides/online-whiteboard-for-teams",
 	"/guides/drawing-games-for-virtual-team-building",
-	"/guides/how-to-draw-on-a-tablet"
+	"/guides/how-to-draw-on-a-tablet",
+	"/guides/how-to-create-a-private-drawing-room",
+	"/guides/how-to-animate-and-export-drawings"
 ];
 
 test("guide and about pages have unique SEO metadata and useful copy", function () {
@@ -103,4 +105,62 @@ test("guide routes, prerender outputs and sitemap entries are wired up", functio
 	}
 	const homeSource = fs.readFileSync(path.join(scriptsRoot, "Views", "home.js"), "utf8");
 	assert.match(homeSource, /href: "\/guides"/);
+});
+
+test("guide breadcrumbs are consistent and animation guide includes VideoObject schema", function () {
+	const { SeoContent, Seo, SeoMarkup } = loadClient();
+	const animationRoute = "/guides/how-to-animate-and-export-drawings";
+	const animationPage = SeoContent.getPage(animationRoute);
+	assert.ok(animationPage);
+	assert.ok(animationPage.video);
+	assert.equal(animationPage.video.youtubeId, "wZ47oOPqNAQ");
+
+	const animationSchema = Seo.getStructuredDataForPath(animationRoute);
+	const breadcrumbs = animationSchema.find(function (item) { return item["@type"] === "BreadcrumbList"; });
+	assert.ok(breadcrumbs);
+	assert.deepEqual(Array.from(breadcrumbs.itemListElement, function (item) { return item.name; }), [
+		"Home",
+		"Guides",
+		animationPage.heading
+	]);
+	assert.equal(breadcrumbs.itemListElement[1].item, "https://www.anondraw.com/guides");
+	assert.equal(breadcrumbs.itemListElement[2].item, "https://www.anondraw.com" + animationRoute);
+
+	const video = animationSchema.find(function (item) { return item["@type"] === "VideoObject"; });
+	assert.ok(video, "missing VideoObject structured data");
+	assert.equal(video.name, "Anondraw animation tutorial");
+	assert.equal(video.embedUrl, "https://www.youtube.com/embed/wZ47oOPqNAQ");
+	assert.equal(video.contentUrl, "https://www.youtube.com/watch?v=wZ47oOPqNAQ");
+	assert.equal(video.uploadDate, "2016-12-27T06:12:17-08:00");
+	assert.equal(video.duration, "PT3M59S");
+	assert.match(video.thumbnailUrl, /wZ47oOPqNAQ/);
+	assert.equal(video.publisher.name, "AnonDraw");
+
+	const animationHtml = SeoMarkup.renderRoute(animationRoute);
+	assert.match(animationHtml, /<iframe[^>]+https:\/\/www\.youtube\.com\/embed\/wZ47oOPqNAQ/);
+	assert.match(animationHtml, /class="seo-video-section"/);
+	assert.match(animationHtml, /Watch on YouTube/);
+	assert.match(animationHtml, /class="seo-breadcrumbs" aria-label="Breadcrumb"/);
+	assert.match(animationHtml, /href="\/guides" data-navigo>Guides<\/a>/);
+
+	const privateRoomRoute = "/guides/how-to-create-a-private-drawing-room";
+	const privateSchema = Seo.getStructuredDataForPath(privateRoomRoute);
+	const privateCrumbs = privateSchema.find(function (item) { return item["@type"] === "BreadcrumbList"; });
+	assert.ok(privateCrumbs);
+	assert.deepEqual(Array.from(privateCrumbs.itemListElement, function (item) { return item.name; }), [
+		"Home",
+		"Guides",
+		SeoContent.getPage(privateRoomRoute).heading
+	]);
+	assert.equal(privateSchema.find(function (item) { return item["@type"] === "VideoObject"; }), undefined);
+	const privateHtml = SeoMarkup.renderRoute(privateRoomRoute);
+	assert.match(privateHtml, /class="seo-breadcrumbs"/);
+	assert.match(privateHtml, /href="\/guides" data-navigo>Guides<\/a>/);
+
+	const guidesSchema = Seo.getStructuredDataForPath("/guides");
+	const guidesCrumbs = guidesSchema.find(function (item) { return item["@type"] === "BreadcrumbList"; });
+	assert.deepEqual(Array.from(guidesCrumbs.itemListElement, function (item) { return item.name; }), ["Home", "Guides"]);
+	const faqHtml = SeoMarkup.renderRoute("/faq");
+	assert.match(faqHtml, /href="\/guides\/how-to-animate-and-export-drawings"/);
+	assert.match(faqHtml, /class="seo-breadcrumbs"/);
 });

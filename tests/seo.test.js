@@ -250,6 +250,8 @@ test("robots.txt and sitemap.xml expose public pages and keep private routes out
 		"https://www.anondraw.com/guides/online-whiteboard-for-teams",
 		"https://www.anondraw.com/guides/drawing-games-for-virtual-team-building",
 		"https://www.anondraw.com/guides/how-to-draw-on-a-tablet",
+		"https://www.anondraw.com/guides/how-to-create-a-private-drawing-room",
+		"https://www.anondraw.com/guides/how-to-animate-and-export-drawings",
 		"https://www.anondraw.com/about",
 		"https://www.anondraw.com/feedback",
 		"https://www.anondraw.com/privacy",

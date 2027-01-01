@@ -33,6 +33,8 @@ var STATIC_PATHS = {
 	"/guides/online-whiteboard-for-teams": true,
 	"/guides/drawing-games-for-virtual-team-building": true,
 	"/guides/how-to-draw-on-a-tablet": true,
+	"/guides/how-to-create-a-private-drawing-room": true,
+	"/guides/how-to-animate-and-export-drawings": true,
 	"/about": true,
 	"/privacy": true,
 	"/terms": true,

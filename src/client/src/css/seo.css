@@ -1477,6 +1477,88 @@
 	background: #a43b3b;
 }
 
+.seo-breadcrumbs {
+	margin: 0.25rem 0 1rem;
+	color: #526475;
+	font-size: 0.9rem;
+}
+
+.seo-breadcrumbs ol {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.35rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.seo-breadcrumbs li {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+}
+
+.seo-breadcrumbs li + li::before {
+	content: "/";
+	color: #9aa9b8;
+}
+
+.seo-breadcrumbs a {
+	color: #2f4e6b;
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.seo-breadcrumbs a:hover {
+	text-decoration: underline;
+}
+
+.seo-video-section {
+	max-width: 54rem;
+	margin-top: 2rem;
+	padding: 1.4rem 1.5rem;
+	border: 1px solid #dce4eb;
+	border-radius: 1rem;
+	background: #ffffff;
+	box-shadow: 0 0.5rem 1.4rem rgba(31, 42, 53, 0.06);
+}
+
+.seo-video-section h2 {
+	margin: 0 0 0.7rem;
+	color: #1f2a35;
+	font-size: clamp(1.25rem, 2.2vw, 1.65rem);
+	letter-spacing: -0.015em;
+}
+
+.seo-video-frame {
+	position: relative;
+	overflow: hidden;
+	aspect-ratio: 16 / 9;
+	border-radius: 0.85rem;
+	background: #0f172a;
+}
+
+.seo-video-frame iframe {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	border: 0;
+}
+
+.seo-video-caption {
+	margin: 0.8rem 0 0;
+	color: #526475;
+	font-size: 0.92rem;
+	line-height: 1.5;
+}
+
+.seo-video-caption a {
+	color: #2f4e6b;
+	font-weight: 600;
+}
+
 @media (max-width: 640px) {
 	.seo-main,
 	.seo-page-topbar,
@@ -1488,6 +1570,7 @@
 	}
 
 	.seo-content-section,
+	.seo-video-section,
 	.seo-cta {
 		padding: 1.1rem;
 	}

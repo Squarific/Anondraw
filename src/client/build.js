@@ -115,6 +115,8 @@ var prerenderRoutes = [
 	{ route: "/guides/online-whiteboard-for-teams", output: "guides/online-whiteboard-for-teams.html" },
 	{ route: "/guides/drawing-games-for-virtual-team-building", output: "guides/drawing-games-for-virtual-team-building.html" },
 	{ route: "/guides/how-to-draw-on-a-tablet", output: "guides/how-to-draw-on-a-tablet.html" },
+	{ route: "/guides/how-to-create-a-private-drawing-room", output: "guides/how-to-create-a-private-drawing-room.html" },
+	{ route: "/guides/how-to-animate-and-export-drawings", output: "guides/how-to-animate-and-export-drawings.html" },
 	{ route: "/about", output: "about.html" },
 	{ route: "/feedback", output: "feedback.html" },
 	{ route: "/privacy", output: "privacy.html" },

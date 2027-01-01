@@ -88,6 +88,55 @@ var SeoMarkup = {
 		].join("");
 	},
 
+	renderBreadcrumbs: function (path) {
+		if (typeof SeoContent === "undefined") return "";
+		var normalized = SeoContent.normalizePath(path);
+		var crumbs = [{ href: "/", label: "Home" }];
+		var page = SeoContent.getPage(normalized);
+		if (normalized === "/guides") {
+			crumbs.push({ label: "Guides" });
+		} else if (normalized.indexOf("/guides/") === 0) {
+			crumbs.push({ href: "/guides", label: "Guides" });
+			crumbs.push({ label: page ? page.heading : "Guide" });
+		} else if (normalized === "/faq") {
+			crumbs.push({ label: "FAQ" });
+		} else {
+			crumbs.push({ label: page ? page.heading : normalized });
+		}
+		var html = ['<nav class="seo-breadcrumbs" aria-label="Breadcrumb"><ol>'];
+		for (var k = 0; k < crumbs.length; k++) {
+			var crumb = crumbs[k];
+			var last = k === crumbs.length - 1;
+			html.push("<li>");
+			if (last) {
+				html.push('<span aria-current="page">' + this.escapeHtml(crumb.label) + "</span>");
+			} else {
+				html.push('<a href="' + this.escapeHtml(crumb.href) + '" data-navigo>' + this.escapeHtml(crumb.label) + "</a>");
+			}
+			html.push("</li>");
+		}
+		html.push("</ol></nav>");
+		return html.join("");
+	},
+
+	renderVideoSection: function (video) {
+		if (!video || !video.youtubeId) return "";
+		var embedUrl = "https://www.youtube.com/embed/" + encodeURIComponent(video.youtubeId);
+		var watchUrl = "https://www.youtube.com/watch?v=" + encodeURIComponent(video.youtubeId);
+		var html = ['<section class="seo-video-section">'];
+		html.push("<h2>" + this.escapeHtml(video.heading || "Watch the video tutorial") + "</h2>");
+		html.push('<div class="seo-video-frame">');
+		html.push('<iframe src="' + this.escapeHtml(embedUrl) + '" title="' + this.escapeHtml(video.name || "Video tutorial") +
+			'" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>');
+		html.push("</div>");
+		if (video.caption) {
+			html.push('<p class="seo-video-caption">' + this.escapeHtml(video.caption) +
+				' <a href="' + this.escapeHtml(watchUrl) + '" target="_blank" rel="noopener noreferrer">Watch on YouTube</a>.</p>');
+		}
+		html.push("</section>");
+		return html.join("");
+	},
+
 	renderSections: function (sections) {
 		var html = [];
 		sections = sections || [];
@@ -150,6 +199,7 @@ var SeoMarkup = {
 		var html = ['<div class="seo-page">'];
 		html.push(this.renderTopbar());
 		html.push('<main class="seo-main">');
+		html.push(this.renderBreadcrumbs(page.path));
 		html.push('<section class="seo-hero">');
 		html.push('<span class="seo-eyebrow">' + this.escapeHtml(page.eyebrow) + "</span>");
 		html.push("<h1>" + this.escapeHtml(page.heading) + "</h1>");
@@ -166,6 +216,7 @@ var SeoMarkup = {
 			html.push("</ul>");
 		}
 		html.push("</section>");
+		if (page.video) html.push(this.renderVideoSection(page.video));
 		html.push(this.renderSections(page.sections));
 		html.push(this.renderRelated(page.related, "Explore more drawing tools"));
 		html.push(this.renderCta());
@@ -185,6 +236,7 @@ var SeoMarkup = {
 		var html = ['<div class="seo-page faq-page">'];
 		html.push(this.renderTopbar());
 		html.push('<main class="seo-main faq-main">');
+		html.push(this.renderBreadcrumbs("/faq"));
 		html.push('<section class="faq-hero">');
 		html.push('<span class="seo-eyebrow">Help center</span>');
 		html.push("<h1>AnonDraw FAQ</h1>");

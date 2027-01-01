@@ -28,6 +28,8 @@ var STATIC_PAGES = [
 	"/guides/online-whiteboard-for-teams",
 	"/guides/drawing-games-for-virtual-team-building",
 	"/guides/how-to-draw-on-a-tablet",
+	"/guides/how-to-create-a-private-drawing-room",
+	"/guides/how-to-animate-and-export-drawings",
 	"/about",
 	"/feedback",
 	"/privacy",
