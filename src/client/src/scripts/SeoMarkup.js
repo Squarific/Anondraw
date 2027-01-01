@@ -179,27 +179,70 @@ var SeoMarkup = {
 	renderFaqContent: function () {
 		if (typeof SeoContent === "undefined") return "";
 		var questions = SeoContent.getFaqQuestions();
+		var categories = (typeof SeoContent.getFaqCategories === "function")
+			? SeoContent.getFaqCategories()
+			: [];
 		var html = ['<div class="seo-page faq-page">'];
 		html.push(this.renderTopbar());
-		html.push('<main class="seo-main">');
-		html.push('<section class="seo-hero seo-hero-compact">');
+		html.push('<main class="seo-main faq-main">');
+		html.push('<section class="faq-hero">');
 		html.push('<span class="seo-eyebrow">Help center</span>');
 		html.push("<h1>AnonDraw FAQ</h1>");
 		html.push('<p class="seo-lead">Answers about drawing online, multiplayer rooms, the drawing game, ink, reputation and accounts.</p>');
-		html.push("</section>");
-		html.push('<div class="card faqcard">');
+		html.push('<label class="faq-search">');
+		html.push('<span class="faq-search-icon" aria-hidden="true"></span>');
+		html.push('<input type="search" class="faq-search-input" placeholder="Search the FAQ..." aria-label="Search frequently asked questions" autocomplete="off">');
+		html.push('</label>');
+		html.push('<ul class="faq-hero-meta">');
+		html.push('<li><strong>' + questions.length + '</strong> answers</li>');
+		html.push('<li><strong>' + categories.length + '</strong> topics</li>');
+		html.push('<li>Free to use, no account needed</li>');
+		html.push('</ul>');
+		html.push('</section>');
+		html.push('<div class="faq-toolbar">');
+		html.push('<div class="faq-filter-row" role="group" aria-label="Filter questions by topic">');
+		html.push('<button type="button" class="faq-chip is-active" data-category="" aria-pressed="true">All <span class="faq-chip-count">' + questions.length + '</span></button>');
+		for (var c = 0; c < categories.length; c++) {
+			html.push('<button type="button" class="faq-chip" data-category="' + this.escapeHtml(categories[c].name) + '" aria-pressed="false">' +
+				this.escapeHtml(categories[c].name) + ' <span class="faq-chip-count">' + categories[c].count + '</span></button>');
+		}
+		html.push('</div>');
+		html.push('<div class="faq-list-controls">');
+		html.push('<span class="faq-results" role="status" aria-live="polite">' + questions.length + (questions.length === 1 ? ' answer' : ' answers') + '</span>');
+		html.push('<button type="button" class="faq-toggle-all" data-action="expand">Expand all</button>');
+		html.push('<button type="button" class="faq-toggle-all" data-action="collapse">Collapse all</button>');
+		html.push('</div></div>');
+		html.push('<div class="faq-empty" hidden>No answers match your search. Try a different keyword or browse another topic.</div>');
+		html.push('<div class="faqcard faq-list">');
 		for (var qKey = 0; qKey < questions.length; qKey++) {
 			var item = questions[qKey];
-			html.push('<div class="question-container">');
-			html.push('<h2 class="question">' + this.escapeHtml(item.question) + "</h2>");
+			var category = item.category || "General";
+			html.push('<details class="question-container" data-category="' + this.escapeHtml(category) + '"' + (qKey === 0 ? ' open' : '') + '>');
+			html.push('<summary class="faq-question">');
+			html.push('<span class="faq-question-main">');
+			html.push('<span class="faq-question-category">' + this.escapeHtml(category) + '</span>');
+			html.push('<h2 class="question">' + this.escapeHtml(item.question) + '</h2>');
+			html.push('</span>');
+			html.push('<span class="faq-toggle-icon" aria-hidden="true"></span>');
+			html.push('</summary>');
 			html.push('<div class="answer">');
 			var answerLines = String(item.answer || "").split("\n");
 			for (var k = 0; k < answerLines.length; k++) {
 				html.push("<div>" + answerLines[k] + "</div>");
 			}
-			html.push("</div></div>");
+			html.push('</div></details>');
 		}
-		html.push("</div>");
+		html.push('</div>');
+		html.push('<section class="faq-help">');
+		html.push('<div class="faq-help-copy">');
+		html.push('<h2>Still need a hand?</h2>');
+		html.push('<p>Jump into the canvas to ask the community, browse step-by-step guides, or tell us what is missing from the FAQ.</p>');
+		html.push('</div>');
+		html.push('<div class="faq-help-actions">');
+		html.push('<a class="faq-button faq-button-primary" href="/collab" data-navigo>Open the canvas</a>');
+		html.push('<a class="faq-button faq-button-secondary" href="/guides" data-navigo>Browse guides</a>');
+		html.push('<a class="faq-button faq-button-secondary" href="/feedback" data-navigo>Send feedback</a>');
+		html.push('</div></section>');
 		html.push(this.renderRelated([
 			{ href: "/draw-online", label: "Draw online free", description: "Open the browser-based multiplayer paint pad." },
 			{ href: "/draw-with-friends", label: "Draw with friends", description: "Create a private drawing room and invite friends." },

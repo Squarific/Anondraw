@@ -931,80 +931,113 @@ var SeoContent = {
 		]
 	}],
 
+	FAQ_CATEGORIES: [
+		"Getting started",
+		"Rooms & sharing",
+		"Drawing & tools",
+		"Game & reputation",
+		"Rules & account"
+	],
+
 	FAQ_QUESTIONS: [{
 		question: "What is anondraw?",
+		category: "Getting started",
 		answer: "It's a website where you can draw or doodle in group with friends or strangers. Join one of the rooms and start drawing and collaborating with the group. The interactive drawing works on the iPad and other android tablets. You can also doodle on phones."
 	}, {
 		question: "Do I need an account to draw online?",
+		category: "Getting started",
 		answer: "No. You can open the collaboration canvas and start drawing as a guest. Creating a free account lets you choose a permanent username, build a profile, collect reputation, add friends and keep a portfolio of your drawings."
 	}, {
 		question: "Can I draw on a tablet or phone?",
+		category: "Getting started",
 		answer: "Yes. AnonDraw runs in modern desktop and mobile browsers. The canvas works with touchscreens, styluses and mice, so you can doodle on a phone, draw on an iPad or Android tablet, or use a drawing tablet on a computer."
 	}, {
 		question: "What are the rules, content warning and license?",
+		category: "Rules & account",
 		answer: "Public rooms are shared with everyone and may contain NSFW (18+) content. If you do not feel comfortable with that, avoid public rooms.\nLicense: You give us the non-exclusive, transferable right to display and modify all content you create using this website. You also give everyone the Creative Commons share alike license for non commercial use.\nWe like to create, not destroy. Griefing will result in a ban of up to 10 years."
 	}, {
 		question: "How do I chat?",
+		category: "Rooms & sharing",
 		answer: "There is a chat to the right or if you are on mobile you can click on the chat button."
 	}, {
 		question: "Can I make animations?",
+		category: "Drawing & tools",
 		answer: 'Yes you can, for more info on how making these animations work, you can watch <a href="https://www.youtube.com/watch?v=wZ47oOPqNAQ" target="_blank" rel="noopener noreferrer">this video</a>'
 	}, {
 		question: "How big is the canvas?",
+		category: "Drawing & tools",
 		answer: "The interactive canvas has an infinite size. You could move as far away from the center as you'd like."
 	}, {
 		question: "How do I create a private drawing room?",
+		category: "Rooms & sharing",
 		answer: "Open the collaboration canvas, click the room button and choose create private room after giving it a name. Share the invite URL from chat with the people you want to join. You can also start from the home page's draw with friends option and share the invite link printed in chat."
 	}, {
 		question: "I want to draw privately with some people, is that possible?",
+		category: "Rooms & sharing",
 		answer: "Yes, in the home screen click on draw with friends and then share the invite url printed in the chat. If you are already in a room, simply click on the room button and then click create private room after giving it a name."
 	}, {
 		question: "How do you play the game?",
+		category: "Game & reputation",
 		answer: "It's a drawsomething pictionairy like game. You play the game by drawing the word you get. Then other people have to guess what you draw. The person that guessed the drawing and the drawer get a point."
 	}, {
 		question: "Why can't I draw? How do I regain Ink?",
+		category: "Drawing & tools",
 		answer: "You probably don't have any ink left. You can get more ink by waiting 30 seconds. If you still don't get enough ink try making an account, the more reputation you have the more ink you get."
 	}, {
 		question: "What is that number with an R behind peoples names?",
+		category: "Game & reputation",
 		answer: "That is the amount of reputation someone has. The more they have the more benefits they get."
 	}, {
 		question: "What are those points behind some peoples names?",
+		category: "Game & reputation",
 		answer: "If you play the gamemode you can earn points by guessing what other people are drawing."
 	}, {
 		question: "Are 3d party programs allowed?",
+		category: "Rules & account",
 		answer: 'They are as long as they are reasonable. So be cool about it. An example of drawing bots: <a href="http://anonbots.bitballoon.com/" target="_blank" rel="noopener noreferrer">http://anonbots.bitballoon.com</a>'
 	}, {
 		question: "What benefits does reputation give you?",
+		category: "Game & reputation",
 		answer: "__REPUTATION_BENEFITS__"
 	}, {
 		question: "How do I get reputation?",
+		category: "Game & reputation",
 		answer: "Other people have to give you an upvote. Every upvote is worth one reputation, or up to 5 from a Premium member."
 	}, {
 		question: "Am I allowed to destroy doodles or drawings?",
+		category: "Rules & account",
 		answer: "The goal is to let people draw together. You should never be afraid to help or change a drawing. However griefing on purpose is not allowed."
 	}, {
 		question: "I want to draw in group but I don't want people to destroy my drawing/doodle.",
+		category: "Rooms & sharing",
 		answer: "Move away from the center where there are less people then get some reputation from your drawings and use the member rooms."
 	}, {
 		question: "So this is basicly a ms paint multiplayer app?",
+		category: "Getting started",
 		answer: "You could call it that yea, it's a draw pad where you can draw something online."
 	}, {
 		question: "How long will my sketches be saved?",
+		category: "Drawing & tools",
 		answer: "Your sketches should remain forever. All drawings are saved on the pads every 6 hours, after this period they should be permanent."
 	}, {
 		question: "Can I play this like draw something but online?",
+		category: "Game & reputation",
 		answer: "Yes, there is a gamemode where you get words and other people have to guess what you just drew."
 	}, {
 		question: "How do I share a drawing with friends?",
+		category: "Rooms & sharing",
 		answer: "To share a live drawing together, open or create a room and send the invite link from chat. To share finished artwork, post it to your profile or the public feed and link people to your profile page."
 	}, {
 		question: "Is AnonDraw free to use?",
+		category: "Getting started",
 		answer: "Yes. Drawing online, chatting and joining public or private rooms are free. An optional Premium membership adds extra perks, but you can draw and collaborate without paying."
 	}, {
 		question: "What can I draw with the online paint pad?",
+		category: "Drawing & tools",
 		answer: "AnonDraw includes brushes, lines, shapes, text, fills, gradients, color pickers and layers. You can create quick doodles, detailed illustrations, animations and collaborative group artwork on an infinite canvas."
 	}, {
 		question: "I'd like to donate, is that possible?",
+		category: "Rules & account",
 		answer: "Yea it is, the best way would be to buy premium, that way you get something in return. If you feel like just throwing money in but don't want premium for some reaosn, you can also always use <a href=\"http://www.paypal.me/anondraw\" target=\"_blank\" rel=\"noopener noreferrer\">http://www.paypal.me/anondraw</a>"
 	}],
 
@@ -1038,8 +1071,31 @@ var SeoContent = {
 					answer = "Higher reputation unlocks zoomed-out drawing, larger brushes and grids, member rooms, protected regions, the ability to upvote other players and additional moderation tools.";
 				}
 			}
-			questions.push({ question: item.question, answer: answer });
+			questions.push({ question: item.question, category: item.category || "Getting started", answer: answer });
 		}
 		return questions;
+	},
+
+	getFaqCategories: function () {
+		var questions = this.getFaqQuestions();
+		var counts = {};
+		for (var k = 0; k < questions.length; k++) {
+			var category = questions[k].category || "Getting started";
+			counts[category] = (counts[category] || 0) + 1;
+		}
+		var categories = [];
+		var order = this.FAQ_CATEGORIES || [];
+		for (var c = 0; c < order.length; c++) {
+			if (counts[order[c]]) {
+				categories.push({ name: order[c], count: counts[order[c]] });
+				delete counts[order[c]];
+			}
+		}
+		for (var name in counts) {
+			if (Object.prototype.hasOwnProperty.call(counts, name)) {
+				categories.push({ name: name, count: counts[name] });
+			}
+		}
+		return categories;
 	}
 };
