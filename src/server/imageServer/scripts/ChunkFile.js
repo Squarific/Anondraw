@@ -1,12 +1,27 @@
-// Stream a stored chunk file instead of buffering the whole PNG per request.
-// A single open + fstat gives the ETag and body length from the same file
-// descriptor, then the read stream streams from that descriptor.
+// Serve stored room chunks with a small bounded in-memory LRU cache.
+// The image server is the only writer of chunk files and invalidates cache
+// entries before rewriting them, so hot chunks avoid repeated disk reads while
+// memory stays capped.
+
+var path = require("path");
 
 var EMPTY_CHUNK_BYTES = Buffer.from(
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAALSURBVBhXY2AAAgAABQABqtXIUQAAAABJRU5ErkJggg==",
 	"base64"
 );
 var EMPTY_CHUNK_ETAG = '"empty-chunk"';
+
+var DEFAULT_MAX_CACHE_BYTES = 16 * 1024 * 1024;
+var DEFAULT_MAX_ENTRY_BYTES = 2 * 1024 * 1024;
+var maxCacheBytes = DEFAULT_MAX_CACHE_BYTES;
+var maxEntryBytes = DEFAULT_MAX_ENTRY_BYTES;
+var cache = new Map();
+var cacheKeys = [];
+var cacheBytes = 0;
+
+function cacheKey(file) {
+	return path.resolve(file);
+}
 
 function sendEmptyChunk (req, res) {
 	var headers = {
@@ -29,73 +44,180 @@ function sendEmptyChunk (req, res) {
 	res.end(EMPTY_CHUNK_BYTES);
 }
 
+function removeCachedKey (key) {
+	var entry = cache.get(key);
+	if (!entry) return false;
+	cache.delete(key);
+	var index = entry.index;
+	var lastKey = cacheKeys.pop();
+	if (index < cacheKeys.length) {
+		cacheKeys[index] = lastKey;
+		cache.get(lastKey).index = index;
+	}
+	cacheBytes -= entry.buffer.length;
+	if (cacheBytes < 0) cacheBytes = 0;
+	return true;
+}
+
+function invalidateChunk (file) {
+	if (!file) return;
+	removeCachedKey(cacheKey(file));
+}
+
+function clearChunkCache () {
+	cache.clear();
+	cacheKeys = [];
+	cacheBytes = 0;
+}
+
+function pickEvictionKey () {
+	var length = cacheKeys.length;
+	if (length === 0) return null;
+	if (length <= 4) return cacheKeys[Math.floor(Math.random() * length)];
+	// Sample a few entries and evict the coldest so a cyclic scan cannot
+	// evict every hot chunk while keeping eviction O(1).
+	var bestIndex = Math.floor(Math.random() * length);
+	var bestHits = cache.get(cacheKeys[bestIndex]).hits;
+	for (var k = 1; k < 4; k++) {
+		var index = Math.floor(Math.random() * length);
+		var hits = cache.get(cacheKeys[index]).hits;
+		if (hits < bestHits) {
+			bestHits = hits;
+			bestIndex = index;
+		}
+	}
+	return cacheKeys[bestIndex];
+}
+
+function configureChunkCache (maxBytes, maxEntrySize) {
+	maxCacheBytes = (typeof maxBytes === "number" && maxBytes >= 0) ? maxBytes : DEFAULT_MAX_CACHE_BYTES;
+	maxEntryBytes = (typeof maxEntrySize === "number" && maxEntrySize >= 0) ? maxEntrySize : DEFAULT_MAX_ENTRY_BYTES;
+	while (cacheBytes > maxCacheBytes && cacheKeys.length > 0) {
+		var victimKey = pickEvictionKey();
+		if (victimKey === null) break;
+		removeCachedKey(victimKey);
+	}
+}
+
+function getChunkCacheStats () {
+	return {
+		bytes: cacheBytes,
+		entries: cacheKeys.length,
+		maxBytes: maxCacheBytes,
+		maxEntryBytes: maxEntryBytes
+	};
+}
+
+function getCachedChunk (key) {
+	var entry = cache.get(key);
+	if (!entry) return null;
+	if (entry.hits < 65535) entry.hits++;
+	return entry;
+}
+
+function cacheChunk (key, buffer, etag) {
+	if (!buffer || buffer.length === 0) return;
+	if (buffer.length > maxEntryBytes || maxCacheBytes <= 0) return;
+	removeCachedKey(key);
+	while (cacheKeys.length > 0 && cacheBytes + buffer.length > maxCacheBytes) {
+		var victimKey = pickEvictionKey();
+		if (victimKey === null) break;
+		removeCachedKey(victimKey);
+	}
+	if (cacheBytes + buffer.length > maxCacheBytes) return;
+	cache.set(key, {
+		buffer: buffer,
+		etag: etag,
+		hits: 0,
+		index: cacheKeys.length
+	});
+	cacheKeys.push(key);
+	cacheBytes += buffer.length;
+}
+
+function sendCachedChunk (req, res, entry) {
+	var headers = {
+		"Access-Control-Allow-Origin": "*",
+		"Content-Type": "image/png",
+		"Cache-Control": "no-cache",
+		"ETag": entry.etag
+	};
+	if (req && req.headers && req.headers["if-none-match"] === entry.etag) {
+		res.writeHead(304, headers);
+		res.end();
+		return;
+	}
+	headers["Content-Length"] = entry.buffer.length;
+	res.writeHead(200, headers);
+	if (req && req.method === "HEAD") {
+		res.end();
+		return;
+	}
+	res.end(entry.buffer, "binary");
+}
+
 function serveChunkFile (fs, req, res, chunkFile, sendEmptyChunkFn) {
 	var emptyResponder = sendEmptyChunkFn || sendEmptyChunk;
+	var key = cacheKey(chunkFile);
+	var cached = getCachedChunk(key);
+	if (cached) {
+		sendCachedChunk(req, res, cached);
+		return;
+	}
 
-	fs.open(chunkFile, "r", function (openErr, fd) {
-		if (openErr) {
-			if (openErr.code === "ENOENT") {
+	fs.stat(chunkFile, function (statErr, stat) {
+		if (statErr) {
+			if (statErr.code === "ENOENT") {
 				emptyResponder(req, res);
 				return;
 			}
-			console.log("Chunk open error:", openErr, chunkFile);
+			console.log("Chunk stat error:", statErr, chunkFile);
 			res.writeHead(502);
 			res.end();
 			return;
 		}
+		if (!stat.size) {
+			emptyResponder(req, res);
+			return;
+		}
 
-		fs.fstat(fd, function (statErr, stat) {
-			if (statErr) {
-				fs.close(fd, function () {});
-				console.log("Chunk stat error:", statErr, chunkFile);
+		var etag = '"' + stat.size.toString(16) + "-" + stat.mtime.getTime().toString(16) + '"';
+		var headers = {
+			"Access-Control-Allow-Origin": "*",
+			"Content-Type": "image/png",
+			"Cache-Control": "no-cache",
+			"ETag": etag
+		};
+		if (req && req.headers && req.headers["if-none-match"] === etag) {
+			res.writeHead(304, headers);
+			res.end();
+			return;
+		}
+
+		fs.readFile(chunkFile, function (err, data) {
+			if (err) {
+				if (err.code === "ENOENT") {
+					emptyResponder(req, res);
+					return;
+				}
+				console.log("Chunk read error:", err, chunkFile);
 				res.writeHead(502);
 				res.end();
 				return;
 			}
-
-			if (!stat.size) {
-				fs.close(fd, function () {});
+			if (!data || data.length === 0) {
 				emptyResponder(req, res);
 				return;
 			}
 
-			var etag = '"' + stat.size.toString(16) + "-" + stat.mtime.getTime().toString(16) + '"';
-			var headers = {
-				"Access-Control-Allow-Origin": "*",
-				"Content-Type": "image/png",
-				"Cache-Control": "no-cache",
-				"ETag": etag
-			};
-
-			if (req && req.headers && req.headers["if-none-match"] === etag) {
-				fs.close(fd, function () {});
-				res.writeHead(304, headers);
-				res.end();
-				return;
-			}
-
-			headers["Content-Length"] = stat.size;
+			cacheChunk(key, data, etag);
+			headers["Content-Length"] = data.length;
 			res.writeHead(200, headers);
 			if (req && req.method === "HEAD") {
-				fs.close(fd, function () {});
 				res.end();
 				return;
 			}
-
-			var stream = fs.createReadStream(chunkFile, { fd: fd, autoClose: true });
-			stream.on("error", function (err) {
-				console.log("Chunk stream error:", err, chunkFile);
-				if (!res.headersSent) {
-					res.writeHead(502);
-					res.end();
-				} else if (!res.writableEnded) {
-					res.destroy(err);
-				}
-			});
-			res.on("close", function () {
-				if (!stream.destroyed) stream.destroy();
-			});
-			stream.pipe(res);
+			res.end(data, "binary");
 		});
 	});
 }
@@ -104,5 +226,9 @@ module.exports = {
 	EMPTY_CHUNK_BYTES: EMPTY_CHUNK_BYTES,
 	EMPTY_CHUNK_ETAG: EMPTY_CHUNK_ETAG,
 	sendEmptyChunk: sendEmptyChunk,
-	serveChunkFile: serveChunkFile
+	serveChunkFile: serveChunkFile,
+	invalidateChunk: invalidateChunk,
+	clearChunkCache: clearChunkCache,
+	configureChunkCache: configureChunkCache,
+	getChunkCacheStats: getChunkCacheStats
 };

@@ -176,11 +176,12 @@ before joining a room so persisted layer metadata is available to clients.
 Chunk URLs are stable (clients no longer append a timestamp) so browser HTTP
 caches can revalidate them with `ETag`/`304`. Clients detect the 1×1
 transparent placeholder and record the chunk as empty instead of allocating a
-full tile canvas. Existing chunk files are served with an `ETag` and
-`Content-Length` from the same file descriptor used to stream the response, so
-concurrent chunk downloads do not buffer whole PNGs per request. Deploy the
-image server before a client build that relies on the placeholder/ETag
-contract.
+full tile canvas. The image server keeps a bounded in-memory cache of hot
+chunk responses (16 MB total / 2 MB per chunk by default, sampling cold
+entries for eviction) and invalidates an entry before and after rewriting that
+chunk, so repeated requests and ETag revalidation avoid disk reads without
+unbounded RAM growth. Deploy the image server before a
+client build that relies on the placeholder/ETag contract.
 
 ## 5. Browser -> real-time server (Socket.IO)
 

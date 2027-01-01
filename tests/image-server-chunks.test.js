@@ -36,27 +36,33 @@ function request(port, requestPath, options) {
 	});
 }
 
-function withChunkServer(files, run) {
+function withChunkServer(files, run, fsImpl) {
+	ChunkFile.clearChunkCache();
 	const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "anondraw-chunks-"));
 	for (const name of Object.keys(files)) {
 		fs.writeFileSync(path.join(tempDir, name), files[name]);
 	}
+	const activeFs = fsImpl || fs;
 	const server = http.createServer(function (req, res) {
 		const requestPath = decodeURIComponent(req.url.split("?")[0]);
 		const fileName = requestPath.replace(/^\/chunk\//, "");
-		ChunkFile.serveChunkFile(fs, req, res, path.join(tempDir, fileName), ChunkFile.sendEmptyChunk);
+		ChunkFile.serveChunkFile(activeFs, req, res, path.join(tempDir, fileName), ChunkFile.sendEmptyChunk);
 	});
+	function cleanup() {
+		ChunkFile.clearChunkCache();
+		fs.rmSync(tempDir, { recursive: true, force: true });
+	}
 	return new Promise(function (resolve, reject) {
 		server.listen(0, "127.0.0.1", function () {
 			const port = server.address().port;
-			Promise.resolve(run(port)).then(function (value) {
+			Promise.resolve(run(port, tempDir)).then(function (value) {
 				server.close(function () {
-					fs.rmSync(tempDir, { recursive: true, force: true });
+					cleanup();
 					resolve(value);
 				});
 			}, function (err) {
 				server.close(function () {
-					fs.rmSync(tempDir, { recursive: true, force: true });
+					cleanup();
 					reject(err);
 				});
 			});
@@ -64,7 +70,7 @@ function withChunkServer(files, run) {
 	});
 }
 
-test("chunk responses stream existing files with ETag revalidation", async function () {
+test("chunk responses serve existing files with ETag revalidation", async function () {
 	const contents = Buffer.from("existing chunk bytes");
 	await withChunkServer({ "0_0.png": contents }, async function (port) {
 		const response = await request(port, "/chunk/0_0.png");
@@ -109,4 +115,87 @@ test("missing and empty chunks return the cacheable 1x1 placeholder", async func
 			assert.equal(conditional.body.length, 0);
 		}
 	});
+});
+
+test("hot chunks are served from cache until invalidated", async function () {
+	let statCalls = 0;
+	let readCalls = 0;
+	const proxyFs = {
+		stat: function () {
+			statCalls++;
+			return fs.stat.apply(fs, arguments);
+		},
+		readFile: function () {
+			readCalls++;
+			return fs.readFile.apply(fs, arguments);
+		}
+	};
+	await withChunkServer({ "0_0.png": Buffer.from("version-1") }, async function (port, tempDir) {
+		const first = await request(port, "/chunk/0_0.png");
+		assert.equal(first.status, 200);
+		assert.deepEqual(first.body, Buffer.from("version-1"));
+		assert.equal(statCalls, 1);
+		assert.equal(readCalls, 1);
+
+		const second = await request(port, "/chunk/0_0.png");
+		assert.equal(second.status, 200);
+		assert.deepEqual(second.body, Buffer.from("version-1"));
+		assert.equal(statCalls, 1, "cached chunk should not stat disk again");
+		assert.equal(readCalls, 1, "cached chunk should not read disk again");
+
+		const conditional = await request(port, "/chunk/0_0.png", {
+			headers: { "If-None-Match": first.headers.etag }
+		});
+		assert.equal(conditional.status, 304);
+		assert.equal(statCalls, 1);
+		assert.equal(readCalls, 1);
+
+		const filePath = path.join(tempDir, "0_0.png");
+		fs.writeFileSync(filePath, Buffer.from("version-2"));
+		ChunkFile.invalidateChunk(filePath);
+		const updated = await request(port, "/chunk/0_0.png");
+		assert.equal(updated.status, 200);
+		assert.deepEqual(updated.body, Buffer.from("version-2"));
+		assert.equal(statCalls, 2);
+		assert.equal(readCalls, 2);
+
+		const stats = ChunkFile.getChunkCacheStats();
+		assert.equal(stats.entries, 1);
+		assert.equal(stats.bytes, Buffer.byteLength("version-2"));
+	}, proxyFs);
+});
+
+test("chunk cache evicts entries to stay within its byte cap", async function () {
+	let readCalls = 0;
+	const proxyFs = {
+		stat: function () { return fs.stat.apply(fs, arguments); },
+		readFile: function () {
+			readCalls++;
+			return fs.readFile.apply(fs, arguments);
+		}
+	};
+	await withChunkServer({
+		"a.png": Buffer.from("aaaaaa"),
+		"b.png": Buffer.from("bbbbbb")
+	}, async function (port) {
+		ChunkFile.configureChunkCache(10, 10);
+		await request(port, "/chunk/a.png");
+		await request(port, "/chunk/b.png");
+		assert.equal(ChunkFile.getChunkCacheStats().entries, 1);
+		assert.equal(ChunkFile.getChunkCacheStats().bytes, 6);
+
+		await request(port, "/chunk/a.png");
+		assert.equal(readCalls, 3, "evicted entry should be read from disk again");
+		assert.equal(ChunkFile.getChunkCacheStats().entries, 1);
+
+		// Oversized entries are not cached.
+		ChunkFile.configureChunkCache(100, 4);
+		ChunkFile.clearChunkCache();
+		const before = readCalls;
+		await request(port, "/chunk/a.png");
+		await request(port, "/chunk/a.png");
+		assert.equal(readCalls, before + 2);
+		assert.equal(ChunkFile.getChunkCacheStats().entries, 0);
+		ChunkFile.configureChunkCache(undefined, undefined);
+	}, proxyFs);
 });

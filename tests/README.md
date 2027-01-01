@@ -47,8 +47,8 @@ checks:
 - `background.test.js`: chunked/backpressured streaming JSON serialization.
 - `real-time-draw-together.test.js`: forced room flushes, in-flight save
   waiting and failed-save retry state.
-- `image-server-chunks.test.js`: streamed chunk responses, ETag/304 handling
-  and empty/missing chunk placeholders.
+- `image-server-chunks.test.js`: cached chunk responses, ETag/304 handling,
+  cache invalidation/bounds and empty/missing chunk placeholders.
 - `image-server-save.test.js`: bounded concurrent chunk encoding/writes during
   server-side room saves.
 - `discord-activity.test.js`: Discord activity announcement filtering (two

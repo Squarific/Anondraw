@@ -564,7 +564,10 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 													return;
 												}
 
-												fs.writeFile(folder + "/" + x + "_" + y + ".png", bytes, function (err) {
+												var chunkPath = folder + "/" + x + "_" + y + ".png";
+												ChunkFile.invalidateChunk(chunkPath);
+												fs.writeFile(chunkPath, bytes, function (err) {
+													ChunkFile.invalidateChunk(chunkPath);
 													if (err) {
 														console.log("[DRAW][ERROR] Save image error", err);
 														callback();
