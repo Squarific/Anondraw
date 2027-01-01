@@ -119,8 +119,9 @@ test("announces a confirmed dead to active transition once and stays quiet while
 
 	await pollMany(env, { main: 2 }, 1, 2000);
 	assert.equal(env.sent.length, 1);
-	assert.match(env.sent[0], /People are drawing on AnonDraw right now/);
-	assert.match(env.sent[0], /https:\/\/www\.anondraw\.com\//);
+	assert.match(env.sent[0], /Drawing is happening on the shared AnonDraw canvas right now/);
+	assert.match(env.sent[0], /open it, pick a brush and add a stroke/);
+	assert.match(env.sent[0], /https:\/\/www\.anondraw\.com\/collab$/);
 	assert.deepEqual(env.store.state, { active: true, pending: false, lastAnnouncedAt: 2000 });
 
 	await pollMany(env, { main: 12 }, 5, 10000);
@@ -289,6 +290,17 @@ test("tick catches fetch errors without leaving the notifier stuck", async funct
 	await activity.tick();
 	await activity.tick();
 	assert.equal(sent.length, 1);
+});
+
+test("buildMessage points the CTA at the shared collaboration canvas", function () {
+	const message = DiscordActivity.buildMessage("https://example.com/");
+	assert.match(message, /shared AnonDraw canvas/);
+	assert.match(message, /pick a brush and add a stroke/);
+	assert.match(message, /https:\/\/example\.com\/collab$/);
+	assert.match(
+		DiscordActivity.buildMessage("https://example.com/collab"),
+		/https:\/\/example\.com\/collab$/
+	);
 });
 
 test("default webhook posts mention-safe JSON", async function () {

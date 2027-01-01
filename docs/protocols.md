@@ -712,7 +712,9 @@ player server sends one Discord webhook message after `minCooldownMs` (default
 ends before the cooldown expires, the pending announcement is dropped. If a new
 wave is still active when cooldown expires, the pending message is sent then.
 There are no repeat announcements while activity stays continuously active.
-The message links to `siteUrl`, and the webhook payload sets
+The message tells people that drawing is happening on the shared canvas, asks
+them to open it, pick a brush and add a stroke, and links to the collaboration
+canvas (`/collab`, resolved relative to `siteUrl`). The webhook payload sets
 `allowed_mentions: { parse: [] }` so user config cannot trigger mentions.
 
 On first start, before a state row exists, the current activity level is stored

@@ -106,8 +106,21 @@ function hasQualifyingActivity(status, options) {
 	return hasSustainedDrawing(rooms, activity, now, options);
 }
 
+function buildCanvasUrl(siteUrl) {
+	var base = (typeof siteUrl === "string" && siteUrl) ? siteUrl : DEFAULTS.siteUrl;
+	try {
+		var url = new URL(base);
+		if (!/\/collab\/?$/.test(url.pathname)) {
+			url.pathname = url.pathname.replace(/\/?$/, "/") + "collab";
+		}
+		return url.toString();
+	} catch (e) {
+		return base.replace(/\/?$/, "/") + (/\/collab\/?$/.test(base) ? "" : "collab");
+	}
+}
+
 function buildMessage(siteUrl) {
-	return "People are drawing on AnonDraw right now - jump in: " + siteUrl;
+	return "Drawing is happening on the shared AnonDraw canvas right now - open it, pick a brush and add a stroke (no account needed): " + buildCanvasUrl(siteUrl);
 }
 
 function readResponse(res, options) {
