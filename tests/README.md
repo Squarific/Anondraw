@@ -74,6 +74,9 @@ checks:
 - `discord-integration.test.js`: Discord artwork announcement embeds, bot
   interaction signature verification and status/latest/invite commands, OAuth
   authorize/state/callback exchange, and player-server route wiring.
+- `discord-admin.test.js`: Discord admin alert DM payloads, recipient
+  validation, bot REST DM channel caching/retries, dedupe/rate limits, safe
+  failure logging, configuration example and player-server event wiring.
 - `social-card.test.js`: dynamic social-card query normalization, truncation,
   caching and rendering with a mocked canvas, plus profile card URL wiring.
 - `seo-guides.test.js`: guide and About page metadata/copy, internal/external

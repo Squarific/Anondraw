@@ -890,10 +890,10 @@ Authentication uses a JWT issued by the player server:
 
 ## 8. Discord integration
 
-The player server supports optional Discord webhooks, bot slash commands and
-OAuth account linking. All Discord features are disabled by default in the
-tracked example config. Webhook URLs and OAuth secrets must never be committed
-or logged.
+The player server supports optional Discord webhooks, bot slash commands,
+OAuth account linking and admin DM alerts. All Discord features are disabled by
+default in the tracked example config. Webhook URLs, bot tokens and OAuth
+secrets must never be committed or logged.
 
 ### 8.1 Discord activity webhook
 
@@ -1011,6 +1011,42 @@ player server exposes optional OAuth2 `identify` linking:
 
 The account window shows a "Connect Discord" link when linking is enabled and
 displays the linked username with a "Disconnect Discord" button once linked.
+
+### 8.5 Discord admin DM alerts
+
+When `discord.admin.enabled` is true, `discord.admin.botToken` is set (or
+`ANONDRAW_DISCORD_ADMIN_BOT_TOKEN` is provided) and `discord.admin.userIds`
+contains at least one numeric Discord user id (or
+`ANONDRAW_DISCORD_ADMIN_USER_IDS` is a comma-separated list), the player server
+sends best-effort admin alert DMs through the Discord bot REST API. It does not
+open a gateway connection. The bot token is a secret credential and is never
+logged or committed; admin user ids are not secret.
+
+Alerts are sent for:
+
+- successful `GET /reportpost` reports, with the post link, report reason and
+  reporter profile link;
+- new feedback created by `POST /createfeedback`, with the feedback title,
+  category, body preview, author and public feedback link;
+- custom emote saves through `/saveemote` that return to `pending` review, with
+  the owner profile link, emote name and dimensions.
+
+The notifier creates a DM channel with
+`POST /users/@me/channels` (`{"recipient_id":"<userId>"}`) using the bot token,
+caches the resulting channel id in memory, and sends an embed with
+`POST /channels/<channelId>/messages`. If a cached channel returns `404`, it is
+cleared and recreated once. The bot must share a server with the recipient and
+the recipient must accept DMs from server members.
+
+Notification delivery is serialized across events, delayed by at least
+`discord.admin.minIntervalMs` (default `1500` ms) between sends, and
+de-duplicated by event key for `discord.admin.duplicateWindowMs` (default
+`60000` ms). Individual event categories can be disabled with
+`discord.admin.events.reports`, `.feedback` and `.emotes` booleans (all default
+`true`). Payloads set `allowed_mentions: { parse: [] }` and truncate embed
+title/description/field values to Discord limits. Failures are logged without the
+token and never fail or delay the underlying report, feedback or emote request;
+failed sends are not retried automatically.
 
 ## 9. Protocol audit notes and follow-ups
 

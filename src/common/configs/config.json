@@ -76,6 +76,19 @@
             "clientSecret": "",
             "redirectUri": "https://direct.anondraw.com:4552/discord/oauth/callback",
             "siteUrl": "https://www.anondraw.com/"
+        },
+        "admin": {
+            "enabled": false,
+            "botToken": "",
+            "userIds": [],
+            "siteUrl": "https://www.anondraw.com/",
+            "events": {
+                "reports": true,
+                "feedback": true,
+                "emotes": true
+            },
+            "minIntervalMs": 1500,
+            "duplicateWindowMs": 60000
         }
     },
     "feedback": {
