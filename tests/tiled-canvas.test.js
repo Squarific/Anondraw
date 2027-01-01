@@ -113,3 +113,72 @@ test("TiledCanvas treats a missing image as an empty chunk without allocating a 
 	assert.equal(allocated, 0);
 	assert.equal(tc.requestChunkCallbackList[0][0], undefined);
 });
+
+test("TiledCanvas draws loaded chunks without replaying the loading placeholder or scheduling redraw loops", function () {
+	const TiledCanvas = loadTiledCanvas();
+	const tc = makeTiledCanvas(TiledCanvas, 10);
+	const chunkCanvas = { id: "loaded-chunk" };
+	const loadingImage = { id: "loading-placeholder" };
+	const calls = [];
+	let redraws = 0;
+	tc.ctx = {
+		drawImage: function () { calls.push(Array.prototype.slice.call(arguments)); },
+		fillRect: function () { calls.push(["fillRect"]); }
+	};
+	tc.loadingImage = loadingImage;
+	tc.redrawOnce = function () { redraws++; };
+	tc.chunks = { 0: { 0: { canvas: chunkCanvas, lastDrawn: 0 } } };
+
+	tc.drawChunk(0, 0);
+
+	assert.equal(calls.length, 1);
+	assert.equal(calls[0][0], chunkCanvas);
+	assert.equal(redraws, 0);
+	assert.equal(typeof tc.drawFade, "undefined");
+});
+
+test("TiledCanvas draws a static loading placeholder for missing chunks in all modes", function () {
+	const TiledCanvas = loadTiledCanvas();
+	const tc = makeTiledCanvas(TiledCanvas, 10);
+	const loadingImage = { id: "loading-placeholder" };
+	const calls = [];
+	tc.ctx = {
+		drawImage: function () { calls.push(Array.prototype.slice.call(arguments)); },
+		fillRect: function () { calls.push(["fillRect"]); }
+	};
+	tc.requestUserChunk = function () {};
+	tc.redrawOnce = function () {};
+	tc.loadingImage = loadingImage;
+	tc.chunks = {};
+
+	tc.breakDrawing = false;
+	tc.drawChunk(1, 1);
+	assert.equal(calls.length, 1);
+	assert.equal(calls[0][0], loadingImage);
+
+	calls.length = 0;
+	tc.breakDrawing = true;
+	tc.drawChunk(2, 1);
+	assert.equal(calls.length, 1);
+	assert.equal(calls[0][0], loadingImage);
+
+	calls.length = 0;
+	tc.breakDrawing = false;
+	tc.loadingImage = null;
+	tc.drawChunk(3, 1);
+	assert.equal(calls.length, 1);
+	assert.equal(calls[0][0], "fillRect");
+	assert.equal(tc.ctx.fillStyle, "#456789");
+});
+
+test("TiledCanvas does not tag loaded chunks with animation timestamps", function () {
+	const TiledCanvas = loadTiledCanvas();
+	const tc = makeTiledCanvas(TiledCanvas, 10);
+	tc.newCtx = function () { return { drawImage: function () {} }; };
+	tc.redrawOnce = function () {};
+	tc.requestChunkCallbackList = { 0: { 0: [] } };
+
+	tc.setUserChunk(0, 0, { id: "chunk-image" });
+
+	assert.equal(tc.chunks[0][0].addedTime, undefined);
+});
