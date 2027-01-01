@@ -174,6 +174,8 @@ CREATE TABLE IF NOT EXISTS imageposts (
     created DATETIME,
     edited_at DATETIME NULL DEFAULT NULL,
     deleted_at DATETIME NULL DEFAULT NULL,
+    nsfw TINYINT(1) NOT NULL DEFAULT 0,
+    search_indexable TINYINT(1) NOT NULL DEFAULT 1,
     PRIMARY KEY (id),
     INDEX (image),
     INDEX (userid, created),

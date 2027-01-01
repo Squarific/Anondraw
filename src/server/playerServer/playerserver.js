@@ -314,13 +314,36 @@ function handleSeoRequest(parsedUrl, res) {
 		return;
 	}
 
+	var postMatch = pathname.match(/^\/seo\/post\/(\d+)$/);
+	if (postMatch) {
+		var postId = parsePositiveInt(postMatch[1]);
+		if (!postId) {
+			sendSeoResponse(res, 404, "text/html; charset=utf-8", SeoPages.renderPostNotFound(0, loadClientIndexTemplate()), "public, max-age=60");
+			return;
+		}
+		playerDatabase.getImagePost(postId, function (err, post) {
+			if (err || !post) {
+				sendSeoResponse(res, 404, "text/html; charset=utf-8", SeoPages.renderPostNotFound(postId, loadClientIndexTemplate()), "public, max-age=60");
+				return;
+			}
+			sendSeoResponse(res, 200, "text/html; charset=utf-8", SeoPages.renderPostPage(postId, post, loadClientIndexTemplate()), "public, max-age=300");
+		});
+		return;
+	}
+
 	if (pathname === "/seo/sitemap.xml") {
 		playerDatabase.countPublicProfiles(function (err, count) {
 			if (err) {
 				sendSeoResponse(res, 500, "text/plain; charset=utf-8", "Could not generate sitemap.", "no-store");
 				return;
 			}
-			sendSeoResponse(res, 200, "application/xml; charset=utf-8", SeoPages.renderSitemapIndex(count, SeoPages.PROFILE_CHUNK_SIZE, getClientBuildTime()), "public, max-age=3600");
+			playerDatabase.countPublicPosts(function (postErr, postCount) {
+				if (postErr) {
+					sendSeoResponse(res, 500, "text/plain; charset=utf-8", "Could not generate sitemap.", "no-store");
+					return;
+				}
+				sendSeoResponse(res, 200, "application/xml; charset=utf-8", SeoPages.renderSitemapIndex(count, SeoPages.PROFILE_CHUNK_SIZE, getClientBuildTime(), postCount, SeoPages.POST_CHUNK_SIZE), "public, max-age=3600");
+			});
 		});
 		return;
 	}
@@ -344,6 +367,24 @@ function handleSeoRequest(parsedUrl, res) {
 				return;
 			}
 			sendSeoResponse(res, 200, "application/xml; charset=utf-8", SeoPages.renderProfilesSitemap(rows), "public, max-age=3600");
+		});
+		return;
+	}
+
+	var sitemapPostsMatch = pathname.match(/^\/seo\/sitemap-posts-(\d+)\.xml$/);
+	if (sitemapPostsMatch) {
+		var postChunk = parseInt(sitemapPostsMatch[1], 10);
+		if (!isFinite(postChunk) || postChunk < 1) {
+			sendSeoResponse(res, 404, "text/plain; charset=utf-8", "Not found", "public, max-age=60");
+			return;
+		}
+		var postOffset = (postChunk - 1) * SeoPages.POST_CHUNK_SIZE;
+		playerDatabase.getPublicPostsForSitemap(SeoPages.POST_CHUNK_SIZE, postOffset, function (err, rows) {
+			if (err) {
+				sendSeoResponse(res, 500, "text/plain; charset=utf-8", "Could not generate sitemap.", "no-store");
+				return;
+			}
+			sendSeoResponse(res, 200, "application/xml; charset=utf-8", SeoPages.renderPostsSitemap(rows), "public, max-age=3600");
 		});
 		return;
 	}
@@ -615,6 +656,39 @@ var server = https.createServer(options, function (req, res) {
 				error: err,
 				profile: data
 			}));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/getpost") {
+		var postLookupId = parsePositiveInt(parsedUrl.query.id);
+		if (!postLookupId) {
+			res.end(JSON.stringify({ error: "Post not found." }));
+			return;
+		}
+		playerDatabase.getImagePost(postLookupId, function (err, post) {
+			res.end(JSON.stringify({
+				error: err,
+				post: post
+			}));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/setpostvisibility") {
+		requireAdminUser(parsedUrl.query.uKey, res, function () {
+			var visibilityPostId = parsePositiveInt(parsedUrl.query.postid);
+			if (!visibilityPostId) {
+				res.end(JSON.stringify({ error: "Post not found." }));
+				return;
+			}
+			var nsfwParam = String(parsedUrl.query.nsfw || "0");
+			var indexParam = String(parsedUrl.query.search_indexable || "1");
+			var visibilityNsfw = nsfwParam === "1" || nsfwParam === "true";
+			var visibilityIndexable = !(indexParam === "0" || indexParam === "false");
+			playerDatabase.setPostVisibility(visibilityPostId, visibilityNsfw, visibilityIndexable, function (err) {
+				res.end(JSON.stringify({ error: err }));
+			});
 		});
 		return;
 	}

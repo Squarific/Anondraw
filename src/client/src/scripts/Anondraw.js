@@ -270,6 +270,11 @@ Anondraw.prototype.createRouter = function createRouter () {
 		ga('set', 'page', '/about');
 		ga('send', 'pageview');
 	}.bind(this))
+	.on('/post/:id', function (params) {
+		this.setContent(this.createPostPage(params.id));
+		ga('set', 'page', '/post/' + params.id);
+		ga('send', 'pageview');
+	}.bind(this))
 	.on('/gallery*', function () {
 		this.setContent(this.createPublicFeed());
 		ga('set', 'page', '/gallery');

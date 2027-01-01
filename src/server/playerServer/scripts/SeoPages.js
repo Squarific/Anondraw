@@ -7,6 +7,7 @@ var DEFAULT_IMAGE_WIDTH = 1200;
 var DEFAULT_IMAGE_HEIGHT = 630;
 var MAX_DESCRIPTION_LENGTH = 160;
 var PROFILE_CHUNK_SIZE = 5000;
+var POST_CHUNK_SIZE = 5000;
 var STATIC_PAGES = [
 	"/",
 	"/collab",
@@ -126,6 +127,12 @@ function replaceMeta(html, attribute, key, content) {
 		});
 	}
 	return html.replace("</head>", tag + "\n</head>");
+}
+
+function removeMeta(html, attribute, key) {
+	var escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	var pattern = new RegExp('<meta\\s+' + attribute + '="' + escapedKey + '"[^>]*>\\s*', "i");
+	return html.replace(pattern, "");
 }
 
 function replaceCanonical(html, canonical) {
@@ -294,8 +301,13 @@ function applyCommonMeta(html, options) {
 	html = replaceMeta(html, "name", "twitter:image:alt", options.imageAlt || SITE_NAME + " - free multiplayer drawing canvas");
 	html = replaceMeta(html, "name", "twitter:card", options.twitterCard || "summary_large_image");
 	html = replaceCanonical(html, options.canonical);
-	if (options.imageWidth) html = replaceMeta(html, "property", "og:image:width", String(options.imageWidth));
-	if (options.imageHeight) html = replaceMeta(html, "property", "og:image:height", String(options.imageHeight));
+	if (options.removeImageDimensions) {
+		html = removeMeta(html, "property", "og:image:width");
+		html = removeMeta(html, "property", "og:image:height");
+	} else {
+		if (options.imageWidth) html = replaceMeta(html, "property", "og:image:width", String(options.imageWidth));
+		if (options.imageHeight) html = replaceMeta(html, "property", "og:image:height", String(options.imageHeight));
+	}
 	if (options.extraHead) {
 		html = html.replace("</head>", options.extraHead + "\n</head>");
 	}
@@ -369,6 +381,267 @@ function renderProfileNotFound(id, template) {
 	});
 }
 
+function getPostName(post) {
+	var name = post && post.last_username ? String(post.last_username).trim() : "";
+	return name || ("User " + (post && post.userid ? post.userid : ""));
+}
+
+function getPostCaption(post) {
+	if (!post || !post.story) return "";
+	return String(post.story).replace(/\r\n/g, "\n").trim();
+}
+
+function getPostImageUrl(post) {
+	if (post && typeof post.image === "string" && /^[a-z0-9]{48}$/.test(post.image)) {
+		return SITE_URL + "/userimages/" + post.image + ".png";
+	}
+	return "";
+}
+
+function truncateText(text, maxLength) {
+	text = String(text || "").replace(/\s+/g, " ").trim();
+	if (text.length <= maxLength) return text;
+	text = text.slice(0, maxLength - 3).replace(/\s+\S*$/, "");
+	return text.replace(/[,.;:!?-]+$/, "") + "...";
+}
+
+function isPostIndexable(post) {
+	return !!(post && post.search_indexable !== false && !post.nsfw);
+}
+
+function buildPostMetadata(post) {
+	var name = getPostName(post);
+	var caption = getPostCaption(post).replace(/\s+/g, " ");
+	var prefix = post && post.image ? "Drawing by " : "Post by ";
+	var baseTitle = caption
+		? prefix + name + ": " + caption
+		: prefix + name;
+	var title = truncateText(baseTitle, 58) + " | " + SITE_NAME;
+	var description;
+	if (caption) {
+		description = "View " + (post && post.image ? "this drawing" : "this post") + " by " + name + " on AnonDraw: " + caption;
+	} else {
+		description = "View " + (post && post.image ? "artwork" : "posts") + " shared by " + name + " on AnonDraw, the free multiplayer drawing canvas.";
+	}
+	return {
+		name: name,
+		title: title,
+		description: normalizeDescription(description),
+		canonical: SITE_URL + "/post/" + post.id
+	};
+}
+
+function renderPostFallback(id, post) {
+	var meta = buildPostMetadata(post);
+	var caption = getPostCaption(post);
+	var imageUrl = getPostImageUrl(post);
+	var imageHtml = "";
+	var imageAlt = caption ? caption.replace(/\s+/g, " ").slice(0, 160) : "Drawing by " + meta.name;
+	if (imageUrl) {
+		imageHtml = '<figure class="seo-post-image"><img src="' + escapeHtml(imageUrl) + '" alt="' + escapeHtml(imageAlt) + '"></figure>';
+	}
+	var captionHtml = "";
+	if (caption) {
+		captionHtml = '<div class="seo-post-caption">';
+		var lines = caption.split("\n");
+		for (var k = 0; k < lines.length; k++) {
+			if (!lines[k].trim()) continue;
+			captionHtml += "<p>" + escapeHtml(lines[k]) + "</p>";
+		}
+		captionHtml += "</div>";
+	}
+	var created = parseDate(post.created);
+	var dateHtml = created ? ' on <time datetime="' + escapeHtml(created.toISOString()) + '">' + escapeHtml(created.toISOString().slice(0, 10)) + "</time>" : "";
+	var counts = [];
+	if (typeof post.likeCount !== "undefined") counts.push(Number(post.likeCount) + " likes");
+	if (typeof post.commentCount !== "undefined") counts.push(Number(post.commentCount) + " comments");
+	var countsHtml = counts.length ? '<p class="seo-post-counts">' + escapeHtml(counts.join(" · ")) + "</p>" : "";
+	var heading = (imageUrl ? "Drawing by " : "Post by ") + meta.name;
+	var actions = [
+		'<div class="seo-actions">',
+		'<a class="button trybutton home-button" href="/collab" data-navigo>Draw on the canvas</a>',
+		'<a class="button home-button home-button-secondary" href="/gallery" data-navigo>Browse gallery</a>',
+		"</div>",
+		renderShareRow(meta.canonical, caption ? truncateText(caption, 120) : "Artwork by " + meta.name + " on AnonDraw")
+	].join("");
+	var content = [
+		'<div class="seo-page post-seo-page">',
+		'<header class="seo-page-topbar">',
+		'<a class="logo" href="/" data-navigo>Anondraw</a>',
+		'<nav class="seo-page-nav" aria-label="Site links">',
+		'<a href="/collab" data-navigo>Draw now</a>',
+		'<a href="/draw-online" data-navigo>Draw online</a>',
+		'<a href="/gallery" data-navigo>Gallery</a>',
+		'<a href="/guides" data-navigo>Guides</a>',
+		'<a href="/faq" data-navigo>FAQ</a>',
+		'<a class="button signup" href="/register" data-navigo>Sign up</a>',
+		"</nav>",
+		"</header>",
+		'<main class="seo-main">',
+		'<article class="seo-post-article">',
+		'<header class="seo-post-header">',
+		'<span class="seo-eyebrow">AnonDraw artwork</span>',
+		"<h1>" + escapeHtml(heading) + "</h1>",
+		'<p class="seo-post-meta">Shared by <a href="/profile/' + encodeURIComponent(String(post.userid)) + '" data-navigo>' + escapeHtml(meta.name) + "</a>" + dateHtml + "</p>",
+		'<p class="seo-lead seo-post-description">' + escapeHtml(meta.description) + "</p>",
+		countsHtml,
+		"</header>",
+		imageHtml,
+		captionHtml,
+		actions,
+		"</article>",
+		'<section class="seo-content-section">',
+		"<h2>More from AnonDraw</h2>",
+		"<p>Discover more drawings shared by the AnonDraw community or open the free multiplayer canvas to create your own artwork.</p>",
+		'<ul>',
+		'<li><a href="/gallery" data-navigo>Browse the public drawing gallery</a></li>',
+		'<li><a href="/profile/' + encodeURIComponent(String(post.userid)) + '" data-navigo>Visit ' + escapeHtml(meta.name) + "'s profile</a></li>",
+		'<li><a href="/draw-online" data-navigo>Draw online free in your browser</a></li>',
+		'<li><a href="/draw-with-friends" data-navigo>Draw with friends in a private room</a></li>',
+		"</ul>",
+		"</section>",
+		"</main>",
+		"</div>"
+	].join("");
+	return {
+		html: content,
+		title: meta.title,
+		description: meta.description,
+		canonical: meta.canonical,
+		imageUrl: imageUrl,
+		imageAlt: imageAlt,
+		name: meta.name,
+		caption: caption
+	};
+}
+
+function renderPostPage(id, post, template) {
+	var base = template || FALLBACK_TEMPLATE;
+	var fallback = renderPostFallback(id, post);
+	var canonical = fallback.canonical;
+	var indexable = isPostIndexable(post);
+	var hasCustomImage = !!fallback.imageUrl && !(post && post.nsfw);
+	var shareImage = hasCustomImage ? fallback.imageUrl : DEFAULT_IMAGE;
+	var created = parseDate(post.created);
+	var contentType = fallback.imageUrl ? "VisualArtwork" : "SocialMediaPosting";
+	var schema = {
+		"@context": "https://schema.org",
+		"@type": contentType,
+		"url": canonical,
+		"name": fallback.title,
+		"headline": fallback.title,
+		"description": fallback.description,
+		"creator": {
+			"@type": "Person",
+			"name": fallback.name,
+			"url": SITE_URL + "/profile/" + encodeURIComponent(String(post.userid))
+		},
+		"author": {
+			"@type": "Person",
+			"name": fallback.name,
+			"url": SITE_URL + "/profile/" + encodeURIComponent(String(post.userid))
+		}
+	};
+	if (created) schema.datePublished = created.toISOString();
+	if (fallback.caption) schema.articleBody = fallback.caption;
+	if (fallback.imageUrl) {
+		schema.image = {
+			"@type": "ImageObject",
+			"url": fallback.imageUrl,
+			"contentUrl": fallback.imageUrl
+		};
+		schema.artform = "Digital drawing";
+		schema.artMedium = "Digital";
+	}
+	var extraHead = '<script type="application/ld+json">' +
+		JSON.stringify(schema).replace(/</g, "\\u003c") +
+		"</script>";
+	return applyCommonMeta(base, {
+		title: fallback.title,
+		description: fallback.description,
+		robots: indexable ? "index, follow" : "noindex, nofollow",
+		type: "article",
+		url: canonical,
+		canonical: canonical,
+		imageUrl: shareImage,
+		imageAlt: hasCustomImage ? fallback.imageAlt : SITE_NAME + " - free multiplayer drawing canvas",
+		removeImageDimensions: hasCustomImage,
+		imageWidth: DEFAULT_IMAGE_WIDTH,
+		imageHeight: DEFAULT_IMAGE_HEIGHT,
+		twitterCard: "summary_large_image",
+		extraHead: extraHead,
+		contentHtml: fallback.html
+	});
+}
+
+function renderPostNotFound(id, template) {
+	var base = template || FALLBACK_TEMPLATE;
+	var title = "Post Not Found | " + SITE_NAME;
+	var description = "This AnonDraw post could not be found or has been removed. Browse the public gallery to discover more community artwork.";
+	var content = [
+		'<div class="seo-page post-seo-page">',
+		'<header class="seo-page-topbar">',
+		'<a class="logo" href="/" data-navigo>Anondraw</a>',
+		'<nav class="seo-page-nav" aria-label="Site links">',
+		'<a href="/collab" data-navigo>Draw now</a>',
+		'<a href="/gallery" data-navigo>Gallery</a>',
+		'<a href="/faq" data-navigo>FAQ</a>',
+		"</nav>",
+		"</header>",
+		'<main class="seo-main">',
+		'<section class="seo-hero seo-hero-compact">',
+		'<span class="seo-eyebrow">AnonDraw</span>',
+		"<h1>Post not found</h1>",
+		'<p class="seo-lead">' + escapeHtml(description) + "</p>",
+		'<div class="seo-actions">',
+		'<a class="button trybutton home-button" href="/gallery" data-navigo>Browse the gallery</a>',
+		'<a class="button home-button home-button-secondary" href="/collab" data-navigo>Open the canvas</a>',
+		"</div>",
+		"</section>",
+		"</main>",
+		"</div>"
+	].join("");
+	return applyCommonMeta(base, {
+		title: title,
+		description: description,
+		robots: "noindex, follow",
+		type: "website",
+		url: SITE_URL + "/gallery",
+		canonical: null,
+		imageUrl: DEFAULT_IMAGE,
+		imageAlt: SITE_NAME + " - free multiplayer drawing canvas",
+		imageWidth: DEFAULT_IMAGE_WIDTH,
+		imageHeight: DEFAULT_IMAGE_HEIGHT,
+		twitterCard: "summary_large_image",
+		extraHead: "",
+		contentHtml: content
+	});
+}
+
+function renderPostsSitemap(posts) {
+	var xml = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">'];
+	posts = posts || [];
+	for (var k = 0; k < posts.length; k++) {
+		var post = posts[k];
+		if (!post || !post.id) continue;
+		var loc = SITE_URL + "/post/" + encodeURIComponent(String(post.id));
+		var mod = formatLastmod(post.created);
+		var urlXml = "<url><loc>" + escapeXml(loc) + "</loc>" +
+			(mod ? "<lastmod>" + escapeXml(mod) + "</lastmod>" : "");
+		var imageUrl = getPostImageUrl(post);
+		if (imageUrl) {
+			var caption = getPostCaption(post).replace(/\s+/g, " ");
+			var imageTitle = caption ? truncateText(caption, 120) : "Drawing by " + getPostName(post);
+			urlXml += "<image:image><image:loc>" + escapeXml(imageUrl) + "</image:loc>" +
+				"<image:title>" + escapeXml(imageTitle) + "</image:title></image:image>";
+		}
+		urlXml += "</url>";
+		xml.push(urlXml);
+	}
+	xml.push("</urlset>");
+	return xml.join("\n");
+}
+
 function renderPagesSitemap(lastmod) {
 	var mod = formatLastmod(lastmod);
 	var xml = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'];
@@ -395,12 +668,17 @@ function renderProfilesSitemap(profiles) {
 	return xml.join("\n");
 }
 
-function renderSitemapIndex(profileCount, chunkSize, lastmod) {
+function renderSitemapIndex(profileCount, chunkSize, lastmod, postCount, postChunkSize) {
 	var chunk = parseInt(chunkSize, 10);
 	if (!isFinite(chunk) || chunk < 1) chunk = PROFILE_CHUNK_SIZE;
 	var count = parseInt(profileCount, 10);
 	if (!isFinite(count) || count < 0) count = 0;
+	var postChunk = parseInt(postChunkSize, 10);
+	if (!isFinite(postChunk) || postChunk < 1) postChunk = POST_CHUNK_SIZE;
+	var posts = parseInt(postCount, 10);
+	if (!isFinite(posts) || posts < 0) posts = 0;
 	var chunks = Math.ceil(count / chunk);
+	var postChunks = Math.ceil(posts / postChunk);
 	var mod = formatLastmod(lastmod);
 	var xml = ['<?xml version="1.0" encoding="UTF-8"?>', '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'];
 	function addSitemap(loc) {
@@ -411,6 +689,9 @@ function renderSitemapIndex(profileCount, chunkSize, lastmod) {
 	for (var k = 1; k <= chunks; k++) {
 		addSitemap(SITE_URL + "/sitemap-profiles-" + k + ".xml");
 	}
+	for (var p = 1; p <= postChunks; p++) {
+		addSitemap(SITE_URL + "/sitemap-posts-" + p + ".xml");
+	}
 	xml.push("</sitemapindex>");
 	return xml.join("\n");
 }
@@ -420,6 +701,7 @@ module.exports = {
 	SITE_NAME: SITE_NAME,
 	DEFAULT_IMAGE: DEFAULT_IMAGE,
 	PROFILE_CHUNK_SIZE: PROFILE_CHUNK_SIZE,
+	POST_CHUNK_SIZE: POST_CHUNK_SIZE,
 	STATIC_PAGES: STATIC_PAGES,
 	FALLBACK_TEMPLATE: FALLBACK_TEMPLATE,
 	escapeHtml: escapeHtml,
@@ -428,7 +710,10 @@ module.exports = {
 	buildProfileSocialCardUrl: buildProfileSocialCardUrl,
 	renderProfilePage: renderProfilePage,
 	renderProfileNotFound: renderProfileNotFound,
+	renderPostPage: renderPostPage,
+	renderPostNotFound: renderPostNotFound,
 	renderPagesSitemap: renderPagesSitemap,
+	renderPostsSitemap: renderPostsSitemap,
 	renderProfilesSitemap: renderProfilesSitemap,
 	renderSitemapIndex: renderSitemapIndex
 };

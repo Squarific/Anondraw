@@ -317,9 +317,16 @@ Anondraw.prototype.createFeedPostDom = function createFeedPostDom (post, onDelet
 		imageWrap = body.appendChild(document.createElement("div"));
 		imageWrap.className = "feed-post-image";
 
+		var postUrl = "/post/" + encodeURIComponent(post.id);
 		var imageLink = imageWrap.appendChild(document.createElement("a"));
-		imageLink.href = this.getUserImageUrl(post.image);
-		imageLink.target = "_blank";
+		imageLink.href = postUrl;
+		imageLink.setAttribute("data-navigo", "");
+		imageLink.addEventListener("click", function (event) {
+			if (!self.router || typeof self.router.navigate !== "function") return;
+			if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+			event.preventDefault();
+			self.router.navigate(postUrl);
+		});
 
 		var image = imageLink.appendChild(document.createElement("img"));
 		image.src = this.getUserImageUrl(post.image);
@@ -328,6 +335,18 @@ Anondraw.prototype.createFeedPostDom = function createFeedPostDom (post, onDelet
 
 	var actions = article.appendChild(document.createElement("div"));
 	actions.className = "feed-post-actions";
+
+	var permalink = actions.appendChild(document.createElement("a"));
+	permalink.className = "feed-action feed-post-permalink";
+	permalink.href = "/post/" + encodeURIComponent(post.id);
+	permalink.setAttribute("data-navigo", "");
+	permalink.appendChild(document.createTextNode("Permalink"));
+	permalink.addEventListener("click", function (event) {
+		if (!self.router || typeof self.router.navigate !== "function") return;
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		event.preventDefault();
+		self.router.navigate("/post/" + encodeURIComponent(post.id));
+	});
 
 	var likeButton = actions.appendChild(document.createElement("button"));
 	likeButton.type = "button";

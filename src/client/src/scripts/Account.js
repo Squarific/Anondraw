@@ -191,6 +191,12 @@ Account.prototype.getFeed = function getFeed(options, callback) {
 	}, this.parseData.bind(this, callback));
 };
 
+Account.prototype.getPost = function getPost(postid, callback) {
+	this.request("/getpost", {
+		id: postid
+	}, this.parseData.bind(this, callback));
+};
+
 Account.prototype.createPost = function createPost(story, callback) {
 	this.request("/createpost", {
 		uKey: this.uKey

@@ -52,6 +52,9 @@ checks:
   caching and rendering with a mocked canvas, plus profile card URL wiring.
 - `seo-guides.test.js`: guide and About page metadata/copy, internal/external
   links, guide routes, prerender outputs and sitemap entries.
+- `artwork-pages.test.js`: public post/artwork page metadata, schema, image
+  and caption fallback, NSFW/non-indexable noindex + generic card behavior,
+  artwork sitemap/image entries, and API/route/feed/migration wiring.
 
 These unit tests complement, rather than replace, the local verification steps
 in `AGENTS.md` (`docker compose config`, client builds, and targeted runtime/API

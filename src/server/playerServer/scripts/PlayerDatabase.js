@@ -519,6 +519,91 @@ PlayerDatabase.prototype.getFeed = function getFeed(options, callback) {
 	});
 };
 
+PlayerDatabase.prototype.getImagePost = function getImagePost(postid, callback) {
+	this.database.query(
+		"SELECT p.id, p.userid, u.last_username, p.image, p.story, p.posttype, p.created, p.edited_at, p.nsfw, p.search_indexable, " +
+		"(SELECT COUNT(*) FROM imagepost_likes l WHERE l.postid = p.id) AS likeCount, " +
+		"(SELECT COUNT(*) FROM imagepost_comments c WHERE c.postid = p.id AND c.deleted_at IS NULL) AS commentCount " +
+		"FROM imageposts p JOIN users u ON p.userid = u.id " +
+		"WHERE p.id = ? AND p.posttype = 'story' AND p.deleted_at IS NULL",
+		[postid],
+		function (err, rows) {
+			if (err) {
+				console.log("GETIMAGEPOST DB ERROR", err, postid);
+				callback("Could not load post.");
+				return;
+			}
+			if (!rows || !rows[0]) {
+				callback("Post not found!");
+				return;
+			}
+			var post = rows[0];
+			post.nsfw = !!post.nsfw;
+			post.search_indexable = !!post.search_indexable;
+			post.edited = !!post.edited_at;
+			delete post.edited_at;
+			callback(null, post);
+		}
+	);
+};
+
+PlayerDatabase.prototype.countPublicPosts = function countPublicPosts(callback) {
+	this.database.query(
+		"SELECT COUNT(*) AS count FROM imageposts WHERE posttype = 'story' AND deleted_at IS NULL AND nsfw = 0 AND search_indexable = 1 " +
+		"AND ((image IS NOT NULL AND image <> '') OR (story IS NOT NULL AND story <> ''))",
+		[],
+		function (err, rows) {
+			if (err) {
+				console.log("COUNT PUBLIC POSTS DB ERROR", err);
+				callback("Database error.");
+				return;
+			}
+			callback(null, rows && rows[0] ? parseInt(rows[0].count, 10) || 0 : 0);
+		}
+	);
+};
+
+PlayerDatabase.prototype.getPublicPostsForSitemap = function getPublicPostsForSitemap(limit, offset, callback) {
+	limit = parseInt(limit, 10);
+	offset = parseInt(offset, 10);
+	if (!isFinite(limit) || limit < 1) limit = 5000;
+	if (limit > 5000) limit = 5000;
+	if (!isFinite(offset) || offset < 0) offset = 0;
+	this.database.query(
+		"SELECT id, image, story, created FROM imageposts WHERE posttype = 'story' AND deleted_at IS NULL AND nsfw = 0 AND search_indexable = 1 " +
+		"AND ((image IS NOT NULL AND image <> '') OR (story IS NOT NULL AND story <> '')) " +
+		"ORDER BY id ASC LIMIT ? OFFSET ?",
+		[limit, offset],
+		function (err, rows) {
+			if (err) {
+				console.log("GET PUBLIC POSTS FOR SITEMAP DB ERROR", err);
+				callback("Database error.");
+				return;
+			}
+			callback(null, rows || []);
+		}
+	);
+};
+
+PlayerDatabase.prototype.setPostVisibility = function setPostVisibility(postid, nsfw, searchIndexable, callback) {
+	this.database.query(
+		"UPDATE imageposts SET nsfw = ?, search_indexable = ? WHERE id = ? AND posttype = 'story' AND deleted_at IS NULL",
+		[nsfw ? 1 : 0, searchIndexable ? 1 : 0, postid],
+		function (err, result) {
+			if (err) {
+				console.log("SETPOSTVISIBILITY DB ERROR", err, postid);
+				callback("Could not update post visibility.");
+				return;
+			}
+			if (!result || !result.affectedRows) {
+				callback("Post not found.");
+				return;
+			}
+			callback(null);
+		}
+	);
+};
+
 PlayerDatabase.prototype.editPost = function editPost(postid, userid, story, callback) {
 	this.database.query("SELECT story, image FROM imageposts WHERE id = ? AND userid = ? AND posttype = 'story' AND deleted_at IS NULL", [postid, userid], function (err, rows) {
 		if (err) {
