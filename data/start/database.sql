@@ -3,7 +3,7 @@ SET GLOBAL sql_mode=(SELECT REPLACE(@@sql_mode,'ONLY_FULL_GROUP_BY',''));
 CREATE TABLE IF NOT EXISTS users (
 	id INT UNSIGNED AUTO_INCREMENT,
 	email VARCHAR(255) UNIQUE,
-	pass VARCHAR(64),
+	pass VARCHAR(255),
 	referral INT UNSIGNED,
 	PRIMARY KEY(id),
 	INDEX (email, pass)
