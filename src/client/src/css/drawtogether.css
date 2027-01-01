@@ -3992,9 +3992,26 @@ button.drawtogether-player-button {
 }
 
 /* Admin ban list and appeals window */
+.gui-window.ban-admin-window {
+  width:min(66rem, calc(100vw - 2em));
+  max-width:min(66rem, calc(100vw - 2em));
+}
+.gui-window.ban-admin-window .content.ban-admin-content {
+  width:100%;
+  min-width:0;
+  max-width:none;
+  max-height:min(78vh, 48rem);
+  margin:.75em;
+  padding:1em;
+  box-sizing:border-box;
+  overflow-y:auto;
+  background:var(--ui-surface);
+  color:var(--ui-ink);
+  font-size:1em;
+}
 .ban-admin-content {
-  min-width:min(48rem, calc(100vw - 2em));
-  max-width:min(62rem, calc(100vw - 2em));
+  min-width:0;
+  max-width:none;
   max-height:min(78vh, 48rem);
   overflow-y:auto;
   padding:.9em;

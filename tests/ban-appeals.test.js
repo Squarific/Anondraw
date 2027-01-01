@@ -339,6 +339,13 @@ test("ban appeals, evidence and admin listing are wired through server, client, 
 	assert.ok(databaseDoc.includes("`evidence`"));
 });
 
+test("ban admin window widens the generic gui window to fit its content", function () {
+	const css = fs.readFileSync(path.join(root, "src", "client", "src", "css", "drawtogether.css"), "utf8");
+	assert.match(css, /\.gui-window\.ban-admin-window \{[^}]*width:min\(66rem, calc\(100vw - 2em\)\);[^}]*max-width:min\(66rem, calc\(100vw - 2em\)\);/);
+	assert.match(css, /\.gui-window\.ban-admin-window \.content\.ban-admin-content \{[^}]*width:100%;[^}]*min-width:0;[^}]*max-width:none;/);
+	assert.match(css, /\.ban-admin-content \{[^}]*min-width:0;[^}]*max-width:none;/);
+});
+
 test("only admin accounts can see or trigger ban controls in the client", function () {
 	const drawTogetherPath = path.join(root, "src", "client", "src", "scripts", "DrawTogether.js");
 	const sandbox = {
