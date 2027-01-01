@@ -36,6 +36,9 @@ checks:
   the toggle route's one-vote-per-account/owner validation behavior.
 - `plugin-images.test.js`: mod/modpack image validation for PNG/JPEG/GIF and
   public image URL construction.
+- `new-user-experience.test.js`: first-run workspace options (advanced tools
+  and pro layout), onboarding completion timing, quick-start mode selector and
+  the top-bar All tools / Simple tools toggle.
 - `ui-polish.test.js`: top-bar auth state, search URL/avatar behavior, contest
   and voting states, all-entries/feed/profile states and keyboard controls,
   friendly messages/profile errors, dialog focus/escape, chat/private-message

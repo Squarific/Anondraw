@@ -721,6 +721,7 @@ body > .msettings_main {
 }
 
 .drawtogether-selectwindow .drawtogether-modeselect-button {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -743,6 +744,25 @@ body > .msettings_main {
 	cursor: pointer;
 	box-shadow: 0 0.8rem 2rem rgba(8, 14, 20, 0.28);
 	transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.drawtogether-selectwindow .drawtogether-modeselect-button.drawtogether-modeselect-primary {
+	border: 2px solid #9ed3b5;
+	box-shadow: 0 0.8rem 2rem rgba(8, 14, 20, 0.28), 0 0 0 1px rgba(158, 211, 181, 0.3);
+}
+
+.drawtogether-modeselect-badge {
+	position: absolute;
+	top: 0.75rem;
+	right: 0.75rem;
+	padding: 0.15rem 0.55rem;
+	border-radius: 999px;
+	background: #e6f6ed;
+	color: #1f5c3b;
+	font-size: 0.68rem;
+	font-weight: 800;
+	letter-spacing: 0.03em;
+	text-transform: uppercase;
 }
 
 .drawtogether-selectwindow .drawtogether-modeselect-button:hover {

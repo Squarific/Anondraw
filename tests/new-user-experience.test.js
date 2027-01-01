@@ -1,0 +1,231 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+const fakeDom = require("./helpers/fake-dom.js");
+
+const root = path.resolve(__dirname, "..");
+const drawTogetherPath = path.join(root, "src", "client", "src", "scripts", "DrawTogether.js");
+
+function createStorage(initial) {
+	const data = Object.assign({}, initial || {});
+	return {
+		getItem: function (key) { return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null; },
+		setItem: function (key, value) { data[key] = String(value); },
+		removeItem: function (key) { delete data[key]; },
+		key: function (index) { return Object.keys(data)[index] || null; },
+		get length() { return Object.keys(data).length; },
+		_data: data
+	};
+}
+
+function loadDrawTogether(initialStorage) {
+	const document = fakeDom.createDocument();
+	document.documentElement = document.createElement("html");
+	const location = {
+		pathname: "/collab",
+		search: "",
+		hash: "",
+		href: "https://example.test/collab",
+		origin: "https://example.test",
+		toString: function () { return this.href; }
+	};
+	const localStorage = createStorage(initialStorage);
+	const sandbox = {
+		console: console,
+		document: document,
+		window: { addEventListener: function () {}, location: location },
+		location: location,
+		localStorage: localStorage,
+		sessionStorage: createStorage(),
+		setTimeout: setTimeout,
+		clearTimeout: clearTimeout,
+		setInterval: function () { return 1; },
+		clearInterval: function () {},
+		requestAnimationFrame: function () { return 1; },
+		cancelAnimationFrame: function () {},
+		ga: function () {},
+		module: { exports: {} },
+		exports: {}
+	};
+	vm.createContext(sandbox);
+	vm.runInContext(fs.readFileSync(drawTogetherPath, "utf8"), sandbox, { filename: drawTogetherPath });
+	return {
+		DrawTogether: sandbox.DrawTogether,
+		sandbox: sandbox,
+		document: document,
+		localStorage: localStorage,
+		location: location
+	};
+}
+
+function createWorkspaceSettings() {
+	const values = {
+		"Show advanced tools": false,
+		"Pro drawing layout": false
+	};
+	const controlNames = {
+		"Show advanced tools": {},
+		"Pro drawing layout": {}
+	};
+	return {
+		values: values,
+		userSettings: {
+			_controls: controlNames,
+			getBoolean: function (title) { return values[title]; },
+			setBoolean: function (title, value) { values[title] = !!value; }
+		}
+	};
+}
+
+function findOne(rootNode, className) {
+	const matches = fakeDom.findAllByClass(rootNode, className);
+	assert.equal(matches.length, 1, "expected one ." + className + ", found " + matches.length);
+	return matches[0];
+}
+
+test("first-run welcome offers workspace choices and marks onboarding after starting", function () {
+	const { DrawTogether, document, localStorage } = loadDrawTogether();
+	const dt = Object.create(DrawTogether.prototype);
+	dt.container = document.createElement("div");
+	document.body.appendChild(dt.container);
+	dt.ONBOARDING_STORAGE_KEY = "anondraw-onboarding-version";
+	dt.ONBOARDING_VERSION = 1;
+	dt.gui = {
+		createWindow: function () {
+			const win = document.createElement("div");
+			win.className = "gui-window";
+			dt.container.appendChild(win);
+			return win;
+		}
+	};
+	const workspace = createWorkspaceSettings();
+	dt.userSettings = workspace.userSettings;
+	const events = [];
+	dt.setAdvancedToolsEnabled = function (enabled) {
+		this.advancedToolsEnabled = enabled;
+		events.push(["advanced", enabled]);
+	};
+	dt.setProLayoutEnabled = function (enabled) {
+		this.proLayoutEnabled = enabled;
+		events.push(["pro", enabled]);
+	};
+	dt.startTutorial = function () { events.push(["tour"]); };
+
+	dt.openWelcomeWindow();
+
+	const options = fakeDom.findAllByClass(dt.container, "welcome-workspace-option");
+	assert.equal(options.length, 2);
+	assert.match(options[0].textContent, /Show advanced tools/);
+	assert.match(options[0].textContent, /Curve, pressure, blend/);
+	assert.match(options[1].textContent, /Pro drawing layout/);
+	const checkboxes = fakeDom.findAllByClass(dt.container, "welcome-workspace-checkbox");
+	assert.equal(checkboxes.length, 2);
+	assert.equal(checkboxes[0].checked, false);
+	assert.equal(checkboxes[1].checked, false);
+
+	checkboxes[0].checked = true;
+	checkboxes[0].dispatchEvent("change", fakeDom.createEvent());
+	assert.deepEqual(events[events.length - 1], ["advanced", true]);
+	assert.equal(workspace.values["Show advanced tools"], true);
+	assert.equal(localStorage.getItem("quicksettings-Show advanced tools"), "true");
+
+	checkboxes[1].checked = true;
+	checkboxes[1].dispatchEvent("change", fakeDom.createEvent());
+	assert.deepEqual(events[events.length - 1], ["pro", true]);
+	assert.equal(workspace.values["Pro drawing layout"], true);
+	assert.equal(localStorage.getItem("quicksettings-Pro drawing layout"), "true");
+
+	assert.equal(localStorage.getItem("anondraw-onboarding-version"), null);
+	findOne(dt.container, "welcome-start-button").dispatchEvent("click", fakeDom.createEvent());
+	assert.equal(localStorage.getItem("anondraw-onboarding-version"), "1");
+	assert.equal(dt.container.querySelector(".welcome-window"), null);
+});
+
+test("new users only mark onboarding as seen after starting or taking the tour", function () {
+	const { DrawTogether, localStorage } = loadDrawTogether();
+	const dt = Object.create(DrawTogether.prototype);
+	dt.ONBOARDING_STORAGE_KEY = "anondraw-onboarding-version";
+	dt.ONBOARDING_VERSION = 1;
+	dt.PREMIUM_WINDOW_EVERY = 1000;
+	dt.hasPriorUserState = function () { return false; };
+	let welcomeCalls = 0;
+	let premiumCalls = 0;
+	dt.openWelcomeWindow = function () { welcomeCalls++; };
+	dt.openPremiumBuyWindow = function () { premiumCalls++; };
+
+	dt.handleRoomEntryNotices();
+	assert.equal(welcomeCalls, 1);
+	assert.equal(premiumCalls, 0);
+	assert.equal(localStorage.getItem("anondraw-onboarding-version"), null);
+	assert.ok(localStorage.getItem("premium_window"));
+
+	dt.markOnboardingSeen();
+	assert.equal(localStorage.getItem("anondraw-onboarding-version"), "1");
+	dt.handleRoomEntryNotices();
+	assert.equal(welcomeCalls, 1);
+	assert.equal(premiumCalls, 0);
+});
+
+test("mode selector highlights quick start and explains the All tools toggle", function () {
+	const { DrawTogether, document } = loadDrawTogether();
+	const dt = Object.create(DrawTogether.prototype);
+	dt.container = document.createElement("div");
+	document.body.appendChild(dt.container);
+	dt.changeRoom = function () {};
+	dt.createModeSelector();
+
+	const buttons = fakeDom.findAllByClass(dt.container, "drawtogether-modeselect-button");
+	assert.equal(buttons.length, 3);
+	assert.equal(buttons[0].classList.contains("drawtogether-modeselect-primary"), true);
+	assert.equal(buttons[1].classList.contains("drawtogether-modeselect-primary"), false);
+	const badges = fakeDom.findAllByClass(dt.container, "drawtogether-modeselect-badge");
+	assert.equal(badges.length, 1);
+	assert.equal(badges[0].textContent, "Quick start");
+	assert.match(fakeDom.findByClass(dt.container, "drawtogether-selectwindow-spawn-note").textContent, /All tools/);
+});
+
+test("top-bar All tools button toggles and persists the simplified workspace", function () {
+	const { DrawTogether, document, localStorage } = loadDrawTogether();
+	const dt = Object.create(DrawTogether.prototype);
+	dt.container = document.createElement("div");
+	document.body.appendChild(dt.container);
+	dt.advancedToolsEnabled = false;
+	const workspace = createWorkspaceSettings();
+	dt.userSettings = workspace.userSettings;
+	dt.paint = {
+		current_tool: "brush",
+		setControlVisible: function () {}
+	};
+	dt.controls = {
+		byName: {
+			"workspace-mode": { input: document.createElement("div") }
+		}
+	};
+	dt.mods = { openStore: function () {} };
+
+	const definitions = dt.createControlArray();
+	const workspaceDefinition = definitions.filter(function (entry) { return entry.name === "workspace-mode"; })[0];
+	assert.ok(workspaceDefinition);
+	assert.equal(workspaceDefinition.text, "All tools");
+	workspaceDefinition.action();
+	assert.equal(dt.advancedToolsEnabled, true);
+	assert.equal(workspace.values["Show advanced tools"], true);
+	assert.equal(localStorage.getItem("quicksettings-Show advanced tools"), "true");
+	const button = dt.controls.byName["workspace-mode"].input;
+	assert.equal(button.textContent, "Simple tools");
+	assert.equal(button.getAttribute("aria-pressed"), "true");
+	assert.match(button.getAttribute("aria-label"), /simpler drawing tools/i);
+	assert.equal(dt.container.classList.contains("drawtogether-simple-tools"), false);
+
+	workspaceDefinition.action();
+	assert.equal(dt.advancedToolsEnabled, false);
+	assert.equal(workspace.values["Show advanced tools"], false);
+	assert.equal(localStorage.getItem("quicksettings-Show advanced tools"), "false");
+	assert.equal(button.textContent, "All tools");
+	assert.equal(button.getAttribute("aria-pressed"), "false");
+	assert.equal(dt.container.classList.contains("drawtogether-simple-tools"), true);
+});

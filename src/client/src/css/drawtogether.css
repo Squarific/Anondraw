@@ -140,6 +140,18 @@ input.paint-texttool {
   display:none !important;
 }
 
+.drawtogether-control-container .control-button[data-control-name="workspace-mode"] {
+  background:#eaf5ee;
+  border-color:#a9d5ba;
+  color:#255b3e;
+}
+
+.drawtogether-control-container .control-button[data-control-name="workspace-mode"]:hover {
+  background:var(--ui-brand);
+  border-color:var(--ui-brand);
+  color:#ffffff;
+}
+
 .drawtogether-spawn-notice {
   position:absolute;
   top:4.2em;
@@ -203,6 +215,65 @@ input.paint-texttool {
 
 .welcome-steps li {
   margin:.25em 0;
+}
+
+.welcome-workspace-options {
+  display:flex;
+  flex-direction:column;
+  gap:.45em;
+  margin:.75em 0 .25em;
+  padding:.65em .7em;
+  border:1px solid #cfdae4;
+  border-radius:.55em;
+  background:#f7fafc;
+}
+
+.welcome-workspace-title {
+  font-weight:700;
+  color:#223547;
+}
+
+.welcome-workspace-help {
+  margin:0 0 .15em;
+  color:#536679;
+  font-size:.82em;
+  line-height:1.35;
+}
+
+.welcome-workspace-option {
+  display:flex;
+  align-items:flex-start;
+  gap:.55em;
+  padding:.45em .5em;
+  border:1px solid #dbe4eb;
+  border-radius:.45em;
+  background:#fff;
+  cursor:pointer;
+}
+
+.welcome-workspace-option:hover,
+.welcome-workspace-option:focus-within {
+  border-color:var(--ui-brand);
+  background:#f0f6fa;
+}
+
+.welcome-workspace-checkbox {
+  flex:0 0 auto;
+  margin:.15em 0 0;
+}
+
+.welcome-workspace-copy {
+  display:flex;
+  flex-direction:column;
+  gap:.1em;
+  min-width:0;
+  font-size:.88em;
+  line-height:1.35;
+}
+
+.welcome-workspace-description {
+  color:#536679;
+  font-size:.9em;
 }
 
 .welcome-actions {

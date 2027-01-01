@@ -10039,15 +10039,22 @@ DrawTogether.prototype.createModeSelector = function createModeSelector() {
 
 	var spawnNote = selectWindow.appendChild(document.createElement("p"));
 	spawnNote.className = "drawtogether-selectwindow-spawn-note";
-	spawnNote.textContent = "Public rooms open at the shared spawn. You can look around first, then use the random-spot button to jump to a free drawing spot.";
+	spawnNote.textContent = "Simple tools are on by default — click All tools in the top bar to show the full toolbar. Public rooms open at the shared spawn; look around first or use the random-spot button to jump to a free drawing spot.";
 
 	var buttonContainer = selectWindow.appendChild(document.createElement("div"));
 	buttonContainer.className = "drawtogether-buttoncontainer";
 
-	function createModeButton (imageSrc, titleText, descriptionText, action) {
+	function createModeButton (imageSrc, titleText, descriptionText, action, options) {
+		options = options || {};
 		var button = buttonContainer.appendChild(document.createElement("button"));
 		button.type = "button";
-		button.className = "drawtogether-modeselect-button";
+		button.className = "drawtogether-modeselect-button" + (options.recommended ? " drawtogether-modeselect-primary" : "");
+
+		if (options.recommended) {
+			var badge = button.appendChild(document.createElement("span"));
+			badge.className = "drawtogether-modeselect-badge";
+			badge.textContent = "Quick start";
+		}
 
 		var image = button.appendChild(document.createElement("img"));
 		image.src = imageSrc;
@@ -10070,7 +10077,7 @@ DrawTogether.prototype.createModeSelector = function createModeSelector() {
 		this.changeRoom("main");
 		ga("send", "event", "modeselector", "strangers");
 		this.selectWindow.style.display = "";
-	}.bind(this));
+	}.bind(this), { recommended: true });
 
 	createModeButton("images/invite.png", "Sketch alone or with friends", "Create a private room", function () {
 		this.settings.room = "private_" + Math.random().toString(36).substr(2, 5); // Random 5 letter room
@@ -10517,6 +10524,50 @@ DrawTogether.prototype.openPremiumBuyWindow = function openPremiumBuyWindow() {
 	}
 };
 
+DrawTogether.prototype.getWorkspaceSetting = function getWorkspaceSetting(title, fallback) {
+	if (this.userSettings && this.userSettings._controls && this.userSettings._controls[title] &&
+		typeof this.userSettings.getBoolean === "function") {
+		return !!this.userSettings.getBoolean(title);
+	}
+	var stored = localStorage.getItem("quicksettings-" + title);
+	if (stored === "true") return true;
+	if (stored === "false") return false;
+	return !!fallback;
+};
+
+DrawTogether.prototype.setWorkspaceSetting = function setWorkspaceSetting(title, value) {
+	value = !!value;
+	if (this.userSettings && this.userSettings._controls && this.userSettings._controls[title] &&
+		typeof this.userSettings.setBoolean === "function") {
+		this.userSettings.setBoolean(title, value, false);
+	}
+	localStorage.setItem("quicksettings-" + title, value ? "true" : "false");
+	if (title === "Show advanced tools") this.setAdvancedToolsEnabled(value);
+	else if (title === "Pro drawing layout") this.setProLayoutEnabled(value);
+};
+
+DrawTogether.prototype.updateWorkspaceModeButton = function updateWorkspaceModeButton() {
+	var control = this.controls && this.controls.byName && this.controls.byName["workspace-mode"];
+	if (!control || !control.input) return;
+	var enabled = !!this.advancedToolsEnabled;
+	control.input.textContent = enabled ? "Simple tools" : "All tools";
+	var title = enabled ? "Switch to simpler drawing tools" : "Show advanced drawing tools";
+	control.input.title = title;
+	if (typeof control.input.setAttribute === "function") {
+		control.input.setAttribute("aria-label", title);
+		control.input.setAttribute("aria-pressed", enabled ? "true" : "false");
+	}
+};
+
+DrawTogether.prototype.toggleAdvancedTools = function toggleAdvancedTools() {
+	var enabled = !this.advancedToolsEnabled;
+	this.setWorkspaceSetting("Show advanced tools", enabled);
+	if (typeof ga === "function") {
+		ga("send", "event", "workspace", "advanced_tools", enabled ? "on" : "off");
+	}
+	return enabled;
+};
+
 DrawTogether.prototype.setAdvancedToolsEnabled = function setAdvancedToolsEnabled(enabled) {
 	enabled = !!enabled;
 	this.advancedToolsEnabled = enabled;
@@ -10534,6 +10585,7 @@ DrawTogether.prototype.setAdvancedToolsEnabled = function setAdvancedToolsEnable
 		this.paint.current_tool === "select")) {
 		this.paint.changeTool("brush");
 	}
+	this.updateWorkspaceModeButton();
 };
 
 DrawTogether.prototype.setProLayoutEnabled = function setProLayoutEnabled(enabled) {
@@ -10566,11 +10618,13 @@ DrawTogether.prototype.hasPriorUserState = function hasPriorUserState() {
 	return false;
 };
 
+DrawTogether.prototype.markOnboardingSeen = function markOnboardingSeen() {
+	localStorage.setItem(this.ONBOARDING_STORAGE_KEY, String(this.ONBOARDING_VERSION));
+};
+
 DrawTogether.prototype.handleRoomEntryNotices = function handleRoomEntryNotices() {
 	var onboardingState = localStorage.getItem(this.ONBOARDING_STORAGE_KEY);
 	var returningUser = onboardingState === String(this.ONBOARDING_VERSION) || this.hasPriorUserState();
-	if (onboardingState !== String(this.ONBOARDING_VERSION))
-		localStorage.setItem(this.ONBOARDING_STORAGE_KEY, String(this.ONBOARDING_VERSION));
 
 	if (!returningUser) {
 		if (!localStorage.getItem("premium_window"))
@@ -10579,6 +10633,7 @@ DrawTogether.prototype.handleRoomEntryNotices = function handleRoomEntryNotices(
 		return;
 	}
 
+	if (onboardingState !== String(this.ONBOARDING_VERSION)) this.markOnboardingSeen();
 	if (!localStorage.getItem("wasPremium") && (!localStorage.getItem("premium_window")
 		|| Date.now() - parseInt(localStorage.getItem("premium_window")) > this.PREMIUM_WINDOW_EVERY)) {
 		localStorage.setItem("premium_window", Date.now());
@@ -10588,6 +10643,7 @@ DrawTogether.prototype.handleRoomEntryNotices = function handleRoomEntryNotices(
 
 DrawTogether.prototype.openWelcomeWindow = function openWelcomeWindow() {
 	if (this.container.querySelector(".welcome-window")) return;
+	var self = this;
 
 	var welcomeWindow = this.gui.createWindow({ title: "Welcome to Anondraw" });
 	welcomeWindow.classList.add("welcome-window");
@@ -10614,6 +10670,53 @@ DrawTogether.prototype.openWelcomeWindow = function openWelcomeWindow() {
 		step.appendChild(document.createTextNode(stepTexts[k]));
 	}
 
+	var options = container.appendChild(document.createElement("div"));
+	options.className = "welcome-workspace-options";
+
+	var optionsTitle = options.appendChild(document.createElement("div"));
+	optionsTitle.className = "welcome-workspace-title";
+	optionsTitle.appendChild(document.createTextNode("Workspace setup"));
+
+	var optionsHelp = options.appendChild(document.createElement("p"));
+	optionsHelp.className = "welcome-workspace-help";
+	optionsHelp.appendChild(document.createTextNode("Simple tools are on by default. You can change these anytime in Settings or with the All tools button in the top bar."));
+
+	function addWorkspaceOption (titleText, descriptionText, settingTitle) {
+		var label = options.appendChild(document.createElement("label"));
+		label.className = "welcome-workspace-option";
+
+		var checkbox = label.appendChild(document.createElement("input"));
+		checkbox.type = "checkbox";
+		checkbox.className = "welcome-workspace-checkbox";
+		checkbox.checked = self.getWorkspaceSetting(settingTitle, false);
+		checkbox.setAttribute("data-setting", settingTitle);
+		checkbox.addEventListener("change", function () {
+			self.setWorkspaceSetting(settingTitle, checkbox.checked);
+		});
+
+		var copy = label.appendChild(document.createElement("span"));
+		copy.className = "welcome-workspace-copy";
+
+		var heading = copy.appendChild(document.createElement("strong"));
+		heading.appendChild(document.createTextNode(titleText));
+
+		var description = copy.appendChild(document.createElement("span"));
+		description.className = "welcome-workspace-description";
+		description.appendChild(document.createTextNode(descriptionText));
+		return checkbox;
+	}
+
+	addWorkspaceOption(
+		"Show advanced tools",
+		"Curve, pressure, blend, spray, stamps, text styling, selection, importing and grid tools.",
+		"Show advanced tools"
+	);
+	addWorkspaceOption(
+		"Pro drawing layout",
+		"Compact top bar and icon-only sidebar; best on desktop.",
+		"Pro drawing layout"
+	);
+
 	var actions = container.appendChild(document.createElement("div"));
 	actions.className = "welcome-actions";
 
@@ -10622,14 +10725,16 @@ DrawTogether.prototype.openWelcomeWindow = function openWelcomeWindow() {
 	startButton.className = "drawtogether-button welcome-start-button";
 	startButton.appendChild(document.createTextNode("Start drawing"));
 	startButton.addEventListener("click", function () {
+		this.markOnboardingSeen();
 		if (welcomeWindow.parentNode) welcomeWindow.parentNode.removeChild(welcomeWindow);
-	});
+	}.bind(this));
 
 	var tourButton = actions.appendChild(document.createElement("button"));
 	tourButton.type = "button";
 	tourButton.className = "drawtogether-button welcome-tour-button";
 	tourButton.appendChild(document.createTextNode("Take the tour"));
 	tourButton.addEventListener("click", function () {
+		this.markOnboardingSeen();
 		if (welcomeWindow.parentNode) welcomeWindow.parentNode.removeChild(welcomeWindow);
 		this.startTutorial();
 	}.bind(this));
@@ -10713,10 +10818,11 @@ DrawTogether.prototype.startTutorial = function startTutorial() {
 		})
 		.onexit(function () {
 			ga("send", "event", "tutorial", "exit");
-		})
+			this.markOnboardingSeen();
+		}.bind(this))
 		.oncomplete(function () {
 			ga("send", "event", "tutorial", "complete");
-			localStorage.setItem(this.ONBOARDING_STORAGE_KEY, String(this.ONBOARDING_VERSION));
+			this.markOnboardingSeen();
 		}.bind(this))
 		.start();
 };
@@ -10944,6 +11050,12 @@ DrawTogether.prototype.createControlArray = function createControlArray() {
 		text: "Rooms",
 		title: "Browse public rooms or create a room",
 		action: this.openRoomWindow.bind(this)
+	}, {
+		name: "workspace-mode",
+		type: "button",
+		text: this.advancedToolsEnabled ? "Simple tools" : "All tools",
+		title: this.advancedToolsEnabled ? "Switch to simpler drawing tools" : "Show advanced drawing tools",
+		action: this.toggleAdvancedTools.bind(this)
 	}, {
 		name: "settings",
 		type: "button",
