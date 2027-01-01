@@ -144,6 +144,43 @@ changes are in `data/migrations/`.
 - Check `git status` before committing; use relative links in docs and keep
   commands copy-pasteable.
 
+## Shell and PowerShell quoting
+
+The agent shell runs Windows PowerShell. Nested quotes are the most common
+source of failed commands, especially when combining PowerShell, `ssh`,
+`docker`, `node -e`, `sh -c` and JSON.
+
+- Prefer writing a temporary script file under
+  `C:\Users\32494\AppData\Local\Temp\opencode\` and running/mounting that file
+  instead of inline `node -e`, `sh -c` or nested `ssh` one-liners.
+- For remote bash scripts, use a single-quoted PowerShell here-string, normalize
+  line endings, and pipe it to `bash -s`:
+
+  ```powershell
+  $script = @'
+  set -e
+  echo "literal $HOME"
+  '@
+  $script.Replace("`r`n", "`n") | ssh host "bash -s"
+  ```
+
+- Do not embed escaped `\"` inside a PowerShell double-quoted argument to
+  `ssh`/`docker`/`sh -c`; PowerShell and the remote shell each parse it again.
+  Use single-quoted PowerShell strings for literal arguments and avoid `$`,
+  backticks and `$()` inside double-quoted strings unless interpolation is
+  intended.
+- Quote Docker mount arguments as `"${hostPath}:/container/path"`; for complex
+  code, mount a script and invoke `node /bench/script.js` rather than passing
+  code via `-e`.
+- In PowerShell, `&` is an operator outside quoted strings. Also remember that
+  `curl` is an alias for `Invoke-WebRequest`; use `curl.exe` with quoted URLs
+  and parameters when you need curl behavior.
+- Use `[IO.File]::ReadAllText`/`Set-Content` or `ConvertFrom-Json` instead of
+  hand-quoting JSON or multi-line content. For patches use a temp file with
+  `git apply --check` and then `git apply`.
+- After native commands, check `$LASTEXITCODE`; PowerShell can continue after a
+  non-terminating native error unless the script stops explicitly.
+
 ## Private operations notes
 
 Private server access, deployment history and recovery notes live in the
