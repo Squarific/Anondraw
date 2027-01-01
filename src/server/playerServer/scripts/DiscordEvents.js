@@ -45,9 +45,7 @@ function formatCalendarDate(value) {
 	if (!value) return "Unknown";
 	var date = value instanceof Date ? value : new Date(value);
 	if (isNaN(date.getTime())) return "Unknown";
-	// mysql returns DATETIME values as local Date objects; preserve the stored
-	// calendar date across server timezones.
-	return date.getFullYear() + "-" + pad2(date.getMonth() + 1) + "-" + pad2(date.getDate());
+	return date.getUTCFullYear() + "-" + pad2(date.getUTCMonth() + 1) + "-" + pad2(date.getUTCDate());
 }
 
 function buildContestPayload(contest, phase, siteUrl) {
