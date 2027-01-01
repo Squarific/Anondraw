@@ -648,14 +648,18 @@ PlayerDatabase.prototype.reportPost = function reportPost(postid, userid, reason
 PlayerDatabase.prototype.listPostReports = function listPostReports(callback) {
 	this.database.query(
 		"SELECT r.id AS reportId, r.postid, r.userid AS reporterId, r.reason, r.created AS reportCreated, " +
-		"reporter.last_username AS reporterName, p.userid AS postUserid, p.image, p.story, p.created AS postCreated, " +
+		"r.resolved_at AS reportResolvedAt, r.resolved_by AS reportResolvedBy, " +
+		"reporter.last_username AS reporterName, resolver.last_username AS resolverName, " +
+		"p.userid AS postUserid, p.image, p.story, p.created AS postCreated, " +
 		"p.nsfw, p.search_indexable, author.last_username AS postUsername " +
 		"FROM imagepost_reports r " +
 		"JOIN imageposts p ON p.id = r.postid " +
 		"JOIN users author ON author.id = p.userid " +
 		"JOIN users reporter ON reporter.id = r.userid " +
-		"WHERE r.resolved_at IS NULL AND p.deleted_at IS NULL AND p.posttype = 'story' " +
-		"ORDER BY r.created DESC, r.id DESC LIMIT 300",
+		"LEFT JOIN users resolver ON resolver.id = r.resolved_by " +
+		"WHERE p.deleted_at IS NULL AND p.posttype = 'story' " +
+		"AND EXISTS (SELECT 1 FROM imagepost_reports open_report WHERE open_report.postid = r.postid AND open_report.resolved_at IS NULL) " +
+		"ORDER BY (r.resolved_at IS NOT NULL), r.created DESC, r.id DESC LIMIT 500",
 		[],
 		function (err, rows) {
 			if (err) {
@@ -670,7 +674,9 @@ PlayerDatabase.prototype.listPostReports = function listPostReports(callback) {
 				var row = rows[k];
 				var postid = String(row.postid);
 				var group = byPost[postid];
+				var isResolved = !!row.reportResolvedAt;
 				if (!group) {
+					if (isResolved) continue;
 					group = {
 						postid: Number(row.postid),
 						userid: Number(row.postUserid),
@@ -681,19 +687,28 @@ PlayerDatabase.prototype.listPostReports = function listPostReports(callback) {
 						nsfw: !!row.nsfw,
 						search_indexable: !!row.search_indexable,
 						reportCount: 0,
-						reports: []
+						reports: [],
+						resolvedReports: []
 					};
 					byPost[postid] = group;
 					posts.push(group);
 				}
-				group.reportCount++;
-				group.reports.push({
+				var report = {
 					id: Number(row.reportId),
 					userid: Number(row.reporterId),
 					username: row.reporterName || ("User " + row.reporterId),
 					reason: row.reason || "",
 					created: row.reportCreated
-				});
+				};
+				if (isResolved) {
+					report.resolvedAt = row.reportResolvedAt;
+					report.resolvedBy = row.reportResolvedBy == null ? null : Number(row.reportResolvedBy);
+					report.resolvedByName = row.resolverName || (report.resolvedBy ? "User " + report.resolvedBy : "");
+					group.resolvedReports.push(report);
+				} else {
+					group.reportCount++;
+					group.reports.push(report);
+				}
 			}
 			callback(null, posts);
 		}

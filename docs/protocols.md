@@ -526,8 +526,10 @@ and records one report per user/post in `imagepost_reports` (reason is capped
 at 255 characters); reporting also sets `imageposts.search_indexable = 0`
 pending review. Duplicate reports, own posts and missing posts return
 `{"error":"..."}`. Admins use `GET /adminlistreports?uKey=...` to fetch open
-reports grouped by post and `GET /adminmoderatepost?uKey=...&postid=...&action=approve|nsfw|hide|delete`
-to update flags or soft-delete a post and resolve its open reports.
+reports grouped by post; each post also includes `resolvedReports` (previously
+resolved reports with `resolvedAt`, `resolvedBy` and `resolvedByName`) so
+admins have context when a post is reported again. `GET /adminmoderatepost?uKey=...&postid=...&action=approve|nsfw|hide|delete`
+updates flags or soft-deletes a post and resolves its open reports.
 
 ### Public SEO pages and sitemaps
 

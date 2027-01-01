@@ -95,12 +95,13 @@ test("reportPost rejects own, missing and duplicate reports", function () {
 	assert.equal(duplicate, "You already reported this post.");
 });
 
-test("listPostReports groups open reports by post", function () {
+test("listPostReports groups open reports by post and surfaces resolved history", function () {
 	const PlayerDatabase = loadPlayerDatabase();
 	const rows = [
 		{ reportId: 2, postid: 10, reporterId: 1, reporterName: "Alice", reason: "nsfw", reportCreated: "2027-01-02", postUserid: 7, postUsername: "Artist", image: "a".repeat(48), story: "hi", postCreated: "2027-01-01", nsfw: 1, search_indexable: 0 },
 		{ reportId: 1, postid: 10, reporterId: 2, reporterName: "Bob", reason: "spam", reportCreated: "2027-01-01", postUserid: 7, postUsername: "Artist", image: "a".repeat(48), story: "hi", postCreated: "2027-01-01", nsfw: 1, search_indexable: 0 },
-		{ reportId: 3, postid: 11, reporterId: 1, reporterName: "Alice", reason: "", reportCreated: "2027-01-03", postUserid: 8, postUsername: "Other", image: null, story: "text", postCreated: "2027-01-01", nsfw: 0, search_indexable: 0 }
+		{ reportId: 3, postid: 11, reporterId: 1, reporterName: "Alice", reason: "", reportCreated: "2027-01-03", postUserid: 8, postUsername: "Other", image: null, story: "text", postCreated: "2027-01-01", nsfw: 0, search_indexable: 0 },
+		{ reportId: 9, postid: 10, reporterId: 3, reporterName: "Carol", reason: "old reason", reportCreated: "2026-12-31", reportResolvedAt: "2026-12-31T12:00:00.000Z", reportResolvedBy: 99, resolverName: "Admin", postUserid: 7, postUsername: "Artist", image: "a".repeat(48), story: "hi", postCreated: "2026-12-30", nsfw: 0, search_indexable: 1 }
 	];
 	const db = createFakeDatabase(function (sql, args, callback) { callback(null, rows); });
 	const pd = new PlayerDatabase(db);
@@ -108,15 +109,24 @@ test("listPostReports groups open reports by post", function () {
 	let error = "unset";
 	pd.listPostReports(function (err, data) { error = err; posts = data; });
 	assert.equal(error, null);
+	assert.match(db.calls[0].sql, /LEFT JOIN users resolver/);
+	assert.match(db.calls[0].sql, /EXISTS \(SELECT 1 FROM imagepost_reports open_report/);
 	assert.equal(posts.length, 2);
 	assert.equal(posts[0].postid, 10);
 	assert.equal(posts[0].reportCount, 2);
 	assert.equal(posts[0].nsfw, true);
 	assert.equal(posts[0].search_indexable, false);
 	assert.equal(posts[0].reports[0].username, "Alice");
+	assert.equal(posts[0].resolvedReports.length, 1);
+	assert.equal(posts[0].resolvedReports[0].username, "Carol");
+	assert.equal(posts[0].resolvedReports[0].reason, "old reason");
+	assert.equal(posts[0].resolvedReports[0].resolvedAt, "2026-12-31T12:00:00.000Z");
+	assert.equal(posts[0].resolvedReports[0].resolvedBy, 99);
+	assert.equal(posts[0].resolvedReports[0].resolvedByName, "Admin");
 	assert.equal(posts[1].postid, 11);
 	assert.equal(posts[1].reportCount, 1);
 	assert.equal(posts[1].reports[0].reason, "");
+	assert.equal(posts[1].resolvedReports.length, 0);
 });
 
 test("moderatePost maps actions and resolves reports", function () {
@@ -179,7 +189,10 @@ test("moderation API, report UI, admin window and migration are wired up", funct
 	assert.ok(drawTogether.includes("Review reported posts"));
 	assert.ok(drawTogether.includes("openPostModerationWindow"));
 	assert.ok(drawTogether.includes("adminModeratePost"));
+	assert.ok(drawTogether.includes("resolvedReports"));
+	assert.ok(drawTogether.includes("Previous reports"));
 	const seoCss = fs.readFileSync(path.join(root, "src", "client", "src", "css", "seo.css"), "utf8");
 	assert.match(seoCss, /\.post-report-form/);
 	assert.match(seoCss, /\.post-moderation-card/);
+	assert.match(seoCss, /\.post-moderation-history/);
 });

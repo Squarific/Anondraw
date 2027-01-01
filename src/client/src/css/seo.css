@@ -595,6 +595,30 @@
 	font-size: 0.88rem;
 }
 
+.post-moderation-history {
+	margin-top: 0.75rem;
+	padding-top: 0.6rem;
+	border-top: 1px solid #dbe4eb;
+}
+
+.post-moderation-history-heading {
+	margin-bottom: 0.25rem;
+	color: #526475;
+	font-size: 0.85rem;
+	font-weight: 700;
+}
+
+.post-moderation-history-list {
+	margin: 0;
+	padding-left: 1.2rem;
+	color: #526475;
+	font-size: 0.85rem;
+}
+
+.post-moderation-history-list li {
+	margin-bottom: 0.2rem;
+}
+
 .post-moderation-controls {
 	display: flex;
 	flex-wrap: wrap;

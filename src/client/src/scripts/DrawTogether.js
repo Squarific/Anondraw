@@ -8910,6 +8910,26 @@ DrawTogether.prototype.openPostModerationWindow = function openPostModerationWin
 						(report.reason ? ": " + report.reason : " (no reason given)");
 				}
 
+				var resolvedReports = post.resolvedReports || [];
+				if (resolvedReports.length) {
+					var history = card.appendChild(document.createElement("div"));
+					history.className = "post-moderation-history";
+					var historyHeading = history.appendChild(document.createElement("div"));
+					historyHeading.className = "post-moderation-history-heading";
+					historyHeading.textContent = "Previous reports (" + resolvedReports.length + ")";
+					var historyList = history.appendChild(document.createElement("ul"));
+					historyList.className = "post-moderation-history-list";
+					for (var h = 0; h < resolvedReports.length; h++) {
+						var previous = resolvedReports[h];
+						var previousItem = historyList.appendChild(document.createElement("li"));
+						previousItem.textContent = (previous.username || ("User " + previous.userid)) +
+							" reported " + formatDate(previous.created) +
+							(previous.reason ? ": " + previous.reason : " (no reason given)") +
+							" \u2014 resolved " + formatDate(previous.resolvedAt) +
+							(previous.resolvedByName ? " by " + previous.resolvedByName : "");
+					}
+				}
+
 				var controls = card.appendChild(document.createElement("div"));
 				controls.className = "post-moderation-controls";
 
