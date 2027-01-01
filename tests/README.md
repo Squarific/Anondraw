@@ -86,6 +86,9 @@ checks:
   batch aggregation, player database upserts/summary reads, client queueing,
   DNT/GPC opt-out and conversion deduplication, share/first-drawing tracking,
   admin analytics API/window wiring and migration/schema documentation.
+- `trust-pages.test.js`: privacy policy, terms of use and community rules
+  metadata/copy, required disclosures, prerender outputs, footer links, routes
+  and sitemap entries.
 
 These unit tests complement, rather than replace, the local verification steps
 in `AGENTS.md` (`docker compose config`, client builds, and targeted runtime/API

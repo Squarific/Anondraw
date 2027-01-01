@@ -112,7 +112,10 @@ var prerenderRoutes = [
 	{ route: "/guides/online-whiteboard-for-teams", output: "guides/online-whiteboard-for-teams.html" },
 	{ route: "/guides/drawing-games-for-virtual-team-building", output: "guides/drawing-games-for-virtual-team-building.html" },
 	{ route: "/guides/how-to-draw-on-a-tablet", output: "guides/how-to-draw-on-a-tablet.html" },
-	{ route: "/about", output: "about.html" }
+	{ route: "/about", output: "about.html" },
+	{ route: "/privacy", output: "privacy.html" },
+	{ route: "/terms", output: "terms.html" },
+	{ route: "/rules", output: "rules.html" }
 ];
 
 function createPageConfig (route, config) {

@@ -577,6 +577,151 @@ var SeoContent = {
 				{ href: "/guides", label: "Drawing guides", description: "Step-by-step guides for drawing online with friends." },
 				{ href: "/faq", label: "AnonDraw FAQ", description: "Answers about rules, licensing, tools and accounts." }
 			]
+		},
+
+		"/privacy": {
+			path: "/privacy",
+			title: "Privacy Policy | AnonDraw",
+			description: "Read the AnonDraw privacy policy: account and artwork data, private messages, first-party analytics, third-party services and your choices.",
+			eyebrow: "Privacy",
+			heading: "Privacy policy",
+			lead: "This policy explains what AnonDraw stores, why we store it and the choices you have. It covers accounts, drawings, chat, private messages, analytics and the third-party services used by the site.",
+			highlights: [
+				"No tracking cookies from AnonDraw",
+				"First-party aggregate analytics only",
+				"Clear controls for reports and deletion"
+			],
+			sections: [{
+				heading: "Information we store",
+				paragraphs: [
+					"If you create an account, we store your email address, a hashed password, display name, optional bio and profile image, reputation, role and Premium status. If you connect Discord, we also store the linked Discord user id, username, avatar hash and link timestamps. We do not store OAuth access tokens after linking."
+				],
+				bullets: [
+					"Content and activity: drawings on public and private canvases, posts and captions, images, likes, comments, contest entries and votes.",
+					"Social features: friends, friend requests, private messages, room chat history and optional custom emotes reviewed by admins.",
+					"Moderation and operations: reports, admin decisions, server logs (including IP addresses and request metadata for security, abuse prevention and debugging) and backups."
+				]
+			}, {
+				heading: "How we use information",
+				paragraphs: [
+					"We use this data to run the drawing canvas, accounts, profiles, friends, private messages, contests, Premium features and moderation. Public posts, profiles and contest pages are visible to everyone and may appear in search results, sitemaps and social preview cards. Private rooms and private messages are not published or indexed, but they are stored on our servers and may be reviewed to investigate abuse, security issues, legal requests or content reports.",
+					"Your browser may use local storage to keep you signed in (including your session key and saved login details for automatic sign-in) and to remember display-name, chat, sound, animation and notification preferences. AnonDraw does not set advertising cookies for its own tracking."
+				]
+			}, {
+				heading: "First-party aggregate analytics",
+				paragraphs: [
+					"AnonDraw uses a privacy-friendly first-party analytics counter. The browser sends batched pageview and event records to our player server, which stores only daily aggregate counts by normalised route, coarse event name and coarse traffic-source bucket. We do not store IP addresses, user ids, cookies, per-user histories or full referrer URLs in analytics data, and the client respects Do Not Track and Global Privacy Control."
+				]
+			}, {
+				heading: "Third-party services",
+				paragraphs: [
+					"The page loads Google Fonts, Google's jQuery CDN, an Idea Informer feedback widget and Google Ads conversion tracking. Discord widgets and OAuth linking may load when you open those features. Premium purchases are handled by PayPal or the payment provider shown at checkout; we do not receive or store your full card details. These providers receive standard request information such as your IP address and browser metadata under their own privacy policies."
+				]
+			}, {
+				heading: "Retention, security and your choices",
+				paragraphs: [
+					"We keep account and content data while needed to operate AnonDraw, resolve moderation matters and maintain backups. We take reasonable technical measures to protect data, but no internet service is completely secure. You can edit your profile, delete your posts and reports where the interface allows it, or ask for access, correction or deletion of account data by opening a minimal issue on the project's GitHub page without including sensitive details. We may need to verify ownership before acting. This policy may be updated as the service changes."
+				]
+			}],
+			related: [
+				{ href: "/terms", label: "Terms of use", description: "Rules about accounts, content licensing, contests and Premium." },
+				{ href: "/rules", label: "Community rules", description: "How we keep rooms, artwork and chat safe." },
+				{ href: "/faq", label: "AnonDraw FAQ", description: "Answers about accounts, privacy-relevant features and drawing." }
+			]
+		},
+
+		"/terms": {
+			path: "/terms",
+			title: "Terms of Use | AnonDraw",
+			description: "The terms for using AnonDraw: accounts, acceptable use, artwork ownership and licensing, contests, Premium payments and service availability.",
+			eyebrow: "Terms",
+			heading: "Terms of use",
+			lead: "By using AnonDraw you agree to these terms, the community rules and the privacy policy. If you do not agree, please do not use the service.",
+			highlights: [
+				"Use the service lawfully and respectfully",
+				"You keep ownership of your artwork",
+				"Public content has a sharing licence"
+			],
+			sections: [{
+				heading: "Using AnonDraw",
+				paragraphs: [
+					"AnonDraw is a free browser-based multiplayer drawing service. Guests can open the canvas and draw; creating an account adds profiles, portfolios, friends, messages and other persistent features. You must be old enough to form a binding contract in your jurisdiction, or use the service with permission from a parent or guardian. Keep your login details secure; you are responsible for activity on your account and must not impersonate others or access accounts you do not own."
+				]
+			}, {
+				heading: "Your content and licence",
+				paragraphs: [
+					"You keep ownership of the drawings, posts, messages and other content you create. To host, display, back up, moderate and promote AnonDraw, you give us a non-exclusive, transferable right to display and modify content you create using the website. Public posts and contest entries may be shown in the gallery, feed, contest pages, social cards and search results.",
+					"Content you share publicly may be used by others under a Creative Commons Attribution-NonCommercial-ShareAlike 4.0 licence. Do not upload content you do not have permission to share."
+				]
+			}, {
+				heading: "Acceptable use and moderation",
+				paragraphs: [
+					"You agree to follow the community rules. Public rooms are shared with everyone and may contain mature or NSFW content; avoid public rooms if you do not want to see it. We may hide, mark NSFW, delete, restrict or remove content and accounts that violate the rules or law, including griefing, harassment, spam, scams, illegal content or threats. Serious abuse can lead to bans of up to 10 years or longer where required for safety or legal reasons."
+				]
+			}, {
+				heading: "Contests and Premium",
+				paragraphs: [
+					"Monthly drawing contests follow the theme, entry and voting periods shown on the contest page. Votes are weighted by reputation, own entries and teammates are excluded, and admins may remove entries that break the rules or manipulate voting. Results are published on the contest archive.",
+					"AnonDraw Premium is an optional one-time purchase that unlocks extra account features. Payment is processed by PayPal or the provider shown at checkout under their terms. Premium is linked to your account, is not transferable, and may be revoked for abuse, chargebacks or serious rule violations. Refunds are handled according to the provider's terms and applicable consumer law."
+				]
+			}, {
+				heading: "Availability, liability and changes",
+				paragraphs: [
+					"AnonDraw is provided as-is and as available. We work to keep drawings and accounts available, but we do not guarantee uninterrupted service or that data will never be lost, so keep copies of important artwork. To the extent permitted by law, AnonDraw is not liable for indirect, incidental or consequential damages or for loss of data, artwork or profits. The source code is available under the repository licence. We may update these terms, features or the service; continued use after changes means you accept the updated terms."
+				]
+			}],
+			related: [
+				{ href: "/privacy", label: "Privacy policy", description: "What data AnonDraw stores and how analytics work." },
+				{ href: "/rules", label: "Community rules", description: "The behaviour rules for rooms, posts, chat and contests." },
+				{ href: "/faq", label: "AnonDraw FAQ", description: "Answers about accounts, licensing and features." }
+			]
+		},
+
+		"/rules": {
+			path: "/rules",
+			title: "Community Rules | AnonDraw",
+			description: "AnonDraw community rules: respect other artists, avoid griefing and spam, report harmful content and understand public room content warnings.",
+			eyebrow: "Community",
+			heading: "Community rules",
+			lead: "AnonDraw works because people create together. These rules keep public rooms, private rooms, profiles, chat, contests and artwork safe and welcoming for everyone.",
+			highlights: [
+				"Respect other artists and their work",
+				"No griefing, harassment or spam",
+				"Use report and moderation tools"
+			],
+			sections: [{
+				heading: "Respect people and their artwork",
+				paragraphs: [
+					"Treat other players with respect. Harassment, hate speech, threats, doxxing, impersonation and discriminatory behaviour are not allowed. Do not intentionally destroy, cover or sabotage other people's drawings (griefing). Adding to a collaborative canvas is welcome when it is constructive, but respect protected regions, private rooms and requests to leave a drawing alone.",
+					"Spam, advertising, referral farming, scams and malware links are not allowed in profiles, posts, comments, chat or contests. Do not share someone else's private information or content without permission."
+				]
+			}, {
+				heading: "Keep content legal and safe",
+				paragraphs: [
+					"Do not post illegal content, child sexual abuse material, non-consensual intimate imagery, threats of violence, or content that exploits minors. Public rooms are shared with the community and may contain mature or NSFW content intended for adults; avoid public rooms if you find that uncomfortable. Use the NSFW and search-visibility moderation tools when sharing sensitive artwork, and keep explicit content out of areas intended for general audiences."
+				]
+			}, {
+				heading: "Public rooms, private rooms and reports",
+				paragraphs: [
+					"Public rooms are shared with everyone and may be indexed on the public gallery and feed. Private rooms are invite-only: only share invite links with people you trust. Everyone in a room can see live strokes and room chat, and room chat is stored for history.",
+					"Use the Report post button on artwork pages to flag content for admin review. Reports temporarily hide a post from search while admins check it; admins can approve it, mark it NSFW, hide it from search or delete it. For live rooms and chat, use in-room moderation features or contact an admin. Never abuse reports or moderation tools as a weapon against other artists."
+				]
+			}, {
+				heading: "Contests and voting",
+				paragraphs: [
+					"Contest entries must be your own work or created with your listed teammates, following the current theme and submission window. Multiple entries per account are allowed. Do not manipulate votes, use alt accounts to boost entries, or vote in exchange for votes. The system excludes self and teammate votes and weights votes by reputation. Admins may remove entries or disqualify participants who break these rules."
+				]
+			}, {
+				heading: "Enforcement and appeals",
+				paragraphs: [
+					"Moderators and admins may issue warnings, remove content, kick or ban accounts from rooms, restrict features or ban accounts for up to 10 years depending on the severity. Some automatic protections limit ink, rate, spamming and flooding. If you believe a moderation action was a mistake, use the project's GitHub issue tracker to request a review without posting sensitive personal information. Rules may be updated as the community grows."
+				]
+			}],
+			related: [
+				{ href: "/terms", label: "Terms of use", description: "Account, content and Premium terms." },
+				{ href: "/privacy", label: "Privacy policy", description: "What data is stored and how privacy works." },
+				{ href: "/faq", label: "AnonDraw FAQ", description: "Answers about drawing, rooms, reputation and accounts." }
+			]
 		}
 	},
 

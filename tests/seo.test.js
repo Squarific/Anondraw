@@ -250,7 +250,10 @@ test("robots.txt and sitemap.xml expose public pages and keep private routes out
 		"https://www.anondraw.com/guides/online-whiteboard-for-teams",
 		"https://www.anondraw.com/guides/drawing-games-for-virtual-team-building",
 		"https://www.anondraw.com/guides/how-to-draw-on-a-tablet",
-		"https://www.anondraw.com/about"
+		"https://www.anondraw.com/about",
+		"https://www.anondraw.com/privacy",
+		"https://www.anondraw.com/terms",
+		"https://www.anondraw.com/rules"
 	]);
 	for (const loc of locs) {
 		assert.match(loc, /^https:\/\/www\.anondraw\.com(?:\/|$)/);

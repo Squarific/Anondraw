@@ -214,10 +214,10 @@ test("server sitemap generation includes static pages, profile chunks and valid 
 	assert.match(index, /<lastmod>2027-01-01T00:00:00\.000Z<\/lastmod>/);
 
 	const pages = SeoPages.renderPagesSitemap("2027-01-01T00:00:00.000Z");
-	for (const route of ["/", "/collab", "/gallery", "/feed", "/faq", "/contest", "/draw-online", "/draw-with-friends", "/drawing-game", "/guides", "/guides/how-to-draw-with-friends-online", "/guides/how-to-play-drawing-game-online", "/guides/online-whiteboard-for-teams", "/guides/drawing-games-for-virtual-team-building", "/guides/how-to-draw-on-a-tablet", "/about"]) {
+	for (const route of ["/", "/collab", "/gallery", "/feed", "/faq", "/contest", "/draw-online", "/draw-with-friends", "/drawing-game", "/guides", "/guides/how-to-draw-with-friends-online", "/guides/how-to-play-drawing-game-online", "/guides/online-whiteboard-for-teams", "/guides/drawing-games-for-virtual-team-building", "/guides/how-to-draw-on-a-tablet", "/about", "/privacy", "/terms", "/rules"]) {
 		assert.ok(pages.includes("<loc>https://www.anondraw.com" + route + "</loc>"), route);
 	}
-	assert.equal((pages.match(/<loc>/g) || []).length, 16);
+	assert.equal((pages.match(/<loc>/g) || []).length, 19);
 
 	const profiles = SeoPages.renderProfilesSitemap([
 		{ id: 1, last_online: "2027-01-01T00:00:00.000Z" },
