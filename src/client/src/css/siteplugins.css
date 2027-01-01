@@ -609,3 +609,43 @@ textarea.plugin-release-notes {
         grid-template-columns: 1fr;
     }
 }
+.plugin-retry-button {
+    margin-top: 0.65em;
+}
+button.plugin-dep-link {
+    width: 100%;
+    border: 0;
+    border-top: 1px solid #eef1f4;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+button.plugin-dep-link:first-of-type {
+    border-top: 0;
+}
+button.plugin-dep-link:hover,
+button.plugin-dep-link:focus-visible {
+    background: var(--ui-surface-alt);
+}
+.plugin-image-file-status {
+    display: block;
+    margin-top: 0.25em;
+}
+.plugin-image-file-status.plugin-status-error {
+    color: var(--ui-danger) !important;
+}
+.plugin-field-label.plugin-image-dragover {
+    outline: 2px dashed var(--ui-brand);
+    outline-offset: 3px;
+}
+.plugin-field-label.plugin-image-processing {
+    opacity: 0.8;
+}
+.plugin-loading {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}

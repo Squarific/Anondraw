@@ -146,7 +146,7 @@ Anondraw.prototype.createRouter = function createRouter () {
 		ga('send', 'pageview');
 	}.bind(this))
 	.on('/messages*', function () {
-		this.setContent(document.createTextNode("Loading..."));	
+		this.setContent(this.createLoadingState());	
 		this.account.checkLogin(function (err, loggedIn) {
 			if (loggedIn) {
 				this.setContent(this.createMessagePage());
@@ -165,7 +165,7 @@ Anondraw.prototype.createRouter = function createRouter () {
 		ga('send', 'pageview');
 	}.bind(this))
 	.on('/login*', function () {
-		this.setContent(document.createTextNode("Loading..."));	
+		this.setContent(this.createLoadingState());	
 		this.account.checkLogin(function (err, loggedIn) {
 			if (loggedIn) {
 				ga('set', 'page', '/alreadyLoggedIn');
@@ -180,7 +180,7 @@ Anondraw.prototype.createRouter = function createRouter () {
 		ga('send', 'pageview');
 	}.bind(this))
 	.on('/forgot*', function () {
-		this.setContent(document.createTextNode("Loading..."));	
+		this.setContent(this.createLoadingState());	
 		this.account.checkLogin(function (err, loggedIn) {
 			if (loggedIn) {
 				ga('set', 'page', '/alreadyLoggedIn');
@@ -195,7 +195,7 @@ Anondraw.prototype.createRouter = function createRouter () {
 		ga('send', 'pageview');
 	}.bind(this))
 	.on('/reset*', function () {
-		this.setContent(document.createTextNode("Loading..."));	
+		this.setContent(this.createLoadingState());	
 		this.account.checkLogin(function (err, loggedIn) {
 			if (loggedIn) {
 				ga('set', 'page', '/alreadyLoggedIn');
@@ -210,7 +210,7 @@ Anondraw.prototype.createRouter = function createRouter () {
 		ga('send', 'pageview');
 	}.bind(this))
 	.on('/register*', function () {
-		this.setContent(document.createTextNode("Loading..."));	
+		this.setContent(this.createLoadingState());	
 		this.account.checkLogin(function (err, loggedIn) {
 			if (loggedIn) {
 				ga('set', 'page', '/alreadyLoggedIn');
@@ -286,7 +286,7 @@ Anondraw.prototype.createRouter = function createRouter () {
 		ga('send', 'pageview');
 	}.bind(this))
 	.on('/profile*', function () {
-		this.setContent(document.createTextNode("Loading..."));	
+		this.setContent(this.createLoadingState());	
 		this.account.checkLogin(function (err, loggedIn) {
 			if (loggedIn) {
 				this.router.navigate('/profile/' + this.account.id);
@@ -401,6 +401,17 @@ Anondraw.prototype.createNotFoundPage = function createNotFoundPage () {
 	collabLink.setAttribute("data-navigo", "");
 	collabLink.appendChild(document.createTextNode("Open Collab App"));
 
+	return container;
+};
+
+Anondraw.prototype.createLoadingState = function createLoadingState (message) {
+	var container = document.createElement("div");
+	container.className = "card loading-card";
+	container.setAttribute("role", "status");
+	container.setAttribute("aria-busy", "true");
+	var text = container.appendChild(document.createElement("span"));
+	text.className = "loading-state";
+	text.textContent = message || "Loading...";
 	return container;
 };
 

@@ -4003,8 +4003,14 @@ button.coords-button {
   font: inherit;
 }
 button.layer-add-button,
-button.layer-visibility-button {
+button.layer-visibility-button,
+button.button-small {
   font: inherit;
+}
+button.button-small {
+  border: 0;
+  background: transparent;
+  color: inherit;
 }
 .layers-container .layer-visibility-button {
   border: 0;
@@ -4019,4 +4025,30 @@ button.layer-visibility-button {
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
+}
+button.control-button,
+button.drawtogether-keybinding-button,
+button.drawtogether-chat-toggle,
+button.region-window-permission-button,
+button.contest-user-suggestion {
+  font: inherit;
+}
+button.control-button {
+  border: 0;
+  border-bottom: 0.2em solid var(--ui-ink);
+}
+button.drawtogether-keybinding-button {
+  border: 0;
+  border-bottom: 0.2em solid var(--ui-ink);
+}
+button.drawtogether-chat-toggle,
+button.contest-user-suggestion {
+  border: 0;
+}
+button.region-window-permission-button {
+  border: 0;
+  border-bottom: 0.2em solid var(--ui-ink);
+}
+button.contest-user-suggestion {
+  text-align: left;
 }

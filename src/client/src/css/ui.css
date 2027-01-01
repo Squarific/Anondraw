@@ -162,7 +162,8 @@ button.button:disabled,
 }
 
 .contest-status-card,
-.profile-status-card {
+.profile-status-card,
+.loading-card {
 	display:block;
 	width:70em;
 	max-width:calc(100% - 2em);
@@ -237,6 +238,33 @@ button.button:disabled,
 	font-size:0.72em;
 	opacity:0.75;
 	text-align:right;
+}
+
+.message-day-separator {
+	margin:0.65em 0;
+	color:var(--ui-ink-muted);
+	font-size:0.78em;
+	font-weight:600;
+	text-align:center;
+}
+
+.conversation-search-wrapper {
+	padding:0.6em;
+	background:var(--ui-dark);
+}
+
+.conversation-search {
+	width:100%;
+	box-sizing:border-box;
+	padding:0.5em 0.6em;
+	border:0;
+	border-radius:0.2em;
+	font:inherit;
+}
+
+.conversation-filter-empty {
+	padding:1em;
+	color:#b9c7d5;
 }
 
 .message.fromPartner .message-time {

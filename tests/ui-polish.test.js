@@ -818,3 +818,112 @@ test("collab layers, moderator rules link and tile map errors use accessible con
 	assert.ok(findByClass(errorHost, "status-message"));
 	assert.ok(findByClass(errorHost, "error"));
 });
+
+test("route loading placeholders use shared loading state", function () {
+	const loaded = loadScripts(["Anondraw.js"], {
+		Account: function Account() {}, Messages: function Messages() {}, PrivateChats: function PrivateChats() {},
+		SideMenu: function SideMenu() {}, Gui: function Gui() {}, Navigo: function Navigo() {},
+		DrawTogether: function DrawTogether() {}
+	});
+	const anondraw = Object.create(loaded.sandbox.Anondraw.prototype);
+	const loading = anondraw.createLoadingState("Loading profile...");
+	assert.equal(loading.classList.contains("loading-card"), true);
+	assert.equal(loading.getAttribute("role"), "status");
+	assert.equal(loading.getAttribute("aria-busy"), "true");
+	const text = findByClass(loading, "loading-state");
+	assert.equal(text.textContent, "Loading profile...");
+});
+
+test("messages search filters conversations and messages show day separators", function () {
+	const loaded = loadScripts(["ProfileLink.js", "Views/messages.js"], { Anondraw: function Anondraw() {} });
+	const anondraw = Object.create(loaded.sandbox.Anondraw.prototype);
+	anondraw.router = { navigate: function () {}, updatePageLinks: function () {} };
+	anondraw.createTopBar = function () { return loaded.document.createElement("div"); };
+	anondraw.account = { isLoggedIn: function (callback) { callback(null, true); } };
+	anondraw.messages = {
+		getMessageList: function (callback) {
+			callback(null, {
+				list: [
+					{ partner: 7, last_username: "Bob", lastMessage: "Hello", isRead: true },
+					{ partner: 8, last_username: "Carol", lastMessage: "Drawing?", isRead: true }
+				]
+			});
+		},
+		getMessages: function (partner, before, callback) {
+			var yesterday = Date.now() - 24 * 60 * 60 * 1000;
+			callback(null, { messages: [
+				{ fromId: partner, message: "Old", send: yesterday },
+				{ fromId: 1, message: "Today", send: Date.now() }
+			] });
+		},
+		sendMessage: function () {}
+	};
+	const page = anondraw.createMessagePage();
+	const search = findByClass(page, "conversation-search");
+	const items = fakeDom.findAllByClass(page, "conversation-item");
+	assert.equal(items.length, 2);
+	search.value = "carol";
+	search.dispatchEvent("input", fakeDom.createEvent());
+	assert.equal(items[0].style.display, "none");
+	assert.equal(items[1].style.display, "");
+	search.value = "nobody";
+	search.dispatchEvent("input", fakeDom.createEvent());
+	assert.equal(findByClass(page, "conversation-filter-empty").style.display, "");
+	search.value = "";
+	search.dispatchEvent("input", fakeDom.createEvent());
+	items[0].dispatchEvent("click", makeClickEvent());
+	const container = findByClass(page, "messageContainer");
+	assert.equal(fakeDom.findAllByClass(container, "message-day-separator").length, 2);
+	assert.equal(fakeDom.findAllByClass(container, "message").length, 2);
+});
+
+test("private chat messages include day separators", function () {
+	const loaded = loadScripts(["ProfileLink.js", "PrivateChats.js"]);
+	const chats = Object.create(loaded.sandbox.PrivateChats.prototype);
+	const win = loaded.document.createElement("div");
+	loaded.document.body.appendChild(win);
+	win.messageContainer = win.appendChild(loaded.document.createElement("div"));
+	chats.windows = { 7: win };
+	chats.messages = { sendMessage: function () {} };
+	const yesterday = Date.now() - 24 * 60 * 60 * 1000;
+	chats.addMessage(7, true, yesterday, "Yesterday");
+	chats.addMessage(7, false, Date.now(), "Today");
+	assert.equal(fakeDom.findAllByClass(win.messageContainer, "message-day-separator").length, 2);
+	assert.equal(fakeDom.findAllByClass(win.messageContainer, "message").length, 2);
+});
+
+test("mod store submissions and dependency rows expose loading, retry and linked details", async function () {
+	const loaded = loadScripts(["libraries/Brightfox.min.js"]);
+	const store = Object.create(loaded.sandbox.BrightfoxStore.prototype);
+	const content = loaded.document.createElement("div");
+	store._createWindow = function () { return { window: loaded.document.createElement("div"), content: content }; };
+	let submissionAttempts = 0;
+	store._network = {
+		useruuid: "owner-uuid",
+		fetchMyPlugins: async function () {
+			submissionAttempts++;
+			if (submissionAttempts === 1) throw new Error("offline");
+			return [];
+		}
+	};
+	store.openMyPluginsWindow();
+	assert.ok(findByClass(content, "plugin-loading"));
+	await new Promise(function (resolve) { setTimeout(resolve, 0); });
+	assert.equal(textIncludes(content, "Could not load submissions: offline"), true);
+	const retry = findByClass(content, "plugin-retry-button");
+	assert.ok(retry);
+	retry.dispatchEvent("click", makeClickEvent());
+	await new Promise(function (resolve) { setTimeout(resolve, 0); });
+	assert.equal(textIncludes(content, "You have not submitted any mods yet."), true);
+	assert.equal(submissionAttempts, 2);
+
+	const dependencyStore = Object.create(loaded.sandbox.BrightfoxStore.prototype);
+	dependencyStore.pluginCache = [{ uuid: "dep-uuid", name: "Dependency Mod", kind: "mod" }];
+	dependencyStore.pluginMap = { "dep-uuid": dependencyStore.pluginCache[0] };
+	dependencyStore._network = {};
+	const labels = await dependencyStore._dependencyLabels(JSON.stringify([{ uuid: "dep-uuid", version: "1.2.3" }]));
+	assert.equal(labels.length, 1);
+	assert.equal(labels[0].name, "Dependency Mod");
+	assert.equal(labels[0].plugin, dependencyStore.pluginCache[0]);
+	assert.equal(labels[0].version, "1.2.3");
+});

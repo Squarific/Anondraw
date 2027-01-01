@@ -105,6 +105,35 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 			conversations.className = "conversations";
 			conversations.setAttribute("role", "navigation");
 			conversations.setAttribute("aria-label", "Conversations");
+
+			var searchWrap = conversations.appendChild(document.createElement("div"));
+			searchWrap.className = "conversation-search-wrapper";
+			var conversationSearch = searchWrap.appendChild(document.createElement("input"));
+			conversationSearch.type = "search";
+			conversationSearch.className = "conversation-search";
+			conversationSearch.placeholder = "Search conversations...";
+			conversationSearch.setAttribute("aria-label", "Search conversations");
+
+			var conversationList = conversations.appendChild(document.createElement("div"));
+			conversationList.className = "conversation-list";
+			var filteredEmpty = conversations.appendChild(document.createElement("div"));
+			filteredEmpty.className = "empty-state conversation-filter-empty";
+			filteredEmpty.textContent = "No conversations match your search.";
+			filteredEmpty.style.display = "none";
+
+			function applyConversationFilter () {
+				var query = conversationSearch.value.trim().toLowerCase();
+				var items = conversationList.querySelectorAll(".conversation-item");
+				var visible = 0;
+				for (var f = 0; f < items.length; f++) {
+					var haystack = String(items[f].textContent || "").toLowerCase();
+					var matches = !query || haystack.indexOf(query) !== -1;
+					items[f].style.display = matches ? "" : "none";
+					if (matches) visible++;
+				}
+				filteredEmpty.style.display = query && visible === 0 ? "" : "none";
+			}
+			conversationSearch.addEventListener("input", applyConversationFilter);
 			
 			var conversationContainer = messages.appendChild(document.createElement("div"));
 			conversationContainer.className = "conversationContainer";
@@ -126,10 +155,11 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 				var previewText = normalizePreview(text);
 				setConversationPreview(conversation, "You: " + previewText, false);
 				conversation.classList.remove("unread");
-				if (conversations.firstChild !== conversation) {
-					conversations.insertBefore(conversation, conversations.firstChild);
+				if (conversationList.firstChild !== conversation) {
+					conversationList.insertBefore(conversation, conversationList.firstChild);
 				}
 				conversation.setAttribute("aria-label", partnerName + ": " + previewText);
+				applyConversationFilter();
 			}
 
 			function createConversationItem (item) {
@@ -161,7 +191,31 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 				return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 			}
 
-			function appendMessage (messageContainer, text, fromPartner, sendDate) {
+			function formatMessageDay (value) {
+				var date = new Date(value);
+				if (isNaN(date.getTime())) return "Earlier";
+				var today = new Date();
+				var yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+				var sameDay = function (a, b) {
+					return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+				};
+				if (sameDay(date, today)) return "Today";
+				if (sameDay(date, yesterday)) return "Yesterday";
+				return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+			}
+
+			function appendMessage (messageContainer, text, fromPartner, sendDate, state) {
+				var date = new Date(sendDate);
+				if (!isNaN(date.getTime())) {
+					var dayKey = date.getFullYear() + "-" + date.getMonth() + "-" + date.getDate();
+					if (state && state.lastDayKey !== dayKey) {
+						state.lastDayKey = dayKey;
+						var separator = messageContainer.appendChild(document.createElement("div"));
+						separator.className = "message-day-separator";
+						separator.setAttribute("role", "separator");
+						separator.textContent = formatMessageDay(sendDate);
+					}
+				}
 				var message = messageContainer.appendChild(document.createElement("div"));
 				message.className = "message" + (fromPartner ? " fromPartner" : "");
 				var content = message.appendChild(document.createElement("span"));
@@ -204,6 +258,7 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 				messageContainer.setAttribute("role", "log");
 				messageContainer.setAttribute("aria-live", "polite");
 				messageContainer.setAttribute("aria-label", "Messages with " + (partnerName || partner));
+				var messageState = { lastDayKey: null };
 				
 				var inputRow = conversationContainer.appendChild(document.createElement("div"));
 				inputRow.className = "conversation-input-row";
@@ -228,12 +283,12 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 						sendButton.disabled = false;
 						if (err) {
 							if (!messageInput.value) messageInput.value = text;
-							appendMessage(messageContainer, "Could not send message: " + err, false, Date.now()).classList.add("error");
+							appendMessage(messageContainer, "Could not send message: " + err, false, Date.now(), messageState).classList.add("error");
 							messageContainer.scrollTop = messageContainer.scrollHeight - messageContainer.getBoundingClientRect().height;
 							return;
 						}
 
-						appendMessage(messageContainer, text, false, Date.now());
+						appendMessage(messageContainer, text, false, Date.now(), messageState);
 						messageContainer.scrollTop = messageContainer.scrollHeight - messageContainer.getBoundingClientRect().height;
 						updateConversationAfterSend(conversation, partnerName || partner, text);
 					});
@@ -286,7 +341,7 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 						}
 						
 						for (var k = 0; k < data.messages.length; k++) {
-							appendMessage(messageContainer, data.messages[k].message, data.messages[k].fromId == partner, data.messages[k].send);
+							appendMessage(messageContainer, data.messages[k].message, data.messages[k].fromId == partner, data.messages[k].send, messageState);
 						}
 						
 						messageContainer.scrollTop = messageContainer.scrollHeight - messageContainer.getBoundingClientRect().height;
@@ -297,14 +352,14 @@ Anondraw.prototype.createMessagePage = function createMessagePage (params) {
 			}
 			
 			if (data.list.length == 0) {
-				var emptyConversations = conversations.appendChild(document.createElement("div"));
+				var emptyConversations = conversationList.appendChild(document.createElement("div"));
 				emptyConversations.className = "empty-state";
 				emptyConversations.textContent = "No conversations yet. Start a chat from the collab player list or a profile.";
 			}
 			
 			for (var k = 0; k < data.list.length; k++) {
 				var item = data.list[k];
-				var conversation = conversations.appendChild(createConversationItem(item));
+				var conversation = conversationList.appendChild(createConversationItem(item));
 				var unread = !item.isRead;
 				conversation.addEventListener("click", showConversation.bind(self, item.partner, conversation, item.last_username));
 				if (unread) {

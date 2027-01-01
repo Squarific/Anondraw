@@ -683,7 +683,8 @@ DrawTogether.prototype.updateTeleportHistoryDom = function updateTeleportHistory
 
 	for (var k = 0; k < this.teleportHistory.length; k++) {
 		var entry = this.teleportHistory[k];
-		var entryButton = this.historyContainer.appendChild(document.createElement("div"));
+		var entryButton = this.historyContainer.appendChild(document.createElement("button"));
+		entryButton.type = "button";
 		entryButton.className = "coords-button history-entry";
 		entryButton.textContent = entry.x + ", " + entry.y;
 		entryButton.title = "Teleport to " + entry.x + ", " + entry.y;
@@ -2413,7 +2414,8 @@ DrawTogether.prototype.openRoomWindow = function openRoomWindow() {
 		var sorted = Object.keys(rooms).sort();
 		for (var k = 0; k < sorted.length; k++) {
 			var name = sorted[k];
-			var roomButton = this.publicRoomsContainer.appendChild(document.createElement("div"));
+			var roomButton = this.publicRoomsContainer.appendChild(document.createElement("button"));
+			roomButton.type = "button";
 			roomButton.className = "drawtogether-button drawtogether-room-button";
 			roomButton.appendChild(document.createTextNode(name + " (" + rooms[name] + " users)"))
 			roomButton.addEventListener("click", function (name, event) {
@@ -2504,10 +2506,12 @@ DrawTogether.prototype.renderKeybindingsWindow = function renderKeybindingsWindo
 
 		var keyCell = row.appendChild(document.createElement("td"));
 		keyCell.className = "drawtogether-keybindings-key";
-		var keyButton = keyCell.appendChild(document.createElement("div"));
+		var keyButton = keyCell.appendChild(document.createElement("button"));
+		keyButton.type = "button";
 		keyButton.className = "drawtogether-keybinding-button";
 		keyButton.textContent = action.keyName;
 		keyButton.title = "Click to change this keybinding";
+		keyButton.setAttribute("aria-label", "Change keybinding for " + action.label + ", currently " + action.keyName);
 		keyButton.setAttribute("data-keybinding-action", action.id);
 		keyButton.addEventListener("click", function (actionId, button) {
 			this.startListeningForKeybinding(actionId, button);
@@ -2522,7 +2526,8 @@ DrawTogether.prototype.renderKeybindingsWindow = function renderKeybindingsWindo
 	var buttons = container.appendChild(document.createElement("div"));
 	buttons.className = "drawtogether-keybindings-buttons";
 
-	var resetButton = buttons.appendChild(document.createElement("div"));
+	var resetButton = buttons.appendChild(document.createElement("button"));
+	resetButton.type = "button";
 	resetButton.className = "drawtogether-button drawtogether-keybinding-reset";
 	resetButton.textContent = "Reset to defaults";
 	resetButton.addEventListener("click", function () {
@@ -2691,7 +2696,8 @@ DrawTogether.prototype.createPermissionChatMessage = function createPermissionCh
 	PermissionDom.className = "drawtogether-player";
 
 	if (this.reputation >= this.MODERATE_REGION_MIN_REP) {
-		var removeRegionButton = document.createElement("span");
+		var removeRegionButton = document.createElement("button");
+		removeRegionButton.type = "button";
 		removeRegionButton.className = "drawtogether-player-button drawtogether-kickban-button";
 
 		removeRegionButton.appendChild(document.createTextNode("Delete their region?"));
@@ -3446,7 +3452,8 @@ DrawTogether.prototype.createPlayerDom = function createPlayerDom(player) {
 DrawTogether.prototype.createSnapshotChatDom = function createSnapshotChatDom(playerName) {
 	var snapshotDom = document.createElement("div");
 
-	var proofImgWindow = document.createElement("span");
+	var proofImgWindow = document.createElement("button");
+	proofImgWindow.type = "button";
 	proofImgWindow.className = "drawtogether-player-button";
 	proofImgWindow.textContent = "View image before/after proof";
 	proofImgWindow.addEventListener("click", function (e) {
@@ -3546,7 +3553,8 @@ DrawTogether.prototype.createChat = function createChat() {
 	}.bind(this);
 	this.chatContainer = chatContainer;
 
-	var chatToggleButton = this.container.appendChild(document.createElement("div"));
+	var chatToggleButton = this.container.appendChild(document.createElement("button"));
+	chatToggleButton.type = "button";
 	chatToggleButton.className = "drawtogether-chat-toggle";
 	chatToggleButton.addEventListener("click", this.toggleChat.bind(this));
 	this.chatToggleButton = chatToggleButton;
@@ -3580,6 +3588,7 @@ DrawTogether.prototype.updateChatToggleButton = function updateChatToggleButton(
 	this.chatToggleButton.title = this.chatHidden
 		? "Show the chat and player list" + (this.chatUnreadCount > 0 ? " (" + this.chatUnreadCount + " new messages)" : "")
 		: "Hide the chat and player list for a bigger drawing area";
+	this.chatToggleButton.setAttribute("aria-label", this.chatToggleButton.title);
 };
 
 DrawTogether.prototype.setChatHidden = function setChatHidden(hidden) {
@@ -3951,7 +3960,8 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	this.paint.changeTool("grab");
 
 	// Share current location to chat
-	var shareLocationButton = this.paint.coordDiv.appendChild(document.createElement("div"));
+	var shareLocationButton = this.paint.coordDiv.appendChild(document.createElement("button"));
+	shareLocationButton.type = "button";
 	shareLocationButton.className = "control-button share-location-button";
 
 	var shareLocationButtonImage = shareLocationButton.appendChild(document.createElement("img"));
@@ -3959,29 +3969,36 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	shareLocationButtonImage.alt = "Share current location in chat";
 	shareLocationButtonImage.title = "Share current location in chat";
 	shareLocationButton.title = "Share current location in chat";
+	shareLocationButton.setAttribute("aria-label", "Share current location in chat");
 	shareLocationButton.addEventListener("click", this.shareCurrentLocation.bind(this));
 
 	//Spawn button 
-	var spawnButton = this.paint.coordDiv.appendChild(document.createElement("div"));
+	var spawnButton = this.paint.coordDiv.appendChild(document.createElement("button"));
+	spawnButton.type = "button";
 	spawnButton.className = "control-button spawn-button";
 
 	var spawnButtonImage = spawnButton.appendChild(document.createElement("img"));
 	spawnButtonImage.src = "images/icons/home.png";
 	spawnButtonImage.alt = "Goto spawn";
 	spawnButtonImage.title = "Goto spawn";
+	spawnButton.title = "Go to spawn";
+	spawnButton.setAttribute("aria-label", "Go to spawn");
 	spawnButton.addEventListener("click", function () {
 		var spawn = this.getSpawn(this.current_room);
 		this.handleGotoAndCenter(spawn[0], spawn[1]);
 	}.bind(this));
 
 	//Favorites button 
-	var favoritesButton = this.paint.coordDiv.appendChild(document.createElement("div"));
+	var favoritesButton = this.paint.coordDiv.appendChild(document.createElement("button"));
+	favoritesButton.type = "button";
 	favoritesButton.className = "control-button favorites-button";
 
 	var favoritesButtonImage = favoritesButton.appendChild(document.createElement("img"));
 	favoritesButtonImage.src = "images/icons/locations.png";
 	favoritesButtonImage.alt = "Open Favorites Menu";
 	favoritesButtonImage.title = "Open Favorites Menu";
+	favoritesButton.title = "Open favorites menu";
+	favoritesButton.setAttribute("aria-label", "Open favorites menu");
 	favoritesButton.addEventListener("click", function () {
 		if ($(".favorites-window").is(":visible")) {
 			$(".favorites-window").hide();
@@ -4004,17 +4021,21 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	this.favoritesContainer.className = "favorites-container";
 
 	//History back button
-	this.historyBackButton = this.paint.coordDiv.appendChild(document.createElement("div"));
+	this.historyBackButton = this.paint.coordDiv.appendChild(document.createElement("button"));
+	this.historyBackButton.type = "button";
 	this.historyBackButton.className = "control-button history-back-button history-back-disabled";
 
 	var historyBackButtonImage = this.historyBackButton.appendChild(document.createElement("img"));
 	historyBackButtonImage.src = "images/icons/undo.png";
 	historyBackButtonImage.alt = "Back to previous location";
 	historyBackButtonImage.title = "Back to previous location";
+	this.historyBackButton.title = "Back to previous location";
+	this.historyBackButton.setAttribute("aria-label", "Back to previous location");
 	this.historyBackButton.addEventListener("click", this.goBackToPreviousLocation.bind(this));
 
 	//History button
-	this.historyButton = this.paint.coordDiv.appendChild(document.createElement("div"));
+	this.historyButton = this.paint.coordDiv.appendChild(document.createElement("button"));
+	this.historyButton.type = "button";
 	this.historyButton.className = "control-button history-button";
 	this.historyButton.title = "Show teleport history";
 	this.historyButton.setAttribute("aria-label", "Show teleport history");
@@ -4044,7 +4065,8 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	this.updateTeleportHistoryDom();
 
 	//Regions button
-	var regionsButton = this.paint.coordDiv.appendChild(document.createElement("div"));
+	var regionsButton = this.paint.coordDiv.appendChild(document.createElement("button"));
+	regionsButton.type = "button";
 	regionsButton.className = "control-button regions-button";
 	regionsButton.addEventListener("click", function () {
 		if ($(".regions-window").is(":visible")) {
@@ -4071,8 +4093,11 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	regionsButtonImage.src = "images/icons/pregion.png";
 	regionsButtonImage.alt = "Open Regions Menu";
 	regionsButtonImage.title = "Open Regions Menu";
+	regionsButton.title = "Open regions menu";
+	regionsButton.setAttribute("aria-label", "Open regions menu");
 
-	this.regionViewButton = this.paint.coordDiv.appendChild(document.createElement("div"));
+	this.regionViewButton = this.paint.coordDiv.appendChild(document.createElement("button"));
+	this.regionViewButton.type = "button";
 	this.regionViewButton.className = "control-button region-view-button";
 	this.regionViewButton.title = "Toggle region view";
 	this.regionViewButton.setAttribute("aria-label", "Toggle region view");
@@ -4092,7 +4117,8 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	this.regionsContainer.className = "regions-container";
 
 	//Public list button
-	var publicListButton = this.paint.coordDiv.appendChild(document.createElement("div"));
+	var publicListButton = this.paint.coordDiv.appendChild(document.createElement("button"));
+	publicListButton.type = "button";
 	publicListButton.className = "control-button public-list-button";
 	publicListButton.title = "Open the public list for this room";
 	publicListButton.setAttribute("aria-label", "Open the public list for this room");
@@ -4124,7 +4150,8 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	this.publicListContainer = publicListWindow.appendChild(document.createElement("div"));
 	this.publicListContainer.className = "public-list-container";
 
-	var animationsButton = this.paint.coordDiv.appendChild(document.createElement("div"));
+	var animationsButton = this.paint.coordDiv.appendChild(document.createElement("button"));
+	animationsButton.type = "button";
 	animationsButton.className = "control-button anim-manager-button";
 	animationsButton.addEventListener("click", this.toggleAnimationManager.bind(this));
 
@@ -4132,10 +4159,13 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	animationButtonImage.src = "images/icons/frames.png";
 	animationButtonImage.alt = "Open Animation Manager";
 	animationButtonImage.title = "Open Animation Manager";
+	animationsButton.title = "Open animation manager";
+	animationsButton.setAttribute("aria-label", "Open animation manager");
 
 	this.createAnimationManager();
 
-	var mapButton = this.paint.coordDiv.appendChild(document.createElement("div"));
+	var mapButton = this.paint.coordDiv.appendChild(document.createElement("button"));
+	mapButton.type = "button";
 	mapButton.className = "control-button tilesmap-button";
 	mapButton.addEventListener("click", this.openTilesMap.bind(this));
 
@@ -4143,8 +4173,11 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	mapButtonImage.src = "images/icons/map.png";
 	mapButtonImage.alt = "Open the tile map";
 	mapButtonImage.title = "Open the tile map";
+	mapButton.title = "Open the tile map";
+	mapButton.setAttribute("aria-label", "Open the tile map");
 
-	this.clickableAreaButton = this.paint.coordDiv.appendChild(document.createElement("div"));
+	this.clickableAreaButton = this.paint.coordDiv.appendChild(document.createElement("button"));
+	this.clickableAreaButton.type = "button";
 	this.clickableAreaButton.className = "control-button clickablearea-button activated";
 	this.clickableAreaButton.addEventListener("click", this.toggleClickableArea.bind(this));
 
@@ -4152,8 +4185,11 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	clickableAreaButtonImage.src = "images/icons/clickable.png";
 	clickableAreaButtonImage.alt = "Toggle the canvas buttons";
 	clickableAreaButtonImage.title = "Toggle the canvas buttons";
+	this.clickableAreaButton.title = "Toggle the canvas buttons";
+	this.clickableAreaButton.setAttribute("aria-label", "Toggle the canvas buttons");
 
-	var layersButton = this.paint.coordDiv.appendChild(document.createElement("div"));
+	var layersButton = this.paint.coordDiv.appendChild(document.createElement("button"));
+	layersButton.type = "button";
 	layersButton.className = "control-button layers-button";
 	layersButton.title = "Layers";
 	layersButton.setAttribute("aria-label", "Layers");
@@ -4399,7 +4435,8 @@ DrawTogether.prototype.updateFramesManager = function updateFramesManager() {
 DrawTogether.prototype.buildFrameButtons = function buildFrameButtons(frame) {
 	var container = document.createElement("div");
 
-	var gotoButton = container.appendChild(document.createElement("div"));
+	var gotoButton = container.appendChild(document.createElement("button"));
+	gotoButton.type = "button";
 	gotoButton.className = "coords-button position-button";
 	gotoButton.appendChild(document.createTextNode(frame.leftTop[0] + ", " + frame.leftTop[1]));
 	gotoButton.addEventListener("click", this.frameGotoHandler.bind(this, frame));
@@ -4421,7 +4458,8 @@ DrawTogether.prototype.frameOnOffHandler = function frameOnOffHandler(frame, eve
 };
 
 DrawTogether.prototype.buildFrameOnOffButton = function buildFrameOnOffButton(frame) {
-	var button = document.createElement("div");
+	var button = document.createElement("button");
+	button.type = "button";
 	button.classList.add("coords-button");
 
 	var image = document.createElement("img");
@@ -4452,7 +4490,8 @@ DrawTogether.prototype.frameRemoveHandler = function frameRemoveHandler(frame, b
 };
 
 DrawTogether.prototype.buildFrameRemoveButton = function buildFrameRemoveButton(frame) {
-	var button = document.createElement("div");
+	var button = document.createElement("button");
+	button.type = "button";
 	button.classList.add("coords-button");
 
 	var image = document.createElement("img");
@@ -4536,24 +4575,28 @@ DrawTogether.prototype.updateAnimationManager = function updateAnimationManager(
 DrawTogether.prototype.buildAnimationButtons = function buildAnimationButtons(myAnimation, index) {
 	var container = document.createElement("div");
 
-	var keyframeManagerButton = container.appendChild(document.createElement("div"));
+	var keyframeManagerButton = container.appendChild(document.createElement("button"));
+	keyframeManagerButton.type = "button";
 	keyframeManagerButton.className = "coords-button";
 	keyframeManagerButton.appendChild(document.createTextNode("Keyframe Manager"));
 	keyframeManagerButton.addEventListener("click", this.openKeyframeManager.bind(this, myAnimation, index));
 
 
-	var gotoButton = container.appendChild(document.createElement("div"));
+	var gotoButton = container.appendChild(document.createElement("button"));
+	gotoButton.type = "button";
 	gotoButton.className = "coords-button position-button";
 	var gototext = myAnimation.name || (myAnimation.leftTop[0] + ", " + myAnimation.leftTop[1]);
 	gotoButton.appendChild(document.createTextNode(gototext));
 	gotoButton.addEventListener("click", this.animationGotoHandler.bind(this, myAnimation));
 
-	var sendToChatButton = container.appendChild(document.createElement("div"));
+	var sendToChatButton = container.appendChild(document.createElement("button"));
+	sendToChatButton.type = "button";
 	sendToChatButton.className = "coords-button";
 	sendToChatButton.appendChild(document.createTextNode("send to chat->"));
 	sendToChatButton.addEventListener("click", this.sendAnimationToChat.bind(this, myAnimation));
 
-	var exportButton = container.appendChild(document.createElement("div"));
+	var exportButton = container.appendChild(document.createElement("button"));
+	exportButton.type = "button";
 	exportButton.className = "coords-button";
 
 	exportButton.appendChild(document.createTextNode("export"));
@@ -4679,8 +4722,11 @@ DrawTogether.prototype.createKeyframeManager = function createKeyframeManager() 
 	}.bind(this));
 	this.keyframeManager.fpsInput = fpsInput;
 
-	var onionButton = topControlsContainer.appendChild(document.createElement("div"));
+	var onionButton = topControlsContainer.appendChild(document.createElement("button"));
+	onionButton.type = "button";
 	onionButton.className = "keyframe-control control-button";
+	onionButton.title = "Toggle onion skin";
+	onionButton.setAttribute("aria-label", "Toggle onion skin");
 	onionButton.appendChild(document.createTextNode("🌰"));
 	this.keyframeManager.onionButton = onionButton;
 
@@ -4714,14 +4760,20 @@ DrawTogether.prototype.createKeyframeManager = function createKeyframeManager() 
 	fpsLabel.appendChild(document.createTextNode("Blank Keyframe:"));
 	fpsLabel.className = "keyframe-control keyframe-fps-label";
 
-	var plusButton = topControlsContainer.appendChild(document.createElement("div"));
+	var plusButton = topControlsContainer.appendChild(document.createElement("button"));
+	plusButton.type = "button";
 	plusButton.className = "control-button keyframe-control keyframe-updown-button";
 	plusButton.appendChild(document.createTextNode("+"));
+	plusButton.title = "Add blank frame";
+	plusButton.setAttribute("aria-label", "Add blank frame");
 	plusButton.addEventListener("click", this.addRemoveBufferFrames.bind(this, "add"))
 
-	var minusButton = topControlsContainer.appendChild(document.createElement("div"));
+	var minusButton = topControlsContainer.appendChild(document.createElement("button"));
+	minusButton.type = "button";
 	minusButton.className = "control-button keyframe-control keyframe-updown-button";
 	minusButton.appendChild(document.createTextNode("-"));
+	minusButton.title = "Remove blank frame";
+	minusButton.setAttribute("aria-label", "Remove blank frame");
 	minusButton.addEventListener("click", this.addRemoveBufferFrames.bind(this, "remove"))
 
 	var bottomControls = this.keyframeManager.window.appendChild(document.createElement("div"));
@@ -4962,7 +5014,8 @@ DrawTogether.prototype.animationRemoveHandler = function animationRemoveHandler(
 };
 
 DrawTogether.prototype.buildAnimationRemoveButton = function buildAnimationRemoveButton(myAnimation) {
-	var button = document.createElement("div");
+	var button = document.createElement("button");
+	button.type = "button";
 	button.classList.add("coords-button");
 
 	var image = document.createElement("img");
@@ -5402,7 +5455,8 @@ DrawTogether.prototype.openImportImageWindow = function openImportImageWindow() 
 	urlInput.type = "text";
 	urlInput.placeholder = "https://...";
 	urlInput.className = "import-image-url";
-	var loadButton = urlRow.appendChild(document.createElement("div"));
+	var loadButton = urlRow.appendChild(document.createElement("button"));
+	loadButton.type = "button";
 	loadButton.className = "drawtogether-button import-image-button";
 	loadButton.appendChild(document.createTextNode("Load"));
 
@@ -5411,7 +5465,8 @@ DrawTogether.prototype.openImportImageWindow = function openImportImageWindow() 
 
 	var actions = content.appendChild(document.createElement("div"));
 	actions.className = "import-image-actions";
-	var cancelButton = actions.appendChild(document.createElement("div"));
+	var cancelButton = actions.appendChild(document.createElement("button"));
+	cancelButton.type = "button";
 	cancelButton.className = "drawtogether-button import-image-button";
 	cancelButton.appendChild(document.createTextNode("Cancel"));
 
@@ -5594,7 +5649,8 @@ DrawTogether.prototype.updateFavoritePublicButton = function updateFavoritePubli
 };
 
 DrawTogether.prototype.createFavoritePublicButton = function createFavoritePublicButton() {
-	var favoritePublicButton = document.createElement("div");
+	var favoritePublicButton = document.createElement("button");
+	favoritePublicButton.type = "button";
 	favoritePublicButton.className = "coords-button fav-public-button";
 	favoritePublicButton.addEventListener("click", function (e) {
 		var element = e.srcElement || e.target;
@@ -5607,7 +5663,8 @@ DrawTogether.prototype.createFavoritePublicButton = function createFavoritePubli
 };
 
 DrawTogether.prototype.createFavoriteDeleteButton = function createFavoriteDeleteButton() {
-	var favoriteMinusButton = document.createElement("div");
+	var favoriteMinusButton = document.createElement("button");
+	favoriteMinusButton.type = "button";
 	favoriteMinusButton.className = "coords-button fav-delete-button";
 	favoriteMinusButton.title = "Remove favorite";
 	favoriteMinusButton.setAttribute("aria-label", "Remove favorite");
@@ -5645,7 +5702,8 @@ DrawTogether.prototype.createFavoriteDeleteButton = function createFavoriteDelet
 };
 
 DrawTogether.prototype.createSetPositionButton = function createSetPositionButton() {
-	var favoritePlusButton = document.createElement("div");
+	var favoritePlusButton = document.createElement("button");
+	favoritePlusButton.type = "button";
 	favoritePlusButton.className = "coords-button fav-move-button";
 	favoritePlusButton.title = "Move favorite to the current view center";
 	favoritePlusButton.setAttribute("aria-label", favoritePlusButton.title);
@@ -5706,7 +5764,8 @@ DrawTogether.prototype.insertOneFavorite = function insertOneFavorite(x, y, name
 	favoriteContainer.dataset.owner = owner;
 	favoriteContainer.dataset.public = isPublic ? "1" : "0";
 
-	var favoriteCoorButton = favoriteContainer.appendChild(document.createElement("div"));
+	var favoriteCoorButton = favoriteContainer.appendChild(document.createElement("button"));
+	favoriteCoorButton.type = "button";
 	favoriteCoorButton.className = "coords-button fav-coor-button";
 	favoriteCoorButton.addEventListener("click", function (e) {
 		var element = e.srcElement || e.target;
@@ -5718,7 +5777,8 @@ DrawTogether.prototype.insertOneFavorite = function insertOneFavorite(x, y, name
 		}
 	}.bind(this));
 
-	var favoritePencilButton = favoriteContainer.appendChild(document.createElement("div"));
+	var favoritePencilButton = favoriteContainer.appendChild(document.createElement("button"));
+	favoritePencilButton.type = "button";
 	favoritePencilButton.className = "coords-button fav-pencil-button";
 	favoritePencilButton.title = "Rename favorite";
 	favoritePencilButton.setAttribute("aria-label", "Rename favorite");
@@ -5802,7 +5862,8 @@ DrawTogether.prototype.insertOneRegionToDom = function insertOneRegionToDom(owne
 		regionContainer.title = "Created: " + this.formatRegionTimestamp(myRegion.created) + "\nModified: " + this.formatRegionModified(myRegion);
 	}
 
-	var regionPositionButton = regionContainer.appendChild(document.createElement("div"));
+	var regionPositionButton = regionContainer.appendChild(document.createElement("button"));
+	regionPositionButton.type = "button";
 	regionPositionButton.className = "coords-button reg-position-button";
 	regionPositionButton.textContent = minX + ", " + minY;
 	regionPositionButton.addEventListener("click", function (e) {
@@ -5834,7 +5895,8 @@ DrawTogether.prototype.insertOneRegionToDom = function insertOneRegionToDom(owne
 	regionRenameInput.type = "text";
 	regionRenameInput.placeholder = "Rename"
 
-	var regionPencilButton = regionContainer.appendChild(document.createElement("div"));
+	var regionPencilButton = regionContainer.appendChild(document.createElement("button"));
+	regionPencilButton.type = "button";
 	regionPencilButton.className = "coords-button reg-pencil-button";
 	regionPencilButton.title = "Rename region";
 	regionPencilButton.setAttribute("aria-label", "Rename region");
@@ -5890,7 +5952,8 @@ DrawTogether.prototype.insertOneRegionToDom = function insertOneRegionToDom(owne
 
 	}.bind(this));
 
-	var regionEditPermissionsButton = regionContainer.appendChild(document.createElement("div"));
+	var regionEditPermissionsButton = regionContainer.appendChild(document.createElement("button"));
+	regionEditPermissionsButton.type = "button";
 	regionEditPermissionsButton.className = "coords-button reg-editpermissions-button";
 	//regionEditPermissionsButton.textContent = "Permissions...";
 	regionEditPermissionsButton.addEventListener("click", function (e) {
@@ -5922,7 +5985,8 @@ DrawTogether.prototype.insertOneRegionToDom = function insertOneRegionToDom(owne
 	permissionsButtonImage.alt = "Open Permissions Menu";
 	permissionsButtonImage.title = "Open Permissions Menu";
 
-	var regionHistoryButton = regionContainer.appendChild(document.createElement("div"));
+	var regionHistoryButton = regionContainer.appendChild(document.createElement("button"));
+	regionHistoryButton.type = "button";
 	regionHistoryButton.className = "coords-button reg-history-button";
 	regionHistoryButton.title = "View region modification history";
 	regionHistoryButton.setAttribute("aria-label", "View region modification history");
@@ -5935,7 +5999,8 @@ DrawTogether.prototype.insertOneRegionToDom = function insertOneRegionToDom(owne
 		if (region) this.openRegionHistoryWindow(region);
 	}.bind(this));
 
-	var regionDeleteButton = regionContainer.appendChild(document.createElement("div"));
+	var regionDeleteButton = regionContainer.appendChild(document.createElement("button"));
+	regionDeleteButton.type = "button";
 	regionDeleteButton.className = "coords-button reg-delete-button";
 	regionDeleteButton.title = "Delete region";
 	regionDeleteButton.setAttribute("aria-label", "Delete region");
@@ -6409,7 +6474,8 @@ DrawTogether.prototype.renderPublicList = function renderPublicList() {
 			regionRow.className = "public-list-entry public-region-entry";
 			regionRow.dataset.regionId = region.id;
 
-			var regionButton = regionRow.appendChild(document.createElement("div"));
+			var regionButton = regionRow.appendChild(document.createElement("button"));
+			regionButton.type = "button";
 			regionButton.className = "coords-button public-list-position";
 			regionButton.textContent = region.name || ("Region #" + region.id);
 			regionButton.title = "(" + region.minX + ", " + region.minY + ") - (" + region.maxX + ", " + region.maxY + ")";
@@ -6880,7 +6946,8 @@ DrawTogether.prototype.enterTheContest = function (from, to) {
 				member.social = event.target.value;
 			}.bind(null, member));
 
-			var remove = row.appendChild(document.createElement("div"));
+			var remove = row.appendChild(document.createElement("button"));
+			remove.type = "button";
 			remove.className = "button-small contest-remove-member";
 			remove.appendChild(document.createTextNode("Remove"));
 			remove.addEventListener("click", function (member) {
@@ -6905,7 +6972,8 @@ DrawTogether.prototype.enterTheContest = function (from, to) {
 	function showSuggestions(users) {
 		clearSuggestions();
 		for (var k = 0; k < users.length; k++) {
-			var item = suggestions.appendChild(document.createElement("div"));
+			var item = suggestions.appendChild(document.createElement("button"));
+			item.type = "button";
 			item.className = "contest-user-suggestion";
 			item.appendChild(document.createTextNode(users[k].last_username));
 			item.addEventListener("click", function (user) {
@@ -6962,7 +7030,8 @@ DrawTogether.prototype.enterTheContest = function (from, to) {
 		var record = { row: row, nameInput: nameInput, socialInput: socialInput };
 		externalRows.push(record);
 
-		var remove = row.appendChild(document.createElement("div"));
+		var remove = row.appendChild(document.createElement("button"));
+		remove.type = "button";
 		remove.className = "button-small contest-remove-member";
 		remove.appendChild(document.createTextNode("Remove"));
 		remove.addEventListener("click", function () {
@@ -6974,12 +7043,14 @@ DrawTogether.prototype.enterTheContest = function (from, to) {
 
 	addExternalRow();
 
-	var addExternalButton = externalSection.appendChild(document.createElement("div"));
+	var addExternalButton = externalSection.appendChild(document.createElement("button"));
+	addExternalButton.type = "button";
 	addExternalButton.className = "button-small contest-add-external";
 	addExternalButton.appendChild(document.createTextNode("+ Add external member"));
 	addExternalButton.addEventListener("click", addExternalRow);
 
-	var button = form.appendChild(document.createElement("div"));
+	var button = form.appendChild(document.createElement("button"));
+	button.type = "button";
 	button.classList = "drawtogether-button share-to-feed";
 	button.appendChild(document.createTextNode("Enter"));
 	var submitting = false;
@@ -7063,7 +7134,8 @@ DrawTogether.prototype.exportImage = function (from, to) {
 	var textarea = form.appendChild(document.createElement("textarea"));
 	textarea.placeholder = "Share your thoughts";
 
-	var button = form.appendChild(document.createElement("div"));
+	var button = form.appendChild(document.createElement("button"));
+	button.type = "button";
 	button.classList = "drawtogether-button share-to-feed";
 	button.appendChild(document.createTextNode("Post"));
 
@@ -7243,14 +7315,16 @@ DrawTogether.prototype.exportVideo = function (from, to, leftTop, squares, sqwid
 	var container = exportVideoWindow.appendChild(document.createElement("div"))
 	container.className = "content";
 
-	var renderButton = container.appendChild(document.createElement("div"));
+	var renderButton = container.appendChild(document.createElement("button"));
+	renderButton.type = "button";
 	renderButton.appendChild(document.createTextNode("Render"));
 	renderButton.className = "drawtogether-button";
 	renderButton.addEventListener("click", function () {
 		this.exportVideoRender(settings.getText("Name"), from, to, leftTop, settings.getRangeValue("Frames"), sqwidth, sqheight, settings.getRangeValue("Gutter"), myAnimation ? myAnimation.bufferFrames : undefined);
 	}.bind(this));
 
-	var settingsButton = container.appendChild(document.createElement("div"));
+	var settingsButton = container.appendChild(document.createElement("button"));
+	settingsButton.type = "button";
 	settingsButton.appendChild(document.createTextNode("General export settings"));
 	settingsButton.className = "drawtogether-button";
 	settingsButton.addEventListener("click", function () {
@@ -7375,7 +7449,8 @@ DrawTogether.prototype.createRegionPermissionsWindow = function createRegionPerm
 	var buttonContainers = regionListContainer.appendChild(document.createElement("div"));
 	buttonContainers.className = "region-button-container";
 
-	var regionAddButton = buttonContainers.appendChild(document.createElement("div"));
+	var regionAddButton = buttonContainers.appendChild(document.createElement("button"));
+	regionAddButton.type = "button";
 	regionAddButton.className = "region-window-permission-button";
 	regionAddButton.textContent = "Add to permissions >";
 	regionAddButton.addEventListener("click", function (e) {
@@ -7445,7 +7520,8 @@ DrawTogether.prototype.createRegionPermissionsWindow = function createRegionPerm
 		regionListBox2.add(option);
 	};
 
-	var regionRemoveButton = regionPermissionsContainer.appendChild(document.createElement("div"));
+	var regionRemoveButton = regionPermissionsContainer.appendChild(document.createElement("button"));
+	regionRemoveButton.type = "button";
 	regionRemoveButton.className = "region-window-permission-button";
 	regionRemoveButton.textContent = "Remove selected from permissions";
 
@@ -7729,7 +7805,8 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 	settingsContainer.appendChild(this.userSettings._panel);
 	this.createDialogCloseButton(this.userSettings._titleBar, "settings", this.closeSettingsWindow.bind(this));
 
-	var soundSettingsButton = settingsContainer.appendChild(document.createElement("div"));
+	var soundSettingsButton = settingsContainer.appendChild(document.createElement("button"));
+	soundSettingsButton.type = "button";
 	soundSettingsButton.appendChild(document.createTextNode("Open sound settings"));
 	soundSettingsButton.className = "drawtogether-button";
 	soundSettingsButton.addEventListener("click", function () {
@@ -7737,7 +7814,8 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 		this.soundSettings.show();
 	}.bind(this));
 
-	var openAdvancedButton = settingsContainer.appendChild(document.createElement("div"));
+	var openAdvancedButton = settingsContainer.appendChild(document.createElement("button"));
+	openAdvancedButton.type = "button";
 	openAdvancedButton.appendChild(document.createTextNode("Open advanced settings"));
 	openAdvancedButton.className = "drawtogether-button";
 	openAdvancedButton.addEventListener("click", function () {
@@ -7745,7 +7823,8 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 		advancedOptions.show();
 	}.bind(this));
 
-	var openKeybindingsButton = settingsContainer.appendChild(document.createElement("div"));
+	var openKeybindingsButton = settingsContainer.appendChild(document.createElement("button"));
+	openKeybindingsButton.type = "button";
 	openKeybindingsButton.appendChild(document.createTextNode("Customize keybindings"));
 	openKeybindingsButton.className = "drawtogether-button";
 	openKeybindingsButton.addEventListener("click", function () {
@@ -7761,7 +7840,8 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 		this.openStatusWindow();
 	}.bind(this));
 
-	var videoExportSettingsButton = settingsContainer.appendChild(document.createElement("div"));
+	var videoExportSettingsButton = settingsContainer.appendChild(document.createElement("button"));
+	videoExportSettingsButton.type = "button";
 	videoExportSettingsButton.appendChild(document.createTextNode("Open video export settings"));
 	videoExportSettingsButton.className = "drawtogether-button";
 	videoExportSettingsButton.addEventListener("click", function () {
@@ -7941,7 +8021,8 @@ DrawTogether.prototype.createSettingsWindow = function createSettingsWindow() {
 	});
 
 	//Button itself----------------------------------------
-	var openChatFilterButton = settingsContainer.appendChild(document.createElement("div"));
+	var openChatFilterButton = settingsContainer.appendChild(document.createElement("button"));
+	openChatFilterButton.type = "button";
 	openChatFilterButton.appendChild(document.createTextNode("Open chat filter options"));
 	openChatFilterButton.className = "drawtogether-button";
 
@@ -8756,7 +8837,8 @@ DrawTogether.prototype.createRoomWindow = function createRoomWindow() {
 	this.roomInput.type = "text";
 	this.roomInput.placeholder = "Room name";
 
-	var roomButton = roomWindowConentContainer.appendChild(document.createElement("div"));
+	var roomButton = roomWindowConentContainer.appendChild(document.createElement("button"));
+	roomButton.type = "button";
 	roomButton.appendChild(document.createTextNode("Create public room"));
 	roomButton.className = "drawtogether-button";
 	roomButton.addEventListener("click", function (event) {
@@ -8767,7 +8849,8 @@ DrawTogether.prototype.createRoomWindow = function createRoomWindow() {
 		this.closeRoomWindow();
 	}.bind(this));
 
-	var roomButton = roomWindowConentContainer.appendChild(document.createElement("div"));
+	var roomButton = roomWindowConentContainer.appendChild(document.createElement("button"));
+	roomButton.type = "button";
 	roomButton.appendChild(document.createTextNode("Create private room"));
 	roomButton.className = "drawtogether-button create-private-room";
 	roomButton.addEventListener("click", function (event) {
@@ -8965,10 +9048,12 @@ DrawTogether.prototype.createShareWindow = function createShareWindow() {
 	h1.appendChild(document.createTextNode("A new way of sharing"));
 
 	var preview = shareWindow.appendChild(document.createElement("img"));
-	preview.className = "drawtogether-preview-canvas"
+	preview.className = "drawtogether-preview-canvas";
+	preview.alt = "Preview of sharing a drawing";
 	preview.src = "images/tutorial/share.gif";
 
-	var close = shareWindow.appendChild(document.createElement("div"));
+	var close = shareWindow.appendChild(document.createElement("button"));
+	close.type = "button";
 	close.appendChild(document.createTextNode("Try it out"));
 	close.className = "drawtogether-button drawtogether-close-button";
 	close.addEventListener("click", this.closeShareWindow.bind(this));
@@ -9698,7 +9783,8 @@ DrawTogether.prototype.openFeedbackWindow = function openFeedbackWindow() {
 	var form = container.appendChild(document.createElement("form"));
 	var textarea = form.appendChild(document.createElement("textarea"));
 
-	var send = container.appendChild(document.createElement("div"));
+	var send = container.appendChild(document.createElement("button"));
+	send.type = "button";
 	send.appendChild(document.createTextNode("Send"))
 	send.className = "drawtogether-button";
 	send.addEventListener("click", function () {
@@ -9756,7 +9842,8 @@ DrawTogether.prototype.openNewFeatureWindow = function openNewFeatureWindow() {
 	// var p = container.appendChild(document.createElement("p"));
 	// p.appendChild(document.createTextNode("Getting premium helps us pay for development time and the server hosting."));
 
-	var premiumButton = container.appendChild(document.createElement("div"));
+	var premiumButton = container.appendChild(document.createElement("button"));
+	premiumButton.type = "button";
 	premiumButton.appendChild(document.createTextNode("Want to see more updates? Get premium!"));
 	premiumButton.className = "drawtogether-button";
 	premiumButton.addEventListener("click", function () {

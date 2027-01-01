@@ -206,12 +206,36 @@ PrivateChats.prototype.setupInput = function setupInput (userId) {
 	sendButton.addEventListener("click", sendCurrentMessage.bind(this));
 };
 
+PrivateChats.prototype.formatMessageDay = function formatMessageDay (value) {
+	var date = new Date(value);
+	if (isNaN(date.getTime())) return "Earlier";
+	var today = new Date();
+	var yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+	var sameDay = function (a, b) {
+		return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+	};
+	if (sameDay(date, today)) return "Today";
+	if (sameDay(date, yesterday)) return "Yesterday";
+	return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+};
+
 /*
 	Adds a message to the given window
 */
 PrivateChats.prototype.addMessage = function addMessage (userId, partner, sendDate, text) {
 	if (!this.windows[userId] || !this.windows[userId].parentNode) this.createChatWindow(userId);
 	
+	var sentAt = new Date(sendDate);
+	if (!isNaN(sentAt.getTime())) {
+		var dayKey = sentAt.getFullYear() + "-" + sentAt.getMonth() + "-" + sentAt.getDate();
+		if (this.windows[userId].lastMessageDayKey !== dayKey) {
+			this.windows[userId].lastMessageDayKey = dayKey;
+			var separator = this.windows[userId].messageContainer.appendChild(document.createElement("div"));
+			separator.className = "message-day-separator";
+			separator.setAttribute("role", "separator");
+			separator.textContent = this.formatMessageDay(sendDate);
+		}
+	}
 	var message = this.windows[userId].messageContainer.appendChild(document.createElement("div"));
 	message.className = "message " + (partner ? "fromPartner" : "");
 	var content = message.appendChild(document.createElement("span"));
@@ -219,7 +243,6 @@ PrivateChats.prototype.addMessage = function addMessage (userId, partner, sendDa
 	content.appendChild(document.createTextNode(text));
 	var time = message.appendChild(document.createElement("span"));
 	time.className = "message-time";
-	var sentAt = new Date(sendDate);
 	if (!isNaN(sentAt.getTime())) time.textContent = sentAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 	message.title = sentAt.toLocaleString();
 	
