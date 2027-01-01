@@ -225,6 +225,18 @@ Account.prototype.createPost = function createPost(story, callback) {
 	}, story, this.parseData.bind(this, callback));
 };
 
+Account.prototype.getDiscordLink = function getDiscordLink(callback) {
+	this.request("/getdiscordlink", {
+		uKey: this.uKey
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.unlinkDiscord = function unlinkDiscord(callback) {
+	this.request("/unlinkdiscord", {
+		uKey: this.uKey
+	}, this.parseData.bind(this, callback));
+};
+
 Account.prototype.editPost = function editPost(postid, story, callback) {
 	this.request("/editpost", {
 		uKey: this.uKey,

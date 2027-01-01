@@ -11,7 +11,7 @@ code and, where added by this audit, by natural primary/unique keys.
 | --- | --- |
 | `data/start/database.sql` | Main fresh-database initialization (accounts, social, feed, favorites, regions, messages, moderation, contest automation and seeded historical contest winners) |
 | `data/start/siteplugins.sql` | Brightfox `plugins`, `versions` and `plugin_upvotes` tables in the same database |
-| `data/migrations/*.sql` | Incremental changes for existing databases; apply in filename order. The current set covers favorite visibility, region creation/modification metadata and history, feed features, contest automation and linked members, schema constraints, friend requests, user roles and premium custom emotes, plugin-store metadata, custom images and upvotes for mods/modpacks, persisted room chat history, Discord activity notifier state and message metadata, and removal of the obsolete Brightfox `versions.source` column |
+| `data/migrations/*.sql` | Incremental changes for existing databases; apply in filename order. The current set covers favorite visibility, region creation/modification metadata and history, feed features, contest automation and linked members, schema constraints, friend requests, user roles and premium custom emotes, plugin-store metadata, custom images and upvotes for mods/modpacks, persisted room chat history, Discord activity notifier state and message metadata, Discord account links, and removal of the obsolete Brightfox `versions.source` column |
 
 Docker's MySQL entrypoint runs `data/start/*.sql` only when initializing an
 empty data directory. It does **not** run `data/migrations/`. The Brightfox
@@ -30,9 +30,10 @@ fresh initialization copy is the one under this repository's `data/start/`.
 | `reputations` | `id` PK; indexes on `(to_id, from_id)` and `(from_id, to_id)` | Reputation rows; absence of a unique key is intentional because configured moderators may give multiple reputation entries. `weight` sums into profile reputation (normally 1, or 1–5 for a Premium upvote); `source` distinguishes normal/premium/referral/bounty. The player server serializes reputation gifts by locking both user rows in a transaction so normal accounts cannot race duplicate gifts. |
 | `friendlist` | PK `(from_id, to_id)` | Symmetric friendships are stored as two directed rows. The player server inserts/removes both directions. The PK plus reverse index `(to_id, from_id)` replaces unbounded duplicate rows. Existing friendship rows remain accepted friends when friend requests are introduced. |
 | `friend_requests` | PK `(from_id, to_id)`; `(to_id, created)` index | Directed pending friend requests with a creation timestamp. Sending creates a request; accepting creates both `friendlist` rows and removes both request directions in one transaction; declining/canceling deletes the directed request; crossing requests auto-accept. Unfriending removes the friendship and any pending request between the two users. |
-| `messages` | PK `id`; `(fromId, toId, send, id)` and `(toId, fromId, send, id)` indexes; `send` index | Private messages. `isRead` is `BIT NOT NULL DEFAULT 0`; `id` is now the real primary key instead of a non-unique index. |
+| `messages` | PK `id`; `(fromId, toId, send, id)` and `(toId, fromId, send, id)` indexes; `send` index | Private messages. `isRead` is `BIT NOT NULL DEFAULT 0`; `id` is now the real primary key instead of a non-unique index. Conversation history is paged in 20-message windows with a `(send, id)` tuple cursor. |
 | `room_chat_messages` | PK `id`; `(room, created, id)` and `created` indexes | Persisted room chat/emote broadcasts for lazy backscroll history: room, type (`chat`/`emote`), sender display name, message text, optional account id and socket id, and `created` as epoch milliseconds. Written by the player server on behalf of the real-time server; paged history reads return up to 100 chronological messages before an optional `id` cursor and survive real-time restarts. |
 | `discord_activity_state` | PK `id` (singleton row `id = 1`) | Persisted state for the optional Discord activity announcement notifier: whether public drawing activity is currently active, whether an announcement is pending, `last_announced_at` as epoch milliseconds, and the active Discord `message_id`/`message_content` so room and player-count updates can edit the same announcement in place. It lets restarts keep cooldown/hysteresis state and avoid duplicate announcements. |
+| `discord_account_links` | PK `id`; unique `userid`; unique `discord_user_id` | Optional OAuth account links between an AnonDraw account and a Discord user. Stores only the Discord user id, public username/avatar hash and link timestamps; OAuth access tokens are not persisted. Deleting an account link removes the row. |
 | `forgotkeys` | `code` unique | Password-reset codes with `active` flag and creation time. |
 | `ipbans` | index on `(ip, enddate)`; `banned_by` index | IP ban records used by `/isbanned` and `/kickban`. Multiple ban records per IP are allowed. |
 | `accountbans` | index on `(userid, enddate)` | Account ban records; active ban check compares `enddate > now`. |
@@ -135,9 +136,10 @@ migration is not idempotent, matching the existing migration style.
 - **No automatic migration runner** exists; this remains tracked by #253.
 - **Legacy tables** (`teams`, `members`, `votes`, `usermods`) are left intact
   for compatibility and historical data.
-- **Message pagination ties** (`ORDER BY send` with `send < ...`) can skip
-  rows with identical timestamps; the composite indexes support a future
-  `(send, id)` cursor change without another schema rewrite.
+- **Message pagination** uses a `(send, id)` tuple cursor so messages with
+  identical timestamps are paged without skips. The existing
+  `(fromId, toId, send, id)` and `(toId, fromId, send, id)` indexes support the
+  lookup without another schema change.
 - **Image file references** (`imageposts.image`, `users.profileImage`,
   `users.headerImage`, `clickableareas.url`) have no SQL foreign keys because
   files live on the image/player-server filesystems.

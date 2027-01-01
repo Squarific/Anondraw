@@ -192,6 +192,13 @@ button.button:disabled,
 	display:flex;
 	align-items:center;
 	gap:0.4em;
+}
+
+.conversation-input-row {
+	margin:0;
+}
+
+.pm-input-row {
 	margin:0.5em;
 }
 
@@ -241,15 +248,57 @@ button.button:disabled,
 }
 
 .message-day-separator {
-	margin:0.65em 0;
-	color:var(--ui-ink-muted);
-	font-size:0.78em;
+	display:flex;
+	align-items:center;
+	gap:0.6em;
+	margin:0.75em 0;
+	color:#c5d0da;
+	font-size:0.76em;
 	font-weight:600;
 	text-align:center;
 }
 
+.message-day-separator::before,
+.message-day-separator::after {
+	content:"";
+	flex:1 1 auto;
+	height:1px;
+	background:rgba(255,255,255,0.14);
+}
+
+.message-history-loader {
+	flex:0 0 auto;
+	padding:0.1em 0 0.6em;
+	text-align:center;
+}
+
+.message-history-load-button {
+	border:1px solid rgba(255,255,255,0.24);
+	border-radius:999px;
+	background:rgba(255,255,255,0.06);
+	color:var(--ui-light-ink);
+	padding:0.4em 0.85em;
+	font:inherit;
+	font-size:0.8em;
+	cursor:pointer;
+}
+
+.message-history-load-button:hover {
+	background:rgba(255,255,255,0.14);
+}
+
+.message-history-load-button:disabled {
+	opacity:0.65;
+	cursor:default;
+}
+
+.message-history-end {
+	color:#c5d0da;
+	font-size:0.78em;
+}
+
 .conversation-search-wrapper {
-	padding:0.6em;
+	padding:0.5em 0.65em 0.65em;
 	background:var(--ui-dark);
 }
 
@@ -257,8 +306,10 @@ button.button:disabled,
 	width:100%;
 	box-sizing:border-box;
 	padding:0.5em 0.6em;
-	border:0;
-	border-radius:0.2em;
+	border:1px solid rgba(255,255,255,0.18);
+	border-radius:0.3em;
+	background:#eef2f6;
+	color:#1f2b36;
 	font:inherit;
 }
 
@@ -269,6 +320,28 @@ button.button:disabled,
 
 .message.fromPartner .message-time {
 	text-align:left;
+}
+
+@media (max-width: 750px) {
+	.conversation-header {
+		padding:0.7em 0.75em;
+	}
+
+	.message-history-loader {
+		padding-bottom:0.45em;
+	}
+
+	.messages-sidebar-header {
+		padding:0.65em 0.75em 0.45em;
+	}
+
+	.messages-status {
+		padding:0 0.75em 0.35em;
+	}
+
+	.conversation-search {
+		font-size:16px;
+	}
 }
 
 @media (max-width: 550px) {
@@ -284,6 +357,8 @@ button.button:disabled,
 	.user-search-clear,
 	.conversation-send-button,
 	.pm-send-button,
+	.messages-mark-read-button,
+	.message-history-load-button,
 	.plugin-upvote-button,
 	.plugin-small-button {
 		min-height:2.75em;

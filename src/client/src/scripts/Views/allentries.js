@@ -55,6 +55,18 @@ Anondraw.prototype.view.allentries.createContestEntries = function createContest
 	var months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 	var monthName = months[params.month - 1] || params.month;
 	info.appendChild(document.createTextNode("These were all the entries for " + monthName + " " + params.year));
+
+	if (typeof Seo !== "undefined" && Seo && typeof Seo.setPath === "function" && typeof location !== "undefined") {
+		Seo.setPath(location.pathname);
+	}
+
+	if (typeof ShareLinks !== "undefined" && ShareLinks && typeof ShareLinks.createRow === "function") {
+		info.appendChild(ShareLinks.createRow({
+			url: ShareLinks.absoluteUrl("/allentries/" + encodeURIComponent(params.month) + "/" + encodeURIComponent(params.year)),
+			text: "Check out the " + monthName + " " + params.year + " AnonDraw drawing contest entries",
+			className: "allentries-share"
+		}));
+	}
 	
 	var entriesDom = container.appendChild(document.createElement("div"));
 	entriesDom.classList.add("entries");
@@ -86,24 +98,42 @@ Anondraw.prototype.view.allentries.createEntry = function createEntry (entry) {
 	a.target = "_blank";
 	a.rel = "noopener noreferrer";
 	
+	var entryMembers = entry.members || [];
+	var memberNames = [];
+	for (var m = 0; m < entryMembers.length; m++) {
+		if (entryMembers[m] && entryMembers[m].name) memberNames.push(entryMembers[m].name);
+	}
 	var image = a.appendChild(document.createElement("img"));
 	image.src = this.getUserImageUrl(entry.image);
-	image.alt = entry.name ? "Contest entry: " + entry.name : "Contest entry";
+	var entryLabel = entry.name || memberNames.join(", ");
+	image.alt = entryLabel ? "Contest entry: " + entryLabel : "Contest entry";
 	image.loading = "lazy";
 	
 	var members = story.appendChild(document.createElement("span"));
 	if (entry.rank) members.appendChild(document.createTextNode("#" + entry.rank + " "));
 	
-	for (var k = 0; k < entry.members.length; k++) {
-		var name = members.appendChild(document.createElement("a"));
-		var last = k == (entry.members.length - 1);
-		name.appendChild(document.createTextNode(entry.members[k].name + (last ? "" : ", ")));
-		name.className = "member";
-		
-		if (entry.members[k].social && /^https?:\/\//i.test(entry.members[k].social)) {
-			name.href = entry.members[k].social;
-			name.target = "_blank";
-			name.rel = "noopener noreferrer";
+	for (var k = 0; k < entryMembers.length; k++) {
+		var member = entryMembers[k] || {};
+		var last = k == (entryMembers.length - 1);
+		var memberText = (member.name || (member.userId ? "User " + member.userId : "Unnamed artist")) + (last ? "" : ", ");
+		var memberNode;
+		if (member.userId) {
+			memberNode = members.appendChild(document.createElement("a"));
+			memberNode.href = "/profile/" + encodeURIComponent(member.userId);
+			memberNode.setAttribute("data-navigo", "");
+			memberNode.className = "member";
+			memberNode.appendChild(document.createTextNode(memberText));
+		} else if (member.social && /^https?:\/\//i.test(member.social)) {
+			memberNode = members.appendChild(document.createElement("a"));
+			memberNode.href = member.social;
+			memberNode.target = "_blank";
+			memberNode.rel = "noopener noreferrer";
+			memberNode.className = "member";
+			memberNode.appendChild(document.createTextNode(memberText));
+		} else {
+			memberNode = members.appendChild(document.createElement("span"));
+			memberNode.className = "member";
+			memberNode.appendChild(document.createTextNode(memberText));
 		}
 	}
 	

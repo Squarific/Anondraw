@@ -101,7 +101,14 @@ var Seo = {
 
 		var allEntries = path.match(/^\/allentries\/(\d+)\/(\d+)$/);
 		if (allEntries) {
-			setMeta(meta, "Drawing Contest Entries - " + allEntries[1] + "/" + allEntries[2] + " | AnonDraw", "View all entries for the AnonDraw drawing contest and browse artwork from community artists.");
+			var contestMonths = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+			var contestMonth = parseInt(allEntries[1], 10);
+			var contestYear = parseInt(allEntries[2], 10);
+			if (contestMonth >= 1 && contestMonth <= 12) {
+				setMeta(meta, contestMonths[contestMonth - 1] + " " + contestYear + " Drawing Contest Entries | AnonDraw", "Browse all entries from the " + contestMonths[contestMonth - 1] + " " + contestYear + " AnonDraw drawing contest, including winners and participating artists.");
+			} else {
+				setMeta(meta, "Drawing Contest Entries | AnonDraw", "Browse entries from the AnonDraw drawing contest and discover community artists.");
+			}
 			return meta;
 		}
 

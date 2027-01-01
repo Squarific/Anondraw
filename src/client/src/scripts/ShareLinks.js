@@ -16,6 +16,15 @@ var ShareLinks = {
 		return this.SITE_URL + "/profile/" + encodeURIComponent(String(userId));
 	},
 
+	discordMarkdown: function (text, url) {
+		var label = String(text || "Draw online with AnonDraw on an infinite multiplayer canvas")
+			.replace(/\s+/g, " ")
+			.trim()
+			.replace(/[\[\]]/g, "");
+		if (label.length > 180) label = label.slice(0, 177).replace(/\s+\S*$/, "") + "...";
+		return "[" + label + "](" + this.absoluteUrl(url) + ")";
+	},
+
 	build: function (url, text) {
 		url = this.absoluteUrl(url);
 		text = String(text || "Draw online with AnonDraw on an infinite multiplayer canvas");
@@ -41,6 +50,14 @@ var ShareLinks = {
 			label: "Share on WhatsApp",
 			shortLabel: "WhatsApp",
 			href: "https://wa.me/?text=" + encodeURIComponent(text + " " + url)
+		}, {
+			id: "discord",
+			label: "Share on Discord",
+			shortLabel: "Discord",
+			href: "https://discord.com/channels/@me",
+			copyText: function () {
+				return ShareLinks.discordMarkdown(text, url);
+			}
 		}];
 	},
 
@@ -102,6 +119,12 @@ var ShareLinks = {
 			link.rel = "noopener noreferrer";
 			link.setAttribute("aria-label", entry.label);
 			link.textContent = entry.shortLabel || entry.label;
+			if (typeof entry.copyText === "function") {
+				link.title = "Opens Discord and copies a Discord-formatted link";
+				link.addEventListener("click", function (entry) {
+					ShareLinks.copyText(entry.copyText(), function () {});
+				}.bind(null, entry));
+			}
 		}
 
 		var button = list.appendChild(document.createElement("button"));

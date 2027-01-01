@@ -503,8 +503,9 @@ The client calls the account server over HTTPS with query parameters and
 `/togglepostlike`, `/getpostcomments`, `/addcomment`, `/editcomment`,
 `/deletecomment`, `/addfriend`, `/removefriend`, `/acceptfriendrequest`,
 `/declinefriendrequest`, `/cancelfriendrequest`, `/getfriendrequests`,
-`/friendlist`, `/getfavorites`, `/createfavorite`, `/getregionhistory`, plus the custom emote
-endpoints below). `/login`, `/register` and `/checklogin` include the account
+`/friendlist`, `/getfavorites`, `/createfavorite`, `/getregionhistory`,
+`/getdiscordlink`, `/unlinkdiscord`, `/discord/oauth/start`,
+`/discord/oauth/callback`, plus the custom emote endpoints below). `/login`, `/register` and `/checklogin` include the account
 `role` (`user` or `admin`), and `/getmemberlevel` includes role, premium level
 and `last_username` for the real-time server. Feed post/comment bodies are sent as the
 request body for create/edit operations; the server
@@ -533,8 +534,9 @@ updates flags or soft-deletes a post and resolves its open reports.
 
 ### Public SEO pages and sitemaps
 
-The public nginx site proxies `/profile/:id`, `/sitemap.xml`,
-`/sitemap-pages.xml` and `/sitemap-profiles-N.xml` to the player server's
+The public nginx site proxies `/profile/:id`, `/post/:id`,
+`/allentries/:month/:year`, `/sitemap.xml`, `/sitemap-pages.xml`,
+`/sitemap-profiles-N.xml` and `/sitemap-posts-N.xml` to the player server's
 `/seo/*` handlers. These are public, unauthenticated GET endpoints:
 
 - `GET /seo/post/:id` returns the public artwork page HTML with post-specific
@@ -548,9 +550,17 @@ The public nginx site proxies `/profile/:id`, `/sitemap.xml`,
   from `src/client/dist/index.html` (cached by mtime, with a minimal fallback
   shell) so asset versions stay in sync with the latest client build.
   Unknown profiles return `404` with `noindex` metadata.
+- `GET /seo/allentries/:month/:year` returns the dynamic contest archive page
+  with a month/year heading, contest theme/finalization metadata, ranked entries
+  (top three labelled as winners), artist profile links, share links and
+  `CollectionPage`/`ItemList` JSON-LD. Pages with entries are indexable and use
+  the top entry image as the Open Graph/Twitter preview; valid contests with no
+  entries return `200` with `noindex, follow` and the generic OG card; unknown
+  contest months/years return a `404` noindex page.
 - `GET /seo/sitemap.xml` returns a sitemap index for the static pages plus
   profile sitemap chunks of 5000 profiles (`sitemap-profiles-1.xml`, ...).
-- `GET /seo/sitemap-pages.xml` lists the public static routes.
+- `GET /seo/sitemap-pages.xml` lists the public static routes plus finalized
+  contests that have results (`/allentries/:month/:year`).
 - `GET /seo/sitemap-profiles-N.xml` lists public profiles with usernames.
 - `GET /seo/sitemap-posts-N.xml` lists indexable, non-NSFW public posts with
   image-sitemap entries for their artwork.
@@ -637,8 +647,23 @@ After a successful `/sendmessage`, the server emits
 `/getmessagelist` returns one entry per conversation ordered by the most recent
 message (`send DESC, id DESC`), including `{partner, last_username, isRead,
 lastMessage, lastSend, lastFromSelf}`. The message page uses the one-line
-`lastMessage` preview in the conversation list and moves a conversation to the
-top when sending a new message from it.
+`lastMessage` preview in the conversation list, shows the last-message time and
+an unread marker, and moves a conversation to the top when sending a new
+message from it.
+
+`/getmessages` returns the latest 20 messages for a conversation in
+chronological order as `{err, messages, hasMore}`. Passing `before=<message id>`
+returns the 20 messages immediately older than that message; the cursor must
+belong to the conversation. Pagination compares the `(send, id)` tuple so
+messages with identical timestamps are not skipped. Reading a conversation
+marks its inbound messages as read. The message page loads older pages both by
+scrolling near the top and through a **Load earlier messages** button,
+de-duplicates message ids, preserves the scroll position, and keeps the
+existing messages visible with a retry action if an older page fails to load.
+
+`/markallmessagesread` requires the same logged-in `uKey` and marks all inbound
+unread messages for the account as read, returning `{err, marked}`. The message
+page exposes a **Mark all read** action while any conversation is unread.
 
 The collaboration client checks `/getmessagelist` for unread conversations when
 opening the collab view, after account changes, and when the private-message
@@ -720,13 +745,19 @@ Authentication uses a JWT issued by the player server:
 - **Deployment invariant:** those two key files must contain the same secret
   in production. Rotating one without the other breaks plugin writes.
 
-## 8. Player server -> Discord activity webhook
+## 8. Discord integration
+
+The player server supports optional Discord webhooks, bot slash commands and
+OAuth account linking. All Discord features are disabled by default in the
+tracked example config. Webhook URLs and OAuth secrets must never be committed
+or logged.
+
+### 8.1 Discord activity webhook
 
 The player server can optionally announce when public drawing activity goes
-from empty to active. It is disabled by default: the tracked example config
-sets `discord.activity.enabled` to `false` and leaves `webhookUrl` empty. When
-enabled, it posts only to `discord.activity.webhookUrl`; that URL is a secret
-credential and must never be committed or logged.
+from empty to active. When `discord.activity.enabled` is true it posts only to
+`discord.activity.webhookUrl`; that URL is a secret credential and must never
+be committed or logged.
 
 Every `discord.activity.pollIntervalMs` (default `60000` ms) it reads the load
 balancer's `GET /getrooms` response, which includes public room player counts
@@ -763,18 +794,22 @@ The message names each qualifying public room with its current player count and
 whether it has sustained drawing activity, sorted by player count (up to five
 rooms, then `+N more`), for example:
 `Drawing is active on AnonDraw right now: room main (3 people), room user_5 (1 person drawing). Open the shared canvas, pick a brush and add a stroke (no account needed): https://www.anondraw.com/collab`
-The link is `/collab` resolved relative to `siteUrl`. The webhook payload sets
+The link is `/collab` resolved relative to `siteUrl`. The webhook payload
+includes a rich embed with up to five room fields linking to
+`<siteUrl>/collab#<room>`, a preview image and the same content text. It sets
 `allowed_mentions: { parse: [] }` so user config cannot trigger mentions.
 
 The initial webhook `POST` appends `wait=true` so Discord returns the created
 message id. While the announcement remains active, later polls compare the
 rendered room/count message with the last sent content and edit the same Discord
-message with
-`PATCH /webhooks/<id>/<token>/messages/<messageId>` when it changes (for
-example more people join a room or a room becomes active/inactive). The message
-id and last content are persisted in `discord_activity_state` so edits survive
-restarts. When a wave becomes inactive the stored message id/content are
-cleared, and the next active wave posts a new message.
+message with `PATCH /webhooks/<id>/<token>/messages/<messageId>` when it changes
+(for example more people join a room or a room becomes active/inactive). The
+message id and last content are persisted in `discord_activity_state` so edits
+survive restarts. When a wave becomes inactive, the stored message is edited to
+an "activity ended" message by default (or deleted with
+`DELETE /webhooks/<id>/<token>/messages/<messageId>` when
+`discord.activity.deleteWhenInactive` is true), then the message reference is
+cleared; the next active wave posts a new message.
 
 On first start, before a state row exists, the current activity level is stored
 as a baseline without sending a message. State (active, pending,
@@ -784,6 +819,55 @@ hysteresis, cooldown, pending announcements and message edits. Webhook failures
 leave the announcement pending and are retried on the next poll. Load-balancer
 and webhook HTTP requests time out after 10 seconds; failures are logged without
 the webhook URL and do not crash the player server.
+
+### 8.2 Discord artwork webhook
+
+When `discord.artwork.enabled` is true and `discord.artwork.webhookUrl` is set,
+successful `GET /createpost` posts and `GET /sharepicture` story posts (not
+`profile`/`header` images) are announced with one embed containing the author
+name, caption, `/post/<id>` link and the `/userimages/<imageId>.png` preview when
+an image exists. Posts marked deleted, NSFW, non-indexable or non-story are
+skipped. Webhook failures are logged without the URL and never fail the post
+request.
+
+### 8.3 Discord bot interactions
+
+`POST /discord/interactions` is the Discord slash-command/interaction endpoint;
+it is enabled when `discord.bot.enabled` is true and `discord.bot.publicKey`
+contains the application's Ed25519 public key (64 hex characters). The handler
+verifies `x-signature-ed25519` over `x-signature-timestamp` + the raw request
+body, returning `401` for bad signatures. Discord `PING` (`type: 1`) returns
+`{"type":1}`; application commands return a type-4 response with embeds/content.
+
+Supported commands (registered on the Discord application by the operator):
+- `/anondraw status` (or `/status`) and `/anondraw rooms` (or `/rooms`): live
+  public room counts from the load balancer, with room links
+  `<siteUrl>/collab#<room>`;
+- `/anondraw latest` (or `/latest`): the latest indexable public artworks/posts
+  with `/post/<id>` links (via `PlayerDatabase.getLatestPublicDrawings`);
+- `/anondraw invite` (or `/invite`): the public canvas and configured Discord
+  invite URL (`discord.bot.inviteUrl`).
+
+### 8.4 Discord account linking (OAuth)
+
+When `discord.oauth.enabled` is true and `clientId`/`clientSecret` are set, the
+player server exposes optional OAuth2 `identify` linking:
+
+- `GET /discord/oauth/start?uKey=<session>` requires a logged-in session,
+  creates a 10-minute in-memory state token and redirects to Discord's
+  `/oauth2/authorize` URL with the configured `redirectUri`.
+- `GET /discord/oauth/callback?code=<code>&state=<state>` validates/consumes the
+  state token (single use), exchanges the code for a token
+  (`POST /oauth2/token`), fetches `GET /users/@me`, and upserts the link in
+  `discord_account_links` for the session user. The browser is then redirected
+  to `<siteUrl>/collab?discord=linked` (or `?discord=error`). OAuth tokens are
+  not stored.
+- `GET /getdiscordlink?uKey=<session>` returns
+  `{error, oauthEnabled, linked, link:{discordUserId, username, avatar, linkedAt}}`.
+- `GET /unlinkdiscord?uKey=<session>` deletes the caller's link.
+
+The account window shows a "Connect Discord" link when linking is enabled and
+displays the linked username with a "Disconnect Discord" button once linked.
 
 ## 9. Protocol audit notes and follow-ups
 
@@ -904,8 +988,8 @@ this change.
     capture the original room for asynchronous reputation updates.
   - `/setpermission` now honors the delegated `CHANGE_PERMISSIONS` bit used by
     the real-time handler instead of rejecting every non-owner. `/getmessages`
-    validates the partner id, and the messages client no longer dereferences
-    null JSON payloads.
+    validates the partner id and pagination cursor, and the messages client no
+    longer dereferences null JSON payloads.
   - DrawTogether client fixes: normal selection video exports no longer crash
     on a missing animation entry; the inspect tool skips drawings without
     points (fills/moves/images); favorite rename uses current coordinates after

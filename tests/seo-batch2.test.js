@@ -91,12 +91,14 @@ test("share links build social URLs and copy controls", function () {
 	assert.equal(ShareLinks.profileUrl(42), "https://www.anondraw.com/profile/42");
 	assert.equal(ShareLinks.roomUrl("private_abc"), "https://www.anondraw.com/#private_abc");
 	const entries = ShareLinks.build("https://www.anondraw.com/profile/42", "Check out Painter & friends");
-	assert.deepEqual(Array.from(entries, function (entry) { return entry.id; }), ["x", "reddit", "facebook", "whatsapp"]);
+	assert.deepEqual(Array.from(entries, function (entry) { return entry.id; }), ["x", "reddit", "facebook", "whatsapp", "discord"]);
 	const x = entries[0];
 	assert.match(x.href, /^https:\/\/twitter\.com\/intent\/tweet\?text=Check%20out%20Painter%20%26%20friends&url=https%3A%2F%2Fwww\.anondraw\.com%2Fprofile%2F42$/);
 	assert.match(entries[1].href, /^https:\/\/www\.reddit\.com\/submit\?title=/);
 	assert.match(entries[2].href, /^https:\/\/www\.facebook\.com\/sharer\/sharer\.php\?u=/);
 	assert.match(entries[3].href, /^https:\/\/wa\.me\/\?text=/);
+	assert.equal(entries[4].href, "https://discord.com/channels/@me");
+	assert.equal(entries[4].copyText(), "[Check out Painter & friends](https://www.anondraw.com/profile/42)");
 
 	let copied = null;
 	const calls = [];
@@ -135,12 +137,16 @@ test("share links build social URLs and copy controls", function () {
 	const row = dom.ShareLinks.createRow({ url: "https://www.anondraw.com/profile/42", text: "Draw with me" });
 	assert.equal(row.className, "share-row");
 	const links = row.children[1].children;
-	assert.equal(links.length, 5);
+	assert.equal(links.length, 6);
 	assert.equal(links[0].attributes["aria-label"], "Share on X");
-	assert.equal(links[4].className, "share-link share-copy-button");
+	assert.equal(links[4].attributes["aria-label"], "Share on Discord");
+	assert.equal(links[5].className, "share-link share-copy-button");
 	links[4].click();
 	assert.equal(copied, true);
-	assert.equal(links[4].textContent, "Copied!");
+	assert.equal(links[5].textContent, "Copy link");
+	links[5].click();
+	assert.equal(copied, true);
+	assert.equal(links[5].textContent, "Copied!");
 	assert.ok(calls.length === 0);
 });
 
@@ -152,6 +158,7 @@ test("static pages expose share rows and OG card metadata", function () {
 	assert.match(html, /share-link-reddit/);
 	assert.match(html, /share-link-facebook/);
 	assert.match(html, /share-link-whatsapp/);
+	assert.match(html, /share-link-discord/);
 	assert.match(html, /https:\/\/twitter\.com\/intent\/tweet\?/);
 	assert.ok(fs.existsSync(path.join(root, "src", "client", "dist", "images", "promotional", "og-card.png")));
 	assert.ok(SeoContent.PAGES["/gallery"].path === "/gallery");

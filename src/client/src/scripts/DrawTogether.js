@@ -8432,6 +8432,11 @@ DrawTogether.prototype.createAccountWindow = function createAccountWindow() {
 				this.openCustomEmoteWindow();
 			}.bind(this));
 
+			var discordLinkContainer = formContainer.appendChild(document.createElement("div"));
+			discordLinkContainer.className = "drawtogether-account-discord";
+			this.discordLinkContainer = discordLinkContainer;
+			this.renderAccountDiscordLink();
+
 			if (this.account.isAdmin()) {
 				var reviewEmotesButton = formContainer.appendChild(this.createDialogActionButton("Review custom emotes", "drawtogether-button"));
 				reviewEmotesButton.addEventListener("click", function () {
@@ -8461,6 +8466,49 @@ DrawTogether.prototype.createAccountWindow = function createAccountWindow() {
 
 			this.getFavorites();
 			this.getMyProtectedRegions();
+		}
+	}.bind(this));
+};
+
+DrawTogether.prototype.renderAccountDiscordLink = function renderAccountDiscordLink() {
+	var container = this.discordLinkContainer;
+	if (!container) return;
+	while (container.firstChild) container.removeChild(container.firstChild);
+	if (!this.account || !this.account.uKey || typeof this.account.getDiscordLink !== "function") {
+		container.style.display = "none";
+		return;
+	}
+	this.account.getDiscordLink(function (err, data) {
+		if (this.discordLinkContainer !== container) return;
+		if (err || !data || !data.oauthEnabled) {
+			container.style.display = "none";
+			return;
+		}
+		container.style.display = "";
+		var status = container.appendChild(document.createElement("div"));
+		status.className = "drawtogether-discord-link-label";
+		if (data.linked && data.link) {
+			status.textContent = "Discord: linked as " + (data.link.username || data.link.discordUserId);
+			var unlinkButton = container.appendChild(this.createDialogActionButton("Disconnect Discord", "drawtogether-button drawtogether-logout-button"));
+			unlinkButton.addEventListener("click", function () {
+				unlinkButton.disabled = true;
+				this.account.unlinkDiscord(function (unlinkErr) {
+					if (unlinkErr) {
+						this.accountError("Couldn't unlink Discord: " + unlinkErr);
+						unlinkButton.disabled = false;
+						return;
+					}
+					this.renderAccountDiscordLink();
+				}.bind(this));
+			}.bind(this));
+		} else {
+			status.textContent = "Discord: not linked";
+			var connectLink = container.appendChild(document.createElement("a"));
+			connectLink.className = "drawtogether-button drawtogether-discord-connect";
+			connectLink.href = this.settings.accountServer + "/discord/oauth/start?uKey=" + encodeURIComponent(this.account.uKey);
+			connectLink.target = "_blank";
+			connectLink.rel = "noopener noreferrer";
+			connectLink.textContent = "Connect Discord";
 		}
 	}.bind(this));
 };
