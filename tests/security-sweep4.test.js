@@ -103,6 +103,35 @@ test("drawing chunk footprint rejects extreme-coordinate and scattered drawings"
 	assert.ok(normalText && normalText.size <= 4);
 });
 
+test("drawing chunk footprint includes symmetry copies", function () {
+	const reflectedLine = ChunkBounds.collectDrawingChunks({
+		type: "line", x: 10, y: 10, x1: 20, y1: 20, size: 2,
+		symmetry: { mode: "vertical", folds: 6, x: 10000, y: 0 }
+	});
+	assert.ok(reflectedLine);
+	assert.ok(reflectedLine.has("0,0"));
+	assert.ok(reflectedLine.has("19,0"));
+
+	const radialLine = ChunkBounds.collectDrawingChunks({
+		type: "line", x: 0, y: 0, x1: 100, y1: 0, size: 2,
+		symmetry: { mode: "radial", folds: 6, x: 0, y: 0 }
+	});
+	assert.ok(radialLine && radialLine.size > 1 && radialLine.size <= ChunkBounds.MAX_CHUNKS_PER_DRAWING);
+
+	const tooManySymmetryChunks = ChunkBounds.collectDrawingChunks({
+		type: "line", x: 0, y: 512, x1: 34 * 1024, y1: 512, size: 1,
+		symmetry: { mode: "vertical", folds: 6, x: 100000, y: 0 }
+	});
+	assert.equal(tooManySymmetryChunks, null);
+
+	const localSymmetry = ChunkBounds.collectDrawingChunks({
+		type: "shape", shape: "rectangle", mode: "fill", size: 2, color: "#000000",
+		points: [[10, 10], [20, 20]],
+		symmetry: { mode: "quad", folds: 6, x: 100, y: 100 }
+	});
+	assert.ok(localSymmetry && localSymmetry.size <= 4);
+});
+
 test("TiledCanvas skips huge fallback regions and unsafe drawings without allocating chunks", function () {
 	const TiledCanvas = loadServerTiledCanvas();
 	const canvas = Object.create(TiledCanvas.prototype);

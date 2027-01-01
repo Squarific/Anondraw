@@ -1677,8 +1677,9 @@ this change.
     The real-time server rejects drawings whose rendered footprint touches
     more than 64 1024×1024 chunks (checking line/path segments, shape and
     gradient bounds, individual fill rects, move/image rects, blend/spray
-    dabs and text bounds), and gradient/blend/spray drawings consume the
-    realtime drawing budget according to complexity. The image server groups
+    dabs and text bounds, plus mirrored symmetry copies), and gradient/blend/
+    spray drawings consume the realtime drawing budget according to
+    complexity. The image server groups
     each layer's drawings into render batches by chunk footprint, skips
     invalid or oversized drawings before rendering, and caps chunks per
     `TiledCanvas`. This prevents extreme coordinates or sparse fill rects

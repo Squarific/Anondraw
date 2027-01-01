@@ -136,10 +136,97 @@ function addCircle(set, x, y, radius, limit) {
 	return addRect(set, x - radius, y - radius, Math.max(radius * 2, CHUNK_EPSILON), Math.max(radius * 2, CHUNK_EPSILON), limit);
 }
 
-function collectDrawingChunks(drawing, limit) {
-	limit = limit > 0 ? limit : MAX_CHUNKS_PER_DRAWING;
-	if (!drawing || typeof drawing !== "object") return null;
-	var set = new Set();
+// Keep these transformations in sync with TiledCanvas.getSymmetryDrawingCopies
+// so mirrored copies are counted in the same chunks the renderer will touch.
+function getSymmetryMatrices(symmetry) {
+	if (!symmetry || typeof symmetry !== "object") return [[1, 0, 0, 1, 0, 0]];
+	var mode = symmetry.mode, cx = Number(symmetry.x), cy = Number(symmetry.y);
+	if (!isFinite(cx) || !isFinite(cy) || mode === "off") return [[1, 0, 0, 1, 0, 0]];
+	if (mode === "vertical") return [[1, 0, 0, 1, 0, 0], [-1, 0, 0, 1, 2 * cx, 0]];
+	if (mode === "horizontal") return [[1, 0, 0, 1, 0, 0], [1, 0, 0, -1, 0, 2 * cy]];
+	if (mode === "quad") {
+		return [
+			[1, 0, 0, 1, 0, 0],
+			[-1, 0, 0, 1, 2 * cx, 0],
+			[1, 0, 0, -1, 0, 2 * cy],
+			[-1, 0, 0, -1, 2 * cx, 2 * cy]
+		];
+	}
+	if (mode === "radial") {
+		var folds = parseInt(symmetry.folds, 10);
+		if (!isFinite(folds)) folds = 6;
+		folds = Math.max(2, Math.min(12, folds));
+		var out = [];
+		for (var k = 0; k < folds; k++) {
+			if (k === 0) {
+				out.push([1, 0, 0, 1, 0, 0]);
+				continue;
+			}
+			var angle = Math.PI * 2 * k / folds, cos = Math.cos(angle), sin = Math.sin(angle);
+			out.push([cos, sin, -sin, cos, cx - cos * cx + sin * cy, cy - sin * cx - cos * cy]);
+		}
+		return out;
+	}
+	return [[1, 0, 0, 1, 0, 0]];
+}
+
+function transformSymmetryPoint(m, x, y) {
+	return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+}
+
+function getSymmetryDrawingCopies(drawing) {
+	if (!drawing || !drawing.symmetry) return [drawing];
+	var matrices = getSymmetryMatrices(drawing.symmetry);
+	if (matrices.length <= 1) return [drawing];
+	var copies = [];
+	for (var k = 0; k < matrices.length; k++) {
+		var m = matrices[k], copy = {};
+		for (var key in drawing) {
+			if (Object.prototype.hasOwnProperty.call(drawing, key)) copy[key] = drawing[key];
+		}
+		copy.symmetry = null;
+		if (k === 0) {
+			copies.push(copy);
+			continue;
+		}
+		if (drawing.type === "line") {
+			var p1 = transformSymmetryPoint(m, drawing.x, drawing.y);
+			var p2 = transformSymmetryPoint(m, drawing.x1, drawing.y1);
+			copy.x = p1[0]; copy.y = p1[1]; copy.x1 = p2[0]; copy.y1 = p2[1];
+		} else if (drawing.type === "shape" && Array.isArray(drawing.points)) {
+			copy.points = drawing.points.map(function (point) {
+				return transformSymmetryPoint(m, point[0], point[1]);
+			});
+		} else if (drawing.type === "gradient" && drawing.bounds) {
+			var g1 = transformSymmetryPoint(m, drawing.x1, drawing.y1);
+			var g2 = transformSymmetryPoint(m, drawing.x2, drawing.y2);
+			copy.x1 = g1[0]; copy.y1 = g1[1]; copy.x2 = g2[0]; copy.y2 = g2[1];
+			var c1 = transformSymmetryPoint(m, drawing.bounds.x, drawing.bounds.y);
+			var c2 = transformSymmetryPoint(m, drawing.bounds.x + drawing.bounds.width, drawing.bounds.y + drawing.bounds.height);
+			copy.bounds = {
+				x: Math.min(c1[0], c2[0]),
+				y: Math.min(c1[1], c2[1]),
+				width: Math.abs(c2[0] - c1[0]),
+				height: Math.abs(c2[1] - c1[1])
+			};
+		} else if (drawing.type === "text") {
+			var tp = transformSymmetryPoint(m, drawing.x, drawing.y);
+			copy.x = tp[0]; copy.y = tp[1];
+		} else if (drawing.type === "path" && Array.isArray(drawing.points)) {
+			copy.points = drawing.points.map(function (point) {
+				var transformed = transformSymmetryPoint(m, point[0], point[1]);
+				if (point.length > 2) transformed.push(point[2]);
+				return transformed;
+			});
+		} else {
+			continue;
+		}
+		copies.push(copy);
+	}
+	return copies;
+}
+
+function addDrawingChunks(drawing, set, limit) {
 	var ok = false;
 	switch (drawing.type) {
 		case "brush":
@@ -154,14 +241,14 @@ function collectDrawingChunks(drawing, limit) {
 		case "text": {
 			if (typeof drawing.size !== "number" || !isFinite(drawing.size) || drawing.size <= 0 ||
 				typeof drawing.x !== "number" || typeof drawing.y !== "number" ||
-				!isFinite(drawing.x) || !isFinite(drawing.y)) return null;
+				!isFinite(drawing.x) || !isFinite(drawing.y)) return false;
 			var textWidth;
 			if (typeof drawing.x1 === "number" && isFinite(drawing.x1) && drawing.x1 >= drawing.x) {
 				textWidth = drawing.x1 - drawing.x;
 			} else if (typeof drawing.text === "string") {
 				textWidth = Math.max(1, drawing.text.length) * drawing.size * 1.5 + drawing.size * 2;
 			} else {
-				return null;
+				return false;
 			}
 			var halfHeight = drawing.size * 2;
 			var rotation = typeof drawing.rotation === "number" && isFinite(drawing.rotation) ? drawing.rotation : 0;
@@ -186,7 +273,7 @@ function collectDrawingChunks(drawing, limit) {
 			break;
 		}
 		case "fill":
-			if (!Array.isArray(drawing.rects) || !drawing.rects.length) return null;
+			if (!Array.isArray(drawing.rects) || !drawing.rects.length) return false;
 			ok = true;
 			for (var r = 0; r < drawing.rects.length; r++) {
 				var rect = drawing.rects[r];
@@ -196,18 +283,18 @@ function collectDrawingChunks(drawing, limit) {
 			break;
 		case "gradient": {
 			var bounds = drawing.bounds;
-			if (!bounds || typeof bounds !== "object" || Array.isArray(bounds)) return null;
+			if (!bounds || typeof bounds !== "object" || Array.isArray(bounds)) return false;
 			ok = addRect(set, bounds.x, bounds.y, bounds.width, bounds.height, limit);
 			break;
 		}
 		case "shape": {
-			if (!Array.isArray(drawing.points) || !drawing.points.length) return null;
+			if (!Array.isArray(drawing.points) || !drawing.points.length) return false;
 			var minShapeX = Infinity, minShapeY = Infinity, maxShapeX = -Infinity, maxShapeY = -Infinity;
 			for (var p = 0; p < drawing.points.length; p++) {
 				var point = drawing.points[p];
 				if (!Array.isArray(point) || point.length < 2 ||
 					typeof point[0] !== "number" || typeof point[1] !== "number" ||
-					!isFinite(point[0]) || !isFinite(point[1])) return null;
+					!isFinite(point[0]) || !isFinite(point[1])) return false;
 				minShapeX = Math.min(minShapeX, point[0]); maxShapeX = Math.max(maxShapeX, point[0]);
 				minShapeY = Math.min(minShapeY, point[1]); maxShapeY = Math.max(maxShapeY, point[1]);
 			}
@@ -228,7 +315,7 @@ function collectDrawingChunks(drawing, limit) {
 			break;
 		case "blend":
 		case "spray":
-			if (!Array.isArray(drawing.dabs) || !drawing.dabs.length) return null;
+			if (!Array.isArray(drawing.dabs) || !drawing.dabs.length) return false;
 			ok = true;
 			for (var d = 0; d < drawing.dabs.length; d++) {
 				var dab = drawing.dabs[d];
@@ -239,13 +326,13 @@ function collectDrawingChunks(drawing, limit) {
 			}
 			break;
 		case "stamp": {
-			if (typeof drawing.size !== "number" || !isFinite(drawing.size)) return null;
+			if (typeof drawing.size !== "number" || !isFinite(drawing.size)) return false;
 			var stampRadius = Math.max(8, drawing.size * 4) * 0.6;
 			ok = addCircle(set, drawing.x, drawing.y, stampRadius, limit);
 			break;
 		}
 		case "path": {
-			if (!Array.isArray(drawing.points) || !drawing.points.length) return null;
+			if (!Array.isArray(drawing.points) || !drawing.points.length) return false;
 			var pathSize = typeof drawing.size === "number" && isFinite(drawing.size) && drawing.size > 0 ? drawing.size : 1;
 			if (drawing.points.length === 1) {
 				ok = addCircle(set, drawing.points[0][0], drawing.points[0][1], pathSize, limit);
@@ -261,9 +348,20 @@ function collectDrawingChunks(drawing, limit) {
 			break;
 		}
 		default:
-			return null;
+			return false;
 	}
-	return ok ? set : null;
+	return ok;
+}
+
+function collectDrawingChunks(drawing, limit) {
+	limit = limit > 0 ? limit : MAX_CHUNKS_PER_DRAWING;
+	if (!drawing || typeof drawing !== "object") return null;
+	var copies = getSymmetryDrawingCopies(drawing);
+	var set = new Set();
+	for (var c = 0; c < copies.length; c++) {
+		if (!addDrawingChunks(copies[c], set, limit)) return null;
+	}
+	return set;
 }
 
 module.exports = {
