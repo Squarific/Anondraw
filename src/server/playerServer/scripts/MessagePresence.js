@@ -60,11 +60,38 @@ MessagePresence.prototype.removeInstance = function removeInstance(instanceId, c
 
 MessagePresence.prototype.cleanupStale = function cleanupStale(cutoff, callback) {
 	callback = callback || function () {};
+	var self = this;
 	this.database.query(
-		"DELETE FROM message_presence WHERE last_seen_at <= ?",
+		"SELECT connection_id FROM message_presence WHERE last_seen_at <= ? ORDER BY last_seen_at ASC LIMIT 500",
 		[cutoff],
-		function (err, result) {
-			callback(err || null, result && typeof result.affectedRows === "number" ? result.affectedRows : 0);
+		function (err, rows) {
+			if (err) {
+				callback(err);
+				return;
+			}
+			if (!rows || !rows.length) {
+				callback(null, 0);
+				return;
+			}
+			var ids = [];
+			var placeholders = [];
+			for (var k = 0; k < rows.length; k++) {
+				ids.push(rows[k].connection_id);
+				placeholders.push("?");
+			}
+			// Delete by primary key after selecting stale rows so the cleanup does
+			// not take gap locks on the last_seen_at index while sockets register.
+			self.database.query(
+				"DELETE FROM message_presence WHERE connection_id IN (" + placeholders.join(", ") + ")",
+				ids,
+				function (deleteErr, result) {
+					if (deleteErr) {
+						callback(deleteErr);
+						return;
+					}
+					callback(null, result && typeof result.affectedRows === "number" ? result.affectedRows : 0);
+				}
+			);
 		}
 	);
 };

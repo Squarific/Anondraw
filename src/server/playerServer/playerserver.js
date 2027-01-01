@@ -108,6 +108,7 @@ var messageRelay = new MessageRelay({
 	batchSize: 100
 });
 var presenceHeartbeatTimer = null;
+var presenceHeartbeatCount = 0;
 var contestManager = new ContestManager(database);
 contestManager.start(60 * 1000);
 var sessions = new Sessions({ database: database });
@@ -4441,9 +4442,13 @@ function heartbeatMessagePresence() {
 	var now = Date.now();
 	messagePresence.touchInstance(presenceInstanceId, now, function (err) {
 		if (err) console.log("[MESSAGE PRESENCE] heartbeat failed", err && err.code ? err.code : "error");
-	});
-	messagePresence.cleanupStale(now - MESSAGE_PRESENCE_TTL_MS, function (err) {
-		if (err) console.log("[MESSAGE PRESENCE] cleanup failed", err && err.code ? err.code : "error");
+		presenceHeartbeatCount++;
+		// Presence lookups already ignore rows past the TTL; physically remove
+		// stale rows roughly once a minute after the heartbeat update.
+		if (presenceHeartbeatCount % 3 !== 0) return;
+		messagePresence.cleanupStale(now - MESSAGE_PRESENCE_TTL_MS, function (cleanupErr) {
+			if (cleanupErr) console.log("[MESSAGE PRESENCE] cleanup failed", cleanupErr && cleanupErr.code ? cleanupErr.code : "error");
+		});
 	});
 }
 

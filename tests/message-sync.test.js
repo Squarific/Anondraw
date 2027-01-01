@@ -55,13 +55,16 @@ function createPresenceDatabase() {
 						}
 					}
 					result = { affectedRows: changed };
-				} else if (/^DELETE FROM message_presence WHERE last_seen_at <= \?$/.test(normalized)) {
+				} else if (/^SELECT connection_id FROM message_presence WHERE last_seen_at <= \? ORDER BY last_seen_at ASC LIMIT 500$/.test(normalized)) {
+					result = Array.from(state.rows.values())
+						.filter(function (row) { return row.last_seen_at <= values[0]; })
+						.sort(function (a, b) { return a.last_seen_at - b.last_seen_at; })
+						.slice(0, 500)
+						.map(function (row) { return { connection_id: row.connection_id }; });
+				} else if (/^DELETE FROM message_presence WHERE connection_id IN \(\?(, \?)*\)$/.test(normalized)) {
 					let changed = 0;
-					for (const [key, row] of Array.from(state.rows.entries())) {
-						if (row.last_seen_at <= values[0]) {
-							state.rows.delete(key);
-							changed++;
-						}
+					for (const id of values) {
+						if (state.rows.delete(id)) changed++;
 					}
 					result = { affectedRows: changed };
 				} else if (/^SELECT DISTINCT user_id FROM message_presence WHERE last_seen_at > \?$/.test(normalized)) {
@@ -290,6 +293,7 @@ test("shared message relay, presence and client online indicators are wired up",
 	assert.match(server, /messagePresence\.remove\(/);
 	assert.match(server, /messagePresence\.touchInstance\(/);
 	assert.match(server, /messagePresence\.cleanupStale\(/);
+	assert.match(server, /presenceHeartbeatCount % 3 !== 0/);
 	assert.match(server, /messagePresence\.getOnlineUserIds\(/);
 	assert.match(server, /list\[l\]\.online = !!online\[Number\(list\[l\]\.partner\)\]/);
 	assert.doesNotMatch(server, /listeners\[to\]\[k\]\.emit\("message"/);
