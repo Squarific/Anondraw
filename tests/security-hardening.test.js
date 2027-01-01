@@ -98,6 +98,33 @@ test("legacy SHA-256 password rows verify once and upgrade to scrypt on login", 
 	assert.equal(wrong[0], "This account/password combo was not found.");
 });
 
+test("legacy single SHA-256 rows and old client digests verify without breaking passwords", async function () {
+	const singleStored = crypto.createHash("sha256").update("old-single-pass").digest("hex");
+	const singleDb = createAuthDatabase({ storedPass: singleStored });
+	const singlePd = new PlayerDatabase(singleDb);
+	const singleLogin = await callDatabase(singlePd.login.bind(singlePd), ["old@example.test", "old-single-pass"]);
+	assert.equal(singleLogin[0], null);
+	assert.equal(singleLogin[1], 7);
+	assert.equal(singleDb.state.updates.length, 1);
+	assert.match(singleDb.state.updates[0].pass, /^scrypt\$16384\$8\$1\$/);
+
+	// An old cached client hashes the password as base64 SHA-256 before sending.
+	const clientDigest = crypto.createHash("sha256").update("legacy-raw-pass").digest("base64");
+	const oldClientDb = createAuthDatabase({ storedPass: legacyHash("legacy-raw-pass") });
+	const oldClientPd = new PlayerDatabase(oldClientDb);
+	const oldClientLogin = await callDatabase(oldClientPd.login.bind(oldClientPd), ["cached@example.test", clientDigest]);
+	assert.equal(oldClientLogin[0], null);
+	assert.equal(oldClientLogin[1], 7);
+	assert.equal(oldClientDb.state.updates.length, 0, "pre-hashed client input must not be upgraded as a raw password");
+
+	const rawLogin = await callDatabase(oldClientPd.login.bind(oldClientPd), ["cached@example.test", "legacy-raw-pass"]);
+	assert.equal(rawLogin[0], null);
+	assert.equal(rawLogin[1], 7);
+	assert.equal(oldClientDb.state.updates.length, 1);
+	assert.match(oldClientDb.state.updates[0].pass, /^scrypt\$16384\$8\$1\$/);
+	assert.equal(oldClientDb.state.updates[0].id, 7);
+});
+
 test("password reset codes are stored hashed instead of plaintext", async function () {
 	const db = createAuthDatabase();
 	const pd = new PlayerDatabase(db);

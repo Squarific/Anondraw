@@ -752,7 +752,9 @@ The client calls the account server over HTTPS with query parameters and
 `/register`, `/forgot` and `/reset` are `POST` JSON endpoints
 (`{"email","pass"}` or `{"email"}` / `{"code","pass"}`); the raw password is
 sent only in the HTTPS request body and hashed server-side with scrypt (legacy
-unsalted SHA-256 hashes are verified once and upgraded on successful login).
+unsalted SHA-256 rows, including historical single-hash and old client-digest
+forms, are verified and upgraded when the raw password is supplied; pre-hashed
+old-client digest logins are accepted without rewriting the stored password).
 These endpoints are rate-limited per IP. `/login`, `/register` and
 `/checklogin` include the account `role` (`user` or `admin`), and
 `/getmemberlevel` includes role, premium level, `premium`/`capacityBypass`

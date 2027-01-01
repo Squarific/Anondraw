@@ -95,11 +95,23 @@ function verifyPassword(password, storedHash, callback) {
 		});
 		return;
 	}
-	// Legacy rows stored a single unsalted SHA-256 of the client-side SHA-256
-	// base64 digest. Accept them once and upgrade on successful login.
+	// Legacy rows may hold either the historical double hash
+	// (sha256(hex) of the old client's base64 SHA-256 digest) or an early
+	// single SHA-256 hex hash of the password. Old cached clients may still
+	// send the base64 digest instead of the raw password; accept both forms
+	// without upgrading a pre-hashed client input into a scrypt row.
 	var legacyHash = legacyStoredPasswordHash(password);
-	var valid = timingSafeStringEqual(legacyHash, storedHash);
-	callback(null, valid, valid);
+	if (timingSafeStringEqual(legacyHash, storedHash)) {
+		callback(null, true, true);
+		return;
+	}
+	var singleHash = crypto.createHash("sha256").update(String(password)).digest("hex");
+	if (timingSafeStringEqual(singleHash, storedHash)) {
+		var inputLooksLikeClientDigest = /^[A-Za-z0-9+/]{43}=$/.test(String(password));
+		callback(null, true, !inputLooksLikeClientDigest);
+		return;
+	}
+	callback(null, false, false);
 }
 
 function hashResetCode(code) {
