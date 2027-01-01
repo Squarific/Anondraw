@@ -58,7 +58,12 @@ input, button, textarea {
   border: none;
   outline: none; }
 
-input.paint-texttool {
+input.paint-texttool,
+textarea.paint-texttool {
+	resize:both;
+	min-height:2.2em;
+	max-width:80vw;
+	line-height:1.25;
   margin-left:50px !important;
   display:block;
 }

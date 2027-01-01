@@ -46,6 +46,90 @@ function normalizeTextRotation (value) {
     return value;
 }
 
+function normalizeTextContent (text) {
+    if (typeof text !== "string") return "";
+    return text.replace(/\r\n?/g, "\n").split("\n").slice(0, 32).join("\n").slice(0, 2048);
+}
+
+function normalizeTextLineHeight (value) {
+    var number = Number(value);
+    if (!isFinite(number)) number = 1.2;
+    return Math.max(0.5, Math.min(3, number));
+}
+
+function getTextLayout (measureCtx, drawing) {
+    var fontSize = Math.max(1, Number(drawing.size));
+    var factor = normalizeTextLineHeight(drawing.lineHeight);
+    var lineHeightPx = fontSize * factor;
+    var font = buildTextFont(fontSize, drawing.fontFamily, drawing.bold, drawing.italic);
+    measureCtx.font = font;
+    var lines = normalizeTextContent(drawing.text).split("\n");
+    if (!lines.length) lines = [""];
+    var widths = [], maxWidth = 0;
+    for (var i = 0; i < lines.length; i++) {
+        var w = measureCtx.measureText(lines[i]).width;
+        widths.push(w);
+        if (w > maxWidth) maxWidth = w;
+    }
+    var align = drawing.align === "center" || drawing.align === "right" ? drawing.align : "left";
+    var valign = drawing.valign === "top" || drawing.valign === "middle" || drawing.valign === "bottom" ? drawing.valign : "baseline";
+    var baselines = [], localMinY, localMaxY, textBaseline;
+    if (valign === "baseline") {
+        textBaseline = "alphabetic";
+        for (var b = 0; b < lines.length; b++) baselines.push(b * lineHeightPx);
+        localMinY = -fontSize;
+        localMaxY = (lines.length - 1) * lineHeightPx + fontSize * 0.4;
+    } else {
+        textBaseline = "middle";
+        var totalHeight = lines.length * lineHeightPx;
+        var top = valign === "top" ? 0 : (valign === "middle" ? -totalHeight / 2 : -totalHeight);
+        for (var m = 0; m < lines.length; m++) baselines.push(top + lineHeightPx * (m + 0.5));
+        localMinY = top;
+        localMaxY = top + totalHeight;
+    }
+    var minX = align === "left" ? 0 : (align === "center" ? -maxWidth / 2 : -maxWidth);
+    var maxX = align === "left" ? maxWidth : (align === "center" ? maxWidth / 2 : 0);
+    return {
+        font: font, fontSize: fontSize, lineHeightPx: lineHeightPx, textBaseline: textBaseline,
+        lines: lines, widths: widths, baselines: baselines, textAlign: align,
+        localMinX: minX, localMinY: localMinY, localMaxX: maxX, localMaxY: localMaxY,
+        pad: drawing.outlineColor ? Math.max(1, fontSize * 0.15) : (drawing.backgroundColor ? 1 : 0)
+    };
+}
+
+function drawTextLayout (ctx, drawing, layout) {
+    var rotation = normalizeTextRotation(drawing.rotation);
+    ctx.save();
+    applyClip(ctx, drawing.clip);
+    ctx.translate(drawing.x, drawing.y);
+    if (rotation) ctx.rotate(rotation * Math.PI / 180);
+    ctx.font = layout.font;
+    ctx.textAlign = layout.textAlign;
+    ctx.textBaseline = layout.textBaseline;
+    if (drawing.backgroundColor) {
+        ctx.fillStyle = normalizeColor(drawing.backgroundColor).toRgbString();
+        var bgPad = layout.fontSize * 0.12;
+        var boxHeight = layout.textBaseline === "middle" ? layout.lineHeightPx : layout.fontSize * 1.25;
+        for (var b = 0; b < layout.lines.length; b++) {
+            var lw = layout.widths[b];
+            var bx = layout.textAlign === "left" ? 0 : (layout.textAlign === "center" ? -lw / 2 : -lw);
+            var by = layout.textBaseline === "middle" ? layout.baselines[b] - boxHeight / 2 : layout.baselines[b] - layout.fontSize * 0.95;
+            ctx.fillRect(bx - bgPad, by, lw + bgPad * 2, boxHeight);
+        }
+    }
+    if (drawing.outlineColor) {
+        ctx.strokeStyle = normalizeColor(drawing.outlineColor).toRgbString();
+        ctx.lineWidth = Math.max(1, layout.fontSize * 0.12);
+        ctx.lineJoin = "round";
+    }
+    ctx.fillStyle = drawing.color.toRgbString();
+    for (var k = 0; k < layout.lines.length; k++) {
+        if (drawing.outlineColor) ctx.strokeText(layout.lines[k], 0, layout.baselines[k]);
+        ctx.fillText(layout.lines[k], 0, layout.baselines[k]);
+    }
+    ctx.restore();
+}
+
 function drawBlendDabOnContext (context, x, y, radius, color, alpha) {
     var rgb = tinycolor(color).toRgb();
     alpha = Number(alpha);
@@ -713,56 +797,30 @@ TiledCanvas.prototype.drawFunctions = {
         tiledCanvas.executeNoRedraw(callback);
     },
     text: function (ctx, drawing, tiledCanvas, callback) {
-        if (typeof drawing.size !== "number" ||
-            typeof drawing.x !== "number" ||
-            typeof drawing.y !== "number") {
+        if (typeof drawing.size !== "number" || typeof drawing.x !== "number" || typeof drawing.y !== "number") {
             callback();
             return;
         }
+        var measureCanvas = Canvas.createCanvas();
+        var layout = getTextLayout(measureCanvas.getContext("2d"), drawing);
+        drawTextLayout(ctx, drawing, layout);
         var rotation = normalizeTextRotation(drawing.rotation);
-        var font = buildTextFont(drawing.size, drawing.fontFamily, drawing.bold, drawing.italic);
-        var text = typeof drawing.text === "string" ? drawing.text : "";
-        ctx.save();
-        applyClip(ctx, drawing.clip);
-        ctx.font = font;
-        ctx.fillStyle = drawing.color.toRgbString();
-        if (rotation) {
-            ctx.translate(drawing.x, drawing.y);
-            ctx.rotate(rotation * Math.PI / 180);
-            ctx.fillText(text, 0, 0);
-        } else {
-            ctx.fillText(text, drawing.x, drawing.y);
+        var corners = [
+            [layout.localMinX, layout.localMinY],
+            [layout.localMaxX, layout.localMinY],
+            [layout.localMaxX, layout.localMaxY],
+            [layout.localMinX, layout.localMaxY]
+        ];
+        var angle = rotation * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
+        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (var k = 0; k < corners.length; k++) {
+            var cx = drawing.x + corners[k][0] * cos - corners[k][1] * sin;
+            var cy = drawing.y + corners[k][0] * sin + corners[k][1] * cos;
+            minX = Math.min(minX, cx); minY = Math.min(minY, cy);
+            maxX = Math.max(maxX, cx); maxY = Math.max(maxY, cy);
         }
-        ctx.restore();
-
-        var canvas = Canvas.createCanvas();
-        var hiddenContext = canvas.getContext('2d');
-        hiddenContext.font = font;
-        var textWidth = hiddenContext.measureText(text).width;
-
-        if (rotation) {
-            var angle = rotation * Math.PI / 180;
-            var cos = Math.cos(angle);
-            var sin = Math.sin(angle);
-            var corners = [
-                [0, -drawing.size],
-                [textWidth, -drawing.size],
-                [textWidth, drawing.size * 0.4],
-                [0, drawing.size * 0.4]
-            ];
-            var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-            for (var k = 0; k < corners.length; k++) {
-                var cornerX = drawing.x + corners[k][0] * cos - corners[k][1] * sin;
-                var cornerY = drawing.y + corners[k][0] * sin + corners[k][1] * cos;
-                minX = Math.min(minX, cornerX);
-                minY = Math.min(minY, cornerY);
-                maxX = Math.max(maxX, cornerX);
-                maxY = Math.max(maxY, cornerY);
-            }
-            tiledCanvas.drawingRegion(minX, minY, maxX, maxY, drawing.size);
-        } else {
-            tiledCanvas.drawingRegion(drawing.x, drawing.y - drawing.size, drawing.x + textWidth, drawing.y, drawing.size);
-        }
+        var pad = layout.pad;
+        tiledCanvas.drawingRegion(minX - pad, minY - pad, maxX + pad, maxY + pad, 0);
         tiledCanvas.executeNoRedraw(callback);
     },
     gradient: function (ctx, drawing, tiledCanvas, callback) {

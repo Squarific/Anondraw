@@ -657,13 +657,21 @@ formatting fields to the existing `drawing` event:
     drawings use the legacy `Verdana, Geneva, sans-serif` default, same as
     `"sans-serif"`);
   - `bold` boolean and `italic` boolean (optional; omitted/false render
-    regular/upright).
+    regular/upright);
+  - multiline `text` with `\n` line breaks (normalized to at most 32 lines and
+    2048 characters), `lineHeight` `0.5..3` (default `1.2`);
+  - `align` `"left"|"center"|"right"` (default `"left"`), `valign`
+    `"baseline"|"top"|"middle"|"bottom"` (default `"baseline"`);
+  - optional `outlineColor` or `backgroundColor` CSS color strings for
+    stroke/background effects.
   The client, real-time server and image server build the same canvas font
-  string (`italic bold <size>px <stack>` when requested) for preview,
-  rendering and text measurement; rotated text bounding boxes are used for
-  protected-region, spawn and ink checks. Invalid enum/boolean values are
-  rejected by the real-time server. Older drawings without the new fields keep
-  their existing rendering.
+  string (`italic bold <size>px <stack>` when requested), measure every line,
+  apply the same alignment/vertical anchor and line-height layout, and rotate
+  the full multiline bounding box around `(x,y)` for preview, rendering,
+  tiled persistence, export and protected-region/spawn checks. Invalid enum,
+  boolean, line-height, color or out-of-range values are rejected/truncated by
+  the real-time server. Older drawings without the new fields keep their
+  existing single-line baseline rendering.
 
 All of these drawings accept the normal optional `clip`, `layer` and undo/redo
 fields. Drawing colors are serialized by the client's legacy TinyColor v1.1

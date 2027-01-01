@@ -38,7 +38,12 @@
 	background:rgb(180, 180, 180);
 }
 
-input.paint-texttool {
+input.paint-texttool,
+textarea.paint-texttool {
+	resize:both;
+	min-height:2.2em;
+	max-width:80vw;
+	line-height:1.25;
 	position:relative;
 	margin:.2em;
 	padding:.2em;

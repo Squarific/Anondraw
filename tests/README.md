@@ -15,6 +15,8 @@ checks:
   fallback.
 - `paint-bundle.test.js`: verifies `src/client/src/scripts/libraries/Paint.min.js`
   is regenerated from `src/client/vendor/paintjs/Paint.js` and its depends.
+- `text-tool.test.js`: multiline text layout/rendering, line height, alignment,
+  vertical anchors, outline/background effects and realtime/image-server wiring.
 - `symmetry-guides.test.js`: vertical/horizontal/quad/radial symmetry matrices,
   drawing/path copy generation, live path symmetry attachment, image-server
   mirrored rendering and protocol/validation wiring.

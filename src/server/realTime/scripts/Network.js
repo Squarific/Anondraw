@@ -2769,7 +2769,7 @@ Protocol.prototype.bindIO = function bindIO () {
 					callback();
 					return;
 				}
-				if (drawing.text.length > 256) drawing.text = drawing.text.slice(0, 256);
+				drawing.text = drawing.text.replace(/\r\n?/g, "\n").split("\n").slice(0, 32).join("\n").slice(0, 2048);
 				drawing.rotation = normalizeTextRotation(drawing.rotation);
 				if (typeof drawing.fontFamily !== "undefined" &&
 				    (typeof drawing.fontFamily !== "string" || TEXT_FONT_FAMILIES.indexOf(drawing.fontFamily) === -1)) {
@@ -2784,6 +2784,26 @@ Protocol.prototype.bindIO = function bindIO () {
 					callback();
 					return;
 				}
+				if (drawing.lineHeight !== undefined) {
+					if (typeof drawing.lineHeight !== "number" || !isFinite(drawing.lineHeight) || drawing.lineHeight < 0.5 || drawing.lineHeight > 3) {
+						callback();
+						return;
+					}
+				} else drawing.lineHeight = 1.2;
+				if (drawing.align !== undefined && drawing.align !== "left" && drawing.align !== "center" && drawing.align !== "right") {
+					callback();
+					return;
+				} else if (drawing.align === undefined) drawing.align = "left";
+				if (drawing.valign !== undefined && drawing.valign !== "baseline" && drawing.valign !== "top" && drawing.valign !== "middle" && drawing.valign !== "bottom") {
+					callback();
+					return;
+				} else if (drawing.valign === undefined) drawing.valign = "baseline";
+				if (drawing.outlineColor !== undefined && drawing.outlineColor !== null) {
+					if (!isColorString(drawing.outlineColor)) { callback(); return; }
+				} else delete drawing.outlineColor;
+				if (drawing.backgroundColor !== undefined && drawing.backgroundColor !== null) {
+					if (!isColorString(drawing.backgroundColor)) { callback(); return; }
+				} else delete drawing.backgroundColor;
 				if (typeof drawing.size !== "number" || !isFinite(drawing.size) || drawing.size <= 0 || drawing.size > MAX_SIZE) {
 					callback();
 					return;
@@ -2797,29 +2817,46 @@ Protocol.prototype.bindIO = function bindIO () {
 				var canvas = Canvas.createCanvas();
 				var hiddenContext = canvas.getContext('2d');
 				hiddenContext.font = buildTextFont(drawing.size, drawing.fontFamily, drawing.bold, drawing.italic);
-				var textWidth = hiddenContext.measureText(drawing.text).width;
-				drawing.x1 = drawing.x + textWidth;
-				if (drawing.rotation) {
-					var angle = drawing.rotation * Math.PI / 180;
-					var cos = Math.cos(angle);
-					var sin = Math.sin(angle);
-					var corners = [
-						[0, -drawing.size],
-						[textWidth, -drawing.size],
-						[textWidth, drawing.size * 0.4],
-						[0, drawing.size * 0.4]
-					];
-					var textMinX = Infinity, textMinY = Infinity, textMaxX = -Infinity, textMaxY = -Infinity;
-					for (var tc = 0; tc < corners.length; tc++) {
-						var cornerX = drawing.x + corners[tc][0] * cos - corners[tc][1] * sin;
-						var cornerY = drawing.y + corners[tc][0] * sin + corners[tc][1] * cos;
-						textMinX = Math.min(textMinX, cornerX);
-						textMinY = Math.min(textMinY, cornerY);
-						textMaxX = Math.max(textMaxX, cornerX);
-						textMaxY = Math.max(textMaxY, cornerY);
-					}
-					drawingBounds = { minX: textMinX, minY: textMinY, maxX: textMaxX, maxY: textMaxY };
+				var textLines = drawing.text.split("\n");
+				if (!textLines.length) textLines = [""];
+				var maxTextWidth = 0;
+				for (var tl = 0; tl < textLines.length; tl++) {
+					maxTextWidth = Math.max(maxTextWidth, hiddenContext.measureText(textLines[tl]).width);
 				}
+				var lineHeightPx = drawing.size * drawing.lineHeight;
+				var textMinLocalX = drawing.align === "left" ? 0 : (drawing.align === "center" ? -maxTextWidth / 2 : -maxTextWidth);
+				var textMaxLocalX = drawing.align === "left" ? maxTextWidth : (drawing.align === "center" ? maxTextWidth / 2 : 0);
+				var textMinLocalY, textMaxLocalY;
+				if (drawing.valign === "baseline") {
+					textMinLocalY = -drawing.size;
+					textMaxLocalY = (textLines.length - 1) * lineHeightPx + drawing.size * 0.4;
+				} else {
+					var totalTextHeight = textLines.length * lineHeightPx;
+					var textTop = drawing.valign === "top" ? 0 : (drawing.valign === "middle" ? -totalTextHeight / 2 : -totalTextHeight);
+					textMinLocalY = textTop;
+					textMaxLocalY = textTop + totalTextHeight;
+				}
+				var angle = drawing.rotation * Math.PI / 180;
+				var cos = Math.cos(angle);
+				var sin = Math.sin(angle);
+				var corners = [
+					[textMinLocalX, textMinLocalY],
+					[textMaxLocalX, textMinLocalY],
+					[textMaxLocalX, textMaxLocalY],
+					[textMinLocalX, textMaxLocalY]
+				];
+				var textMinX = Infinity, textMinY = Infinity, textMaxX = -Infinity, textMaxY = -Infinity;
+				for (var tc = 0; tc < corners.length; tc++) {
+					var cornerX = drawing.x + corners[tc][0] * cos - corners[tc][1] * sin;
+					var cornerY = drawing.y + corners[tc][0] * sin + corners[tc][1] * cos;
+					textMinX = Math.min(textMinX, cornerX);
+					textMinY = Math.min(textMinY, cornerY);
+					textMaxX = Math.max(textMaxX, cornerX);
+					textMaxY = Math.max(textMaxY, cornerY);
+				}
+				var textPad = drawing.outlineColor ? Math.max(1, drawing.size * 0.15) : (drawing.backgroundColor ? 1 : 0);
+				drawing.x1 = drawing.x + maxTextWidth;
+				drawingBounds = { minX: textMinX - textPad, minY: textMinY - textPad, maxX: textMaxX + textPad, maxY: textMaxY + textPad };
 			}
 			if (!CanvasChunkBounds.collectDrawingChunks(drawing, CanvasChunkBounds.MAX_CHUNKS_PER_DRAWING)) {
 				protocol.informClient(socket, "This drawing covers too many canvas chunks.", undefined, 5000);

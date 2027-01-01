@@ -304,6 +304,10 @@ DrawTogether.prototype.simpleModeHiddenPaintControls = [
 	"text-font",
 	"text-bold",
 	"text-italic",
+	"text-line-height",
+	"text-align",
+	"text-valign",
+	"text-effect",
 	"toggle-grid"
 ];
 DrawTogether.prototype.simpleModeHiddenShortcutActions = [
@@ -333,6 +337,10 @@ DrawTogether.prototype.paintToolbarOrder = [
 	"text-font",
 	"text-bold",
 	"text-italic",
+	"text-line-height",
+	"text-align",
+	"text-valign",
+	"text-effect",
 	"picker",
 	"tool-color",
 	"tool-size",
