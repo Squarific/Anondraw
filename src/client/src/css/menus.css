@@ -4,12 +4,12 @@
 .drawtogether-control-container {
 	display: flex;
 	align-items: center;
-	gap: 0.3em;
-	padding: 0.35em 0.55em;
+	gap: 0.42em;
+	padding: 0.5em 0.75em;
 	box-sizing: border-box;
-	background: #f5f8fa;
-	border-bottom: 1px solid #d5dfe8;
-	box-shadow: 0 2px 8px rgba(20, 35, 50, 0.14);
+	background: linear-gradient(180deg, #ffffff 0%, #eef4f9 100%);
+	border-bottom: 1px solid #d2dee8;
+	box-shadow: 0 2px 10px rgba(24, 42, 60, 0.10);
 	white-space: nowrap;
 	scrollbar-width: none;
 	z-index: 140;
@@ -24,45 +24,46 @@
 }
 
 .drawtogether-control-container .control-text-input {
-	width: 7em;
-	min-width: 7em;
-	height: 2.3rem;
-	line-height: 2.3rem;
-	margin: 0;
-	padding: 0 0.65em;
-	border: 1px solid #c7d4df;
-	border-radius: 0.55em;
+	width: 7.5em;
+	min-width: 7.5em;
+	height: 2.2rem;
+	line-height: 2.2rem;
+	margin: 0 0.15em 0 0;
+	padding: 0 0.8em;
+	border: 1px solid #cbd8e4;
+	border-radius: 0.65em;
 	background: #ffffff;
-	color: #1f2a35;
+	color: #223547;
 	font-size: 0.82rem;
 	font-weight: 700;
-	box-shadow: inset 0 1px 2px rgba(17, 25, 33, 0.06);
+	box-shadow: inset 0 1px 2px rgba(17, 25, 33, 0.06), 0 1px 0 rgba(255, 255, 255, 0.75);
 	box-sizing: border-box;
 }
 
 .drawtogether-control-container .control-text-input:focus {
-	border-color: var(--ui-success);
+	border-color: var(--ui-brand);
 	outline: none;
-	box-shadow: 0 0 0 2px rgba(108, 152, 125, 0.24);
+	box-shadow: 0 0 0 3px rgba(69, 103, 137, 0.18);
 }
 
 .drawtogether-control-container .control-button {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	height: 2.3rem;
-	min-height: 2.3rem;
+	height: 2.2rem;
+	min-height: 2.2rem;
 	line-height: 1;
 	margin: 0;
-	padding: 0 0.68em;
-	border: 1px solid #c7d4df;
-	border-radius: 0.55em;
-	background: var(--ui-surface-alt);
-	color: #263748;
+	padding: 0 0.78em;
+	border: 1px solid #cddae5;
+	border-radius: 0.65em;
+	background: #f6f9fc;
+	color: #2e475d;
 	font-size: 0.79rem;
 	font-weight: 700;
+	letter-spacing: 0.01em;
 	white-space: nowrap;
-	box-shadow: none;
+	box-shadow: 0 1px 2px rgba(24, 42, 60, 0.06);
 	touch-action: manipulation;
 	transition: background-color 0.06s ease, color 0.06s ease, border-color 0.06s ease, box-shadow 0.06s ease, transform 0.06s ease;
 }
@@ -85,10 +86,11 @@
 
 /* Shared dialog buttons */
 .drawtogether-button {
-	padding: 0.65em 0.85em;
-	border: 0;
-	border-radius: 0.45em;
-	box-shadow: 0 0.18em 0 var(--ui-ink);
+	padding: 0.65em 0.9em;
+	border: 1px solid rgba(35, 52, 68, 0.16);
+	border-radius: 0.6em;
+	background-color: var(--ui-brand);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0.16em 0 var(--ui-ink), 0 0.25em 0.6em rgba(8, 14, 20, 0.12);
 	font: inherit;
 	font-weight: 600;
 	line-height: 1.2;
@@ -99,10 +101,12 @@
 .drawtogether-button:hover {
 	background-color: var(--ui-ink);
 	transform: translateY(-1px);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0.2em 0 #18222c, 0 0.35em 0.8em rgba(8, 14, 20, 0.18);
 }
 
 .drawtogether-button:active {
 	transform: translateY(1px);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0.05em 0 #18222c;
 }
 
 .drawtogether-button.drawtogether-close-button {
@@ -166,10 +170,10 @@
 /* Full-screen menu overlays */
 .drawtogether-window {
 	z-index: 450;
-	padding: 1.25em 0.75em;
-	background: rgba(13, 22, 32, 0.78);
-	-webkit-backdrop-filter: blur(4px);
-	backdrop-filter: blur(4px);
+	padding: clamp(1em, 3vw, 2.25em);
+	background: radial-gradient(circle at 50% 0%, rgba(52, 82, 110, 0.42), rgba(8, 14, 20, 0.84) 62%);
+	-webkit-backdrop-filter: blur(6px) saturate(1.05);
+	backdrop-filter: blur(6px) saturate(1.05);
 }
 
 .drawtogether-settingswindow-container,
@@ -177,9 +181,11 @@
 .drawtogether-account-formcontainer,
 .drawtogether-keybindings-container,
 .drawtogether-status-container {
-	background: var(--ui-surface);
-	border-radius: 0.85em;
-	box-shadow: 0 1.2em 3em rgba(8, 14, 20, 0.38);
+	background: linear-gradient(180deg, #fbfdff 0%, #eff5fa 100%);
+	border: 1px solid rgba(255, 255, 255, 0.8);
+	border-radius: 1.15rem;
+	box-shadow: 0 1.4rem 3.5rem rgba(4, 10, 16, 0.48), 0 0.25rem 0.75rem rgba(4, 10, 16, 0.22);
+	color: #223547;
 }
 
 .drawtogether-roomwindow-content,
@@ -191,52 +197,117 @@
 
 /* Settings window */
 .drawtogether-settingswindow-container {
-	width: min(32rem, 100%);
-	padding: 0.8em;
+	display: inline-grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.6rem;
+	width: min(36rem, 100%);
+	padding: 0.95rem;
 	box-sizing: border-box;
 	text-align: left;
+	vertical-align: top;
 }
 
 .drawtogether-settingswindow-container .msettings_main {
+	grid-column: 1 / -1;
 	width: 100%;
 	max-width: none;
-	box-shadow: none;
-	border-radius: 0.65em;
+	margin: 0;
+	background: #ffffff;
+	border: 1px solid #d8e4ee;
+	border-radius: 0.85em;
+	box-shadow: 0 0.3em 0.9em rgba(30, 50, 70, 0.08);
 	overflow: hidden;
 	text-align: left;
 }
 
 .drawtogether-settingswindow-container .msettings_title_bar {
-	padding: 0.55em 3em 0.55em 0.9em;
+	padding: 0.8em 3em 0.8em 1.1em;
+	background: linear-gradient(135deg, #2f4e6b 0%, #456789 65%, #567c9e 100%);
+	color: #ffffff;
 	text-align: left;
-	font-size: 1em;
+	font-size: 1.02em;
 	font-weight: 700;
+	letter-spacing: 0.01em;
 	text-transform: capitalize;
 }
 
-.drawtogether-settingswindow-container .msettings_content,
-.drawtogether-settingswindow-container .msettings_container {
+.drawtogether-settingswindow-container .msettings_content {
 	background: #ffffff;
-	padding: 0.65em 0.9em;
+	padding: 0.35em 1.05em;
+}
+
+.drawtogether-settingswindow-container .msettings_container {
+	background: transparent;
+	padding: 0.6em 0;
+	border-bottom: 1px solid #e7eff6;
+}
+
+.drawtogether-settingswindow-container .msettings_container:last-child {
+	border-bottom: 0;
 }
 
 .drawtogether-settingswindow-container .msettings_label {
-	margin-bottom: 0.1em;
+	margin-bottom: 0.15em;
 }
 
 .drawtogether-settingswindow-container .msettings_checkbox_label,
 .drawtogether-settingswindow-container .msettings_label {
 	color: #263748;
+	font-size: 0.95em;
 	font-weight: 600;
+}
+
+.drawtogether-settingswindow-container .msettings_checkbox {
+	width: 1.05em;
+	height: 1.05em;
+	margin: 0 0.55em 0 0;
+	vertical-align: middle;
+	accent-color: var(--ui-brand);
+	cursor: pointer;
+}
+
+.drawtogether-settingswindow-container .msettings_checkbox_label {
+	cursor: pointer;
+	vertical-align: middle;
+}
+
+.drawtogether-settingswindow-container .msettings_range {
+	display: block;
+	width: 100%;
+	margin: 0.3em 0 0;
+	accent-color: var(--ui-brand);
 }
 
 .drawtogether-settingswindow-container > .drawtogether-button,
 .drawtogether-settingswindow-container > .drawtogether-status-open-button {
-	display: block;
+	display: flex;
+	align-items: center;
+	justify-content: center;
 	width: 100%;
-	margin: 0.22em 0;
-	padding: 0.48em 0.7em;
+	margin: 0;
+	padding: 0.68em 0.8em;
 	box-sizing: border-box;
+	background: #edf4f9;
+	color: #2b4a63;
+	border: 1px solid #cedce8;
+	box-shadow: 0 0.12em 0 #b8c8d5;
+	font-size: 0.9em;
+}
+
+.drawtogether-settingswindow-container > .drawtogether-button:hover,
+.drawtogether-settingswindow-container > .drawtogether-status-open-button:hover {
+	background: var(--ui-brand);
+	color: #ffffff;
+	border-color: var(--ui-brand);
+	box-shadow: 0 0.18em 0 #243d55;
+}
+
+.drawtogether-settingswindow-container > .drawtogether-button:active,
+.drawtogether-settingswindow-container > .drawtogether-status-open-button:active {
+	background: var(--ui-brand-strong);
+	border-color: var(--ui-brand-strong);
+	color: #ffffff;
+	box-shadow: 0 0.05em 0 #1c3044;
 }
 
 /* Room/account forms */
@@ -257,18 +328,19 @@
 
 .drawtogether-roomwindow input,
 .drawtogether-accountwindow input {
-	border: 1px solid #c7d4df;
-	border-radius: 0.45em;
+	border: 1px solid #cbd8e4;
+	border-radius: 0.55em;
 	background: #ffffff;
 	color: #1f2a35;
+	box-shadow: inset 0 1px 2px rgba(17, 25, 33, 0.05);
 	box-sizing: border-box;
 }
 
 .drawtogether-roomwindow input:focus,
 .drawtogether-accountwindow input:focus {
-	border-color: var(--ui-success);
+	border-color: var(--ui-brand);
 	outline: none;
-	box-shadow: 0 0 0 2px rgba(108, 152, 125, 0.22);
+	box-shadow: 0 0 0 3px rgba(69, 103, 137, 0.18);
 }
 
 .drawtogether-roomwindow .drawtogether-button {
@@ -286,23 +358,150 @@
 	background-color: #557e65;
 }
 
+.drawtogether-dialog-heading {
+	margin: 0 0 0.75em;
+	padding-right: 2.4em;
+	color: #223547;
+	font-size: 1.22em;
+	font-weight: 700;
+	line-height: 1.2;
+	letter-spacing: -0.01em;
+}
+
 .drawtogether-account-formcontainer {
-	width: min(25rem, 100%);
-	padding: 2.7em 1.15em 1.15em;
+	width: min(27rem, 100%);
+	padding: 1.15em 1.35em 1.35em;
 	box-sizing: border-box;
 	text-align: left;
 }
 
 .drawtogether-accountwindow input {
 	width: 100%;
-	margin: 0.4em 0;
+	height: 2.65rem;
+	margin: 0 0 0.65em;
+	padding: 0 0.8em;
+	border-radius: 0.55em;
+	font-size: 0.92rem;
+}
+
+.drawtogether-login-message {
+	margin: 0 0 0.65em;
+}
+
+.drawtogether-login-message:empty {
+	display: none;
+}
+
+.drawtogether-login-success,
+.drawtogether-login-error {
+	display: block;
+	width: 100%;
+	padding: 0.65em 0.8em;
+	margin: 0;
+	box-sizing: border-box;
+	border-radius: 0.55em;
+	font-size: 0.88em;
+	font-weight: 600;
+	line-height: 1.35;
+}
+
+.drawtogether-login-success {
+	background: #e8f5ee;
+	color: #255c3d;
+	border: 1px solid #b9dfc9;
+}
+
+.drawtogether-login-error {
+	background: #fbecec;
+	color: #7a2c2c;
+	border: 1px solid #e3bcbc;
 }
 
 .drawtogether-account-formcontainer .drawtogether-button {
-	display: block;
+	display: flex;
+	align-items: center;
+	justify-content: center;
 	width: 100%;
-	margin: 0.35em 0;
+	margin: 0.38em 0;
+	padding: 0.68em 0.85em;
 	box-sizing: border-box;
+	background: #edf4f9;
+	color: #28465e;
+	border: 1px solid #cfdce8;
+	box-shadow: 0 0.12em 0 #b9c9d6;
+	font-size: 0.92em;
+	font-weight: 700;
+	text-decoration: none;
+}
+
+.drawtogether-account-formcontainer .drawtogether-button:hover {
+	background: var(--ui-brand);
+	color: #ffffff;
+	border-color: var(--ui-brand);
+	box-shadow: 0 0.16em 0 #243d55;
+}
+
+.drawtogether-account-formcontainer .drawtogether-button:active {
+	background: var(--ui-brand-strong);
+	border-color: var(--ui-brand-strong);
+	color: #ffffff;
+	box-shadow: 0 0.05em 0 #1c3044;
+}
+
+.drawtogether-account-formcontainer .drawtogether-login-button {
+	background: var(--ui-brand);
+	color: #ffffff;
+	border-color: var(--ui-brand);
+	box-shadow: 0 0.16em 0 #243d55;
+}
+
+.drawtogether-account-formcontainer .drawtogether-login-button:hover {
+	background: var(--ui-brand-strong);
+	border-color: var(--ui-brand-strong);
+}
+
+.drawtogether-account-formcontainer .drawtogether-register-button {
+	margin-bottom: 0;
+	background: #ffffff;
+	color: #2f4e6b;
+	border-color: #cbd8e4;
+	box-shadow: 0 0.12em 0 #bccbd8;
+}
+
+.drawtogether-account-formcontainer .drawtogether-register-button:hover {
+	background: #eaf2f8;
+	color: #223a50;
+	border-color: #b6c9d8;
+}
+
+.drawtogether-account-formcontainer .drawtogether-logout-button {
+	background: #8f3b3b;
+	color: #ffffff;
+	border-color: #8f3b3b;
+	box-shadow: 0 0.14em 0 #4d1f1f;
+}
+
+.drawtogether-account-formcontainer .drawtogether-logout-button:hover {
+	background: #6d2b2b;
+	border-color: #6d2b2b;
+	box-shadow: 0 0.16em 0 #3c1616;
+}
+
+.drawtogether-account-discord {
+	margin-top: 0.65em;
+	padding-top: 0.65em;
+	border-top: 1px solid #dde8f1;
+}
+
+.drawtogether-account-discord:empty {
+	display: none;
+}
+
+.drawtogether-discord-link-label {
+	margin-bottom: 0.45em;
+	color: #526475;
+	font-size: 0.88em;
+	font-weight: 600;
 }
 
 /* Keybindings / status windows */
@@ -367,8 +566,8 @@
 
 /* QuickSettings floating panels */
 body > .msettings_main {
-	background: #ffffff;
-	border-radius: 0.75em;
+	position: absolute;
+	border-radius: 0.9em;
 	overflow: hidden;
 	box-shadow: 0 1em 2.5em rgba(8, 14, 20, 0.32);
 }
@@ -393,28 +592,6 @@ body > .msettings_main {
 
 .msettings_title_bar .dialog-close-button:hover {
 	background: #8a3b3b;
-}
-
-.msettings_content,
-.msettings_container {
-	background: #ffffff;
-}
-
-.msettings_label,
-.msettings_checkbox_label {
-	color: #263748;
-	font-weight: 600;
-}
-
-.msettings_button {
-	border: 0;
-	border-radius: 0.42em;
-	box-shadow: 0 0.16em 0 var(--ui-ink);
-	margin-top: 0.3em;
-}
-
-.msettings_button:hover {
-	background-color: var(--ui-ink);
 }
 
 /* Gui windows and prompts */
@@ -644,6 +821,7 @@ body > .msettings_main {
 	}
 
 	.drawtogether-settingswindow-container {
+		grid-template-columns: 1fr;
 		padding: 0.65em;
 	}
 

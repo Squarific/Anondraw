@@ -903,6 +903,26 @@ test("control bar and dialog buttons have fast hover and press feedback", functi
 	assert.match(css, /\.drawtogether-button:active \{[^}]*transform: translateY\(1px\)/);
 });
 
+test("menus use elevated cards, a two-column settings layout and a branded account dialog", function () {
+	const menus = fs.readFileSync(path.join(root, "src", "client", "src", "css", "menus.css"), "utf8");
+	assert.match(menus, /\.drawtogether-control-container \{[^}]*background: linear-gradient\(180deg, #ffffff 0%, #eef4f9 100%\)/);
+	assert.match(menus, /\.drawtogether-window \{[^}]*background: radial-gradient\(/);
+	assert.match(menus, /\.drawtogether-settingswindow-container \{[^}]*display: inline-grid;[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
+	assert.match(menus, /\.drawtogether-settingswindow-container > \.drawtogether-button,[\s\S]*?background: #edf4f9;/);
+	assert.match(menus, /\.drawtogether-dialog-heading \{[^}]*font-size: 1\.22em/);
+	assert.match(menus, /\.drawtogether-account-formcontainer \.drawtogether-login-button \{[^}]*background: var\(--ui-brand\)/);
+	assert.match(menus, /\.drawtogether-login-success \{[^}]*background: #e8f5ee/);
+	assert.match(menus, /@media \(max-width: 750px\)[\s\S]*?\.drawtogether-settingswindow-container \{[^}]*grid-template-columns: 1fr;/);
+
+	const quick = fs.readFileSync(path.join(root, "src", "client", "src", "css", "quicksettings.css"), "utf8");
+	assert.match(quick, /\.msettings_range::-webkit-slider-thumb \{[^}]*border-radius: 50%/);
+	assert.match(quick, /\.msettings_button:active \{[^}]*transform: translateY\(1px\)/);
+
+	const drawTogether = fs.readFileSync(path.join(scriptsRoot, "DrawTogether.js"), "utf8");
+	assert.match(drawTogether, /dialogHeading\.className = "drawtogether-dialog-heading"/);
+	assert.match(drawTogether, /this\.loginMessage\.className = "drawtogether-login-message"/);
+});
+
 test("mod store submissions and dependency rows expose loading, retry and linked details", async function () {
 	const loaded = loadScripts(["libraries/Brightfox.min.js"]);
 	const store = Object.create(loaded.sandbox.BrightfoxStore.prototype);

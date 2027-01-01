@@ -8606,7 +8606,12 @@ DrawTogether.prototype.createAccountWindow = function createAccountWindow() {
 		formContainer.className = "drawtogether-account-formcontainer";
 		this.createDialogCloseButton(formContainer, "account window", this.closeAccountWindow.bind(this));
 
+		var dialogHeading = formContainer.appendChild(document.createElement("h2"));
+		dialogHeading.className = "drawtogether-dialog-heading";
+		dialogHeading.textContent = loggedIn ? "Account" : "Sign in";
+
 		this.loginMessage = formContainer.appendChild(document.createElement("div"));
+		this.loginMessage.className = "drawtogether-login-message";
 
 		if (this.account.mail) this.accountSuccess("Logged in as " + this.account.mail);
 		if (err) this.accountError("Error getting session state: " + err);
