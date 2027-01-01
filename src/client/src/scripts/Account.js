@@ -219,6 +219,13 @@ Account.prototype.adminModeratePost = function adminModeratePost(postid, action,
 	}, this.parseData.bind(this, callback));
 };
 
+Account.prototype.getAnalyticsSummary = function getAnalyticsSummary(days, callback) {
+	this.request("/adminanalytics", {
+		uKey: this.uKey,
+		days: days || 30
+	}, this.parseData.bind(this, callback));
+};
+
 Account.prototype.createPost = function createPost(story, callback) {
 	this.request("/createpost", {
 		uKey: this.uKey

@@ -109,6 +109,12 @@ var ShareLinks = {
 		var list = row.appendChild(document.createElement("div"));
 		list.className = "share-links";
 
+		var shareEvent = options.shareEvent || "link";
+		function trackShare() {
+			if (typeof ga === "function") ga("send", "event", "share", shareEvent);
+			else if (typeof Analytics !== "undefined" && Analytics && typeof Analytics.trackEvent === "function") Analytics.trackEvent("share", shareEvent);
+		}
+
 		var entries = this.build(url, text);
 		for (var k = 0; k < entries.length; k++) {
 			var entry = entries[k];
@@ -119,6 +125,7 @@ var ShareLinks = {
 			link.rel = "noopener noreferrer";
 			link.setAttribute("aria-label", entry.label);
 			link.textContent = entry.shortLabel || entry.label;
+			link.addEventListener("click", trackShare);
 			if (typeof entry.copyText === "function") {
 				link.title = "Opens Discord and copies a Discord-formatted link";
 				link.addEventListener("click", function (entry) {
@@ -133,6 +140,7 @@ var ShareLinks = {
 		button.setAttribute("aria-label", "Copy link");
 		button.textContent = "Copy link";
 		button.addEventListener("click", function () {
+			trackShare();
 			ShareLinks.copyText(url, function (err) {
 				button.textContent = err ? "Copy failed" : "Copied!";
 				if (typeof setTimeout === "function") {

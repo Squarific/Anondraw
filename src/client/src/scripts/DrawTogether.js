@@ -2466,6 +2466,14 @@ DrawTogether.prototype.setDrawingStatus = function setDrawingStatus(drawing) {
 	}
 };
 
+DrawTogether.prototype.trackFirstDrawing = function trackFirstDrawing() {
+	if (this.trackedFirstDrawing) return;
+	this.trackedFirstDrawing = true;
+	if (typeof Analytics !== "undefined" && Analytics && typeof Analytics.trackConversion === "function") {
+		Analytics.trackConversion("first_drawing");
+	}
+};
+
 DrawTogether.prototype.sendDrawing = function sendDrawing(drawing, callback) {
 	if (!this.network.socket) return;
 	this.network.socket.emit("drawing", this.encodeDrawing(drawing), callback);
@@ -2596,7 +2604,8 @@ DrawTogether.prototype.refreshRoomShareLinks = function refreshRoomShareLinks() 
 	this.roomShareContainer.appendChild(ShareLinks.createRow({
 		url: ShareLinks.roomUrl(room),
 		text: "Draw with me on AnonDraw",
-		className: "room-share-row"
+		className: "room-share-row",
+		shareEvent: "room"
 	}));
 };
 
@@ -4010,6 +4019,8 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 			this.updateInk();
 		}
 
+		this.trackFirstDrawing();
+
 		// Send the drawing to the server and remove from the local
 		// layer once we got a confirmation from the server
 		this.sendDrawing(event.drawing, function (success) {
@@ -4034,6 +4045,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	}.bind(this));
 
 	this.paint.addEventListener("startuserpath", function (event) {
+		this.trackFirstDrawing();
 		// start path
 		this.network.socket.emit("sp", event.props.color.toHex8(), event.props.size, event.props.captype, !!event.props.erase, event.props.clip || null);
 		this.lastPathSize = event.props.size;
@@ -8654,6 +8666,12 @@ DrawTogether.prototype.createAccountWindow = function createAccountWindow() {
 					this.closeAccountWindow();
 					this.openPostModerationWindow();
 				}.bind(this));
+
+				var analyticsButton = formContainer.appendChild(this.createDialogActionButton("View analytics", "drawtogether-button"));
+				analyticsButton.addEventListener("click", function () {
+					this.closeAccountWindow();
+					this.openAnalyticsWindow();
+				}.bind(this));
 			}
 
 			var logoutButton = formContainer.appendChild(this.createDialogActionButton("Logout", "drawtogether-button drawtogether-logout-button"));
@@ -9235,6 +9253,113 @@ DrawTogether.prototype.openPostModerationWindow = function openPostModerationWin
 				return;
 			}
 			renderPosts(data.posts || []);
+			setStatus("", false);
+		});
+	}
+
+	refreshButton.addEventListener("click", load);
+	load();
+};
+
+DrawTogether.prototype.openAnalyticsWindow = function openAnalyticsWindow() {
+	var self = this;
+	if (!this.account.isAdmin()) {
+		this.warnUser("Admin only.");
+		return;
+	}
+
+	var existing = this.gui.container.querySelector(".analytics-window");
+	if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+	var windowDom = this.gui.createWindow({ title: "Analytics (30 days)" });
+	windowDom.classList.add("analytics-window");
+	var content = windowDom.appendChild(document.createElement("div"));
+	content.className = "content analytics-content";
+
+	var toolbar = content.appendChild(document.createElement("div"));
+	toolbar.className = "analytics-toolbar";
+	var refreshButton = toolbar.appendChild(document.createElement("button"));
+	refreshButton.type = "button";
+	refreshButton.className = "drawtogether-button analytics-refresh";
+	refreshButton.textContent = "Refresh analytics";
+
+	var status = content.appendChild(document.createElement("div"));
+	status.className = "analytics-status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
+
+	var body = content.appendChild(document.createElement("div"));
+	body.className = "analytics-body";
+
+	function setStatus(message, isError) {
+		status.textContent = message || "";
+		status.className = "analytics-status" + (isError ? " error" : "");
+	}
+
+	function renderData(data) {
+		body.textContent = "";
+		var totals = data.totals || {};
+		var summary = body.appendChild(document.createElement("div"));
+		summary.className = "analytics-summary";
+		function addStat(label, value) {
+			var card = summary.appendChild(document.createElement("div"));
+			card.className = "analytics-stat";
+			var number = card.appendChild(document.createElement("strong"));
+			number.textContent = String(Number(value) || 0);
+			var caption = card.appendChild(document.createElement("span"));
+			caption.textContent = label;
+		}
+		addStat("Pageviews", totals.pageviews);
+		addStat("Conversions", totals.conversions);
+		addStat("Events", totals.events);
+
+		var rows = data.rows || [];
+		function renderTable(title, metric) {
+			var entries = rows.filter(function (row) {
+				return row.metric === metric;
+			}).sort(function (a, b) {
+				return (Number(b.count) || 0) - (Number(a.count) || 0);
+			}).slice(0, 12);
+			var section = body.appendChild(document.createElement("div"));
+			section.className = "analytics-section";
+			var heading = section.appendChild(document.createElement("h3"));
+			heading.textContent = title;
+			if (!entries.length) {
+				var empty = section.appendChild(document.createElement("p"));
+				empty.className = "analytics-empty";
+				empty.textContent = "No data yet.";
+				return;
+			}
+			var table = section.appendChild(document.createElement("table"));
+			table.className = "analytics-table";
+			var head = table.appendChild(document.createElement("thead"));
+			var headRow = head.appendChild(document.createElement("tr"));
+			var nameHead = headRow.appendChild(document.createElement("th"));
+			nameHead.textContent = "Name";
+			var countHead = headRow.appendChild(document.createElement("th"));
+			countHead.textContent = "Count";
+			var tbody = table.appendChild(document.createElement("tbody"));
+			for (var k = 0; k < entries.length; k++) {
+				var tr = tbody.appendChild(document.createElement("tr"));
+				var nameCell = tr.appendChild(document.createElement("td"));
+				nameCell.textContent = entries[k].dimension;
+				var countCell = tr.appendChild(document.createElement("td"));
+				countCell.textContent = String(Number(entries[k].count) || 0);
+			}
+		}
+		renderTable("Top pages", "pageview");
+		renderTable("Traffic sources", "traffic_source");
+		renderTable("Top events", "event");
+	}
+
+	function load() {
+		setStatus("Loading analytics...", false);
+		self.account.getAnalyticsSummary(30, function (err, data) {
+			if (err || !data || data.error) {
+				setStatus(err || (data && data.error) || "Could not load analytics.", true);
+				return;
+			}
+			renderData(data);
 			setStatus("", false);
 		});
 	}

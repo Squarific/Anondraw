@@ -82,6 +82,10 @@ checks:
 - `room-invites.test.js`: dynamic room invite pages, room-kind social cards,
   noindex/404 behavior, `/invite/:room` client redirect and legacy hash entry,
   share URL generation and nginx/docs/API wiring.
+- `analytics.test.js`: first-party analytics path/referrer/event normalization,
+  batch aggregation, player database upserts/summary reads, client queueing,
+  DNT/GPC opt-out and conversion deduplication, share/first-drawing tracking,
+  admin analytics API/window wiring and migration/schema documentation.
 
 These unit tests complement, rather than replace, the local verification steps
 in `AGENTS.md` (`docker compose config`, client builds, and targeted runtime/API

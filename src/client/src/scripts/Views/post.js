@@ -145,7 +145,8 @@ Anondraw.prototype.createPostPage = function createPostPage (postId) {
 			var share = ShareLinks.createRow({
 				url: ShareLinks.absoluteUrl("/post/" + encodeURIComponent(post.id)),
 				text: caption ? caption.slice(0, 120) : "Artwork by " + name + " on AnonDraw",
-				className: "post-share"
+				className: "post-share",
+				shareEvent: "post"
 			});
 			article.appendChild(share);
 		}

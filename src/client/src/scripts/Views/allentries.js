@@ -64,7 +64,8 @@ Anondraw.prototype.view.allentries.createContestEntries = function createContest
 		info.appendChild(ShareLinks.createRow({
 			url: ShareLinks.absoluteUrl("/allentries/" + encodeURIComponent(params.month) + "/" + encodeURIComponent(params.year)),
 			text: "Check out the " + monthName + " " + params.year + " AnonDraw drawing contest entries",
-			className: "allentries-share"
+			className: "allentries-share",
+			shareEvent: "contest"
 		}));
 	}
 	

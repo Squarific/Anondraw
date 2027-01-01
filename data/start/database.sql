@@ -510,3 +510,13 @@ UPDATE contests c
 SET c.finalized_at = COALESCE(c.finalized_at, STR_TO_DATE(CONCAT(c.year, '-', LPAD(c.month, 2, '0'), '-28 00:00:00'), '%Y-%m-%d %H:%i:%s'))
 WHERE c.year = 2018 AND c.month IN (3, 4)
   AND EXISTS (SELECT 1 FROM contest_results r WHERE r.contestId = c.id);
+
+-- Privacy-friendly first-party analytics aggregates (no cookies, accounts or IPs).
+CREATE TABLE IF NOT EXISTS analytics_daily (
+    stat_date DATE NOT NULL,
+    metric VARCHAR(32) NOT NULL,
+    dimension VARCHAR(191) NOT NULL,
+    count BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    PRIMARY KEY (stat_date, metric, dimension),
+    INDEX analytics_daily_metric_date (metric, stat_date)
+);

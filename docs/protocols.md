@@ -566,6 +566,23 @@ resolved reports with `resolvedAt`, `resolvedBy` and `resolvedByName`) so
 admins have context when a post is reported again. `GET /adminmoderatepost?uKey=...&postid=...&action=approve|nsfw|hide|delete`
 updates flags or soft-deletes a post and resolves its open reports.
 
+### First-party analytics
+
+The browser client batches privacy-friendly pageview and event records to
+`POST /analytics/events` on the player server. The request body is a JSON object
+`{"events":[...]}` (body capped at 32 KB; at most 50 events are processed per
+request) with `{ "type": "pageview", "path": "/gallery", "referrerHost": "www.google.com" }`
+or `{ "type": "event", "name": "conversion:register" }`. The handler normalizes
+paths to known routes (`/post/:id`, `/profile/:id`, `/allentries/:month/:year`,
+`/invite/:room`, `/messages/:id/:name`, or `other`), buckets referrer hostnames
+into coarse search/social/referral labels without storing raw URLs, sanitizes
+event names, and upserts daily aggregate counters into `analytics_daily` (no
+cookies, user ids, IP addresses or per-user history). The client `Analytics.js`
+provides the compatibility `ga()` shim, respects Do Not Track / Global Privacy
+Control, and sends batches with `sendBeacon` (fetch fallback). Admins can read
+aggregated 30-day (or `days=1..365`) totals with
+`GET /adminanalytics?uKey=...&days=30`.
+
 ### Public SEO pages and sitemaps
 
 The public nginx site proxies `/profile/:id`, `/post/:id`,

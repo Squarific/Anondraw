@@ -25,6 +25,9 @@ function loadPlayerDatabase() {
 					randomBytes: function () { return Buffer.alloc(16); }
 				};
 			}
+			if (name === "./Analytics.js") {
+				return require(path.join(root, "src", "server", "playerServer", "scripts", "Analytics.js"));
+			}
 			throw new Error("Unexpected require: " + name);
 		}
 	};

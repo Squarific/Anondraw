@@ -474,6 +474,89 @@
 	text-decoration: none;
 }
 
+.analytics-content {
+	min-width: min(40rem, 90vw);
+	max-height: 72vh;
+	overflow-y: auto;
+}
+
+.analytics-toolbar {
+	margin-bottom: 0.6rem;
+}
+
+.analytics-status {
+	min-height: 1.2em;
+	margin-bottom: 0.6rem;
+	color: #36495b;
+	font-size: 0.9rem;
+}
+
+.analytics-status.error {
+	color: #8a2f2f;
+}
+
+.analytics-summary {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.6rem;
+	margin-bottom: 1rem;
+}
+
+.analytics-stat {
+	display: flex;
+	flex-direction: column;
+	min-width: 7rem;
+	padding: 0.6rem 0.8rem;
+	border: 1px solid #c7d3dd;
+	border-radius: 0.5rem;
+	background: #ffffff;
+}
+
+.analytics-stat strong {
+	color: #1f2a35;
+	font-size: 1.4rem;
+}
+
+.analytics-stat span {
+	color: #526475;
+	font-size: 0.82rem;
+}
+
+.analytics-section {
+	margin-bottom: 1rem;
+}
+
+.analytics-section h3 {
+	margin: 0 0 0.35rem;
+	color: #1f2a35;
+	font-size: 0.95rem;
+}
+
+.analytics-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.85rem;
+}
+
+.analytics-table th,
+.analytics-table td {
+	padding: 0.3rem 0.45rem;
+	border-bottom: 1px solid #e3ebf1;
+	text-align: left;
+}
+
+.analytics-table td:last-child,
+.analytics-table th:last-child {
+	text-align: right;
+	white-space: nowrap;
+}
+
+.analytics-empty {
+	margin: 0;
+	color: #526475;
+	font-size: 0.88rem;
+}
+
 .seo-contest-meta {
 	margin: 0.75rem 0 0;
 	color: #526475;

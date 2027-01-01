@@ -1,5 +1,6 @@
 var SHA256 = require("crypto-js/sha256");
 var crypto = require("crypto");
+var Analytics = require("./Analytics.js");
 
 // Hardcoded list of ids of the people allowed to give unlimited reputation
 // Will be removed once the title system is in place
@@ -600,6 +601,59 @@ PlayerDatabase.prototype.setPostVisibility = function setPostVisibility(postid, 
 				return;
 			}
 			callback(null);
+		}
+	);
+};
+
+PlayerDatabase.prototype.trackAnalytics = function trackAnalytics(events, callback) {
+	var rows = Analytics.aggregateEvents(events, new Date());
+	if (!rows.length) {
+		callback(null);
+		return;
+	}
+	var values = [];
+	for (var k = 0; k < rows.length; k++) {
+		values.push([rows[k].day, rows[k].metric, rows[k].dimension, rows[k].count]);
+	}
+	this.database.query(
+		"INSERT INTO analytics_daily (stat_date, metric, dimension, count) VALUES ? " +
+		"ON DUPLICATE KEY UPDATE count = count + VALUES(count)",
+		[values],
+		function (err) {
+			if (err) {
+				console.log("TRACKANALYTICS DB ERROR", err);
+				callback("Could not store analytics.");
+				return;
+			}
+			callback(null);
+		}
+	);
+};
+
+PlayerDatabase.prototype.getAnalyticsSummary = function getAnalyticsSummary(days, callback) {
+	days = Analytics.normalizeDays(days, 30);
+	var since = Analytics.getSinceDay(days, new Date());
+	this.database.query(
+		"SELECT metric, dimension, SUM(count) AS count " +
+		"FROM analytics_daily WHERE stat_date >= ? " +
+		"GROUP BY metric, dimension ORDER BY metric ASC, count DESC LIMIT 500",
+		[since],
+		function (err, rows) {
+			if (err) {
+				console.log("GETANALYTICSSUMMARY DB ERROR", err);
+				callback("Could not load analytics.");
+				return;
+			}
+			rows = rows || [];
+			var result = [];
+			for (var k = 0; k < rows.length; k++) {
+				result.push({
+					metric: rows[k].metric,
+					dimension: rows[k].dimension,
+					count: Number(rows[k].count) || 0
+				});
+			}
+			callback(null, result);
 		}
 	);
 };

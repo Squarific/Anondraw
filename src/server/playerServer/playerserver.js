@@ -79,6 +79,7 @@ var DiscordOAuth = require("./scripts/DiscordOAuth.js");
 var SpamGuard = require("../../common/spamGuard.js");
 var emoteValidation = require("../../common/customEmote.js");
 var SeoPages = require("./scripts/SeoPages.js");
+var Analytics = require("./scripts/Analytics.js");
 
 var EMPTY_PASS_HASH = crypto.createHash("sha256").update("").digest("base64");
 
@@ -694,6 +695,67 @@ var server = https.createServer(options, function (req, res) {
 			res.setHeader("Content-Type", imageType === "gif" ? "image/gif" : "image/png");
 			res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
 			res.end(data);
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/analytics/events") {
+		if (req.method !== "POST") {
+			res.statusCode = 405;
+			res.end(JSON.stringify({ error: "Method not allowed." }));
+			return;
+		}
+		readSmallBody(req, 32 * 1024, function (err, body) {
+			if (err) {
+				res.statusCode = 400;
+				res.end(JSON.stringify({ error: "Invalid analytics request." }));
+				return;
+			}
+			var payload;
+			try {
+				payload = JSON.parse(body);
+			} catch (e) {
+				res.statusCode = 400;
+				res.end(JSON.stringify({ error: "Invalid analytics payload." }));
+				return;
+			}
+			var events = payload && Array.isArray(payload.events) ? payload.events : null;
+			if (!events) {
+				res.statusCode = 400;
+				res.end(JSON.stringify({ error: "Invalid analytics payload." }));
+				return;
+			}
+			playerDatabase.trackAnalytics(events, function (err) {
+				if (err) console.log("ANALYTICS TRACK ERROR", err);
+				res.end(JSON.stringify({ error: err || null }));
+			});
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/adminanalytics") {
+		requireAdminUser(parsedUrl.query.uKey, res, function () {
+			var analyticsDays = Analytics.normalizeDays(parsedUrl.query.days, 30);
+			playerDatabase.getAnalyticsSummary(analyticsDays, function (err, rows) {
+				if (err) {
+					res.end(JSON.stringify({ error: err }));
+					return;
+				}
+				var totals = { pageviews: 0, events: 0, conversions: 0 };
+				for (var k = 0; k < rows.length; k++) {
+					if (rows[k].metric === "pageview") totals.pageviews += rows[k].count;
+					else if (rows[k].metric === "event") {
+						totals.events += rows[k].count;
+						if (rows[k].dimension.indexOf("conversion:") === 0) totals.conversions += rows[k].count;
+					}
+				}
+				res.end(JSON.stringify({
+					error: null,
+					days: analyticsDays,
+					totals: totals,
+					rows: rows
+				}));
+			});
 		});
 		return;
 	}

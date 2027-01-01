@@ -144,6 +144,10 @@
 				buildInfo: clientBuildInfo
 			};
 
+			if (window.Analytics && typeof window.Analytics.init === "function") {
+				window.Analytics.init({ endpoint: collabSettings.accountServer + "/analytics/events" });
+			}
+
 			var anondraw = new Anondraw(document.getElementById("fullscreen"), collabSettings);
 		</script>
 		<script>

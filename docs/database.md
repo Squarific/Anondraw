@@ -49,6 +49,7 @@ fresh initialization copy is the one under this repository's `data/start/`.
 | `imagepost_comments` | `id` PK; `(postid, created)` and `userid` indexes | Comments; soft-deleted with `deleted_at` and edited with `edited_at`. Queries exclude deleted comments/posts for all viewers. |
 | `imagepost_comment_revisions` | `id` PK; `(commentid, id)` index | Full replaced comment text per edit. |
 | `imagepost_reports` | `id` PK; unique `(postid, userid)`; indexes `(resolved_at, created)` and `(postid)` | User reports on public feed/artwork posts. Open reports (`resolved_at IS NULL`) drive the admin review queue; reporting also sets `imageposts.search_indexable = 0` pending review. `resolved_at`/`resolved_by` are set when an admin moderates the post, and resolved reports stay in the table so the admin review UI can show previous reports when a post is reported again. |
+| `analytics_daily` | PK `(stat_date, metric, dimension)`; `(metric, stat_date)` index | Privacy-friendly first-party analytics aggregates written by the player server. Stores only UTC date, metric (`pageview`, `traffic_source`, `event`), normalized path/source/event name and count; no cookies, user ids, IP addresses or raw referrer URLs. |
 
 Feed deletion is intentionally not a cascading SQL delete. Posts, comments,
 likes and revision rows are retained for moderation; normal queries filter

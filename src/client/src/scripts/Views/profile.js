@@ -203,7 +203,8 @@ Anondraw.prototype.createProfileActions = function createProfileActions (data, c
 		actions.appendChild(ShareLinks.createRow({
 			url: ShareLinks.profileUrl(data.id),
 			text: "Check out " + displayName + "'s drawings on AnonDraw",
-			className: "profile-share"
+			className: "profile-share",
+			shareEvent: "profile"
 		}));
 	}
 };

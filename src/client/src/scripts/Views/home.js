@@ -252,7 +252,8 @@ Anondraw.prototype.createHome = function createHome () {
 		main.appendChild(ShareLinks.createRow({
 			url: ShareLinks.absoluteUrl("/"),
 			text: "AnonDraw - Draw online on an infinite multiplayer canvas",
-			className: "home-share"
+			className: "home-share",
+			shareEvent: "home"
 		}));
 	}
 
