@@ -174,10 +174,31 @@ idempotent (the historical migrations are not all idempotent).
 ### Protected-region historical dates
 
 Existing protected regions created before the creation-date migration have no
-stored creation timestamp and stay `NULL` (`Created: Unknown` in the UI). During
-a production migration, consider a best-effort manual backfill from retained
-player-server logs: `/createprotectedregion` request URLs and
-`[PROTECTED REGION ADDED]` entries contain the room, owner and coordinates with
-timestamps, but not the inserted region id. Match carefully by owner, room and
-bounding coordinates, and leave unmatched or ambiguous rows `NULL` instead of
-guessing.
+stored creation timestamp and stay `NULL` (`Created: Unknown` in the UI). The
+2027-01-01 production backfill used retained player-server logs as follows:
+
+1. Extract marker lines from retained `.forever` logs: `/createprotectedregion`
+   request URLs, `[PROTECTED REGION ADDED] <owner> <from> <to>` responses and
+   `[REGIONS] Adding protected region` lines. Request URLs contain session
+   `uKey` values, so keep the extracted raw lines in a private temporary file
+   and never copy those values into docs, commits or reports.
+2. In each log, pair each `[PROTECTED REGION ADDED]` line with the unique
+   nearest preceding `/createprotectedregion` line in the same log file that
+   has the same coordinates (within 300 seconds). The request query supplies
+   `room`; the added line supplies the numeric `owner` id. Realtime
+   `[REGIONS]` lines have no room or owner id and were not used for matching.
+3. Normalize coordinates to `minX`/`minY`/`maxX`/`maxY` and group events by
+   `(owner, room, minX, minY, maxX, maxY)`. Match only current `regions` rows
+   with the exact same key. Backfill rows that have exactly one current row and
+   exactly one distinct event timestamp.
+4. Leave rows with no matching log event or multiple distinct matching
+   timestamps (for example deleted/recreated regions) `NULL`. Only `created` is
+   backfilled; `modified`/`modified_by` are left unchanged.
+5. Back up the `regions` table first, generate a transactional SQL plan with all
+   owner/room/bounds/id predicates plus `created IS NULL`, review the counts,
+   then apply it.
+
+Production result: 3,871 paired log events, 1,889 existing rows backfilled,
+and 774 rows left `NULL` (1 ambiguous, 773 unmatched) out of 2,663 total. The
+pre-change table dump and matched-plan/report artifacts are retained in private
+production backup storage only.
