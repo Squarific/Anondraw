@@ -338,6 +338,9 @@ test("feedback route, client page, player endpoints, schema and docs are wired u
 	assert.match(anondrawSource, /\.on\('\/feedback'/);
 	assert.match(anondrawSource, /href: "\/feedback"/);
 	assert.doesNotMatch(anondrawSource, /MyOtziv|reformal/i);
+	const feedbackRouteIndex = anondrawSource.indexOf(".on('/feedback'");
+	const feedRouteIndex = anondrawSource.indexOf(".on('/feed*'");
+	assert.ok(feedbackRouteIndex > 0 && feedRouteIndex > 0 && feedbackRouteIndex < feedRouteIndex, "/feedback route must be registered before /feed* because Navigo wildcard matches it as a feed route");
 
 	const buildSource = fs.readFileSync(path.join(clientRoot, "build.js"), "utf8");
 	assert.match(buildSource, /\{ route: "\/feedback", output: "feedback\.html" \}/);
