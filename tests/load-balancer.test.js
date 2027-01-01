@@ -15,6 +15,7 @@ const UpdatePayload = require("../src/server/loadBalancer/scripts/UpdatePayload.
 const PlayerEntitlements = require("../src/server/loadBalancer/scripts/PlayerEntitlements.js");
 const RoomValidation = require("../src/common/RoomValidation.js");
 const InternalTls = require("../src/common/InternalTls.js");
+const runtimeSettingsModule = require("../src/common/runtimeSettings.js");
 
 function loadServersModule() {
 	const serversPath = path.join(root, "src", "server", "loadBalancer", "scripts", "Servers.js");
@@ -32,6 +33,7 @@ function loadServersModule() {
 		clearInterval: function () {},
 		require: function (id) {
 			if (id === "https") return { request: function () { return { on: function () {}, end: function () {} }; } };
+			if (id === "crypto") return require("node:crypto");
 			if (id === "url") return require("node:url");
 			if (id === "../../../common/RoomValidation.js") return RoomValidation;
 			if (id === "../../../common/InternalTls.js") return InternalTls;
@@ -109,6 +111,16 @@ function loadSwitch(options) {
 		return true;
 	};
 
+	const defaultRuntimeSettings = runtimeSettingsModule.toRuntime(runtimeSettingsModule.normalize({}));
+	function FakeRuntimeSettingsClient() {
+		this.current = Object.assign({}, defaultRuntimeSettings, options.runtimeSettings || {});
+	}
+	FakeRuntimeSettingsClient.prototype.start = function () {};
+	FakeRuntimeSettingsClient.prototype.get = function () { return Object.assign({}, this.current); };
+	FakeRuntimeSettingsClient.prototype.getMetrics = function () {
+		return { loaded: true, settings: Object.assign({}, this.current) };
+	};
+
 	function FakeDate() {}
 	FakeDate.now = function () { return state.now; };
 
@@ -155,6 +167,12 @@ function loadSwitch(options) {
 			if (id === "./scripts/RateLimiter.js") return RateLimiter;
 			if (id === "./scripts/UpdatePayload.js") return UpdatePayload;
 			if (id === "./scripts/PlayerEntitlements.js") return PlayerEntitlements;
+			if (id === "../../common/runtimeSettingsClient.js") return FakeRuntimeSettingsClient;
+			if (id === "./scripts/RegistryStore.js") {
+				return function FakeRegistryStore() {
+					this.loadActive = function (now, callback) { callback(null, options.persistedServers || []); };
+				};
+			}
 			throw new Error("Unexpected require: " + id);
 		}
 	};
@@ -615,6 +633,46 @@ test("load balancer applies capacity rules uniformly across all room types", fun
 	}
 });
 
+test("load balancer applies runtime capacity and retry settings", function () {
+	const server = { id: "srv1", url: "rt1.test:2556", rooms: { main: 29 }, activity: {}, load: 0 };
+	const playerRequests = [];
+	const playerResponses = {
+		premium: { body: { memberlevel: 1, premium: true, capacityBypass: false } },
+		broken: { body: { error: "Database down" } }
+	};
+	const harness = loadSwitch({
+		now: 1000,
+		servers: [server],
+		runtimeSettings: {
+			roomSoftCap: 30,
+			roomHardCap: 50,
+			entitlementUnavailableRetryAfterMs: 4500
+		},
+		playerRequest: createPlayerLookup(playerResponses, playerRequests)
+	});
+
+	const belowSoft = request(harness, "/getserver?room=main", "203.0.113.80");
+	assert.equal(belowSoft.json.server, "rt1.test:2556", "29 users is below configured soft cap 30");
+	server.rooms.main = 30;
+	const guest = request(harness, "/getserver?room=main", "203.0.113.81");
+	assert.equal(guest.json.code, "room_full");
+	const premium = request(harness, "/getserver?room=main&uKey=premium", "203.0.113.82");
+	assert.equal(premium.json.server, "rt1.test:2556");
+	server.rooms.main = 49;
+	const premium49 = request(harness, "/getserver?room=main&uKey=premium", "203.0.113.83");
+	assert.equal(premium49.json.server, "rt1.test:2556");
+	server.rooms.main = 50;
+	const premium50 = request(harness, "/getserver?room=main&uKey=premium", "203.0.113.84");
+	assert.equal(premium50.json.code, "room_full");
+
+	server.rooms.main = 30;
+	const broken = request(harness, "/getserver?room=main&uKey=broken", "203.0.113.85");
+	assert.equal(broken.status, 503);
+	assert.equal(broken.json.code, "entitlement_unavailable");
+	assert.equal(broken.json.retryAfterMs, 4500);
+	assert.equal(broken.headers["Retry-After"], "5");
+});
+
 test("load balancer caches entitlement replies briefly and retries transient failures", function () {
 	const fullServer = { id: "srv1", url: "rt1.test:2556", rooms: { main: 25 }, activity: {}, load: 0 };
 	const playerRequests = [];
@@ -702,6 +760,7 @@ test("load balancer status endpoint exposes placement and entitlement metrics", 
 	assert.equal(entitlements.invalidSessions, 1);
 	assert.equal(entitlements.cacheEntries, 2);
 	assert.equal(entitlements.pendingEntries, 0);
+	assert.equal(status.json.metrics.runtimeSettings.loaded, true);
 });
 
 test("RateLimiter resets windows and reports retry delays", function () {

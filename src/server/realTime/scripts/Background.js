@@ -6,7 +6,7 @@ var fs = require('fs');
 
 var options = {
 	key: fs.readFileSync(config.permfolder + '/privkey.pem'),
-	cert: fs.readFileSync(config.permfolder + '/cert.pem'),
+	cert: InternalTls.readServerCertificate(config, fs),
 	ca: fs.readFileSync(config.permfolder + '/chain.pem')
 };
 

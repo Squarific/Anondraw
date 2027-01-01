@@ -4,6 +4,8 @@ var Canvas = require("canvas");
 var SpamGuard = require("../../../common/spamGuard.js");
 var PngValidation = require("../../../common/PngValidation.js");
 var RoomValidation = require("../../../common/RoomValidation.js");
+var runtimeSettings = require("../../../common/runtimeSettings.js");
+var DEFAULT_RUNTIME_SETTINGS = runtimeSettings.toRuntime(runtimeSettings.normalize({}));
 
 // rbush 4 is ESM-only; load it lazily from this CommonJS module.
 var RBushPromise = import("rbush").then(function (module) {
@@ -570,6 +572,13 @@ function Protocol (io, drawtogether, imgur, players, register, saveAndShutdown) 
 	this.startEventLoopMonitor();
 }
 
+Protocol.prototype.getRuntimeSettings = function getRuntimeSettings () {
+	if (this.runtimeSettingsClient && typeof this.runtimeSettingsClient.get === "function") {
+		return this.runtimeSettingsClient.get();
+	}
+	return DEFAULT_RUNTIME_SETTINGS;
+};
+
 Protocol.prototype.recordEventLoopSample = function recordEventLoopSample (now) {
 	now = (typeof now === "number" && isFinite(now)) ? now : Date.now();
 	var last = this.lastEventLoopSampleAt;
@@ -580,11 +589,12 @@ Protocol.prototype.recordEventLoopSample = function recordEventLoopSample (now) 
 	// leave a permanent synthetic lag offset that never recovers.
 	var lag = Math.max(0, elapsed - 1000);
 	if (!this.metrics) return lag;
+	var settings = this.getRuntimeSettings();
 	this.metrics.eventLoopLagLastMs = lag;
 	if (lag > this.metrics.eventLoopLagMaxMs) this.metrics.eventLoopLagMaxMs = lag;
 	this.metrics.eventLoopLagTotalMs += lag;
 	this.metrics.eventLoopLagSamples++;
-	if (lag >= OVERLOAD_LAG_THRESHOLD_MS) {
+	if (lag >= settings.overloadLagThresholdMs) {
 		this.metrics.eventLoopLagHighSamples++;
 		if (this.metrics.eventLoopLagHighSamples >= OVERLOAD_LAG_CONSECUTIVE_SAMPLES) {
 			this.activateOverload("event_loop_lag", now);
@@ -594,7 +604,7 @@ Protocol.prototype.recordEventLoopSample = function recordEventLoopSample (now) 
 	}
 	if (typeof process !== "undefined" && typeof process.memoryUsage === "function") {
 		var rss = process.memoryUsage().rss;
-		if (rss > OVERLOAD_MEMORY_LIMIT_MB * 1024 * 1024) {
+		if (rss > settings.overloadMemoryLimitMb * 1024 * 1024) {
 			this.activateOverload("memory", now);
 		}
 	}
@@ -624,14 +634,15 @@ Protocol.prototype.activateOverload = function activateOverload (reason, now) {
 		this.overload = { active: false, until: 0, reason: "", activations: 0, rejectedJoins: 0 };
 	}
 	now = (typeof now === "number" && isFinite(now)) ? now : Date.now();
+	var settings = this.getRuntimeSettings();
 	var wasActive = this.overload.active && now < this.overload.until;
 	this.overload.active = true;
-	this.overload.until = now + OVERLOAD_COOLDOWN_MS;
+	this.overload.until = now + settings.overloadCooldownMs;
 	this.overload.reason = reason || "load";
 	if (!wasActive) {
 		this.overload.activations++;
 		if (this.metrics) this.metrics.overloadActivations = (this.metrics.overloadActivations || 0) + 1;
-		console.log("[OVERLOAD] Entering load-shedding mode:", this.overload.reason, "roomLimit=" + OVERLOAD_ROOM_LIMIT);
+		console.log("[OVERLOAD] Entering load-shedding mode:", this.overload.reason, "roomLimit=" + settings.overloadRoomLimit);
 		this.notifyLoadBalancerOverloadState();
 	}
 };
@@ -650,7 +661,9 @@ Protocol.prototype.isOverloaded = function isOverloaded (now) {
 };
 
 Protocol.prototype.getEffectiveMaxUsersInRoom = function getEffectiveMaxUsersInRoom (now) {
-	return this.isOverloaded(now) ? Math.min(MAX_USERS_IN_ROOM, OVERLOAD_ROOM_LIMIT) : MAX_USERS_IN_ROOM;
+	var settings = this.getRuntimeSettings();
+	var hardCap = settings.roomHardCap;
+	return this.isOverloaded(now) ? Math.min(hardCap, settings.overloadRoomLimit) : hardCap;
 };
 
 Protocol.prototype.getRuntimeMetrics = function getRuntimeMetrics () {
@@ -737,11 +750,14 @@ Protocol.prototype.getRuntimeMetrics = function getRuntimeMetrics () {
 			activations: metrics.overloadActivations || 0,
 			rejectedJoins: metrics.overloadRejectedJoins || 0,
 			roomLimit: this.getEffectiveMaxUsersInRoom(),
-			normalRoomLimit: MAX_USERS_IN_ROOM,
-			lagThresholdMs: OVERLOAD_LAG_THRESHOLD_MS,
-			memoryLimitMB: OVERLOAD_MEMORY_LIMIT_MB,
-			cooldownMs: OVERLOAD_COOLDOWN_MS
+			normalRoomLimit: this.getRuntimeSettings().roomHardCap,
+			lagThresholdMs: this.getRuntimeSettings().overloadLagThresholdMs,
+			memoryLimitMB: this.getRuntimeSettings().overloadMemoryLimitMb,
+			cooldownMs: this.getRuntimeSettings().overloadCooldownMs
 		},
+		runtimeSettings: (this.runtimeSettingsClient && typeof this.runtimeSettingsClient.getMetrics === "function")
+			? this.runtimeSettingsClient.getMetrics()
+			: {},
 		eventLoopLagMs: {
 			last: metrics.eventLoopLagLastMs || 0,
 			avg: lagSamples ? Number(((metrics.eventLoopLagTotalMs || 0) / lagSamples).toFixed(2)) : 0,
@@ -2966,6 +2982,7 @@ Protocol.prototype.bindIO = function bindIO () {
 					return;
 				}
 
+				var joinRuntimeSettings = protocol.getRuntimeSettings();
 				var roomUserCount = protocol.getUserCount(room);
 				var overloaded = protocol.isOverloaded();
 				var roomUserLimit = protocol.getEffectiveMaxUsersInRoom();
@@ -2974,7 +2991,7 @@ Protocol.prototype.bindIO = function bindIO () {
 					protocol.metrics.capacityBypassJoinAllows++;
 				}
 				if (!allowByCapacityBypass && roomUserCount >= roomUserLimit) {
-					if (overloaded && roomUserLimit < MAX_USERS_IN_ROOM) {
+					if (overloaded && roomUserLimit < joinRuntimeSettings.roomHardCap) {
 						if (protocol.metrics) {
 							protocol.metrics.overloadRejectedJoins = (protocol.metrics.overloadRejectedJoins || 0) + 1;
 						}
@@ -2982,7 +2999,7 @@ Protocol.prototype.bindIO = function bindIO () {
 						callback({
 							message: "The server is busy right now. Please try again shortly.",
 							code: "server_unavailable",
-							retryAfterMs: SERVER_BUSY_RETRY_AFTER_MS
+							retryAfterMs: joinRuntimeSettings.serverBusyRetryAfterMs
 						});
 					} else {
 						callback("Too many users");
@@ -3125,7 +3142,7 @@ Protocol.prototype.bindIO = function bindIO () {
 								callback({
 									message: "Room is temporarily unavailable. Please try again shortly.",
 									code: "server_unavailable",
-									retryAfterMs: 2000
+									retryAfterMs: protocol.getRuntimeSettings().roomUnavailableRetryAfterMs
 								});
 								return;
 							}

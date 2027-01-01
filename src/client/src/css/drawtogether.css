@@ -4576,3 +4576,177 @@ button.contest-user-suggestion {
     background: #4c6f90 !important;
   }
 }
+
+/* Bottom canvas quick bar and More menu */
+.mouse-coords .drawtogether-more-button {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 0.32em;
+  width: auto !important;
+  min-width: 0 !important;
+  padding: 0.3em 0.65em !important;
+  font-size: 1em;
+  line-height: 1.375;
+  vertical-align: middle;
+}
+
+.drawtogether-more-icon {
+  font-size: 1em;
+  font-weight: 700;
+  line-height: inherit;
+  letter-spacing: 0.03em;
+}
+
+.drawtogether-more-label {
+  font-size: 0.85em;
+  font-weight: 700;
+  line-height: inherit;
+}
+
+.drawtogether-canvas-menu {
+  position: fixed;
+  z-index: 360;
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  width: min(19rem, calc(100vw - 1rem));
+  max-height: min(72vh, 31rem);
+  padding: 0.4rem;
+  box-sizing: border-box;
+  overflow-y: auto;
+  border: 1px solid #c7d6e3;
+  border-radius: 0.65rem;
+  background: #ffffff;
+  box-shadow: 0 10px 28px rgba(17, 25, 33, 0.25);
+}
+
+.drawtogether-canvas-menu[hidden] {
+  display: none !important;
+}
+
+.drawtogether-canvas-menu-heading {
+  padding: 0.35rem 0.5rem 0.15rem;
+  color: #526475;
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.drawtogether-canvas-menu-heading:not(:first-child) {
+  margin-top: 0.2rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid #e3ebf1;
+}
+
+.drawtogether-paint-container .drawtogether-canvas-menu .control-button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.6rem;
+  width: 100%;
+  height: auto;
+  min-height: 2.35rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.4rem 0.5rem;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: #223547;
+  box-shadow: none;
+  text-align: left;
+  white-space: normal;
+}
+
+.drawtogether-paint-container .drawtogether-canvas-menu .control-button:hover {
+  background: #edf4fa;
+  border-color: #d3e0eb;
+  color: #182838;
+  transform: none;
+  box-shadow: none;
+}
+
+.drawtogether-paint-container .drawtogether-canvas-menu .control-button img {
+  flex: 0 0 auto;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  object-fit: contain;
+  filter: brightness(0) invert(0.28);
+  opacity: 0.85;
+}
+
+.drawtogether-paint-container .drawtogether-canvas-menu .control-button i {
+  flex: 0 0 auto;
+  width: 1.25rem;
+  color: var(--ui-brand);
+  font-size: 1rem;
+  text-align: center;
+}
+
+.drawtogether-paint-container .drawtogether-canvas-menu .control-button.activated {
+  background: #e8f2ec;
+  border-color: #a9d5ba;
+  color: #1f5138;
+}
+
+.drawtogether-paint-container .drawtogether-canvas-menu .control-button.history-back-disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.drawtogether-menu-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+  min-width: 0;
+}
+
+.drawtogether-menu-label {
+  color: #223547;
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.drawtogether-menu-desc {
+  color: #5c6c7c;
+  font-size: 0.7rem;
+  line-height: 1.2;
+}
+
+/* Fast in-app tooltips replace the slow native browser title popups. */
+.drawtogether-tooltip {
+  position: fixed;
+  z-index: 9999;
+  max-width: min(19rem, calc(100vw - 1rem));
+  padding: 0.42rem 0.6rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 0.4rem;
+  background: #1b2733;
+  color: #f3f7fb;
+  box-shadow: 0 6px 18px rgba(8, 14, 20, 0.32);
+  font: 500 0.76rem/1.35 "Noto Sans", sans-serif;
+  text-align: center;
+  white-space: normal;
+  pointer-events: none;
+}
+
+.drawtogether-tooltip[hidden] {
+  display: none !important;
+}
+
+@media (max-width: 1024px) {
+  .drawtogether-paint-container .mouse-coords .drawtogether-more-button {
+    width: auto !important;
+    min-width: 0 !important;
+    padding: 0 0.55em !important;
+  }
+
+  .drawtogether-canvas-menu {
+    width: min(18rem, calc(100vw - 1rem));
+  }
+}

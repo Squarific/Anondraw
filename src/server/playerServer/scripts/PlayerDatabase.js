@@ -214,31 +214,34 @@ PlayerDatabase.prototype.getName = function getName(id, callback) {
 	});
 };
 
-PlayerDatabase.prototype.searchUsers = function searchUsers(query, limit, callback) {
-	if (typeof limit === "function") {
-		callback = limit;
-		limit = 10;
-	}
-
+PlayerDatabase.prototype.searchUsersPage = function searchUsersPage(query, limit, offset, callback) {
 	var parsedLimit = parseInt(limit, 10);
 	if (!isFinite(parsedLimit) || parsedLimit < 1) parsedLimit = 10;
 	if (parsedLimit > 50) parsedLimit = 50;
 
+	var parsedOffset = parseInt(offset, 10);
+	if (!isFinite(parsedOffset) || parsedOffset < 0) parsedOffset = 0;
+	if (parsedOffset > 1000) parsedOffset = 1000;
+
 	var sql, args;
+	var fetchLimit = parsedLimit + 1;
 	if (!query) {
 		sql = "SELECT u.id, u.last_username, COALESCE(SUM(r.weight), 0) AS reputation " +
 			"FROM users u LEFT JOIN reputations r ON r.to_id = u.id " +
 			"WHERE u.last_username IS NOT NULL AND u.last_username <> '' " +
 			"GROUP BY u.id, u.last_username " +
-			"ORDER BY reputation DESC, u.last_username ASC LIMIT ?";
-		args = [parsedLimit];
+			"ORDER BY reputation DESC, u.last_username ASC, u.id ASC LIMIT ? OFFSET ?";
+		args = [fetchLimit, parsedOffset];
 	} else {
-		sql = "SELECT u.id, u.last_username, COALESCE(SUM(r.weight), 0) AS reputation " +
+		sql = "SELECT u.id, u.last_username, COALESCE(SUM(r.weight), 0) AS reputation, " +
+			"MAX(u.last_online) AS last_online " +
 			"FROM users u LEFT JOIN reputations r ON r.to_id = u.id " +
 			"WHERE u.last_username IS NOT NULL AND LOCATE(?, u.last_username) > 0 " +
 			"GROUP BY u.id, u.last_username " +
-			"ORDER BY (u.last_username = ?) DESC, reputation DESC, CHAR_LENGTH(u.last_username) ASC, u.last_username ASC LIMIT ?";
-		args = [query, query, parsedLimit];
+			"ORDER BY (u.last_username = ?) DESC, (LOCATE(?, u.last_username) = 1) DESC, " +
+			"reputation DESC, (MAX(u.last_online) IS NOT NULL) DESC, MAX(u.last_online) DESC, " +
+			"CHAR_LENGTH(u.last_username) ASC, u.last_username ASC, u.id ASC LIMIT ? OFFSET ?";
+		args = [query, query, query, fetchLimit, parsedOffset];
 	}
 
 	this.database.query(sql, args, function (err, rows) {
@@ -247,8 +250,11 @@ PlayerDatabase.prototype.searchUsers = function searchUsers(query, limit, callba
 			return;
 		}
 
-		var users = [];
 		rows = rows || [];
+		var hasMore = rows.length > parsedLimit;
+		if (hasMore) rows = rows.slice(0, parsedLimit);
+
+		var users = [];
 		for (var k = 0; k < rows.length; k++) {
 			users.push({
 				id: rows[k].id,
@@ -256,7 +262,121 @@ PlayerDatabase.prototype.searchUsers = function searchUsers(query, limit, callba
 				reputation: Number(rows[k].reputation) || 0
 			});
 		}
-		callback(null, users);
+		callback(null, { users: users, hasMore: hasMore });
+	});
+};
+
+PlayerDatabase.prototype.searchUsers = function searchUsers(query, limit, callback) {
+	if (typeof limit === "function") {
+		callback = limit;
+		limit = 10;
+	}
+
+	this.searchUsersPage(query, limit, 0, function (err, page) {
+		if (err) {
+			callback(err);
+			return;
+		}
+		callback(null, page.users);
+	});
+};
+
+PlayerDatabase.prototype.getUserSearchResult = function getUserSearchResult(userId, callback) {
+	var parsedId = parseInt(userId, 10);
+	if (!isFinite(parsedId) || parsedId < 1) {
+		callback(null, null);
+		return;
+	}
+
+	this.database.query(
+		"SELECT u.id, u.last_username, COALESCE(SUM(r.weight), 0) AS reputation " +
+		"FROM users u LEFT JOIN reputations r ON r.to_id = u.id " +
+		"WHERE u.id = ? AND u.last_username IS NOT NULL AND u.last_username <> '' " +
+		"GROUP BY u.id, u.last_username LIMIT 1",
+		[parsedId],
+		function (err, rows) {
+			if (err) {
+				callback(err);
+				return;
+			}
+			var row = rows && rows[0];
+			if (!row) {
+				callback(null, null);
+				return;
+			}
+			callback(null, {
+				id: row.id,
+				last_username: row.last_username,
+				reputation: Number(row.reputation) || 0
+			});
+		}
+	);
+};
+
+PlayerDatabase.prototype.getTeammateSuggestions = function getTeammateSuggestions(userId, limit, callback) {
+	if (typeof limit === "function") {
+		callback = limit;
+		limit = 8;
+	}
+	var parsedLimit = parseInt(limit, 10);
+	if (!isFinite(parsedLimit) || parsedLimit < 1) parsedLimit = 8;
+	if (parsedLimit > 12) parsedLimit = 12;
+	var self = this;
+
+	function mapUsers(rows) {
+		var users = [];
+		rows = rows || [];
+		for (var k = 0; k < rows.length; k++) {
+			if (!rows[k] || rows[k].id == null) continue;
+			users.push({
+				id: rows[k].id,
+				last_username: rows[k].last_username || ("User " + rows[k].id)
+			});
+		}
+		return users;
+	}
+
+	var friendSql =
+		"SELECT u.id, u.last_username FROM friendlist f " +
+		"JOIN users u ON u.id = f.to_id " +
+		"WHERE f.from_id = ? AND u.last_username IS NOT NULL AND u.last_username <> '' " +
+		"ORDER BY u.last_online DESC, u.last_username ASC, u.id ASC LIMIT ?";
+	var previousSql =
+		"SELECT u.id, u.last_username, MAX(t.id) AS latestTeamId " +
+		"FROM members me JOIN teams t ON t.id = me.teamid " +
+		"JOIN members m ON m.teamid = t.id AND m.userId IS NOT NULL AND m.userId <> ? " +
+		"JOIN users u ON u.id = m.userId " +
+		"WHERE me.userId = ? AND u.last_username IS NOT NULL AND u.last_username <> '' " +
+		"GROUP BY u.id, u.last_username " +
+		"ORDER BY latestTeamId DESC, MAX(u.last_online) DESC, u.last_username ASC, u.id ASC LIMIT ?";
+	var activeSql =
+		"SELECT u.id, u.last_username FROM users u " +
+		"WHERE u.id <> ? AND u.last_username IS NOT NULL AND u.last_username <> '' " +
+		"AND u.last_online IS NOT NULL " +
+		"ORDER BY u.last_online DESC, u.id ASC LIMIT ?";
+
+	this.database.query(friendSql, [userId, parsedLimit], function (friendsErr, friendRows) {
+		if (friendsErr) {
+			callback(friendsErr);
+			return;
+		}
+		self.database.query(previousSql, [userId, userId, parsedLimit], function (previousErr, previousRows) {
+			if (previousErr) {
+				callback(previousErr);
+				return;
+			}
+			self.database.query(activeSql, [userId, parsedLimit], function (activeErr, activeRows) {
+				if (activeErr) {
+					callback(activeErr);
+					return;
+				}
+				callback(null, {
+					friends: mapUsers(friendRows),
+					previousTeammates: mapUsers(previousRows),
+					recentlyActive: mapUsers(activeRows)
+				});
+			});
+		});
 	});
 };
 

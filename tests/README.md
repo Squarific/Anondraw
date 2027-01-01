@@ -15,6 +15,10 @@ checks:
   fallback.
 - `paint-bundle.test.js`: verifies `src/client/src/scripts/libraries/Paint.min.js`
   is regenerated from `src/client/vendor/paintjs/Paint.js` and its depends.
+- `contest-teammate-search.test.js`: paged/ranked user search with numeric ID
+  lookup, authenticated teammate suggestion groups, contest picker contextual
+  suggestions, debounce/stale responses, keyboard selection, load more and
+  error/empty states.
 - `touch-gestures.test.js`: two-finger pinch/pan math, zoom limits, cancelling an
   active touch stroke without finalizing it, leftover-finger suppression,
   canvas `touch-action` and path-cancellation wiring.
@@ -75,8 +79,12 @@ checks:
   retryable player-server failures.
 - `background.test.js`: chunked/backpressured streaming JSON serialization.
 - `load-balancer-update.test.js`: POST/GET `/update` payload validation
-  (including the overload flag), legacy GET compatibility and coalesced
-  real-time registration updates.
+  (including the overload flag), legacy GET compatibility, lease tokens and
+  coalesced real-time registration updates.
+- `load-balancer-registry.test.js`: MySQL-backed realtime registry/lease
+  lifecycle, persistence and reload, heartbeat/drain/unregister, lease-loss
+  fail-fast, expired-lease cleanup, read-only ownership lookup and migration/
+  route/docs wiring.
 - `real-time-draw-together.test.js`: forced room flushes, in-flight save
   waiting and failed-save retry state.
 - `image-server-chunks.test.js`: cached chunk responses, ETag/304 handling,
@@ -136,6 +144,10 @@ checks:
   load balancer, realtime, image and player status endpoints, secret/session
   redaction, degraded/partial-failure handling, service metrics, recent event
   sanitization and client/admin dashboard wiring.
+- `admin-settings.test.js`: runtime setting defaults/ranges/cross-field
+  validation, admin settings persistence and audit rows, capacity-bypass
+  account lookup/grant/revoke with audit, settings-client fetch/last-known
+  fallback/metrics, plus migration/schema/route/service/client/docs wiring.
 - `trust-pages.test.js`: privacy policy, terms of use and community rules
   metadata/copy, required disclosures, prerender outputs, footer links, routes
   and sitemap entries.

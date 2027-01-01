@@ -121,7 +121,8 @@ test("InternalTls verifies internal certificates when insecure is false", async 
 			});
 			assert.equal(options.rejectUnauthorized, true);
 			assert.equal(options.servername, clienthost);
-			assert.ok(Buffer.isBuffer(options.ca));
+			assert.ok(Array.isArray(options.ca));
+			assert.ok(options.ca.some(function (entry) { return Buffer.isBuffer(entry); }));
 			const req = https.request(options, function (res) {
 				res.resume();
 				res.on("end", function () { resolve(res.statusCode); });
@@ -138,6 +139,18 @@ test("InternalTls verifies internal certificates when insecure is false", async 
 	}
 	const insecureOptions = InternalTls.internalTlsOptions({ insecure: true, permfolder: certDir }, "local", { hostname: "127.0.0.1" });
 	assert.equal(insecureOptions.rejectUnauthorized, false);
+});
+
+test("server TLS loading prefers fullchain and falls back to cert", function () {
+	const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "anondraw-tls-"));
+	try {
+		fs.writeFileSync(path.join(tempDir, "cert.pem"), "leaf-only");
+		assert.equal(InternalTls.readServerCertificate({ permfolder: tempDir }).toString(), "leaf-only");
+		fs.writeFileSync(path.join(tempDir, "fullchain.pem"), "leaf-and-chain");
+		assert.equal(InternalTls.readServerCertificate({ permfolder: tempDir }).toString(), "leaf-and-chain");
+	} finally {
+		fs.rmSync(tempDir, { recursive: true, force: true });
+	}
 });
 
 test("social card limiter uses trusted proxy header only for loopback and bounds global work", function () {

@@ -4,10 +4,11 @@ const environment = require("./environment.js")
 const config = require(environment.config);
 var https = require('https');
 var fs = require('fs');
+var InternalTls = require("../../common/InternalTls.js");
 
 var options = {
 	key: fs.readFileSync(config.permfolder + '/privkey.pem'),
-	cert: fs.readFileSync(config.permfolder + '/cert.pem'),
+	cert: InternalTls.readServerCertificate(config, fs),
 	ca: fs.readFileSync(config.permfolder + '/chain.pem')
 };
 
@@ -40,9 +41,35 @@ var drawTogether = new DrawTogether(background);
 var createImgurClient = require("./scripts/Imgur.js").createImgurClient;
 var imgur = createImgurClient(config.service.realtime.imgur);
 
+var RuntimeSettingsClient = require("../../common/runtimeSettingsClient.js");
+var runtimeSettingsClient = new RuntimeSettingsClient(Object.assign({
+	host: config.service.player.host,
+	port: config.service.player.port,
+	key: config.service.player.password && config.service.player.password.kickban,
+	refreshIntervalMs: 15000,
+	retryIntervalMs: 3000
+}, InternalTls.internalTlsOptions(config, "player")));
+runtimeSettingsClient.start();
+
 var Protocol = require("./scripts/Network.js");
 var protocol = new Protocol(io, drawTogether, imgur, players, register, saveAndShutdown);
+protocol.runtimeSettingsClient = runtimeSettingsClient;
 register.protocol = protocol;
+register.onLeaseLost = function () {
+	saveAndShutdown();
+};
+
+var shuttingDown = false;
+
+function finishShutdown() {
+	if (register && typeof register.unregister === "function") {
+		register.unregister(function () {
+			process.exit(0);
+		});
+		return;
+	}
+	process.exit(0);
+}
 
 function roomSavedCallbackSync(rooms, attempts, err) {
 	var currentRoomName = rooms.pop();
@@ -62,7 +89,7 @@ function roomSavedCallbackSync(rooms, attempts, err) {
 	console.log("ROOM", currentRoomName, "HAS", (err) ? "NOT" : "", "BEEN SAVED", rooms.length, "ROOMS TO GO");
 
 	if (rooms.length === 0) {
-		process.exit(0);
+		finishShutdown();
 		return;
 	}
 	var nextRoomName = rooms[rooms.length - 1];
@@ -80,7 +107,10 @@ function warnAboutShutdown() {
 }
 
 function saveAndShutdown() {
+	if (shuttingDown) return;
+	shuttingDown = true;
 	console.log("SAVING AND SHUTTING DOWN");
+	if (register && typeof register.drain === "function") register.drain();
 	var rooms = Object.keys(drawTogether.drawings);
 
 	if (rooms.length > 0) {
@@ -106,9 +136,9 @@ function saveAndShutdown() {
 
 	server.close();
 
-	// If there were no rooms, just shutdown now
+	// If there were no rooms, unregister and shutdown now
 	if (rooms.length === 0) {
-		process.exit(0);
+		finishShutdown();
 	}
 }
 

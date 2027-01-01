@@ -161,7 +161,8 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.initDom();
 	this.setupPrivateMessageWarning();
 	if (window.AnonMods) {
-		window.AnonMods.init(this, { sourceBase: this.settings.brightfoxServer + "/sources/" });
+		window.AnonMods.init(this, { sourceBase: this.settings.brightfoxServer + "/sources/", deferLoad: true });
+		this.setupModLoadPrompt();
 	}
 	this.updateInk();
 
@@ -359,6 +360,21 @@ DrawTogether.prototype.paintStampToolNames = [
 	"stamp_down",
 	"stamp_smile"
 ];
+DrawTogether.prototype.paintToolDescriptions = {
+	brush: "Brush — draw freehand",
+	eraser: "Eraser — remove paint",
+	fill: "Fill bucket — flood fill an area",
+	line: "Line — draw a straight line",
+	curve: "Curve — click points to draw a curve",
+	text: "Text — add text to the canvas",
+	picker: "Color picker — pick a color from the canvas",
+	pressure: "Pressure brush — size follows pen pressure",
+	blend: "Blend — smudge colors together",
+	spray: "Spray — soft airbrush spray",
+	select: "Select region — move, copy or delete an area",
+	zoom: "Zoom tool — click to zoom in",
+	grab: "Hand — drag to pan the canvas"
+};
 
 DrawTogether.getReputationBenefitsText = function getReputationBenefitsText () {
 	if (typeof ReputationBenefits !== "undefined" && ReputationBenefits && typeof ReputationBenefits.getText === "function") {
@@ -2888,9 +2904,209 @@ DrawTogether.prototype.initDom = function initDom() {
 	this.createKeybindingsWindow();
 	this.createStatusWindow();
 	this.setupEditHistory();
+	this.setupCanvasActionMenu();
 	this.setAdvancedToolsEnabled(this.userSettings.getBoolean("Show advanced tools"));
 	this.setProLayoutEnabled(this.userSettings.getBoolean("Pro drawing layout"));
+	this.setupTooltips();
 	this.refreshCustomEmotes();
+};
+
+DrawTogether.prototype.setupTooltips = function setupTooltips () {
+	if (this._tooltipSetup) return;
+	this._tooltipSetup = true;
+	var tooltip = document.createElement("div");
+	tooltip.className = "drawtogether-tooltip";
+	tooltip.setAttribute("role", "tooltip");
+	tooltip.hidden = true;
+	document.body.appendChild(tooltip);
+	this._tooltipElement = tooltip;
+	var showTimer = null;
+	var activeTarget = null;
+	var suppressedTitles = [];
+
+	function containsNode (parent, node) {
+		if (!parent || !node) return false;
+		if (parent === node) return true;
+		if (typeof parent.contains === "function") return parent.contains(node);
+		return false;
+	}
+
+	function isInteractive (element) {
+		if (!element || !element.matches) return false;
+		return !!(element.matches("button") || element.matches("a") ||
+			element.matches(".control-button") || element.matches("input") ||
+			element.matches("select") || element.matches("textarea"));
+	}
+
+	function findInfo (node) {
+		var current = node;
+		var fallback = null;
+		var fallbackText = "";
+		while (current && current !== document.body) {
+			if (current.getAttribute) {
+				var text = current.getAttribute("data-tooltip") || current.getAttribute("title") || current.getAttribute("aria-label");
+				if (text && !fallback) {
+					fallback = current;
+					fallbackText = text;
+				}
+				if (isInteractive(current)) {
+					return {
+						element: current,
+						text: current.getAttribute("data-tooltip") || current.getAttribute("title") || current.getAttribute("aria-label") || fallbackText
+					};
+				}
+			}
+			current = current.parentNode;
+		}
+		if (fallbackText) return { element: fallback, text: fallbackText };
+		return null;
+	}
+
+	function suppressNativeTitles (node) {
+		var list = [];
+		var current = node;
+		while (current && current !== document.body) {
+			if (current.getAttribute && current.getAttribute("title") !== null) {
+				list.push({ element: current, title: current.getAttribute("title") });
+				current.removeAttribute("title");
+			}
+			current = current.parentNode;
+		}
+		return list;
+	}
+
+	function restoreNativeTitles () {
+		for (var k = suppressedTitles.length - 1; k >= 0; k--) {
+			var entry = suppressedTitles[k];
+			if (entry.element && entry.element.getAttribute("title") === null) {
+				entry.element.setAttribute("title", entry.title);
+			}
+		}
+		suppressedTitles = [];
+	}
+
+	function hide () {
+		if (showTimer) {
+			clearTimeout(showTimer);
+			showTimer = null;
+		}
+		tooltip.hidden = true;
+		activeTarget = null;
+		restoreNativeTitles();
+	}
+
+	function positionTooltip (target) {
+		if (!target || !target.getBoundingClientRect) return;
+		var rect = target.getBoundingClientRect();
+		var tipRect = tooltip.getBoundingClientRect();
+		var viewportWidth = window.innerWidth || 1024;
+		var viewportHeight = window.innerHeight || 768;
+		var left = rect.left + rect.width / 2 - tipRect.width / 2;
+		left = Math.max(8, Math.min(viewportWidth - tipRect.width - 8, left));
+		var top = rect.top - tipRect.height - 10;
+		if (top < 8) top = rect.bottom + 10;
+		if (top + tipRect.height > viewportHeight - 8) top = Math.max(8, viewportHeight - tipRect.height - 8);
+		tooltip.style.left = Math.round(left) + "px";
+		tooltip.style.top = Math.round(top) + "px";
+	}
+
+	function scheduleShow (node, delay) {
+		var info = findInfo(node);
+		if (!info) {
+			hide();
+			return;
+		}
+		if (activeTarget === info.element && !tooltip.hidden) return;
+		if (showTimer) {
+			clearTimeout(showTimer);
+			showTimer = null;
+		}
+		if (activeTarget) {
+			tooltip.hidden = true;
+			activeTarget = null;
+			restoreNativeTitles();
+		}
+		showTimer = setTimeout(function () {
+			showTimer = null;
+			activeTarget = info.element;
+			suppressedTitles = suppressNativeTitles(node);
+			tooltip.textContent = info.text;
+			tooltip.hidden = false;
+			positionTooltip(info.element);
+		}, delay);
+	}
+
+	document.addEventListener("mouseover", function (event) {
+		var target = event.target;
+		if (!target || !target.getAttribute) return;
+		if (target === tooltip || containsNode(tooltip, target)) return;
+		if (activeTarget && containsNode(activeTarget, target)) return;
+		scheduleShow(target, 110);
+	});
+	document.addEventListener("mouseout", function (event) {
+		if (!activeTarget) {
+			if (showTimer) {
+				clearTimeout(showTimer);
+				showTimer = null;
+			}
+			return;
+		}
+		var related = event.relatedTarget;
+		if (related && containsNode(activeTarget, related)) return;
+		hide();
+	});
+	document.addEventListener("focusin", function (event) {
+		if (!event.target || !event.target.getAttribute) return;
+		scheduleShow(event.target, 0);
+	});
+	document.addEventListener("focusout", hide);
+	document.addEventListener("mousedown", hide);
+	document.addEventListener("scroll", hide, true);
+	document.addEventListener("keydown", function (event) {
+		if (event.key === "Escape" || event.keyCode === 27) hide();
+	});
+	window.addEventListener("resize", hide);
+	this._hideTooltip = hide;
+};
+
+DrawTogether.prototype.setupModLoadPrompt = function setupModLoadPrompt () {
+	if (!window.AnonMods || typeof window.AnonMods.getInstalled !== "function") return;
+	var installed = window.AnonMods.getInstalled();
+	var enabled = [];
+	for (var k = 0; k < installed.length; k++) {
+		var record = installed[k];
+		if (record && record.enabled && record.kind !== "modpack") enabled.push(record);
+	}
+	function loadMods () {
+		if (typeof window.AnonMods.loadEnabledMods === "function") window.AnonMods.loadEnabledMods();
+	}
+	if (!enabled.length) {
+		loadMods();
+		return;
+	}
+	if (!this.gui || typeof this.gui.prompt !== "function") {
+		loadMods();
+		return;
+	}
+	var names = enabled.map(function (record) { return record.name || record.uuid; });
+	var visibleNames = names.slice(0, 4).join(", ");
+	if (names.length > 4) visibleNames += " and " + (names.length - 4) + " more";
+	var countLabel = enabled.length + " installed mod" + (enabled.length === 1 ? "" : "s");
+	var self = this;
+	this.gui.prompt(
+		"Load " + countLabel + " this session? (" + visibleNames + "). If AnonDraw is misbehaving, start without mods to troubleshoot.",
+		["Load mods", "Start without mods"],
+		function (answer) {
+			if (answer === "Load mods") {
+				loadMods();
+				return;
+			}
+			self.modsPausedForSession = true;
+			if (typeof self.displayMessage === "function") {
+				self.displayMessage("Mods are paused for this session. Open Mods → Installed mods and choose Reload on a mod to load it.", 9000);
+			}
+		}
+	);
 };
 
 DrawTogether.prototype.usernameFromSocketid = function usernameFromSocketid(socketid) {
@@ -4487,6 +4703,149 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	popout.alt = "Popout";
 	popout.title = "Popout";
 	popout.addEventListener('click', this.toggleFullscreen.bind(this));
+};
+
+DrawTogether.prototype.setupCanvasActionMenu = function setupCanvasActionMenu () {
+	if (!this.paint || !this.paint.coordDiv || this.canvasActionMenu) return;
+	var coordDiv = this.paint.coordDiv;
+	var menuParent = this.paint.container || this.container;
+	var self = this;
+	var menu = document.createElement("div");
+	menu.className = "drawtogether-canvas-menu";
+	menu.setAttribute("role", "menu");
+	menu.hidden = true;
+
+	function setTooltip (element, text) {
+		if (element && element.setAttribute) element.setAttribute("data-tooltip", text);
+	}
+
+	setTooltip(coordDiv.querySelector(".random-button"), "Random location — jump somewhere new");
+	setTooltip(coordDiv.querySelector(".random-drawing-button"), "Random drawing — jump to a random artwork");
+	setTooltip(coordDiv.querySelector(".history-back-button"), "Back — return to your previous location");
+	setTooltip(coordDiv.querySelector(".layers-button"), "Layers — show or hide layers");
+	var inputs = coordDiv.querySelectorAll("input");
+	var numberIndex = 0;
+	for (var i = 0; i < inputs.length; i++) {
+		if (inputs[i].type === "number") {
+			setTooltip(inputs[i], numberIndex === 0 ? "Canvas X coordinate — type a value to jump" : "Canvas Y coordinate — type a value to jump");
+			numberIndex++;
+		}
+	}
+
+	var groups = [{
+		heading: "Location",
+		items: [
+			{ selector: ".share-location-button", label: "Share location", description: "Post this view in chat" },
+			{ selector: ".spawn-button", label: "Go to spawn", description: "Jump to the shared starting area" },
+			{ selector: ".favorites-button", label: "Favorites", description: "Saved places to revisit" },
+			{ selector: ".history-button", label: "Teleport history", description: "Recent places you have visited" }
+		]
+	}, {
+		heading: "Canvas panels",
+		items: [
+			{ selector: ".regions-button", label: "Protected regions", description: "Manage your protected areas" },
+			{ selector: ".region-view-button", label: "Region view", description: "Show protected regions on the canvas" },
+			{ selector: ".public-list-button", label: "Public list", description: "Popular places in this room" },
+			{ selector: ".anim-manager-button", label: "Animations", description: "Frames and animation timeline" },
+			{ selector: ".edit-history-button", label: "Undo history", description: "See undo and redo history" },
+			{ selector: ".tilesmap-button", label: "Minimap", description: "Jump around with the tile map" },
+			{ selector: ".clickablearea-button", label: "Canvas buttons", description: "Show or hide clickable canvas buttons" }
+		]
+	}];
+
+	for (var g = 0; g < groups.length; g++) {
+		var headingAdded = false;
+		for (var itemIndex = 0; itemIndex < groups[g].items.length; itemIndex++) {
+			var item = groups[g].items[itemIndex];
+			var button = coordDiv.querySelector(item.selector);
+			if (!button) continue;
+			if (!headingAdded) {
+				var heading = document.createElement("div");
+				heading.className = "drawtogether-canvas-menu-heading";
+				heading.textContent = groups[g].heading;
+				menu.appendChild(heading);
+				headingAdded = true;
+			}
+			setTooltip(button, item.label + " — " + item.description);
+			var copy = document.createElement("span");
+			copy.className = "drawtogether-menu-copy";
+			var label = copy.appendChild(document.createElement("span"));
+			label.className = "drawtogether-menu-label";
+			label.textContent = item.label;
+			var description = copy.appendChild(document.createElement("span"));
+			description.className = "drawtogether-menu-desc";
+			description.textContent = item.description;
+			button.appendChild(copy);
+			menu.appendChild(button);
+		}
+	}
+
+	var moreButton = document.createElement("button");
+	moreButton.type = "button";
+	moreButton.className = "control-button drawtogether-more-button";
+	moreButton.setAttribute("aria-haspopup", "true");
+	moreButton.setAttribute("aria-expanded", "false");
+	moreButton.setAttribute("aria-label", "More canvas tools");
+	moreButton.setAttribute("data-tooltip", "More canvas tools and panels");
+	var moreIcon = moreButton.appendChild(document.createElement("span"));
+	moreIcon.className = "drawtogether-more-icon";
+	moreIcon.setAttribute("aria-hidden", "true");
+	moreIcon.textContent = "⋯";
+	var moreLabel = moreButton.appendChild(document.createElement("span"));
+	moreLabel.className = "drawtogether-more-label";
+	moreLabel.textContent = "More";
+	coordDiv.appendChild(moreButton);
+
+	menuParent.appendChild(menu);
+	this.canvasActionMenu = menu;
+	this.canvasMenuButton = moreButton;
+
+	moreButton.addEventListener("click", function (event) {
+		if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+		self.setCanvasActionMenuOpen(menu.hidden);
+	});
+	menu.addEventListener("click", function (event) {
+		var target = event && event.target;
+		while (target && target !== menu) {
+			if (target.tagName === "BUTTON") {
+				self.setCanvasActionMenuOpen(false);
+				break;
+			}
+			target = target.parentNode;
+		}
+	});
+	this._canvasMenuOutsideHandler = function (event) {
+		if (!self.canvasActionMenu || self.canvasActionMenu.hidden) return;
+		var target = event && event.target;
+		if (self.canvasActionMenu.contains && self.canvasActionMenu.contains(target)) return;
+		if (self.canvasMenuButton && (self.canvasMenuButton === target || (self.canvasMenuButton.contains && self.canvasMenuButton.contains(target)))) return;
+		self.setCanvasActionMenuOpen(false);
+	};
+	document.addEventListener("click", this._canvasMenuOutsideHandler);
+	this._canvasMenuKeyHandler = function (event) {
+		if (event && (event.key === "Escape" || event.keyCode === 27)) self.setCanvasActionMenuOpen(false);
+	};
+	document.addEventListener("keydown", this._canvasMenuKeyHandler);
+};
+
+DrawTogether.prototype.setCanvasActionMenuOpen = function setCanvasActionMenuOpen (open) {
+	if (!this.canvasActionMenu || !this.canvasMenuButton) return;
+	this.canvasActionMenu.hidden = !open;
+	this.canvasMenuButton.setAttribute("aria-expanded", open ? "true" : "false");
+	if (!open) return;
+	this.canvasActionMenu.style.position = "fixed";
+	var rect = this.canvasMenuButton.getBoundingClientRect();
+	var menuWidth = this.canvasActionMenu.offsetWidth || 304;
+	var menuHeight = this.canvasActionMenu.offsetHeight || 420;
+	var viewportWidth = window.innerWidth || 1024;
+	var viewportHeight = window.innerHeight || 768;
+	var left = rect.right - menuWidth;
+	if (left < 8) left = 8;
+	if (left + menuWidth > viewportWidth - 8) left = Math.max(8, viewportWidth - menuWidth - 8);
+	var top = rect.top - menuHeight - 8;
+	if (top < 8) top = 8;
+	this.canvasActionMenu.style.left = Math.round(left) + "px";
+	this.canvasActionMenu.style.top = Math.round(top) + "px";
 };
 
 DrawTogether.prototype.canManageLayers = function canManageLayers () {
@@ -7097,6 +7456,72 @@ DrawTogether.prototype.setMinimumRepInProtectedRegion = function (repAmount, reg
 	}.bind(this));
 };
 
+DrawTogether.prototype.normalizeContestTeammateCandidate = function normalizeContestTeammateCandidate(user) {
+	if (!user || user.id === undefined || user.id === null || user.id === "") return null;
+	var id = Number(user.id);
+	if (!isFinite(id) || id <= 0) return null;
+	return {
+		id: id,
+		last_username: user.last_username || user.name || ("User " + id)
+	};
+};
+
+DrawTogether.prototype.collectContestTeammateCandidates = function collectContestTeammateCandidates(users, selectedMemberIds, limit, seen) {
+	var result = [];
+	if (!Array.isArray(users)) return result;
+	if (!seen) seen = {};
+	if (!limit || limit < 1) limit = 10;
+	for (var k = 0; k < users.length && result.length < limit; k++) {
+		var candidate = this.normalizeContestTeammateCandidate(users[k]);
+		if (!candidate) continue;
+		var key = String(candidate.id);
+		if (this.account && this.account.id !== undefined && this.account.id !== null &&
+			String(this.account.id) === key) continue;
+		if (selectedMemberIds && selectedMemberIds[key]) continue;
+		if (seen[key]) continue;
+		seen[key] = true;
+		result.push(candidate);
+	}
+	return result;
+};
+
+DrawTogether.prototype.getContestTeammateGroups = function getContestTeammateGroups(suggestions, selectedMemberIds, maxPerGroup) {
+	var seen = {};
+	if (this.account && this.account.id !== undefined && this.account.id !== null) {
+		seen[String(this.account.id)] = true;
+	}
+	if (selectedMemberIds) {
+		for (var selectedId in selectedMemberIds) {
+			if (Object.prototype.hasOwnProperty.call(selectedMemberIds, selectedId) && selectedMemberIds[selectedId]) {
+				seen[String(selectedId)] = true;
+			}
+		}
+	}
+	var limit = maxPerGroup || 8;
+	var roomUsers = [];
+	if (Array.isArray(this.playerList)) {
+		for (var k = 0; k < this.playerList.length; k++) {
+			var player = this.playerList[k];
+			if (!player || player.userid === undefined || player.userid === null || player.userid === "") continue;
+			roomUsers.push({
+				id: player.userid,
+				last_username: player.name || player.last_username || ("User " + player.userid)
+			});
+		}
+	}
+	var groups = [
+		{ key: "room", label: "In this room", users: this.collectContestTeammateCandidates(roomUsers, selectedMemberIds, limit, seen) },
+		{ key: "friends", label: "Friends", users: this.collectContestTeammateCandidates(suggestions && suggestions.friends, selectedMemberIds, limit, seen) },
+		{ key: "previous", label: "Previous contest teammates", users: this.collectContestTeammateCandidates(suggestions && suggestions.previousTeammates, selectedMemberIds, limit, seen) },
+		{ key: "recent", label: "Recently active", users: this.collectContestTeammateCandidates(suggestions && suggestions.recentlyActive, selectedMemberIds, limit, seen) }
+	];
+	var visibleGroups = [];
+	for (var g = 0; g < groups.length; g++) {
+		if (groups[g].users.length) visibleGroups.push(groups[g]);
+	}
+	return visibleGroups;
+};
+
 DrawTogether.prototype.enterTheContest = function (from, to) {
 	var img = document.createElement("img");
 	var imageBase64 = this.paint.exportImage(from, to);
@@ -7160,20 +7585,44 @@ DrawTogether.prototype.enterTheContest = function (from, to) {
 		});
 	}
 
-	// Registered teammates via user search picker.
+	// Registered teammates via contextual suggestions and user search picker.
 	var registeredSection = fields.appendChild(document.createElement("div"));
 	registeredSection.className = "contest-section";
 	var registeredTitle = registeredSection.appendChild(document.createElement("h4"));
 	registeredTitle.appendChild(document.createTextNode("Registered teammates"));
 
+	var searchLabel = registeredSection.appendChild(document.createElement("label"));
+	searchLabel.className = "contest-user-search-label";
+	searchLabel.htmlFor = "contest-user-search-input";
+	searchLabel.appendChild(document.createTextNode("Search by username or account ID"));
+
 	var searchInput = registeredSection.appendChild(document.createElement("input"));
 	searchInput.type = "text";
+	searchInput.id = "contest-user-search-input";
 	searchInput.className = "contest-user-search";
-	searchInput.placeholder = "Search Anondraw users by name (min 2 characters)";
+	searchInput.placeholder = "Username or account ID (e.g. #123)";
 	searchInput.autocomplete = "off";
+	searchInput.maxLength = 64;
+	searchInput.setAttribute("role", "combobox");
+	searchInput.setAttribute("aria-autocomplete", "list");
+	searchInput.setAttribute("aria-expanded", "false");
+	searchInput.setAttribute("aria-controls", "contest-user-suggestions");
+	searchInput.setAttribute("aria-describedby", "contest-user-search-status");
+
+	var searchStatus = registeredSection.appendChild(document.createElement("div"));
+	searchStatus.id = "contest-user-search-status";
+	searchStatus.className = "contest-user-search-status";
+	searchStatus.setAttribute("role", "status");
+	searchStatus.setAttribute("aria-live", "polite");
 
 	var suggestions = registeredSection.appendChild(document.createElement("div"));
+	suggestions.id = "contest-user-suggestions";
 	suggestions.className = "contest-user-suggestions";
+	suggestions.setAttribute("role", "listbox");
+	suggestions.setAttribute("aria-label", "Teammate suggestions");
+
+	var searchActions = registeredSection.appendChild(document.createElement("div"));
+	searchActions.className = "contest-user-search-actions";
 
 	var selectedMembersContainer = registeredSection.appendChild(document.createElement("div"));
 	selectedMembersContainer.className = "contest-selected-members";
@@ -7182,10 +7631,254 @@ DrawTogether.prototype.enterTheContest = function (from, to) {
 	var selectedMemberIds = {};
 	var searchTimer = null;
 	var searchRequestId = 0;
+	var searchResults = [];
+	var searchHasMore = false;
+	var searchOffset = 0;
+	var searchLoading = false;
+	var searchLoadingMore = false;
+	var searchError = "";
+	var searchQueryText = "";
+	var contextSuggestions = null;
+	var contextLoading = false;
+	var contextError = false;
+	var suggestionButtons = [];
+	var activeSuggestionIndex = -1;
 	var account = this.account;
+	var drawTogether = this;
+
+	function setSearchStatus(message, isError) {
+		while (searchStatus.firstChild) searchStatus.removeChild(searchStatus.firstChild);
+		searchStatus.classList.toggle("error", !!isError);
+		if (message) searchStatus.appendChild(document.createTextNode(message));
+	}
+
+	function resetActiveSuggestion() {
+		activeSuggestionIndex = -1;
+		if (searchInput.removeAttribute) searchInput.removeAttribute("aria-activedescendant");
+	}
 
 	function clearSuggestions() {
+		suggestionButtons = [];
+		resetActiveSuggestion();
 		while (suggestions.firstChild) suggestions.removeChild(suggestions.firstChild);
+		while (searchActions.firstChild) searchActions.removeChild(searchActions.firstChild);
+		searchInput.setAttribute("aria-expanded", "false");
+	}
+
+	function setActiveSuggestion(index) {
+		activeSuggestionIndex = index;
+		for (var k = 0; k < suggestionButtons.length; k++) {
+			var selected = k === index;
+			suggestionButtons[k].classList.toggle("active", selected);
+			suggestionButtons[k].setAttribute("aria-selected", selected ? "true" : "false");
+		}
+		if (index >= 0 && suggestionButtons[index]) {
+			searchInput.setAttribute("aria-activedescendant", suggestionButtons[index].id);
+			if (typeof suggestionButtons[index].scrollIntoView === "function") {
+				suggestionButtons[index].scrollIntoView({ block: "nearest" });
+			}
+		} else if (searchInput.removeAttribute) {
+			searchInput.removeAttribute("aria-activedescendant");
+		}
+	}
+
+	function appendSuggestionItem(user, groupLabel) {
+		if (groupLabel) {
+			var label = suggestions.appendChild(document.createElement("div"));
+			label.className = "contest-user-suggestion-group";
+			label.setAttribute("role", "presentation");
+			label.appendChild(document.createTextNode(groupLabel));
+		}
+		var item = suggestions.appendChild(document.createElement("button"));
+		item.type = "button";
+		item.className = "contest-user-suggestion";
+		item.id = suggestions.id + "-option-" + suggestionButtons.length;
+		item.setAttribute("role", "option");
+		item.setAttribute("aria-selected", "false");
+		item._contestTeammate = user;
+
+		var name = item.appendChild(document.createElement("span"));
+		name.className = "contest-user-suggestion-name";
+		name.appendChild(document.createTextNode(user.last_username));
+
+		var idLabel = item.appendChild(document.createElement("span"));
+		idLabel.className = "contest-user-suggestion-id";
+		idLabel.appendChild(document.createTextNode("#" + user.id));
+
+		item.addEventListener("click", function (selectedUser) {
+			chooseSuggestion(selectedUser);
+		}.bind(null, user));
+		suggestionButtons.push(item);
+		searchInput.setAttribute("aria-expanded", "true");
+	}
+
+	function getVisibleSearchResults() {
+		var seen = {};
+		if (account && account.id !== undefined && account.id !== null) seen[String(account.id)] = true;
+		for (var selectedId in selectedMemberIds) {
+			if (Object.prototype.hasOwnProperty.call(selectedMemberIds, selectedId) && selectedMemberIds[selectedId]) {
+				seen[String(selectedId)] = true;
+			}
+		}
+		return drawTogether.collectContestTeammateCandidates(searchResults, selectedMemberIds, 10, seen);
+	}
+
+	function renderContextSuggestions() {
+		if (searchInput.value.trim()) return;
+		clearSuggestions();
+		if (contextLoading) {
+			setSearchStatus("Loading suggestions...", false);
+			return;
+		}
+		var groups = drawTogether.getContestTeammateGroups(contextSuggestions || {}, selectedMemberIds, 6);
+		if (!groups.length) {
+			setSearchStatus(
+				contextError
+					? "Could not load suggestions. Search by username or account ID."
+					: "Type a username or account ID (e.g. #123) to find a teammate.",
+				contextError
+			);
+			return;
+		}
+		setSearchStatus(
+			contextError
+				? "Could not load all suggestions. Showing available teammates."
+				: "Suggested teammates. Type a username or account ID to search all users.",
+			contextError
+		);
+		for (var g = 0; g < groups.length; g++) {
+			for (var k = 0; k < groups[g].users.length; k++) {
+				appendSuggestionItem(groups[g].users[k], k === 0 ? groups[g].label : null);
+			}
+		}
+	}
+
+	function renderSearchResults() {
+		clearSuggestions();
+		if (searchLoading) {
+			setSearchStatus("Searching users...", false);
+			return;
+		}
+		if (searchError) {
+			setSearchStatus(searchError, true);
+			return;
+		}
+		if (!searchQueryText) {
+			renderContextSuggestions();
+			return;
+		}
+		var visible = getVisibleSearchResults();
+		for (var k = 0; k < visible.length; k++) {
+			appendSuggestionItem(visible[k], null);
+		}
+		if (searchLoadingMore) {
+			setSearchStatus("Loading more users...", false);
+		} else if (!visible.length) {
+			setSearchStatus(
+				searchResults.length
+					? "All matching users are already selected or unavailable."
+					: "No users matched your search.",
+				false
+			);
+		} else {
+			setSearchStatus("Select a teammate from the results below.", false);
+		}
+		if (searchHasMore) {
+			var loadMore = searchActions.appendChild(document.createElement("button"));
+			loadMore.type = "button";
+			loadMore.className = "button-small contest-user-load-more";
+			loadMore.disabled = searchLoadingMore;
+			loadMore.setAttribute("aria-label", "Load more user search results");
+			loadMore.appendChild(document.createTextNode(searchLoadingMore ? "Loading more..." : "Load more"));
+			loadMore.addEventListener("click", loadMoreSearchResults);
+		}
+	}
+
+	function chooseSuggestion(user) {
+		addSelectedMember(user);
+		clearTimeout(searchTimer);
+		searchRequestId++;
+		searchInput.value = "";
+		searchResults = [];
+		searchHasMore = false;
+		searchOffset = 0;
+		searchLoading = false;
+		searchLoadingMore = false;
+		searchError = "";
+		searchQueryText = "";
+		renderContextSuggestions();
+		if (typeof searchInput.focus === "function") searchInput.focus();
+	}
+
+	function runSearch(query) {
+		var requestId = ++searchRequestId;
+		searchLoading = true;
+		searchLoadingMore = false;
+		searchError = "";
+		searchQueryText = query;
+		searchResults = [];
+		searchHasMore = false;
+		searchOffset = 0;
+		renderSearchResults();
+		account.searchUsers(query, function (err, data) {
+			if (requestId !== searchRequestId) return;
+			searchLoading = false;
+			if (err || !data) {
+				searchError = err || "Could not search users. Please try again.";
+				renderSearchResults();
+				return;
+			}
+			searchResults = Array.isArray(data.users) ? data.users : [];
+			searchHasMore = !!data.hasMore;
+			searchOffset = searchResults.length;
+			renderSearchResults();
+		}, { limit: 10, offset: 0 });
+	}
+
+	function loadMoreSearchResults() {
+		if (!searchHasMore || searchLoading || searchLoadingMore || !searchQueryText) return;
+		var query = searchQueryText;
+		var offset = searchOffset;
+		var requestId = ++searchRequestId;
+		searchLoadingMore = true;
+		renderSearchResults();
+		account.searchUsers(query, function (err, data) {
+			if (requestId !== searchRequestId || query !== searchQueryText) return;
+			searchLoadingMore = false;
+			if (err || !data) {
+				searchError = err || "Could not load more users. Please try again.";
+				renderSearchResults();
+				return;
+			}
+			var users = Array.isArray(data.users) ? data.users : [];
+			for (var k = 0; k < users.length; k++) searchResults.push(users[k]);
+			searchOffset += users.length;
+			searchHasMore = !!data.hasMore;
+			searchError = "";
+			renderSearchResults();
+		}, { limit: 10, offset: offset });
+	}
+
+	function loadContextSuggestions() {
+		if (!account || typeof account.getTeammateSuggestions !== "function") {
+			contextSuggestions = {};
+			contextLoading = false;
+			if (!searchInput.value.trim()) renderContextSuggestions();
+			return;
+		}
+		contextLoading = true;
+		contextError = false;
+		if (!searchInput.value.trim()) renderContextSuggestions();
+		account.getTeammateSuggestions(function (err, data) {
+			contextLoading = false;
+			if (err || !data) {
+				contextError = true;
+			} else {
+				contextSuggestions = data;
+				contextError = false;
+			}
+			if (!searchInput.value.trim()) renderContextSuggestions();
+		});
 	}
 
 	function renderSelectedMembers() {
@@ -7198,7 +7891,7 @@ DrawTogether.prototype.enterTheContest = function (from, to) {
 
 			var name = row.appendChild(document.createElement("span"));
 			name.className = "contest-member-name";
-			name.appendChild(document.createTextNode(member.last_username));
+			name.appendChild(document.createTextNode(member.last_username + " (#" + member.userId + ")"));
 
 			var urlInput = row.appendChild(document.createElement("input"));
 			urlInput.type = "text";
@@ -7216,56 +7909,84 @@ DrawTogether.prototype.enterTheContest = function (from, to) {
 				delete selectedMemberIds[member.userId];
 				selectedMembers.splice(selectedMembers.indexOf(member), 1);
 				renderSelectedMembers();
+				if (!searchInput.value.trim()) renderContextSuggestions();
 			}.bind(null, member));
 		}
 	}
 
 	function addSelectedMember(user) {
-		if (!user || !user.id || user.id === account.id || selectedMemberIds[user.id]) return;
-		selectedMemberIds[user.id] = true;
+		var candidate = drawTogether.normalizeContestTeammateCandidate(user);
+		if (!candidate) return;
+		if (account && account.id !== undefined && account.id !== null && candidate.id === Number(account.id)) return;
+		if (selectedMemberIds[candidate.id]) return;
+		selectedMemberIds[candidate.id] = true;
 		selectedMembers.push({
-			userId: user.id,
-			last_username: user.last_username || ("User " + user.id),
-			social: defaultProfileUrl(user.id)
+			userId: candidate.id,
+			last_username: candidate.last_username,
+			social: defaultProfileUrl(candidate.id)
 		});
 		renderSelectedMembers();
-	}
-
-	function showSuggestions(users) {
-		clearSuggestions();
-		for (var k = 0; k < users.length; k++) {
-			var item = suggestions.appendChild(document.createElement("button"));
-			item.type = "button";
-			item.className = "contest-user-suggestion";
-			item.appendChild(document.createTextNode(users[k].last_username));
-			item.addEventListener("click", function (user) {
-				addSelectedMember(user);
-				searchInput.value = "";
-				clearSuggestions();
-			}.bind(null, users[k]));
-		}
 	}
 
 	searchInput.addEventListener("input", function () {
 		clearTimeout(searchTimer);
 		var query = searchInput.value.trim();
 		var requestId = ++searchRequestId;
-		if (query.length < 2) {
-			clearSuggestions();
+		searchLoading = false;
+		searchLoadingMore = false;
+		searchError = "";
+		if (!query) {
+			searchQueryText = "";
+			searchResults = [];
+			searchHasMore = false;
+			searchOffset = 0;
+			renderContextSuggestions();
 			return;
 		}
-
+		var isIdQuery = /^#?[0-9]{1,10}$/.test(query);
+		if (!isIdQuery && query.length < 2) {
+			searchQueryText = "";
+			searchResults = [];
+			searchHasMore = false;
+			clearSuggestions();
+			setSearchStatus("Type at least 2 characters or an account ID (e.g. #123).", false);
+			return;
+		}
+		searchQueryText = query;
+		searchResults = [];
+		searchHasMore = false;
+		searchLoading = true;
+		clearSuggestions();
+		setSearchStatus("Searching users...", false);
 		searchTimer = setTimeout(function () {
-			account.searchUsers(query, function (err, data) {
-				if (requestId !== searchRequestId) return;
-				if (err || !data) {
-					clearSuggestions();
-					return;
-				}
-				showSuggestions(data.users || []);
-			});
+			if (requestId !== searchRequestId) return;
+			runSearch(query);
 		}, 250);
 	});
+
+	searchInput.addEventListener("keydown", function (event) {
+		var key = event.key || event.keyCode;
+		if (key === "Escape" || key === 27) {
+			clearSuggestions();
+			setSearchStatus("", false);
+			return;
+		}
+		if (!suggestionButtons.length) return;
+		if (key === "ArrowDown" || key === 40) {
+			event.preventDefault();
+			setActiveSuggestion(activeSuggestionIndex < suggestionButtons.length - 1 ? activeSuggestionIndex + 1 : 0);
+		} else if (key === "ArrowUp" || key === 38) {
+			event.preventDefault();
+			setActiveSuggestion(activeSuggestionIndex > 0 ? activeSuggestionIndex - 1 : suggestionButtons.length - 1);
+		} else if (key === "Enter" || key === 13) {
+			event.preventDefault();
+			var index = activeSuggestionIndex >= 0 ? activeSuggestionIndex : 0;
+			var button = suggestionButtons[index];
+			if (button && button._contestTeammate) chooseSuggestion(button._contestTeammate);
+		}
+	});
+
+	loadContextSuggestions();
 
 	// Optional external guests without Anondraw accounts.
 	var externalSection = fields.appendChild(document.createElement("div"));
@@ -8778,6 +9499,12 @@ DrawTogether.prototype.createAccountWindow = function createAccountWindow() {
 					this.closeAccountWindow();
 					this.openObservabilityWindow();
 				}.bind(this));
+
+				var adminSettingsButton = formContainer.appendChild(this.createDialogActionButton("Admin settings", "drawtogether-button"));
+				adminSettingsButton.addEventListener("click", function () {
+					this.closeAccountWindow();
+					this.openAdminSettingsWindow();
+				}.bind(this));
 			}
 
 			var logoutButton = formContainer.appendChild(this.createDialogActionButton("Logout", "drawtogether-button drawtogether-logout-button"));
@@ -10014,7 +10741,9 @@ DrawTogether.prototype.openObservabilityWindow = function openObservabilityWindo
 			["Entitlement cache misses", data.metrics.entitlements.cacheMisses],
 			["Entitlement upstream requests", data.metrics.entitlements.upstreamRequests],
 			["Entitlement upstream errors", data.metrics.entitlements.upstreamErrors],
-			["Entitlement cache entries", data.metrics.entitlements.cacheEntries]
+			["Entitlement cache entries", data.metrics.entitlements.cacheEntries],
+			["Runtime settings loaded", data.metrics.runtimeSettings.loaded],
+			["Runtime room caps (soft/hard)", data.metrics.runtimeSettings.settings.roomSoftCap + " / " + data.metrics.runtimeSettings.settings.roomHardCap]
 		]);
 
 		var handoffSection = section.appendChild(document.createElement("div"));
@@ -10030,7 +10759,12 @@ DrawTogether.prototype.openObservabilityWindow = function openObservabilityWindo
 			["Active close-room skips", data.metrics.handoff.closeRoomActiveSkips],
 			["Close-room requests", data.metrics.handoff.closeRoomRequests],
 			["Close-room successes", data.metrics.handoff.closeRoomSuccesses],
-			["Close-room errors", data.metrics.handoff.closeRoomErrors]
+			["Close-room errors", data.metrics.handoff.closeRoomErrors],
+			["Active server leases", data.metrics.registry.activeLeases],
+			["Draining servers", data.metrics.registry.drainingServers],
+			["Lease lost events", data.metrics.registry.leaseLost],
+			["Registry reloaded servers", data.metrics.registry.reloadedServers],
+			["Registry persist errors", data.metrics.registry.persistErrors]
 		]);
 
 		var eventsSection = section.appendChild(document.createElement("div"));
@@ -10090,6 +10824,7 @@ DrawTogether.prototype.openObservabilityWindow = function openObservabilityWindo
 				var entitlements = metrics.entitlements || {};
 				var cleanup = metrics.roomCleanup || {};
 				var roomProtection = metrics.roomProtection || {};
+				var appliedSettings = metrics.runtimeSettings || {};
 				createStats(card, [
 					["Active sockets", metrics.activeSockets],
 					["Active rooms", metrics.activeRooms],
@@ -10116,6 +10851,7 @@ DrawTogether.prototype.openObservabilityWindow = function openObservabilityWindo
 					["Protected-region retries", roomProtection.retries],
 					["Pending protected-region retries", roomProtection.pendingRetries],
 					["Room cleanup errors", cleanup.errors],
+					["Runtime settings loaded", appliedSettings.loaded],
 					["Connections total", metrics.connectionsTotal],
 					["Disconnections total", metrics.disconnectionsTotal]
 				]);
@@ -10201,6 +10937,313 @@ DrawTogether.prototype.openObservabilityWindow = function openObservabilityWindo
 	}
 
 	refreshButton.addEventListener("click", load);
+	load();
+};
+
+DrawTogether.prototype.openAdminSettingsWindow = function openAdminSettingsWindow() {
+	var self = this;
+	if (!this.account.isAdmin()) {
+		this.warnUser("Admin only.");
+		return;
+	}
+
+	var existing = this.gui.container.querySelector(".admin-settings-window");
+	if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+	var windowDom = this.gui.createWindow({ title: "Admin settings" });
+	windowDom.classList.add("admin-settings-window");
+	var content = windowDom.appendChild(document.createElement("div"));
+	content.className = "content observability-content admin-settings-content";
+
+	var toolbar = content.appendChild(document.createElement("div"));
+	toolbar.className = "observability-toolbar";
+	var refreshButton = toolbar.appendChild(document.createElement("button"));
+	refreshButton.type = "button";
+	refreshButton.className = "drawtogether-button admin-settings-refresh";
+	refreshButton.textContent = "Refresh settings";
+	var updatedLabel = toolbar.appendChild(document.createElement("span"));
+	updatedLabel.className = "observability-updated";
+
+	var status = content.appendChild(document.createElement("div"));
+	status.className = "observability-status admin-settings-status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
+
+	var body = content.appendChild(document.createElement("div"));
+	body.className = "admin-settings-body";
+
+	var settingsSection = body.appendChild(document.createElement("section"));
+	settingsSection.className = "observability-section admin-settings-section";
+	var settingsHeading = settingsSection.appendChild(document.createElement("h3"));
+	settingsHeading.textContent = "Runtime settings";
+	var settingsNote = settingsSection.appendChild(document.createElement("p"));
+	settingsNote.className = "observability-empty";
+	settingsNote.textContent = "Changes apply to the load balancer and realtime servers within about 15 seconds without restarting them. Bypass changes may take up to 15 seconds to reach capacity caches.";
+	var settingsRows = settingsSection.appendChild(document.createElement("div"));
+	settingsRows.className = "admin-settings-rows";
+	var saveRow = settingsSection.appendChild(document.createElement("div"));
+	saveRow.className = "admin-settings-save-row";
+	var saveReason = saveRow.appendChild(document.createElement("input"));
+	saveReason.type = "text";
+	saveReason.maxLength = 500;
+	saveReason.placeholder = "Reason for settings change (required)";
+	saveReason.className = "admin-settings-reason";
+	saveReason.setAttribute("aria-label", "Reason for settings change");
+	var saveButton = saveRow.appendChild(document.createElement("button"));
+	saveButton.type = "button";
+	saveButton.className = "drawtogether-button admin-settings-save";
+	saveButton.textContent = "Save settings";
+
+	var accountSection = body.appendChild(document.createElement("section"));
+	accountSection.className = "observability-section admin-settings-section";
+	var accountHeading = accountSection.appendChild(document.createElement("h3"));
+	accountHeading.textContent = "Capacity bypass accounts";
+	var accountRow = accountSection.appendChild(document.createElement("div"));
+	accountRow.className = "admin-settings-account-row";
+	var accountQuery = accountRow.appendChild(document.createElement("input"));
+	accountQuery.type = "text";
+	accountQuery.maxLength = 128;
+	accountQuery.placeholder = "Account ID or exact username";
+	accountQuery.className = "admin-account-query";
+	accountQuery.setAttribute("aria-label", "Account ID or username");
+	var lookupButton = accountRow.appendChild(document.createElement("button"));
+	lookupButton.type = "button";
+	lookupButton.className = "drawtogether-button admin-account-lookup";
+	lookupButton.textContent = "Look up account";
+	var bypassReason = accountRow.appendChild(document.createElement("input"));
+	bypassReason.type = "text";
+	bypassReason.maxLength = 500;
+	bypassReason.placeholder = "Reason for bypass change (required)";
+	bypassReason.className = "admin-bypass-reason";
+	bypassReason.setAttribute("aria-label", "Reason for capacity bypass change");
+	var accountResult = accountSection.appendChild(document.createElement("div"));
+	accountResult.className = "admin-account-result";
+
+	var auditSection = body.appendChild(document.createElement("section"));
+	auditSection.className = "observability-section admin-settings-section";
+	var auditHeading = auditSection.appendChild(document.createElement("h3"));
+	auditHeading.textContent = "Recent admin audit";
+	var auditContainer = auditSection.appendChild(document.createElement("div"));
+	auditContainer.className = "admin-audit-container";
+
+	var currentInputs = {};
+
+	function setStatus(message, isError) {
+		status.textContent = message || "";
+		status.className = "observability-status admin-settings-status" + (isError ? " error" : "");
+	}
+
+	function formatDate(value) {
+		if (!value) return "-";
+		var date = new Date(value);
+		if (isNaN(date.getTime())) return "-";
+		return date.toISOString().replace("T", " ").slice(0, 19) + " UTC";
+	}
+
+	function renderSettings(settings) {
+		settingsRows.textContent = "";
+		currentInputs = {};
+		for (var k = 0; k < (settings || []).length; k++) {
+			(function (setting) {
+				var row = settingsRows.appendChild(document.createElement("div"));
+				row.className = "admin-settings-row";
+				var label = row.appendChild(document.createElement("label"));
+				label.className = "admin-settings-label";
+				label.textContent = setting.label + " (" + setting.key + ")";
+				var description = row.appendChild(document.createElement("div"));
+				description.className = "admin-settings-description";
+				description.textContent = setting.description + " Default: " + setting.defaultValue + ", range " + setting.min + "-" + setting.max + ". Source: " + setting.source + ".";
+				var input = row.appendChild(document.createElement("input"));
+				input.type = "number";
+				input.min = String(setting.min);
+				input.max = String(setting.max);
+				input.step = "1";
+				input.value = String(setting.value);
+				input.className = "admin-settings-input";
+				input.setAttribute("aria-label", setting.label);
+				currentInputs[setting.key] = { input: input, setting: setting };
+			})(settings[k]);
+		}
+	}
+
+	function renderAudit(audit) {
+		auditContainer.textContent = "";
+		if (!audit || !audit.length) {
+			var empty = auditContainer.appendChild(document.createElement("p"));
+			empty.className = "observability-empty";
+			empty.textContent = "No admin audit entries yet.";
+			return;
+		}
+		var table = auditContainer.appendChild(document.createElement("table"));
+		table.className = "observability-table admin-audit-table";
+		var head = table.appendChild(document.createElement("thead"));
+		var headRow = head.appendChild(document.createElement("tr"));
+		var headers = ["Time", "Admin", "Action", "Target", "Change", "Reason"];
+		for (var h = 0; h < headers.length; h++) {
+			var th = headRow.appendChild(document.createElement("th"));
+			th.textContent = headers[h];
+		}
+		var tbody = table.appendChild(document.createElement("tbody"));
+		for (var k = 0; k < audit.length; k++) {
+			var entry = audit[k];
+			var row = tbody.appendChild(document.createElement("tr"));
+			var values = [
+				formatDate(entry.createdAt),
+				entry.actorName + " (#" + entry.actorId + ")",
+				entry.action,
+				entry.targetType + ":" + (entry.targetId || "-"),
+				(entry.oldValue === null || entry.oldValue === undefined ? "-" : entry.oldValue) + " -> " + (entry.newValue === null || entry.newValue === undefined ? "-" : entry.newValue),
+				entry.reason || ""
+			];
+			for (var c = 0; c < values.length; c++) {
+				var cell = row.appendChild(document.createElement("td"));
+				cell.textContent = String(values[c]);
+			}
+		}
+	}
+
+	function renderAccount(account) {
+		accountResult.textContent = "";
+		if (!account) return;
+		var card = accountResult.appendChild(document.createElement("div"));
+		card.className = "admin-account-card";
+		var heading = card.appendChild(document.createElement("strong"));
+		heading.textContent = "#" + account.id + " " + account.username;
+		var details = card.appendChild(document.createElement("div"));
+		details.className = "admin-account-details";
+		details.textContent = "Role: " + account.role + " | Premium: " + (account.premium ? "yes" : "no") + " | Capacity bypass: " + (account.capacityBypass ? "enabled" : "disabled");
+		var button = card.appendChild(document.createElement("button"));
+		button.type = "button";
+		button.className = "drawtogether-button admin-bypass-action";
+		button.textContent = account.capacityBypass ? "Revoke capacity bypass" : "Grant capacity bypass";
+		button.addEventListener("click", function () {
+			var reason = bypassReason.value.trim();
+			if (!reason) {
+				setStatus("Enter a reason for the capacity bypass change.", true);
+				return;
+			}
+			button.disabled = true;
+			setStatus("Saving capacity bypass...", false);
+			self.account.adminSetCapacityBypass(account.id, !account.capacityBypass, reason, function (err, data) {
+				button.disabled = false;
+				if (err || !data || data.error) {
+					setStatus(err || (data && data.error) || "Could not update capacity bypass.", true);
+					return;
+				}
+				var updated = data.result && data.result.account ? data.result.account : account;
+				renderAccount(updated);
+				setStatus(data.result && data.result.changed ? "Capacity bypass updated for #" + updated.id + "." : "Capacity bypass was already in that state.", false);
+				bypassReason.value = "";
+				self.account.getAdminSettings(function (auditErr, stateData) {
+					if (!auditErr && stateData && !stateData.error) renderAudit(stateData.audit || []);
+				});
+			});
+		});
+		accountResult.appendChild(card);
+	}
+
+	function saveSettings() {
+		var changes = {};
+		var changeCount = 0;
+		for (var key in currentInputs) {
+			if (!Object.prototype.hasOwnProperty.call(currentInputs, key)) continue;
+			var entry = currentInputs[key];
+			var rawValue = entry.input.value.trim();
+			var parsedValue = Number(rawValue);
+			if (!rawValue || !isFinite(parsedValue) || Math.floor(parsedValue) !== parsedValue) {
+				setStatus("Enter a whole number for " + entry.setting.label + ".", true);
+				entry.input.focus();
+				return;
+			}
+			if (parsedValue !== Number(entry.setting.value)) {
+				changes[key] = parsedValue;
+				changeCount++;
+			}
+		}
+		if (!changeCount) {
+			setStatus("No setting values changed.", false);
+			return;
+		}
+		var reason = saveReason.value.trim();
+		if (!reason) {
+			setStatus("Enter a reason for the settings change.", true);
+			return;
+		}
+		saveButton.disabled = true;
+		setStatus("Saving runtime settings...", false);
+		self.account.updateAdminSettings(changes, reason, function (err, data) {
+			saveButton.disabled = false;
+			if (err || !data || data.error) {
+				setStatus(err || (data && data.error) || "Could not save runtime settings.", true);
+				return;
+			}
+			renderSettings(data.settings || []);
+			renderAudit(data.audit || []);
+			saveReason.value = "";
+			setStatus("Saved " + changeCount + " runtime setting(s). Services refresh within about 15 seconds.", false);
+		});
+	}
+
+	function lookupAccount() {
+		var query = accountQuery.value.trim();
+		if (!query) {
+			setStatus("Enter an account ID or username.", true);
+			return;
+		}
+		lookupButton.disabled = true;
+		setStatus("Looking up account...", false);
+		self.account.lookupAdminAccount(query, function (err, data) {
+			lookupButton.disabled = false;
+			if (err || !data || data.error) {
+				setStatus(err || (data && data.error) || "Could not look up account.", true);
+				return;
+			}
+			accountResult.textContent = "";
+			var accounts = data.accounts || [];
+			if (!accounts.length) {
+				setStatus("No matching account found.", true);
+				return;
+			}
+			setStatus("", false);
+			for (var k = 0; k < accounts.length; k++) {
+				if (accounts.length === 1) {
+					renderAccount(accounts[k]);
+				} else {
+					var row = accountResult.appendChild(document.createElement("div"));
+					row.className = "admin-account-choice";
+					var button = row.appendChild(document.createElement("button"));
+					button.type = "button";
+					button.className = "drawtogether-button";
+					button.textContent = "#" + accounts[k].id + " " + accounts[k].username;
+					button.addEventListener("click", renderAccount.bind(null, accounts[k]));
+					row.appendChild(button);
+				}
+			}
+		});
+	}
+
+	function load() {
+		setStatus("Loading admin settings...", false);
+		refreshButton.disabled = true;
+		self.account.getAdminSettings(function (err, data) {
+			refreshButton.disabled = false;
+			if (err || !data || data.error) {
+				setStatus(err || (data && data.error) || "Could not load admin settings.", true);
+				return;
+			}
+			renderSettings(data.settings || []);
+			renderAudit(data.audit || []);
+			updatedLabel.textContent = "Updated " + new Date().toISOString().slice(11, 19);
+			setStatus("", false);
+		});
+	}
+
+	refreshButton.addEventListener("click", load);
+	saveButton.addEventListener("click", saveSettings);
+	lookupButton.addEventListener("click", lookupAccount);
+	accountQuery.addEventListener("keydown", function (event) {
+		if (event.key === "Enter") lookupAccount();
+	});
 	load();
 };
 
@@ -10341,8 +11384,13 @@ DrawTogether.prototype.applyPaintToolRail = function applyPaintToolRail() {
 	rail.className = "drawtogether-tool-rail";
 	rail.setAttribute("aria-label", "Drawing tools");
 	for (var k = 0; k < this.paintToolRailOrder.length; k++) {
-		var control = byName[this.paintToolRailOrder[k]];
-		if (control && control.containerAppend) rail.appendChild(control.containerAppend);
+		var railName = this.paintToolRailOrder[k];
+		var control = byName[railName];
+		if (!control || !control.containerAppend) continue;
+		if (this.paintToolDescriptions && this.paintToolDescriptions[railName] && control.containerAppend.setAttribute) {
+			control.containerAppend.setAttribute("data-tooltip", this.paintToolDescriptions[railName]);
+		}
+		rail.appendChild(control.containerAppend);
 	}
 	this.paintToolRail = rail;
 	this.paintContainer.appendChild(rail);
@@ -10373,6 +11421,7 @@ DrawTogether.prototype.setupPaintStampPicker = function setupPaintStampPicker(ra
 	trigger.setAttribute("aria-haspopup", "true");
 	trigger.setAttribute("aria-expanded", "false");
 	trigger.title = "Stamps";
+	trigger.setAttribute("data-tooltip", "Stamps");
 	var menu = document.createElement("div");
 	menu.className = "drawtogether-stamp-menu";
 	menu.setAttribute("role", "menu");
@@ -10452,6 +11501,7 @@ DrawTogether.prototype.updatePaintStampPicker = function updatePaintStampPicker(
 		var title = isStamp ? "Stamps (current: " + stampName + ")" : "Choose a stamp tool";
 		this.stampTrigger.title = title;
 		this.stampTrigger.setAttribute("aria-label", title);
+		this.stampTrigger.setAttribute("data-tooltip", title);
 		if (this.stampTrigger.classList) this.stampTrigger.classList.toggle("paint-selected-tool", isStamp);
 	}
 	for (var k = 0; k < names.length; k++) {

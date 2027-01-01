@@ -34,16 +34,25 @@ letters in either case; the client uses lowercase.
 | `GET /getserver` | `room`, optional `uKey` (legacy `specificoverride`/`maxoverride` flags are ignored) | `{"server":"host:port"}` | Returns a server that has the room, or reserves the room on the least-loaded healthy server. New rooms skip servers reporting `overloaded`; existing rooms stay on their current server without disconnecting clients. Fails with coded errors if the room is full (`room_full`, HTTP 200), invalid (`invalid_room`/`missing_room`, HTTP 400), unavailable (`server_unavailable`, HTTP 503, including when every server is overloaded), account entitlement lookup failed (`entitlement_unavailable`, HTTP 503), or rate-limited (`rate_limited`, HTTP 429). |
 | `GET /getgameroom` | none (legacy `maxoverride` ignored) | `{"room":"game_xxxxxx","server":"host:port"}` | Picks a public `game_` room below the 8-player matchmaking fill target on a healthy server or creates a new room name and reserves it on a healthy server. Rate-limited; returns `server_unavailable` (HTTP 503) when no healthy server is available. |
 | `GET /getrooms` | none | `{"rooms":{"room":count},"activity":{"room":{"drawingSince":ms,"lastDrawingAt":ms}}}` | Aggregates room player counts and recent drawing activity; rooms beginning with `private_` are omitted. Cached for 1 second and rate-limited per IP. |
-| `GET /isourroom` | `room`, `id` | `{"isours":true}` or `{"isours":false}` | Used by the real-time server during `changeroom` to ask whether it owns the room. It returns `400 invalid_room` for invalid/reserved room names and an error if no server has the room. |
-| `GET /register` | `key=JOINKEY`, `url=host:port` | `{"success":"Registered","id":"..."}` | Internal registration; same URL re-registering resets its rooms/load and keeps the id. |
-| `POST /update` | `key=JOINKEY` plus JSON body `{"id":"...","rooms":{"main":12},"activity":{"main":{"drawingSince":1700000000000,"lastDrawingAt":1700000060000}},"overloaded":false}` (legacy `GET /update?key=JOINKEY&id=...&rooms=<JSON>&activity=<JSON>&overloaded=true` is still accepted) | `{"success":"Player count updated"}` | Requires the same join key as `/register`; unauthorized calls return `invalid_key`. Replaces the server's room map, drawing activity map, load and `overloaded` state. Real-time servers send this every 120 seconds, after room changes, while drawing activity is changing (at most every 15 seconds) and immediately when overload activates or recovers; overlapping updates are coalesced so only the latest queued snapshot is sent. |
+| `GET /isourroom` | `room`, `id` | `{"isours":true}` or `{"isours":false}` | Read-only room ownership lookup used by the real-time server during `changeroom`; it never reserves rooms, rebalances or closes anything, and returns `server_not_found` if no registered server owns the room. It returns `400 invalid_room` for invalid/reserved room names. |
+| `GET /register` | `key=JOINKEY`, `url=host:port` | `{"success":"Registered","id":"...","leaseToken":"...","leaseEpoch":ms,"leaseTtlMs":60000,"heartbeatIntervalMs":20000}` | Internal registration persisted in `realtime_servers`; same URL re-registering resets rooms/load, keeps the id and issues a new lease token. Returns HTTP 503 `server_unavailable` if the registry store cannot be written. |
+| `POST /heartbeat` | `key=JOINKEY`, JSON `{"id":"...","leaseToken":"..."}` | `{"success":"Lease refreshed","leaseExpiresAt":ms}` or `{"error":"lease_lost"}` | Refreshes the server lease and heartbeat timestamp. Real-time servers send it every ~20 seconds with jitter; lease TTL is 60 seconds and lost/expired leases fail fast. |
+| `POST /drain` | `key=JOINKEY`, JSON `{"id":"...","leaseToken":"..."}` | `{"success":"Draining"}` | Marks the server draining so new room/game placement skips it while existing clients remain connected. |
+| `POST /unregister` | `key=JOINKEY`, JSON `{"id":"...","leaseToken":"..."}` | `{"success":"Unregistered"}` | Removes registration and room ownership immediately after graceful shutdown room saves. |
+| `POST /update` | `key=JOINKEY` plus JSON body `{"id":"...","leaseToken":"...","rooms":{"main":12},"activity":{"main":{"drawingSince":1700000000000,"lastDrawingAt":1700000060000}},"overloaded":false}` (legacy `GET /update?key=JOINKEY&id=...&leaseToken=...&rooms=<JSON>&activity=<JSON>&overloaded=true` is still accepted) | `{"success":"Player count updated"}` or `{"error":"lease_lost"}` | Requires the same join key as `/register`; unauthorized calls return `invalid_key`. Replaces the server's room map, drawing activity map, load and `overloaded` state, refreshes the lease, and persists to `realtime_servers`. Real-time servers send this every 120 seconds, after room changes, while drawing activity is changing (at most every 15 seconds) and immediately when overload activates or recovers; overlapping updates are coalesced so only the latest queued snapshot is sent. |
 | `GET /status` | `pass=STATUSPASSWORD` | `{"servers":[...],"metrics":{...}}` | Operator status dump, including each server's `overloaded` flag, placement counters and entitlement cache/upstream metrics. |
 | `GET /closeroom` | `room`, `code=JOINKEY` | `{"success":"..."}` | Sent by the load balancer to a real-time server to evict everyone from a room and discard its room caches. |
 
 Notes on load-balancer behavior:
 
-- A registered server expires after 140 seconds without `/update` (or
-  re-registration).
+- Registrations and room ownership are lease-based and persisted in MySQL
+  `realtime_servers`. A lease lasts 60 seconds; realtime refreshes it with
+  `/heartbeat` every ~20 seconds (jittered) plus `/update`, and the load
+  balancer reloads unexpired leases on startup so LB restarts no longer lose
+  active rooms. Expired leases are removed promptly; a realtime server that
+  sees `lease_lost` or expires its own lease drains/saves rooms and exits so
+  the supervisor restarts it cleanly. Draining servers are skipped for new
+  room/game placement, and graceful shutdown unregisters the lease.
 - Server load is `sum(50 + players_in_room^2)` over its rooms. Rebalancing
   checks every 40 seconds and only moves empty rooms (reported player count 0)
   when the highest load exceeds the least load by `REBALANCE_LOAD` (400) within
@@ -65,8 +74,9 @@ Notes on load-balancer behavior:
   (`/register`, `/update`, `/isourroom`, `/status`, `/closeroom`) are isolated
   from public rate limits; `/update` keeps its legacy response bodies but
   requires the join key.
-- Room placement enforces a soft cap of 25 users and a hard cap of 40 users for
-  regular accounts uniformly across all room types (`main`, `member_*`,
+- Room placement enforces a soft cap of 25 users and a hard cap of 40 users by
+  default (runtime-editable through admin settings) for regular accounts
+  uniformly across all room types (`main`, `member_*`,
   `user_*`, `private_*`, `game_*` and `private_game_*`), ignoring
   client-supplied `maxoverride`/`specificoverride` and other capacity flags.
   When a room is at or above 25 users and the request includes a `uKey`, the
@@ -138,7 +148,8 @@ without network filtering.
 
 ### Adaptive overload protection
 
-The real-time server protects its event loop and memory without restarting:
+The real-time server protects its event loop and memory without restarting
+(thresholds/limits are runtime-editable through admin settings; defaults below):
 - Enter load-shedding mode when two consecutive 1-second event-loop lag samples
   are at least 150 ms, or when process RSS exceeds 1024 MB.
 - While overloaded, new room joins are accepted only while the room has fewer
@@ -656,7 +667,7 @@ The client calls the account server over HTTPS with query parameters and
 `/togglepostlike`, `/getpostcomments`, `/addcomment`, `/editcomment`,
 `/deletecomment`, `/addfriend`, `/removefriend`, `/acceptfriendrequest`,
 `/declinefriendrequest`, `/cancelfriendrequest`, `/getfriendrequests`,
-`/friendlist`, `/getfavorites`, `/createfavorite`, `/getregionhistory`,
+`/friendlist`, `/teammatesuggestions`, `/getfavorites`, `/createfavorite`, `/getregionhistory`,
 `/getdiscordlink`, `/setdiscordprofilebadge`, `/unlinkdiscord`,
 `/discord/oauth/start`, `/discord/oauth/callback`, `/discord/linked-roles`,
 `/getfeedback`, `/createfeedback`,
@@ -723,6 +734,35 @@ returned; status passwords, draw codes, session keys, emails and other secrets
 are never included. Individual unreachable services are reported as degraded
 inside the snapshot instead of failing the whole response. The client exposes
 this through the admin account window's **Server status** button.
+
+### Admin runtime settings and audit
+
+Allowlisted runtime settings are stored in `admin_settings` (overrides of the
+validated defaults in `src/common/runtimeSettings.js`) and every privileged
+change is appended to `admin_audit_log` with actor, action, target, old/new
+values, reason and timestamp. Initial tunables are room soft/hard caps, the
+overloaded room limit, overload lag/memory/cooldown thresholds, and the
+server-busy, room-unavailable and entitlement-unavailable retry delays.
+Updates are validated server-side (integer ranges plus soft cap <= hard cap and
+overload limit <= hard cap).
+
+| Endpoint | Parameters | Response / effect |
+| --- | --- | --- |
+| `GET /getsettings` | `key=<kickbancode>` | Internal read-only settings feed for the load balancer and realtime servers. Returns `{error, settings, generatedAt}` with only allowlisted settings; wrong/missing key returns HTTP 403. |
+| `GET /adminsettings` | `uKey` (admin) | Returns `{error, settings:[{key,label,description,defaultValue,min,max,value,source,updatedAt,updatedBy,updatedByName}], audit}`. |
+| `POST /adminsettings` | `uKey` (admin), JSON body `{changes:{key:value,...},reason}` | Validates and saves setting overrides in a transaction, writes `setting.update` audit rows, and returns `{error,changed,settings,audit}`. |
+| `GET /adminaccount` | `uKey` (admin), `query` (account id or exact username) | Returns `{error, accounts:[{id,username,role,premium,capacityBypass}]}` without exposing email, session keys or credentials. |
+| `POST /admincapacitybypass` | `uKey` (admin), JSON body `{userid,enabled,reason}` | Grants/revokes `users.capacityBypass` in a transaction, writes `capacity_bypass.grant`/`capacity_bypass.revoke` audit rows, and returns `{error,result:{changed,account}}`. |
+| `GET /adminaudit` | `uKey` (admin), optional `limit` (1-100, default 30) | Returns `{error,audit}` newest-first with actor names, target, old/new values and reasons. |
+
+Admin settings endpoints are admin-role authenticated and rate-limited per IP
+(120 requests/minute). The load balancer and realtime servers poll
+`/getsettings` every 15 seconds (retrying every 3 seconds on failure), apply
+values without restarting, and keep their last known values or validated
+defaults if the player server is unavailable. Capacity-bypass entitlement
+changes obey the existing short load-balancer entitlement cache (up to 15
+seconds for valid sessions). The client **Admin settings** window exposes the
+settings form, account lookup, bypass grant/revoke controls and recent audit.
 
 ### Public feedback
 
@@ -917,11 +957,29 @@ Important behavior documented in the schema audit:
   `/getContestEntries` hides the voter's own entries and `/vote` rejects votes
   for entries owned by or linked to the voter.
 - Contest teams use a server-side account picker:
-  - `/searchusers?query=...` is public and returns up to `limit` users (default
-    10, max 50) as `{id, last_username, reputation}`. An empty or under-2-character
-    query returns the highest-reputation users first (`reputation DESC, username
-    ASC`); longer queries return matching users ordered by exact username match,
-    reputation, then username.
+  - `/searchusers?query=...&limit=...&offset=...` is public, rate-limited per IP
+    and returns `{error, users, hasMore}` with users as
+    `{id, last_username, reputation}`. `limit` defaults to 10 (max 50) and
+    `offset` is bounded to 1000; an extra row is fetched to compute `hasMore`.
+    A numeric query (`123` or `#123`) resolves that account ID directly. An empty
+    or under-2-character text query returns highest-reputation users first;
+    longer text queries match substrings ordered by exact username, prefix match,
+    reputation, recent account activity, username length and username. Public
+    fields only; no emails or private profile data are returned.
+  - `/teammatesuggestions?uKey=...&limit=...` requires a logged-in session,
+    is rate-limited with search, and returns `{error, friends,
+    previousTeammates, recentlyActive}` where each group contains up to `limit`
+    (default 8, max 12) users as `{id, last_username}` from accepted friends,
+    linked contest teammates, and recently active accounts. The client adds an
+    in-room group from the current player list, excludes the current account and
+    already-selected teammates, and de-duplicates groups in priority order
+    (room, friends, previous teammates, recently active).
+  - The contest picker supports contextual quick groups, debounced username/ID
+    search, stale-response cancellation, keyboard navigation (Arrow keys/Enter/
+    Escape), loading/error/empty states and "Load more" pagination. Selected
+    teammate names/IDs are re-validated against `users` when `/entercontest`
+    runs; deleted accounts are rejected and renamed accounts use the current
+    stored username.
   - `/entercontest` accepts `ownerSocial`, registered teammate arrays
     `memberUserIds`/`memberUserSocials`, and optional external guest arrays
     `names`/`socials`. Missing profile URLs default to

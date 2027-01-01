@@ -20,6 +20,8 @@ COPY ./src/common/spamGuard.js ./common/spamGuard.js
 COPY ./src/common/RoomValidation.js ./common/RoomValidation.js
 COPY ./src/common/PngValidation.js ./common/PngValidation.js
 COPY ./src/common/InternalTls.js ./common/InternalTls.js
+COPY ./src/common/runtimeSettings.js ./common/runtimeSettings.js
+COPY ./src/common/runtimeSettingsClient.js ./common/runtimeSettingsClient.js
 COPY ./src/common/config.js ./common/config.js
 
 # # Generate self signed certificate

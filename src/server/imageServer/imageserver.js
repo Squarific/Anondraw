@@ -11,11 +11,12 @@ var SocialCard = require("./scripts/SocialCard.js");
 var SocialCardLimiter = require("./scripts/SocialCardLimiter.js");
 var PngValidation = require("../../common/PngValidation.js");
 var RoomValidation = require("../../common/RoomValidation.js");
+var InternalTls = require("../../common/InternalTls.js");
 var fs = require('graceful-fs');
 
 var options = {
 	key: fs.readFileSync(config.permfolder + '/privkey.pem'),
-	cert: fs.readFileSync(config.permfolder + '/cert.pem'),
+	cert: InternalTls.readServerCertificate(config, fs),
 	ca: fs.readFileSync(config.permfolder + '/chain.pem')
 };
 

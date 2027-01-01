@@ -2,6 +2,7 @@
 
 var fs = require("fs");
 var path = require("path");
+var tls = require("tls");
 
 function serviceServername(config, serviceOrName) {
 	var service = serviceOrName;
@@ -21,6 +22,18 @@ function readChainCa(config) {
 	}
 }
 
+function readServerCertificate(config, fsImpl) {
+	if (!config || typeof config.permfolder !== "string" || !config.permfolder) {
+		throw new Error("Certificate folder is not configured.");
+	}
+	var fileSystem = fsImpl || fs;
+	try {
+		return fileSystem.readFileSync(path.join(config.permfolder, "fullchain.pem"));
+	} catch (e) {
+		return fileSystem.readFileSync(path.join(config.permfolder, "cert.pem"));
+	}
+}
+
 function internalTlsOptions(config, serviceOrName, extra) {
 	var options = Object.assign({}, extra || {});
 	if (config && config.insecure === true) {
@@ -29,16 +42,16 @@ function internalTlsOptions(config, serviceOrName, extra) {
 	}
 	options.rejectUnauthorized = true;
 	if (!options.servername) {
-		var servername = typeof serviceOrName === "string"
-			? serviceServername(config, serviceOrName)
-			: serviceServername(config, serviceOrName);
+		var servername = serviceServername(config, serviceOrName);
 		if (servername && servername !== "0.0.0.0" && servername !== "::") {
 			options.servername = servername;
 		}
 	}
 	if (!options.ca) {
+		var trusted = Array.isArray(tls.rootCertificates) ? tls.rootCertificates.slice() : [];
 		var ca = readChainCa(config);
-		if (ca) options.ca = ca;
+		if (ca) trusted.push(ca);
+		if (trusted.length) options.ca = trusted;
 	}
 	return options;
 }
@@ -46,5 +59,6 @@ function internalTlsOptions(config, serviceOrName, extra) {
 module.exports = {
 	serviceServername: serviceServername,
 	readChainCa: readChainCa,
+	readServerCertificate: readServerCertificate,
 	internalTlsOptions: internalTlsOptions
 };
