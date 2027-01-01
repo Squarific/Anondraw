@@ -1006,7 +1006,33 @@ an image exists. Posts marked deleted, NSFW, non-indexable or non-story are
 skipped. Webhook failures are logged without the URL and never fail the post
 request.
 
-### 8.3 Discord bot interactions
+### 8.3 Discord event announcements
+
+When `discord.events.enabled` is true and `discord.events.webhookUrl` is set,
+the player server polls for optional contest and community announcements every
+`discord.events.pollIntervalMs` (default `60000` ms) and posts mention-safe
+embeds to that webhook:
+
+- contest phases for the current contest (`ContestManager.getContestOverview`):
+  **entry open** (with theme and entry deadline), **voting open** (with voting
+  deadline), and **finalized** results, each linking to `<siteUrl>/contest`;
+  each `contest:<contestId>:<phase>` marker is persisted in
+  `discord_event_state` so restarts do not duplicate posts;
+- a weekly community digest when `discord.events.weeklyDigest` is true and
+  `weeklyDigestIntervalMs` (default 7 days) has elapsed since the last digest:
+  it reads up to five recent public artworks created since the previous digest
+  (via `PlayerDatabase.getTopPublicDrawingsSince`), features the top artwork
+  with its image when present, lists like/comment counts and updates a
+  `weekly_digest:last` timestamp in `discord_event_state`. On first run the
+  weekly timestamp is baselined without sending an immediate digest; weeks with
+  no new public artwork advance the timestamp without posting.
+
+`discord.events.contestAnnouncements` and `discord.events.weeklyDigest`
+default to `true`. The webhook URL is a secret credential and is never logged.
+Failed state loads/sends are logged and retried on the next poll without
+crashing the player server.
+
+### 8.4 Discord bot interactions
 
 `POST /discord/interactions` is the Discord slash-command/interaction endpoint;
 it is enabled when `discord.bot.enabled` is true and `discord.bot.publicKey`
@@ -1063,7 +1089,7 @@ optional guild-specific lists with
 `discord.oauth.clientId` and `discord.admin.botToken` (or
 `ANONDRAW_DISCORD_ADMIN_BOT_TOKEN`) from config without logging the token.
 
-### 8.4 Discord account linking (OAuth)
+### 8.5 Discord account linking (OAuth)
 
 When `discord.oauth.enabled` is true and `clientId`/`clientSecret` are set, the
 player server exposes optional OAuth2 `identify` linking:
@@ -1094,7 +1120,7 @@ renders a “Discord linked” badge in the profile hero and the Discord
 `/anondraw profile` command includes a `Discord: Linked` field only in that
 case. The badge is off by default for new links.
 
-### 8.5 Discord Linked Roles
+### 8.6 Discord Linked Roles
 
 When OAuth is configured, the player server also supports Discord Linked Roles
 metadata via `GET /discord/linked-roles?code=<code>&state=<state>` (the
@@ -1125,7 +1151,7 @@ The route is proxied publicly from `https://www.anondraw.com/discord/linked-role
 to the player server; the verification URL configured in the Discord Developer
 Portal must match it exactly.
 
-### 8.6 Discord admin DM alerts
+### 8.7 Discord admin DM alerts
 
 When `discord.admin.enabled` is true, `discord.admin.botToken` is set (or
 `ANONDRAW_DISCORD_ADMIN_BOT_TOKEN` is provided) and `discord.admin.userIds`
@@ -1144,7 +1170,9 @@ Alerts are sent for:
 - custom emote saves through `/saveemote` that return to `pending` review, with
   the owner profile link, emote name and dimensions;
 - successful ban appeals submitted through `/appealban`, with the ban type/id,
-  ban reason, ban end time and appeal message (never the appeal token).
+  ban reason, ban end time and appeal message (never the appeal token);
+- health-monitor up/down transitions sent by `scripts/discordHealthCheck.js`
+  (run from cron), including the failed check names, URLs and errors.
 
 The notifier creates a DM channel with
 `POST /users/@me/channels` (`{"recipient_id":"<userId>"}`) using the bot token,
@@ -1157,8 +1185,8 @@ Notification delivery is serialized across events, delayed by at least
 `discord.admin.minIntervalMs` (default `1500` ms) between sends, and
 de-duplicated by event key for `discord.admin.duplicateWindowMs` (default
 `60000` ms). Individual event categories can be disabled with
-`discord.admin.events.reports`, `.feedback`, `.emotes` and `.appeals` booleans
-(all default `true`). Payloads set `allowed_mentions: { parse: [] }` and truncate embed
+`discord.admin.events.reports`, `.feedback`, `.emotes`, `.appeals` and `.health`
+booleans (all default `true`). Payloads set `allowed_mentions: { parse: [] }` and truncate embed
 title/description/field values to Discord limits. Failures are logged without the
 token and never fail or delay the underlying report, feedback or emote request;
 failed sends are not retried automatically.

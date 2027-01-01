@@ -3457,6 +3457,67 @@ PlayerDatabase.prototype.searchPublicDrawings = function searchPublicDrawings(qu
 	);
 };
 
+PlayerDatabase.prototype.getTopPublicDrawingsSince = function getTopPublicDrawingsSince(since, limit, callback) {
+	var sinceDate = since instanceof Date ? since : new Date(since);
+	if (isNaN(sinceDate.getTime())) {
+		callback(null, []);
+		return;
+	}
+	limit = parseInt(limit, 10);
+	if (!isFinite(limit) || limit < 1) limit = 5;
+	if (limit > 10) limit = 10;
+	this.database.query(
+		"SELECT p.id, p.userid, u.last_username, p.image, p.story, p.created, " +
+		"(SELECT COUNT(*) FROM imagepost_likes l WHERE l.postid = p.id) AS likeCount, " +
+		"(SELECT COUNT(*) FROM imagepost_comments c WHERE c.postid = p.id AND c.deleted_at IS NULL) AS commentCount " +
+		"FROM imageposts p JOIN users u ON p.userid = u.id " +
+		"WHERE p.posttype = 'story' AND p.deleted_at IS NULL AND p.nsfw = 0 AND p.search_indexable = 1 " +
+		"AND ((p.image IS NOT NULL AND p.image <> '') OR (p.story IS NOT NULL AND p.story <> '')) " +
+		"AND p.created >= ? " +
+		"ORDER BY likeCount DESC, commentCount DESC, p.created DESC, p.id DESC LIMIT ?",
+		[sinceDate, limit],
+		function (err, rows) {
+			if (err) {
+				console.log("GET TOP PUBLIC DRAWINGS SINCE DB ERROR", err);
+				callback("Could not load weekly drawings.");
+				return;
+			}
+			callback(null, rows || []);
+		}
+	);
+};
+
+PlayerDatabase.prototype.getDiscordEventState = function getDiscordEventState(key, callback) {
+	this.database.query(
+		"SELECT state_value FROM discord_event_state WHERE state_key = ? LIMIT 1",
+		[key],
+		function (err, rows) {
+			if (err) {
+				console.log("GET DISCORD EVENT STATE DB ERROR", err, key);
+				callback("Could not load Discord event state.");
+				return;
+			}
+			callback(null, rows && rows[0] ? rows[0].state_value : null);
+		}
+	);
+};
+
+PlayerDatabase.prototype.setDiscordEventState = function setDiscordEventState(key, value, callback) {
+	this.database.query(
+		"INSERT INTO discord_event_state (state_key, state_value, updated_at) VALUES (?, ?, ?) " +
+		"ON DUPLICATE KEY UPDATE state_value = VALUES(state_value), updated_at = VALUES(updated_at)",
+		[key, value == null ? null : String(value), new Date()],
+		function (err) {
+			if (err) {
+				console.log("SET DISCORD EVENT STATE DB ERROR", err, key);
+				callback("Could not save Discord event state.");
+				return;
+			}
+			callback(null);
+		}
+	);
+};
+
 PlayerDatabase.prototype.getDiscordLink = function getDiscordLink(userid, callback) {
 	this.database.query(
 		"SELECT discord_user_id, discord_username, discord_avatar, show_profile_badge, linked_at FROM discord_account_links WHERE userid = ? LIMIT 1",

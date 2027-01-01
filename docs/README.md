@@ -85,6 +85,9 @@ lessons learned.
   - `discord.artwork.webhookUrl`: optional outbound Discord webhook credential
     for new public artwork/post announcements. Disabled by default and never
     logged.
+  - `discord.events.webhookUrl`: optional outbound Discord webhook credential
+    for contest phase/voting/results announcements and the weekly community
+    digest. Disabled by default and never logged.
   - `discord.bot.publicKey`: Discord application public key used to verify
     `/discord/interactions` requests.
   - `discord.oauth.clientSecret`: optional Discord OAuth client secret for

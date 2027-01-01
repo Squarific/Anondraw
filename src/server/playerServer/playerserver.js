@@ -75,6 +75,7 @@ var Sessions = require("./scripts/Sessions.js");
 var DiscordActivity = require("./scripts/DiscordActivity.js");
 var DiscordAdminNotifier = require("./scripts/DiscordAdminNotifier.js");
 var DiscordArtwork = require("./scripts/DiscordArtwork.js");
+var DiscordEvents = require("./scripts/DiscordEvents.js");
 var DiscordBot = require("./scripts/DiscordBot.js");
 var DiscordOAuth = require("./scripts/DiscordOAuth.js");
 var SpamGuard = require("../../common/spamGuard.js");
@@ -132,6 +133,44 @@ if (discordArtworkConfig && discordArtworkConfig.enabled) {
 			webhookUrl: discordArtworkConfig.webhookUrl,
 			siteUrl: discordArtworkConfig.siteUrl
 		});
+	}
+}
+
+var discordEvents = null;
+var discordEventsConfig = config.discord && config.discord.events;
+if (discordEventsConfig && discordEventsConfig.enabled) {
+	if (!discordEventsConfig.webhookUrl) {
+		console.log("[DISCORD EVENTS] Enabled but webhookUrl is missing; skipping.");
+	} else {
+		discordEvents = new DiscordEvents({
+			webhookUrl: discordEventsConfig.webhookUrl,
+			siteUrl: discordEventsConfig.siteUrl,
+			pollIntervalMs: discordEventsConfig.pollIntervalMs,
+			contestAnnouncements: discordEventsConfig.contestAnnouncements,
+			weeklyDigest: discordEventsConfig.weeklyDigest,
+			weeklyDigestIntervalMs: discordEventsConfig.weeklyDigestIntervalMs,
+			fetchContest: function (callback) {
+				contestManager.getContestOverview(callback);
+			},
+			getPostsSince: playerDatabase.getTopPublicDrawingsSince.bind(playerDatabase),
+			loadState: function (key) {
+				return new Promise(function (resolve, reject) {
+					playerDatabase.getDiscordEventState(key, function (err, value) {
+						if (err) reject(new Error(err));
+						else resolve(value);
+					});
+				});
+			},
+			saveState: function (key, value) {
+				return new Promise(function (resolve, reject) {
+					playerDatabase.setDiscordEventState(key, value, function (err) {
+						if (err) reject(new Error(err));
+						else resolve();
+					});
+				});
+			}
+		});
+		discordEvents.start();
 	}
 }
 
@@ -267,6 +306,7 @@ function sendDiscordHtmlResponse(res, statusCode, title, message) {
 
 function flushSessionsOnExit() {
 	if (discordActivity) discordActivity.stop();
+	if (discordEvents) discordEvents.stop();
 	sessions.flush();
 	process.exit(0);
 }

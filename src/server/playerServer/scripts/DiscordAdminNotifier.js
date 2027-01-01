@@ -9,7 +9,8 @@ var DEFAULTS = {
 		reports: true,
 		feedback: true,
 		emotes: true,
-		appeals: true
+		appeals: true,
+		health: true
 	},
 	minIntervalMs: 1500,
 	duplicateWindowMs: 60000
@@ -26,6 +27,8 @@ var TYPE_COLORS = {
 	feedback: 0x5865f2,
 	emote: 0xfaa61a,
 	appeal: 0xf97316,
+	health: 0xed4245,
+	health_recovered: 0x57f287,
 	test: 0x57f287
 };
 
@@ -51,7 +54,8 @@ function normalizeEvents(value) {
 		reports: value.reports !== false,
 		feedback: value.feedback !== false,
 		emotes: value.emotes !== false,
-		appeals: value.appeals !== false
+		appeals: value.appeals !== false,
+		health: value.health !== false
 	};
 }
 
@@ -203,6 +207,37 @@ function buildAppealEvent(info, siteUrl) {
 	};
 }
 
+function buildHealthEvent(info, siteUrl) {
+	info = info || {};
+	var recovered = info.status === "recovered";
+	var failed = Array.isArray(info.failed) ? info.failed : [];
+	var fields = [];
+	for (var k = 0; k < failed.length && k < 10; k++) {
+		var check = failed[k] || {};
+		var name = normalizeText(check.name) || "Health check";
+		var error = normalizeText(check.error) || "Check failed";
+		fields.push({
+			name: truncateText(name, 120),
+			value: truncateText(error, 300) + (check.url ? "\n" + truncateText(check.url, 200) : ""),
+			inline: false
+		});
+	}
+	var description = recovered
+		? "All AnonDraw health checks are passing again."
+		: "One or more AnonDraw health checks failed: " + failed.map(function (check) {
+			return normalizeText(check && check.name) || "check";
+		}).join(", ") + ".";
+	return {
+		type: recovered ? "health_recovered" : "health",
+		category: "health",
+		title: recovered ? "AnonDraw recovered" : "AnonDraw health check failed",
+		description: description,
+		url: normalizeUrl(siteUrl, "/"),
+		fields: fields,
+		dedupeKey: recovered ? "health:recovered:" + String(info.checkedAt || "") : "health:down:" + String(info.checkedAt || "")
+	};
+}
+
 function buildMessage(event, now) {
 	event = event || {};
 	var type = normalizeText(event.type) || "alert";
@@ -265,6 +300,7 @@ DiscordAdminNotifier.buildReportEvent = buildReportEvent;
 DiscordAdminNotifier.buildFeedbackEvent = buildFeedbackEvent;
 DiscordAdminNotifier.buildEmoteEvent = buildEmoteEvent;
 DiscordAdminNotifier.buildAppealEvent = buildAppealEvent;
+DiscordAdminNotifier.buildHealthEvent = buildHealthEvent;
 DiscordAdminNotifier.buildMessage = buildMessage;
 
 DiscordAdminNotifier.prototype.canNotify = function canNotify() {
@@ -321,6 +357,10 @@ DiscordAdminNotifier.prototype.notifyEmote = function notifyEmote(info) {
 
 DiscordAdminNotifier.prototype.notifyAppeal = function notifyAppeal(info) {
 	return this.notify(buildAppealEvent(info, this.siteUrl));
+};
+
+DiscordAdminNotifier.prototype.notifyHealth = function notifyHealth(info) {
+	return this.notify(buildHealthEvent(info, this.siteUrl));
 };
 
 DiscordAdminNotifier.prototype.notifyTest = function notifyTest() {

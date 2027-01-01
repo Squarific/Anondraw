@@ -90,6 +90,10 @@ checks:
 - `discord-command-sync.test.js`: Discord command sync CLI/API helper,
   global/guild command registration payloads, and top/searched public artwork
   database query filters.
+- `discord-events.test.js`: contest phase and weekly digest payloads,
+  persistent event-state dedupe/retry behavior, and migration/wiring checks.
+- `discord-healthcheck.test.js`: health-monitor up/down/recovery notification
+  state transitions, retry behavior, default probes and config/docs wiring.
 - `social-card.test.js`: dynamic social-card query normalization, truncation,
   caching and rendering with a mocked canvas, plus profile card URL wiring.
 - `seo-guides.test.js`: guide and About page metadata/copy, internal/external

@@ -86,6 +86,23 @@ test("Discord admin events build safe embeds with links and bounded text", funct
 	assert.equal(appeal.fields.find(function (field) { return field.name === "Ban ends"; }).value, "2027-01-03 12:30 UTC");
 	assert.ok(appeal.fields.find(function (field) { return field.name === "Ban reason"; }));
 	assert.equal(JSON.stringify(appeal).includes("token"), false);
+
+	const health = DiscordAdminNotifier.buildHealthEvent({
+		status: "down",
+		checkedAt: 1234,
+		failed: [{ name: "Player server", url: "https://127.0.0.1:4552/getfeedback?limit=1", error: "Request timed out" }]
+	}, siteUrl);
+	assert.equal(health.type, "health");
+	assert.equal(health.category, "health");
+	assert.equal(health.title, "AnonDraw health check failed");
+	assert.match(health.description, /Player server/);
+	assert.equal(health.dedupeKey, "health:down:1234");
+	assert.equal(health.fields[0].name, "Player server");
+	assert.match(health.fields[0].value, /Request timed out/);
+	const recovered = DiscordAdminNotifier.buildHealthEvent({ status: "recovered", checkedAt: 5678, failed: [] }, siteUrl);
+	assert.equal(recovered.type, "health_recovered");
+	assert.equal(recovered.title, "AnonDraw recovered");
+	assert.equal(recovered.dedupeKey, "health:recovered:5678");
 });
 
 test("Discord admin notifier DMs recipients, caches channels, dedupes and omits disabled events", async function () {
@@ -257,7 +274,7 @@ test("player server config and docs wire Discord admin DM alerts", function () {
 	assert.equal(config.discord.admin.enabled, false);
 	assert.equal(config.discord.admin.botToken, "");
 	assert.deepEqual(config.discord.admin.userIds, []);
-	assert.deepEqual(config.discord.admin.events, { reports: true, feedback: true, emotes: true, appeals: true });
+	assert.deepEqual(config.discord.admin.events, { reports: true, feedback: true, emotes: true, appeals: true, health: true });
 
 	const playerserver = fs.readFileSync(path.join(root, "src", "server", "playerServer", "playerserver.js"), "utf8");
 	assert.match(playerserver, /DiscordAdminNotifier/);
@@ -268,9 +285,11 @@ test("player server config and docs wire Discord admin DM alerts", function () {
 	assert.match(playerserver, /discordAdmin\.notifyFeedback/);
 	assert.match(playerserver, /discordAdmin\.notifyEmote/);
 	assert.match(playerserver, /discordAdmin\.notifyAppeal/);
+	const healthScript = fs.readFileSync(path.join(root, "src", "server", "playerServer", "scripts", "discordHealthCheck.js"), "utf8");
+	assert.match(healthScript, /notifier\.notifyHealth/);
 
 	const protocols = fs.readFileSync(path.join(root, "docs", "protocols.md"), "utf8");
-	assert.match(protocols, /### 8\.6 Discord admin DM alerts/);
+	assert.match(protocols, /### 8\.7 Discord admin DM alerts/);
 	assert.match(protocols, /discord\.admin\.botToken/);
 	const readme = fs.readFileSync(path.join(root, "docs", "README.md"), "utf8");
 	assert.match(readme, /discord\.admin\.botToken/);

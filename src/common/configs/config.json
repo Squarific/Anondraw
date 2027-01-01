@@ -64,6 +64,15 @@
             "webhookUrl": "",
             "siteUrl": "https://www.anondraw.com/"
         },
+        "events": {
+            "enabled": false,
+            "webhookUrl": "",
+            "siteUrl": "https://www.anondraw.com/",
+            "pollIntervalMs": 60000,
+            "contestAnnouncements": true,
+            "weeklyDigest": true,
+            "weeklyDigestIntervalMs": 604800000
+        },
         "bot": {
             "enabled": false,
             "publicKey": "",
@@ -87,7 +96,8 @@
                 "reports": true,
                 "feedback": true,
                 "emotes": true,
-                "appeals": true
+                "appeals": true,
+                "health": true
             },
             "minIntervalMs": 1500,
             "duplicateWindowMs": 60000
