@@ -1,3 +1,7 @@
+:root {
+  --drawtogether-sidebar-width: 20rem;
+}
+
 html {
   height: 100%;
 }
@@ -1139,7 +1143,7 @@ input.paint-texttool {
   top:0;
   right:0;
   bottom:60%;
-  width: 20rem;
+  width: var(--drawtogether-sidebar-width);
   overflow: hidden;
   overflow-y: auto;
   background: var(--ui-dark);
@@ -1361,7 +1365,7 @@ button.drawtogether-player-button {
   top: 40%;
   bottom: 0;
   right: 0;
-  width: 20rem;
+  width: var(--drawtogether-sidebar-width);
   overflow: hidden;
   background: #E0E5E7;
   font-family: "Noto Sans", sans-serif;
@@ -1425,7 +1429,7 @@ button.drawtogether-player-button {
 .drawtogether-control-container {
   position: absolute;
   left: 0;
-  width: calc(100% - 20rem); }
+  width: calc(100% - var(--drawtogether-sidebar-width)); }
 @media (min-width: 1300px) {
 .control-container .control-integer,
 .control-container .control-color-input,
@@ -1857,7 +1861,7 @@ button.drawtogether-player-button {
 .drawtogether-chat-toggle {
 	position:absolute;
 	top:50%;
-	right:20rem;
+	right:var(--drawtogether-sidebar-width);
 	transform:translateY(-50%);
 	z-index:150;
 	padding:.8em .35em;
@@ -3643,30 +3647,89 @@ button.drawtogether-player-button {
   }
 }
 
-/* Pro drawing layout keeps the desktop header and toolbar compact. */
+/* Pro drawing layout gives the canvas priority: slim icon rail, compact top
+   bar and paint toolbar, narrower chat/player sidebar and quieter secondary
+   links. Existing clients stay connected and chat remains available. */
 @media (min-width: 1025px) {
+  html.anondraw-pro-layout {
+    --drawtogether-sidebar-width: 16rem;
+  }
+
   html.anondraw-pro-layout .drawtogether-control-container {
-    height: 2.4rem;
-    padding: 0.2em 0.45em;
-    gap: 0.2em;
+    height: 2.15rem;
+    padding: 0.15em 0.35em;
+    gap: 0.16em;
   }
 
   html.anondraw-pro-layout .drawtogether-control-container .control-button,
   html.anondraw-pro-layout .drawtogether-control-container .control-text-input {
-    height: 1.9rem;
-    min-height: 1.9rem;
-    line-height: 1.9rem;
-    margin: 0 0.15em;
+    height: 1.75rem;
+    min-height: 1.75rem;
+    line-height: 1.75rem;
+    margin: 0 0.1em;
+    padding-left: 0.55em;
+    padding-right: 0.55em;
+    border-radius: 0.5em;
+    font-size: 0.74rem;
   }
 
   html.anondraw-pro-layout .drawtogether-control-container .control-text-input {
-    width: 6.5em;
-    min-width: 6.5em;
-    padding: 0.2em 0.45em;
+    width: 6em;
+    min-width: 6em;
+    padding: 0.15em 0.45em;
+  }
+
+  html.anondraw-pro-layout .drawtogether-control-container [data-control-name="discord"],
+  html.anondraw-pro-layout .drawtogether-control-container [data-control-name="github"],
+  html.anondraw-pro-layout .drawtogether-control-container [data-control-name="mods"] {
+    display: none !important;
   }
 
   html.anondraw-pro-layout .drawtogether-paint-container {
-    top: 2.4rem;
+    top: 2.15rem;
+  }
+
+  html.anondraw-pro-layout .drawtogether-paint-container .control-container {
+    padding: 0.25em 0.35em;
+    border-bottom-right-radius: 0.4em;
+  }
+
+  html.anondraw-pro-layout .drawtogether-paint-container .control-container [class^='control-'],
+  html.anondraw-pro-layout .drawtogether-paint-container .control-container .sp-replacer {
+    height: 1.8rem;
+  }
+
+  html.anondraw-pro-layout .drawtogether-paint-container .control-container [class^='control-']:not(.control-integer-input),
+  html.anondraw-pro-layout .drawtogether-paint-container .control-container .sp-replacer:not(.control-integer-input) {
+    line-height: 1.8rem;
+  }
+
+  html.anondraw-pro-layout .drawtogether-paint-container .control-container .control-button {
+    min-width: 2.5em;
+  }
+
+  html.anondraw-pro-layout .drawtogether-paint-container .control-container .control-button img {
+    height: 0.95em;
+  }
+
+  html.anondraw-pro-layout .drawtogether-info-container {
+    bottom: 66%;
+  }
+
+  html.anondraw-pro-layout .drawtogether-chat-container {
+    top: 34%;
+    font-size: 0.76em;
+  }
+
+  html.anondraw-pro-layout .drawtogether-chat-container .chat-message {
+    margin: 0.55em;
+    padding: 0.45em;
+    font-size: 1.12em;
+  }
+
+  html.anondraw-pro-layout .drawtogether-info-playerlist .drawtogether-player {
+    padding-top: 0.3em;
+    padding-bottom: 0.3em;
   }
 }
 

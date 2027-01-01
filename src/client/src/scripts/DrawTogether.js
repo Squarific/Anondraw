@@ -10645,7 +10645,12 @@ DrawTogether.prototype.openWelcomeWindow = function openWelcomeWindow() {
 	if (this.container.querySelector(".welcome-window")) return;
 	var self = this;
 
-	var welcomeWindow = this.gui.createWindow({ title: "Welcome to Anondraw" });
+	var welcomeWindow = this.gui.createWindow({
+		title: "Welcome to Anondraw",
+		onclose: function () {
+			self.markOnboardingSeen();
+		}
+	});
 	welcomeWindow.classList.add("welcome-window");
 
 	var container = welcomeWindow.appendChild(document.createElement("div"));
@@ -10713,7 +10718,7 @@ DrawTogether.prototype.openWelcomeWindow = function openWelcomeWindow() {
 	);
 	addWorkspaceOption(
 		"Pro drawing layout",
-		"Compact top bar and icon-only sidebar; best on desktop.",
+		"Compact toolbars, slim icon-only sidebar and narrower chat panel for more canvas space on desktop.",
 		"Pro drawing layout"
 	);
 

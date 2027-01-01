@@ -322,14 +322,14 @@
 	}
 }
 
-/* Pro drawing layout collapses the site navigation to an icon rail. */
+/* Pro drawing layout collapses the site navigation to a slim icon rail. */
 @media (min-width: 751px) {
 	html.anondraw-pro-layout {
-		--side-menu-width: 3.4em;
+		--side-menu-width: 3.1em;
 	}
 
 	html.anondraw-pro-layout .menu {
-		padding: 0.35em 0;
+		padding: 0.3em 0;
 	}
 
 	html.anondraw-pro-layout .menu span.menuText {
@@ -338,10 +338,18 @@
 
 	html.anondraw-pro-layout .menu a.menuItem {
 		gap: 0;
-		padding: 0.55em 0.2em;
+		padding: 0.5em 0.15em;
+	}
+
+	html.anondraw-pro-layout .menu i.menuIcon {
+		font-size: 1.3em;
+	}
+
+	html.anondraw-pro-layout .menu a.menuItem.active {
+		box-shadow: inset 0.18em 0 0 var(--ui-success-bright);
 	}
 
 	html.anondraw-pro-layout .menuOverflow {
-		padding-top: 0.35em;
+		padding-top: 0.3em;
 	}
 }

@@ -122,6 +122,7 @@ test("first-run welcome offers workspace choices and marks onboarding after star
 	assert.match(options[0].textContent, /Show advanced tools/);
 	assert.match(options[0].textContent, /Curve, pressure, blend/);
 	assert.match(options[1].textContent, /Pro drawing layout/);
+	assert.match(options[1].textContent, /narrower chat panel/);
 	const checkboxes = fakeDom.findAllByClass(dt.container, "welcome-workspace-checkbox");
 	assert.equal(checkboxes.length, 2);
 	assert.equal(checkboxes[0].checked, false);
@@ -143,6 +144,56 @@ test("first-run welcome offers workspace choices and marks onboarding after star
 	findOne(dt.container, "welcome-start-button").dispatchEvent("click", fakeDom.createEvent());
 	assert.equal(localStorage.getItem("anondraw-onboarding-version"), "1");
 	assert.equal(dt.container.querySelector(".welcome-window"), null);
+});
+
+test("closing the welcome window permanently dismisses onboarding", function () {
+	const { DrawTogether, document, localStorage } = loadDrawTogether();
+	const dt = Object.create(DrawTogether.prototype);
+	dt.container = document.createElement("div");
+	document.body.appendChild(dt.container);
+	dt.ONBOARDING_STORAGE_KEY = "anondraw-onboarding-version";
+	dt.ONBOARDING_VERSION = 1;
+	dt.PREMIUM_WINDOW_EVERY = 1000;
+	dt.userSettings = createWorkspaceSettings().userSettings;
+	let createdOptions = null;
+	dt.gui = {
+		createWindow: function (options) {
+			createdOptions = options;
+			const win = document.createElement("div");
+			win.className = "gui-window";
+			dt.container.appendChild(win);
+			return win;
+		}
+	};
+	dt.hasPriorUserState = function () { return false; };
+	let premiumCalls = 0;
+	dt.openPremiumBuyWindow = function () { premiumCalls++; };
+
+	dt.handleRoomEntryNotices();
+	assert.equal(typeof createdOptions.onclose, "function");
+	assert.equal(localStorage.getItem("anondraw-onboarding-version"), null);
+	createdOptions.onclose();
+	assert.equal(localStorage.getItem("anondraw-onboarding-version"), "1");
+
+	let welcomeCalls = 0;
+	dt.openWelcomeWindow = function () { welcomeCalls++; };
+	dt.handleRoomEntryNotices();
+	assert.equal(welcomeCalls, 0);
+	assert.equal(premiumCalls, 0);
+});
+
+test("pro drawing layout uses compact canvas-first styling", function () {
+	const drawCss = fs.readFileSync(path.join(root, "src", "client", "src", "css", "drawtogether.css"), "utf8");
+	const menuCss = fs.readFileSync(path.join(root, "src", "client", "src", "css", "mainmenu.css"), "utf8");
+	assert.match(drawCss, /:root\s*\{[^}]*--drawtogether-sidebar-width:\s*20rem/);
+	assert.match(drawCss, /html\.anondraw-pro-layout\s*\{[\s\S]*?--drawtogether-sidebar-width:\s*16rem/);
+	assert.match(drawCss, /html\.anondraw-pro-layout \.drawtogether-control-container\s*\{[\s\S]*?height:\s*2\.15rem/);
+	assert.match(drawCss, /html\.anondraw-pro-layout \.drawtogether-control-container \[data-control-name="discord"\][\s\S]*?display:\s*none/);
+	assert.match(drawCss, /html\.anondraw-pro-layout \.drawtogether-paint-container\s*\{[\s\S]*?top:\s*2\.15rem/);
+	assert.match(drawCss, /html\.anondraw-pro-layout \.drawtogether-paint-container \.control-container\s*\{[\s\S]*?padding:\s*0\.25em 0\.35em/);
+	assert.match(drawCss, /html\.anondraw-pro-layout \.drawtogether-info-container\s*\{[\s\S]*?bottom:\s*66%/);
+	assert.match(drawCss, /html\.anondraw-pro-layout \.drawtogether-chat-container\s*\{[\s\S]*?top:\s*34%/);
+	assert.match(menuCss, /html\.anondraw-pro-layout\s*\{[\s\S]*?--side-menu-width:\s*3\.1em/);
 });
 
 test("new users only mark onboarding as seen after starting or taking the tour", function () {
