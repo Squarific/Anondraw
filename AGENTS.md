@@ -218,3 +218,11 @@ On a new development machine:
    of this public repository and out of commits. If the private repository or
    passphrase is unavailable, ask the maintainer; do not reconstruct access
    details from local files.
+
+On this workstation, the local `anondraw-ops` clone is at
+`C:\Users\32494\anondraw-ops` and its gitignored passphrase copy is at
+`C:\Users\32494\anondraw-ops\tools\age\passphrase` (ACL restricted to the local
+user). From the clone, `scripts\decrypt-notes.ps1` and `scripts\encrypt-notes.ps1`
+use that file automatically when `-PassphraseFile` is omitted, or use the path
+in `ANONDRAW_OPS_PASSPHRASE_FILE`. Never copy the passphrase into this
+repository, cloud-synced folders, scripts, commits or logs.
