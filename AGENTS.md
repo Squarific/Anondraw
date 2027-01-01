@@ -143,3 +143,23 @@ changes are in `data/migrations/`.
   artifacts or local submodule state unless the task requires them.
 - Check `git status` before committing; use relative links in docs and keep
   commands copy-pasteable.
+
+## Private operations notes
+
+Private server access, deployment history and recovery notes live in the
+separate private repository `Squarific/anondraw-ops`, cloned outside this
+repository and outside cloud file-sync folders (for example
+`C:\Users\<you>\anondraw-ops`).
+
+On a new development machine:
+
+1. Sign in to GitHub with an account that has access to the private repository,
+   clone `https://github.com/Squarific/anondraw-ops.git`, and open the clone.
+2. Run the onboarding steps in that repository's `README.md`: install the
+   pinned `age` binaries, set `core.hooksPath .githooks`, and decrypt
+   `SERVER-ACCESS.md.age` using the passphrase stored in Google Password
+   Manager under `anondraw-ops SERVER-ACCESS age passphrase`.
+3. Keep `SERVER-ACCESS.md`, passphrases, private keys and other credentials out
+   of this public repository and out of commits. If the private repository or
+   passphrase is unavailable, ask the maintainer; do not reconstruct access
+   details from local files.
