@@ -123,6 +123,26 @@ test("legacy single SHA-256 rows and old client digests verify without breaking 
 	assert.equal(oldClientDb.state.updates.length, 1);
 	assert.match(oldClientDb.state.updates[0].pass, /^scrypt\$16384\$8\$1\$/);
 	assert.equal(oldClientDb.state.updates[0].id, 7);
+
+	// Historical double hashes of the hex client digest and other legacy forms.
+	const hexInner = crypto.createHash("sha256")
+		.update(crypto.createHash("sha256").update("hex-legacy-pass").digest("hex"))
+		.digest("hex");
+	const hexDb = createAuthDatabase({ storedPass: hexInner });
+	const hexPd = new PlayerDatabase(hexDb);
+	const hexLogin = await callDatabase(hexPd.login.bind(hexPd), ["hex@example.test", "hex-legacy-pass"]);
+	assert.equal(hexLogin[0], null);
+	assert.equal(hexLogin[1], 7);
+	assert.equal(hexDb.state.updates.length, 1);
+
+	const base64RawHash = crypto.createHash("sha256")
+		.update(Buffer.from("b64-legacy-pass", "utf8").toString("base64"))
+		.digest("hex");
+	const b64Db = createAuthDatabase({ storedPass: base64RawHash });
+	const b64Pd = new PlayerDatabase(b64Db);
+	const b64Login = await callDatabase(b64Pd.login.bind(b64Pd), ["b64@example.test", "b64-legacy-pass"]);
+	assert.equal(b64Login[0], null);
+	assert.equal(b64Login[1], 7);
 });
 
 test("password reset codes are stored hashed instead of plaintext", async function () {

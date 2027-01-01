@@ -27,9 +27,16 @@ function timingSafeStringEqual(left, right) {
 	}
 }
 
+function sha256Hex(value) {
+	return crypto.createHash("sha256").update(String(value), "utf8").digest("hex");
+}
+
+function sha256Base64(value) {
+	return crypto.createHash("sha256").update(String(value), "utf8").digest("base64");
+}
+
 function legacyStoredPasswordHash(password) {
-	var clientHash = crypto.createHash("sha256").update(String(password)).digest("base64");
-	return crypto.createHash("sha256").update(clientHash).digest("hex");
+	return sha256Hex(sha256Base64(password));
 }
 
 function hashPassword(password, callback) {
@@ -95,21 +102,28 @@ function verifyPassword(password, storedHash, callback) {
 		});
 		return;
 	}
-	// Legacy rows may hold either the historical double hash
-	// (sha256(hex) of the old client's base64 SHA-256 digest) or an early
-	// single SHA-256 hex hash of the password. Old cached clients may still
-	// send the base64 digest instead of the raw password; accept both forms
-	// without upgrading a pre-hashed client input into a scrypt row.
-	var legacyHash = legacyStoredPasswordHash(password);
-	if (timingSafeStringEqual(legacyHash, storedHash)) {
-		callback(null, true, true);
-		return;
-	}
-	var singleHash = crypto.createHash("sha256").update(String(password)).digest("hex");
-	if (timingSafeStringEqual(singleHash, storedHash)) {
-		var inputLooksLikeClientDigest = /^[A-Za-z0-9+/]{43}=$/.test(String(password));
-		callback(null, true, !inputLooksLikeClientDigest);
-		return;
+	// Legacy rows may hold several historical SHA-256 variants: the old
+	// client-side base64 or hex digest hashed again by the server, or a single
+	// SHA-256 of the raw password from early server/manual paths. Old cached
+	// clients may still send the base64 digest instead of the raw password;
+	// accept those without upgrading a pre-hashed client input into a scrypt row.
+	var input = String(password);
+	var inputLooksLikeClientDigest = /^[A-Za-z0-9+/]{43}=$/.test(input);
+	var rawHashHex = sha256Hex(input);
+	var rawHashBase64 = sha256Base64(input);
+	var legacyCandidates = [
+		{ hash: sha256Hex(rawHashBase64), upgrade: !inputLooksLikeClientDigest },
+		{ hash: sha256Hex(rawHashHex), upgrade: !inputLooksLikeClientDigest },
+		{ hash: rawHashHex, upgrade: !inputLooksLikeClientDigest },
+		{ hash: sha256Hex(rawHashBase64.replace(/=+$/, "")), upgrade: !inputLooksLikeClientDigest },
+		{ hash: sha256Hex(Buffer.from(input, "utf8").toString("base64")), upgrade: !inputLooksLikeClientDigest },
+		{ hash: sha256Hex(Buffer.from(input, "utf8").toString("hex")), upgrade: !inputLooksLikeClientDigest }
+	];
+	for (var k = 0; k < legacyCandidates.length; k++) {
+		if (timingSafeStringEqual(legacyCandidates[k].hash, storedHash)) {
+			callback(null, true, legacyCandidates[k].upgrade);
+			return;
+		}
 	}
 	callback(null, false, false);
 }
