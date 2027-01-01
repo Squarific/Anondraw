@@ -38,7 +38,7 @@ Anondraw.prototype.createFeedPage = function createFeedPage (options) {
 
 	container.appendChild(this.createTopBar());
 
-	var content = container.appendChild(document.createElement("div"));
+	var content = container.appendChild(document.createElement("main"));
 	content.className = "feedpage";
 
 	var header = content.appendChild(document.createElement("div"));

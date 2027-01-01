@@ -5,7 +5,7 @@ Anondraw.prototype.createUserSearchPage = function createUserSearchPage () {
 
 	container.appendChild(this.createTopBar());
 
-	var content = container.appendChild(document.createElement("div"));
+	var content = container.appendChild(document.createElement("main"));
 	content.className = "user-search-page";
 
 	var header = content.appendChild(document.createElement("div"));
