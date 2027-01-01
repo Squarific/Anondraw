@@ -8,6 +8,8 @@ const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "..");
 const networkPath = path.join(root, "src", "server", "realTime", "scripts", "Network.js");
+const PngValidation = require(path.join(root, "src", "common", "PngValidation.js"));
+const RoomValidation = require(path.join(root, "src", "common", "RoomValidation.js"));
 
 function loadNetwork() {
 	const stats = { polygons: 0, circles: 0 };
@@ -87,6 +89,8 @@ function loadNetwork() {
 				};
 			}
 			if (id === "../../../common/spamGuard.js") return function SpamGuard() {};
+			if (id === "../../../common/PngValidation.js") return PngValidation;
+			if (id === "../../../common/RoomValidation.js") return RoomValidation;
 			if (id === "rbush") {
 				const RBush = class RBush {
 					constructor() {

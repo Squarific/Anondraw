@@ -31,7 +31,6 @@ function cacheKey(file) {
 
 function sendEmptyChunk (req, res) {
 	var headers = {
-		"Access-Control-Allow-Origin": "*",
 		"Content-Type": "image/png",
 		"Cache-Control": "no-cache",
 		"ETag": EMPTY_CHUNK_ETAG
@@ -155,7 +154,6 @@ function cacheChunk (key, buffer, etag) {
 
 function sendCachedChunk (req, res, entry) {
 	var headers = {
-		"Access-Control-Allow-Origin": "*",
 		"Content-Type": "image/png",
 		"Cache-Control": "no-cache",
 		"ETag": entry.etag
@@ -201,7 +199,6 @@ function serveChunkFile (fs, req, res, chunkFile, sendEmptyChunkFn) {
 
 		var etag = '"' + stat.size.toString(16) + "-" + stat.mtime.getTime().toString(16) + '"';
 		var headers = {
-			"Access-Control-Allow-Origin": "*",
 			"Content-Type": "image/png",
 			"Cache-Control": "no-cache",
 			"ETag": etag

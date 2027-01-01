@@ -3,6 +3,7 @@ const config = require("../" + environment.config);
 var https = require('https');
 var urlParse = require("url");
 var fs = require('fs');
+var InternalTls = require("../../../common/InternalTls.js");
 
 var options = {
 	key: fs.readFileSync(config.permfolder + '/privkey.pem'),
@@ -96,13 +97,12 @@ function Register(server, key, io, port, listenServer) {
 }
 
 Register.prototype.isOurs = function isOurs(room, callback) {
-	var req = https.request({
+	var req = https.request(InternalTls.internalTlsOptions(config, "loadbalancer", {
 		hostname: this.server,
 		port: config.service.loadbalancer.port,
 		method: "GET",
-		path: "/isourroom?room=" + encodeURIComponent(room) + "&id=" + encodeURIComponent(this.id),
-		rejectUnauthorized: config.insecure
-	}, function (res) {
+		path: "/isourroom?room=" + encodeURIComponent(room) + "&id=" + encodeURIComponent(this.id)
+	}), function (res) {
 		var body = "";
 		res.on("data", function (chunk) {
 			body += chunk;
@@ -133,13 +133,12 @@ Register.prototype.isOurs = function isOurs(room, callback) {
 };
 
 Register.prototype.register = function register () {
-	var req = https.request({
+	var req = https.request(InternalTls.internalTlsOptions(config, "loadbalancer", {
 		hostname: this.server,
 		port: config.service.loadbalancer.port,
 		method: "GET",
-		path: "/register?key=" + encodeURIComponent(this.key) + "&url=" + encodeURIComponent(this.ip + ":" + this.port),
-		rejectUnauthorized: config.insecure
-	}, function (res) {
+		path: "/register?key=" + encodeURIComponent(this.key) + "&url=" + encodeURIComponent(this.ip + ":" + this.port)
+	}), function (res) {
 		var body = "";
 		res.on("data", function (chunk) {
 			body += chunk;
@@ -167,8 +166,6 @@ Register.prototype.register = function register () {
 	}.bind(this));
 
 	req.on("error", function (e) {
-		console.log(config.insecure);
-
 		// Fail fast on purpose; see the registration error comment above.
 		throw e.message;
 	});
@@ -239,7 +236,7 @@ Register.prototype.sendPlayerCountUpdate = function sendPlayerCountUpdate() {
 		overloaded: overloaded
 	}));
 
-	var req = https.request({
+	var req = https.request(InternalTls.internalTlsOptions(config, "loadbalancer", {
 		hostname: this.server,
 		port: config.service.loadbalancer.port,
 		method: "POST",
@@ -247,9 +244,8 @@ Register.prototype.sendPlayerCountUpdate = function sendPlayerCountUpdate() {
 		headers: {
 			"Content-Type": "application/json",
 			"Content-Length": payload.length
-		},
-		rejectUnauthorized: config.insecure
-	}, function (res) {
+		}
+	}), function (res) {
 		var body = "";
 		res.on("data", function (chunk) {
 			body += chunk;

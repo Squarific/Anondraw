@@ -23,16 +23,18 @@ parameters are sent in the query string and errors are returned as
 ## 1. Browser -> load balancer
 
 The client obtains a real-time server URL before opening its Socket.IO
-connection. Room names are validated by the load balancer with
-`/^[a-z0-9_]+$/i` (the code accepts letters in either case; the client uses
-lowercase).
+connection. Room names are validated by the load balancer, real-time server,
+image server and player-server chat/SEO routes with
+`/^[a-z0-9_]{1,64}$/i` and must not be reserved object-property names
+(`__proto__`, `constructor`, `prototype`, `toString`, etc.). The code accepts
+letters in either case; the client uses lowercase.
 
 | Endpoint | Parameters | Response | Notes |
 | --- | --- | --- | --- |
 | `GET /getserver` | `room`, optional `uKey` (legacy `specificoverride`/`maxoverride` flags are ignored) | `{"server":"host:port"}` | Returns a server that has the room, or reserves the room on the least-loaded healthy server. New rooms skip servers reporting `overloaded`; existing rooms stay on their current server without disconnecting clients. Fails with coded errors if the room is full (`room_full`, HTTP 200), invalid (`invalid_room`/`missing_room`, HTTP 400), unavailable (`server_unavailable`, HTTP 503, including when every server is overloaded), account entitlement lookup failed (`entitlement_unavailable`, HTTP 503), or rate-limited (`rate_limited`, HTTP 429). |
 | `GET /getgameroom` | none (legacy `maxoverride` ignored) | `{"room":"game_xxxxxx","server":"host:port"}` | Picks a public `game_` room below the 8-player matchmaking fill target on a healthy server or creates a new room name and reserves it on a healthy server. Rate-limited; returns `server_unavailable` (HTTP 503) when no healthy server is available. |
 | `GET /getrooms` | none | `{"rooms":{"room":count},"activity":{"room":{"drawingSince":ms,"lastDrawingAt":ms}}}` | Aggregates room player counts and recent drawing activity; rooms beginning with `private_` are omitted. Cached for 1 second and rate-limited per IP. |
-| `GET /isourroom` | `room`, `id` | `{"isours":true}` or `{"isours":false}` | Used by the real-time server during `changeroom` to ask whether it owns the room. It returns an error if no server has the room. |
+| `GET /isourroom` | `room`, `id` | `{"isours":true}` or `{"isours":false}` | Used by the real-time server during `changeroom` to ask whether it owns the room. It returns `400 invalid_room` for invalid/reserved room names and an error if no server has the room. |
 | `GET /register` | `key=JOINKEY`, `url=host:port` | `{"success":"Registered","id":"..."}` | Internal registration; same URL re-registering resets its rooms/load and keeps the id. |
 | `POST /update` | `key=JOINKEY` plus JSON body `{"id":"...","rooms":{"main":12},"activity":{"main":{"drawingSince":1700000000000,"lastDrawingAt":1700000060000}},"overloaded":false}` (legacy `GET /update?key=JOINKEY&id=...&rooms=<JSON>&activity=<JSON>&overloaded=true` is still accepted) | `{"success":"Player count updated"}` | Requires the same join key as `/register`; unauthorized calls return `invalid_key`. Replaces the server's room map, drawing activity map, load and `overloaded` state. Real-time servers send this every 120 seconds, after room changes, while drawing activity is changing (at most every 15 seconds) and immediately when overload activates or recovers; overlapping updates are coalesced so only the latest queued snapshot is sent. |
 | `GET /status` | `pass=STATUSPASSWORD` | `{"servers":[...],"metrics":{...}}` | Operator status dump, including each server's `overloaded` flag, placement counters and entitlement cache/upstream metrics. |
@@ -248,8 +250,8 @@ The image server persists room layers, saved drawings and tile images. Its
 | --- | --- | --- |
 | `GET /layers` | `?room=<room>` | Returns saved `layers.json` (or `{error:null,layers:null}` if absent). |
 | `POST /layers` | `?room=<room>&drawcode=<draw>` with JSON `{layers:[...]}` or `[...]` | Validates/sanitizes layer ids/names, writes `images/<room>/layers.json`, returns `{success:"done",layers:[...]}`. |
-| `POST /drawings` | `?room=<room>&drawcode=<draw>` with JSON array of drawing objects | Groups drawings by layer, renders tiles under `images/<room>/...`, returns `{success:"done"}`. Rejects concurrent saves for the same room with `{"error":"This room is busy"}`. Body limit is about 10 MB. |
-| `GET /chunk` | `?room=<room>&layer=<id>&x=<x>&y=<y>` | Returns a PNG tile, or a 1×1 transparent PNG placeholder when the tile is absent/empty/invalid. Responses include `ETag` and `Cache-Control: no-cache`; a matching `If-None-Match` returns `304` without re-reading the file. |
+| `POST /drawings` | `?room=<room>&drawcode=<draw>` with JSON array of drawing objects | Groups drawings by layer, renders tiles under `images/<room>/...`, returns `{success:"done"}`. Rejects concurrent saves for the same room with `{"error":"This room is busy"}`. Body limit is about 10 MB. `move`/`image` drawings are validated against the PNG header: each source image must be at most 500,000 pixels, at most 100 image drawings are accepted per request, and decoded image pixels are capped per request; invalid or over-budget images are skipped. Images are loaded sequentially and released after rendering. |
+| `GET /chunk` | `?room=<room>&layer=<id>&x=<x>&y=<y>` | Returns a PNG tile, or a 1×1 transparent PNG placeholder when the tile is absent/empty/invalid. Responses include `ETag` and `Cache-Control: no-cache`; a matching `If-None-Match` returns `304` without re-reading the file. CORS uses the same origin allowlist as the rest of the image server (no wildcard `*`). |
 | `GET /tiles` | `?room=<room>` | Lists legacy layer-0 (`*.png`) tile names for a room. |
 | `GET /randomdrawing` | `?room=<room>` | Picks a random opaque pixel from a tile and returns `{error, drawing:{x,y,layer}}` (or `null` if none). |
 | `GET /status` | `?drawcode=<draw>` | Internal operator status endpoint authenticated with the image-server `drawcode`. Returns `{chunkCache:{bytes,entries,maxBytes,maxEntryBytes,hits,misses,evictions,invalidations},uptimeMs}` with `Cache-Control: no-store`; wrong/missing drawcode returns `{error:"Wrong drawcode"}`. Do not expose publicly without network filtering. |
@@ -263,6 +265,9 @@ PNG social card with query parameters `title` (max 64 chars), `subtitle` (max
 Values are normalised and truncated server-side; unknown/invalid avatars fall
 back to an initial-letter tile. Rendered buffers are cached in memory (up to
 100 entries, 24 h) and served with `Cache-Control: public, max-age=86400`.
+Only `GET`/`HEAD` are accepted. Requests are rate-limited per client IP
+(using `X-Real-IP` only from loopback/nginx, 20 requests/minute) and globally
+(120 renders/minute); excess requests receive HTTP `429` with `Retry-After`.
 The player server uses card URLs such as
 `/social-card?title=...&subtitle=...&avatar=...` for `/seo/profile/:id`
 `og:image`/`twitter:image` metadata and falls back to the static
@@ -461,9 +466,12 @@ selection transforms are still sent as `drawing` events whose payload has
   selection with handles). Each rectangle must have positive integer dimensions,
   each side at most `500000`, and an area at most `500000` pixels; coordinates
   are bounded to `±1000000000` and the PNG data URL is limited to `4000000`
-  characters. The real-time server validates both rectangles and checks
-  protected/spawn regions for both the source and destination; the image server
-  renders the scaled patch with the same limits.
+  characters. The PNG signature/IHDR dimensions are also validated and the
+  source image must have at most `500000` pixels; both the real-time server and
+  image server reject/skip malformed or oversized images before decoding. The
+  real-time server validates both rectangles and checks protected/spawn regions
+  for both the source and destination; the image server renders the scaled
+  patch with the same limits.
 - Deleting selected pixels uses the same `mode: "move"` payload with a
   transparent patch over the cut rectangle, so no additional drawing type is
   introduced.
@@ -952,10 +960,21 @@ receive 404.
 
 `POST /plugins/new` and `PUT /plugins/update/:uuid` accept an optional `image`
 data URL (`data:image/png|jpeg|gif;base64,...`, max 4 MB and 4096×4096). Brightfox
-validates the signature/dimensions, stores the file under `routes/plugin-images/`
-with a generated filename, ignores the field when omitted, and removes the old
-file when replaced or when `image` is `null`/empty. Images are served statically
-under `/plugin-images/<filename>` and rendered on store cards and detail dialogs.
+validates the signature, dimensions and file ending/trailing bytes, stores the
+file under `routes/plugin-images/` with a generated filename, ignores the field
+when omitted, and removes the old file when replaced or when `image` is
+`null`/empty. Images are served statically under `/plugin-images/<filename>` and
+rendered on store cards and detail dialogs.
+
+Write endpoints are rate-limited per account (plugin creation 10/hour, image
+updates 30/hour, plugin metadata updates 120/hour, versions 30/hour), with
+per-account storage quotas (50 plugins, 50 versions per plugin, 25 MB images
+and 25 MB source files) and a 2 MB source limit per version. JSON request
+limits are 6 MB for `/plugins` and 3 MB for `/versions`. Responses include
+`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+`Referrer-Policy: no-referrer`, a restrictive Content-Security-Policy and no
+`X-Powered-By`; CORS allows only AnonDraw/localhost origins and rejects other
+browser origins with 403.
 
 Authentication uses a JWT issued by the player server:
 
@@ -1396,6 +1415,18 @@ this change.
     Allowed`; changes require creating a new version through `/versions/new`.
   - Removed the obsolete `versions.source` column/reference. Version source
     remains stored in `routes/versions/pluginsources` files.
+- Security sweep 2 hardening:
+  - Room names are limited to 1–64 characters and reserved Object.prototype
+    keys are rejected; real-time and load-balancer room maps use null-prototype
+    maps.
+  - `move`/`image` PNG payloads are validated for IHDR dimensions and pixel
+    limits on both real-time and image servers; image-server saves cap count
+    and total decoded pixels.
+  - `/social-card` is rate-limited per client IP and globally; image chunk
+    responses use the image server CORS allowlist rather than wildcard `*`.
+  - Internal HTTPS clients verify certificates using `chain.pem` and the
+    configured service `clienthost` unless `config.insecure` is explicitly
+    `true`.
 - There is no protocol version negotiation between services. Deploy schema
   migrations and server changes in compatible order; see
   [database.md](database.md).

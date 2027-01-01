@@ -1,6 +1,7 @@
 const environment = require("../environment.js");
 const config = require("../" + environment.config);
 var https = require("https");
+var InternalTls = require("../../../common/InternalTls.js");
 var fs = require('fs');
 
 var options = {
@@ -36,13 +37,12 @@ Background.prototype.requestLayers = function (method, room, payload, callback) 
 		path += "&drawcode=" + encodeURIComponent(this.drawcode);
 	}
 
-	var req = https.request({
+	var req = https.request(InternalTls.internalTlsOptions(config, "image", {
 		hostname: this.server,
 		port: config.service.image.port,
 		method: method,
-		path: path,
-		rejectUnauthorized: config.insecure
-	}, function (res) {
+		path: path
+	}), function (res) {
 		var body = "";
 		res.on("data", function (chunk) {
 			body += chunk;
@@ -138,13 +138,12 @@ Background.prototype.sendDrawings = function (room, drawings, callback) {
 		callback(err);
 	}
 
-	var req = https.request({
+	var req = https.request(InternalTls.internalTlsOptions(config, "image", {
 		hostname: this.server,
 		port: config.service.image.port,
 		method: "POST",
-		path: "/drawings?drawcode=" + encodeURIComponent(this.drawcode) + "&room=" + encodeURIComponent(room),
-		rejectUnauthorized: config.insecure
-	}, function (res) {
+		path: "/drawings?drawcode=" + encodeURIComponent(this.drawcode) + "&room=" + encodeURIComponent(room)
+	}), function (res) {
 		var data = "";
 		res.on("data", function (chunk) {
 			data += chunk;

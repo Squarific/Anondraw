@@ -55,7 +55,7 @@ function requestJson(requestUrl, options) {
 		}
 
 		var transport = parsed.protocol === "https:" ? https : http;
-		var req = transport.request({
+		var requestOptions = {
 			protocol: parsed.protocol,
 			hostname: parsed.hostname,
 			port: parsed.port || undefined,
@@ -63,7 +63,10 @@ function requestJson(requestUrl, options) {
 			method: options.method || "GET",
 			headers: headers,
 			rejectUnauthorized: options.rejectUnauthorized
-		}, function (res) {
+		};
+		if (options.servername) requestOptions.servername = options.servername;
+		if (options.ca) requestOptions.ca = options.ca;
+		var req = transport.request(requestOptions, function (res) {
 			readResponse(res, options.maxBytes || MAX_RESPONSE_BYTES).then(function (responseBody) {
 				var data = null;
 				if (responseBody) {

@@ -403,13 +403,16 @@ DiscordActivity.prototype.fetchStatusFromLoadBalancer = function fetchStatusFrom
 			reject(new Error("Load balancer host and port are required"));
 			return;
 		}
-		var req = https.request({
+		var requestOptions = {
 			hostname: self.loadBalancer.host,
 			port: self.loadBalancer.port,
 			path: "/getrooms",
 			method: "GET",
 			rejectUnauthorized: self.loadBalancer.rejectUnauthorized
-		}, function (res) {
+		};
+		if (self.loadBalancer.servername) requestOptions.servername = self.loadBalancer.servername;
+		if (self.loadBalancer.ca) requestOptions.ca = self.loadBalancer.ca;
+		var req = https.request(requestOptions, function (res) {
 			readResponse(res, { maxBytes: MAX_RESPONSE_BYTES }).then(function (body) {
 				if (res.statusCode !== 200) {
 					reject(new Error("Load balancer returned HTTP " + res.statusCode));

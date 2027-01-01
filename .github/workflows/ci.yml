@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           fetch-depth: 0
           submodules: false
@@ -32,9 +32,22 @@ jobs:
           git submodule update --init --recursive
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "26.15.1"
+
+      - name: Dependency audit
+        run: |
+          for dir in \
+            src/client \
+            src/server/imageServer \
+            src/server/loadBalancer \
+            src/server/playerServer \
+            src/server/realTime \
+            src/server/brightfoxServer/libs/Brightfox-server; do
+            echo "Auditing $dir"
+            (cd "$dir" && node .yarn/releases/yarn-4.19.0.cjs npm audit --no-deprecations)
+          done
 
       - name: Run unit tests
         run: node --test tests/
@@ -46,7 +59,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           fetch-depth: 0
           submodules: false
@@ -57,7 +70,7 @@ jobs:
           git submodule update --init --recursive
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "26.15.1"
 

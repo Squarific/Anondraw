@@ -2,6 +2,8 @@ var names = require("./names.js");
 var GameRoom = require("./GameRoom.js");
 var Canvas = require("canvas");
 var SpamGuard = require("../../../common/spamGuard.js");
+var PngValidation = require("../../../common/PngValidation.js");
+var RoomValidation = require("../../../common/RoomValidation.js");
 
 // rbush 4 is ESM-only; load it lazily from this CommonJS module.
 var RBushPromise = import("rbush").then(function (module) {
@@ -9,7 +11,7 @@ var RBushPromise = import("rbush").then(function (module) {
 });
 var SAT = require('sat');
 
-var room_regex = /^[a-z0-9_]+$/i;
+var room_regex = RoomValidation.ROOM_NAME_REGEX;
 var shadowbanned = [];
 
 // User settings
@@ -248,6 +250,10 @@ function getMoveInfo (drawing) {
 	if (drawing.width * drawing.height > MAX_MOVE_PIXELS) return { error: "too_large" };
 	if (typeof drawing.image !== "string" || drawing.image.indexOf("data:image/png;base64,") !== 0) return { error: "invalid" };
 	if (drawing.image.length > MAX_MOVE_IMAGE_CHARS) return { error: "too_large" };
+	var movePngDimensions = PngValidation.validatePngDataUrl(drawing.image, {});
+	if (!movePngDimensions) return { error: "invalid" };
+	if (movePngDimensions.width > MAX_MOVE_PIXELS || movePngDimensions.height > MAX_MOVE_PIXELS ||
+	    movePngDimensions.width * movePngDimensions.height > MAX_MOVE_PIXELS) return { error: "too_large" };
 
 	if (drawing.mode === "move") {
 		if (!isIntegerNumber(drawing.cutX) || !isIntegerNumber(drawing.cutY)) return { error: "invalid" };
@@ -421,6 +427,10 @@ function getImageInfo (drawing) {
 	    drawing.width * drawing.height > MAX_MOVE_PIXELS) return { error: "too_large" };
 	if (typeof drawing.image !== "string" || drawing.image.indexOf("data:image/png;base64,") !== 0) return { error: "invalid" };
 	if (drawing.image.length > MAX_MOVE_IMAGE_CHARS) return { error: "too_large" };
+	var imagePngDimensions = PngValidation.validatePngDataUrl(drawing.image, {});
+	if (!imagePngDimensions) return { error: "invalid" };
+	if (imagePngDimensions.width > MAX_MOVE_PIXELS || imagePngDimensions.height > MAX_MOVE_PIXELS ||
+	    imagePngDimensions.width * imagePngDimensions.height > MAX_MOVE_PIXELS) return { error: "too_large" };
 	return { error: null };
 }
 
@@ -493,8 +503,8 @@ function Protocol (io, drawtogether, imgur, players, register, saveAndShutdown) 
 	this.imgur = imgur;
 	this.players = players;
 	this.register = register;
-	this.protectedRegions = {};
-	this.clickableAreas = {};
+	this.protectedRegions = Object.create(null);
+	this.clickableAreas = Object.create(null);
 	this.bindIO();
 	this.saveAndShutdown = saveAndShutdown;
 
@@ -503,14 +513,14 @@ function Protocol (io, drawtogether, imgur, players, register, saveAndShutdown) 
 		console.log(room + " has been finalized. And we send it.");
 	}.bind(this);
 
-	this.gameRooms = {};
+	this.gameRooms = Object.create(null);
 	this.chatGuard = new SpamGuard({ rules: CHAT_SPAM_RULES });
-	this.leftSocketIpAndId = {};  // socketid: {ip: "", uKey: "", rep: rep, time: Date.now()}
-	this.drawingActivity = {};
-	this.roomCleanupTimers = {};
-	this.roomCleanupInProgress = {};
-	this.ppBatches = {};
-	this.ppBatchTimers = {};
+	this.leftSocketIpAndId = Object.create(null);  // socketid: {ip: "", uKey: "", rep: rep, time: Date.now()}
+	this.drawingActivity = Object.create(null);
+	this.roomCleanupTimers = Object.create(null);
+	this.roomCleanupInProgress = Object.create(null);
+	this.ppBatches = Object.create(null);
+	this.ppBatchTimers = Object.create(null);
 	this.activityReportTimer = null;
 	this.lastActivityReportAt = 0;
 	this.metrics = {
@@ -810,8 +820,8 @@ Protocol.prototype.clearRoomDrawingActivity = function clearRoomDrawingActivity 
 
 Protocol.prototype.queuePpBroadcast = function queuePpBroadcast (room, socketId, point) {
 	if (!room || !socketId || !Array.isArray(point)) return;
-	if (!this.ppBatches) this.ppBatches = {};
-	if (!this.ppBatchTimers) this.ppBatchTimers = {};
+	if (!this.ppBatches) this.ppBatches = Object.create(null);
+	if (!this.ppBatchTimers) this.ppBatchTimers = Object.create(null);
 	var roomBatch = this.ppBatches[room];
 	if (!roomBatch) roomBatch = this.ppBatches[room] = Object.create(null);
 	var points = roomBatch[socketId];
@@ -877,7 +887,7 @@ Protocol.prototype.cancelRoomCleanup = function cancelRoomCleanup (room) {
 
 Protocol.prototype.scheduleRoomCleanup = function scheduleRoomCleanup (room, delay) {
 	if (!room) return;
-	if (!this.roomCleanupTimers) this.roomCleanupTimers = {};
+	if (!this.roomCleanupTimers) this.roomCleanupTimers = Object.create(null);
 	if (this.roomCleanupTimers[room]) return;
 
 	var wait = (typeof delay === "number" && delay >= 0) ? delay : ROOM_IDLE_CLEANUP_MS;
@@ -892,7 +902,7 @@ Protocol.prototype.scheduleRoomCleanup = function scheduleRoomCleanup (room, del
 
 Protocol.prototype.cleanupIdleRoom = function cleanupIdleRoom (room) {
 	if (!room || this.getUserCount(room) > 0) return;
-	if (!this.roomCleanupInProgress) this.roomCleanupInProgress = {};
+	if (!this.roomCleanupInProgress) this.roomCleanupInProgress = Object.create(null);
 	if (this.roomCleanupInProgress[room]) return;
 	this.roomCleanupInProgress[room] = true;
 
@@ -978,8 +988,8 @@ Protocol.prototype.clearProtectedRegionRetry = function clearProtectedRegionRetr
 
 Protocol.prototype.scheduleProtectedRegionRetry = function scheduleProtectedRegionRetry (room) {
 	if (!room) return;
-	if (!this.protectedRegionRetryTimers) this.protectedRegionRetryTimers = {};
-	if (!this.protectedRegionRetryDelays) this.protectedRegionRetryDelays = {};
+	if (!this.protectedRegionRetryTimers) this.protectedRegionRetryTimers = Object.create(null);
+	if (!this.protectedRegionRetryDelays) this.protectedRegionRetryDelays = Object.create(null);
 	if (this.protectedRegionRetryTimers[room]) return;
 	var delay = this.protectedRegionRetryDelays[room] || 2000;
 	this.protectedRegionRetryDelays[room] = Math.min(30000, delay * 2);
@@ -1760,8 +1770,8 @@ Protocol.prototype.bindIO = function bindIO () {
 		
 		socket.lastIpInkMessage = Date.now();
 
-		socket.permissions = {}; //{someid: true/false}
-		socket.messages = {};
+		socket.permissions = Object.create(null); //{someid: true/false}
+		socket.messages = Object.create(null);
 		socket.capacityBypass = false;
 		socket.authPending = false;
 		socket.entitlementWaiters = [];
@@ -2090,7 +2100,7 @@ Protocol.prototype.bindIO = function bindIO () {
 			socket.invalidSessionNotifiedFor = undefined;
 			socket.reputation = 0;
 			socket.role = "user";
-			socket.permissions = {};
+			socket.permissions = Object.create(null);
 
 			if (!uKey) {
 				delete socket.uKey;
@@ -2937,7 +2947,7 @@ Protocol.prototype.bindIO = function bindIO () {
 			callback = (typeof callback == "function") ? callback : function () {};
 			var changeToken = socket._roomChangeToken = (socket._roomChangeToken || 0) + 1;
 
-			if (typeof room !== "string" || !room || !room_regex.test(room)) {
+			if (!RoomValidation.isValidRoomName(room)) {
 				callback("The room can only exist of lowercase letters, numbers and _");
 				return;
 			}

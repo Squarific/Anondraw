@@ -152,6 +152,10 @@ checks:
   title/body/draft-link generation, optional API issue creation, player
   database create/list/update/soft-delete behavior, `/feedback` route,
   prerender/sitemap wiring, account API methods and docs/schema consistency.
+- `security-sweep2.test.js`: reserved room-name validation and null-prototype
+  realtime caches, PNG decompression-bomb rejection, Brightfox image-ending
+  and write quota/rate-limit policy, internal TLS verification options, social
+  card limiter behavior and CI/security wiring checks.
 
 These unit tests complement, rather than replace, the local verification steps
 in `AGENTS.md` (`docker compose config`, client builds, and targeted runtime/API

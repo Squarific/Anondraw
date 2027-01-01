@@ -1,6 +1,7 @@
 const environment = require("../environment.js");
 const config = require("../" + environment.config);
 var https = require("https");
+var InternalTls = require("../../../common/InternalTls.js");
 var querystring = require("querystring");
 var kickbancode = config.service.player.password.kickban;
 
@@ -122,13 +123,12 @@ Players.prototype.request = function request(method, urlArguments, callback) {
 		callback(err, data);
 	}
 
-	var req = https.request({
+	var req = https.request(InternalTls.internalTlsOptions(config, "player", {
 		hostname: this.server,
 		port: config.service.player.port,
 		method: "GET",
-		path: "/" + encodeURIComponent(method) + "?" + querystring.stringify(urlArguments),
-		rejectUnauthorized: config.insecure
-	}, function (res) {
+		path: "/" + encodeURIComponent(method) + "?" + querystring.stringify(urlArguments)
+	}), function (res) {
 		var data = "";
 		res.on("data", function (chunk) {
 			data += chunk;

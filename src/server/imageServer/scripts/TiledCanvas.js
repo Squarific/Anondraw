@@ -623,9 +623,10 @@ TiledCanvas.prototype.drawFunctions = {
             callback();
             return;
         }
+        var moveImage = drawing._image;
         if (drawing.width <= 0 || drawing.height <= 0 ||
             drawing.width > MAX_MOVE_PIXELS || drawing.height > MAX_MOVE_PIXELS ||
-            drawing.width * drawing.height > MAX_MOVE_PIXELS || !drawing._image) {
+            drawing.width * drawing.height > MAX_MOVE_PIXELS || !moveImage) {
             callback();
             return;
         }
@@ -653,7 +654,8 @@ TiledCanvas.prototype.drawFunctions = {
             maxY = Math.max(maxY, drawing.cutY + drawing.cutHeight - 1);
         }
         ctx.globalCompositeOperation = "source-over";
-        ctx.drawImage(drawing._image, drawing.x, drawing.y, drawing.width, drawing.height);
+        ctx.drawImage(moveImage, drawing.x, drawing.y, drawing.width, drawing.height);
+        drawing._image = null;
         minX = Math.min(minX, drawing.x);
         minY = Math.min(minY, drawing.y);
         maxX = Math.max(maxX, drawing.x + drawing.width - 1);
@@ -670,15 +672,17 @@ TiledCanvas.prototype.drawFunctions = {
             callback();
             return;
         }
+        var placedImage = drawing._image;
         if (drawing.width <= 0 || drawing.height <= 0 ||
-            drawing.width * drawing.height > MAX_MOVE_PIXELS || !drawing._image) {
+            drawing.width * drawing.height > MAX_MOVE_PIXELS || !placedImage) {
             callback();
             return;
         }
 
         ctx.save();
         applyClip(ctx, drawing.clip);
-        ctx.drawImage(drawing._image, drawing.x, drawing.y, drawing.width, drawing.height);
+        ctx.drawImage(placedImage, drawing.x, drawing.y, drawing.width, drawing.height);
+        drawing._image = null;
         ctx.restore();
 
         tiledCanvas.drawingRegion(drawing.x, drawing.y, drawing.x + drawing.width - 1, drawing.y + drawing.height - 1, 0);

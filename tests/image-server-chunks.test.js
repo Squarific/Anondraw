@@ -44,6 +44,11 @@ function withChunkServer(files, run, fsImpl) {
 	}
 	const activeFs = fsImpl || fs;
 	const server = http.createServer(function (req, res) {
+		const origin = req.headers.origin;
+		if (origin === "https://www.anondraw.com") {
+			res.setHeader("Access-Control-Allow-Origin", origin);
+			res.setHeader("Vary", "Origin");
+		}
 		const requestPath = decodeURIComponent(req.url.split("?")[0]);
 		const fileName = requestPath.replace(/^\/chunk\//, "");
 		ChunkFile.serveChunkFile(activeFs, req, res, path.join(tempDir, fileName), ChunkFile.sendEmptyChunk);
@@ -73,9 +78,11 @@ function withChunkServer(files, run, fsImpl) {
 test("chunk responses serve existing files with ETag revalidation", async function () {
 	const contents = Buffer.from("existing chunk bytes");
 	await withChunkServer({ "0_0.png": contents }, async function (port) {
-		const response = await request(port, "/chunk/0_0.png");
+		const response = await request(port, "/chunk/0_0.png", {
+			headers: { Origin: "https://www.anondraw.com" }
+		});
 		assert.equal(response.status, 200);
-		assert.equal(response.headers["access-control-allow-origin"], "*");
+		assert.equal(response.headers["access-control-allow-origin"], "https://www.anondraw.com");
 		assert.equal(response.headers["content-type"], "image/png");
 		assert.equal(response.headers["cache-control"], "no-cache");
 		assert.equal(response.headers["content-length"], String(contents.length));
@@ -94,17 +101,25 @@ test("chunk responses serve existing files with ETag revalidation", async functi
 		assert.equal(head.headers.etag, response.headers.etag);
 		assert.equal(head.headers["content-length"], String(contents.length));
 		assert.equal(head.body.length, 0);
+
+		const disallowed = await request(port, "/chunk/0_0.png", {
+			headers: { Origin: "https://evil.example" }
+		});
+		assert.equal(disallowed.status, 200);
+		assert.equal(disallowed.headers["access-control-allow-origin"], undefined);
 	});
 });
 
 test("missing and empty chunks return the cacheable 1x1 placeholder", async function () {
 	await withChunkServer({ "empty.png": Buffer.alloc(0) }, async function (port) {
 		for (const name of ["missing.png", "empty.png"]) {
-			const response = await request(port, "/chunk/" + name);
+			const response = await request(port, "/chunk/" + name, {
+				headers: { Origin: "https://www.anondraw.com" }
+			});
 			assert.equal(response.status, 200);
 			assert.equal(response.headers.etag, ChunkFile.EMPTY_CHUNK_ETAG);
 			assert.equal(response.headers["cache-control"], "no-cache");
-			assert.equal(response.headers["access-control-allow-origin"], "*");
+			assert.equal(response.headers["access-control-allow-origin"], "https://www.anondraw.com");
 			assert.equal(response.headers["content-length"], String(ChunkFile.EMPTY_CHUNK_BYTES.length));
 			assert.deepEqual(response.body, ChunkFile.EMPTY_CHUNK_BYTES);
 

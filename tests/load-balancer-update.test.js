@@ -13,6 +13,8 @@ const root = path.resolve(__dirname, "..");
 const UpdatePayload = require(path.join(root, "src", "server", "loadBalancer", "scripts", "UpdatePayload.js"));
 const RateLimiter = require(path.join(root, "src", "server", "loadBalancer", "scripts", "RateLimiter.js"));
 const PlayerEntitlements = require(path.join(root, "src", "server", "loadBalancer", "scripts", "PlayerEntitlements.js"));
+const RoomValidation = require(path.join(root, "src", "common", "RoomValidation.js"));
+const InternalTls = require(path.join(root, "src", "common", "InternalTls.js"));
 const registerPath = path.join(root, "src", "server", "realTime", "scripts", "Register.js");
 
 function loadRegister() {
@@ -94,6 +96,8 @@ function loadSwitch() {
 		console: { log: function () {}, error: console.error },
 		require: function (id) {
 			if (id === "../../common/nice_console_log.js") return {};
+			if (id === "../../common/RoomValidation.js") return RoomValidation;
+			if (id === "../../common/InternalTls.js") return InternalTls;
 			if (id === "./environment.js") return { config: "config" };
 			if (id === "./scripts/Servers.js") return FakeServers;
 			if (id === "./scripts/UpdatePayload.js") return UpdatePayload;

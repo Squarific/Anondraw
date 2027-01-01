@@ -10,6 +10,8 @@ var path = require("path");
 var jwt = require('jsonwebtoken');
 var crypto = require('crypto');
 var RateLimiter = require("../../common/RateLimiter.js");
+var InternalTls = require("../../common/InternalTls.js");
+var RoomValidation = require("../../common/RoomValidation.js");
 
 var options = {
 	key: fs.readFileSync(config.permfolder + '/privkey.pem'),
@@ -117,11 +119,10 @@ if (discordActivityConfig && discordActivityConfig.enabled) {
 			confirmPolls: discordActivityConfig.confirmPolls,
 			minCooldownMs: discordActivityConfig.minCooldownMs,
 			deleteWhenInactive: discordActivityConfig.deleteWhenInactive,
-			loadBalancer: {
+			loadBalancer: Object.assign({
 				host: config.service.loadbalancer.host,
-				port: config.service.loadbalancer.port,
-				rejectUnauthorized: config.insecure
-			}
+				port: config.service.loadbalancer.port
+			}, InternalTls.internalTlsOptions(config, "loadbalancer"))
 		});
 		discordActivity.start();
 	}
@@ -188,11 +189,10 @@ if (discordBotConfig && discordBotConfig.enabled) {
 			publicKey: discordBotConfig.publicKey,
 			siteUrl: discordBotConfig.siteUrl,
 			inviteUrl: discordBotConfig.inviteUrl,
-			loadBalancer: {
+			loadBalancer: Object.assign({
 				host: config.service.loadbalancer.host,
-				port: config.service.loadbalancer.port,
-				rejectUnauthorized: config.insecure
-			},
+				port: config.service.loadbalancer.port
+			}, InternalTls.internalTlsOptions(config, "loadbalancer")),
 			getLatestDrawings: playerDatabase.getLatestPublicDrawings.bind(playerDatabase),
 			getRandomDrawing: playerDatabase.getRandomPublicDrawing.bind(playerDatabase),
 			getTopDrawings: playerDatabase.getTopPublicDrawings.bind(playerDatabase),
@@ -660,7 +660,7 @@ function handleSeoRequest(parsedUrl, res) {
 	var inviteMatch = pathname.match(/^\/seo\/invite\/([A-Za-z0-9_]+)$/);
 	if (inviteMatch) {
 		var inviteRoom = inviteMatch[1];
-		if (!inviteRoom || inviteRoom.length > 64) {
+		if (!RoomValidation.isValidRoomName(inviteRoom)) {
 			sendSeoResponse(res, 404, "text/html; charset=utf-8", SeoPages.renderRoomInviteNotFound(inviteRoom, loadClientIndexTemplate()), "public, max-age=60");
 			return;
 		}
@@ -2667,7 +2667,7 @@ var server = https.createServer(options, function (req, res) {
 		var chatSocketId = null;
 		var chatTimestamp = parseInt(parsedUrl.query.timestamp, 10);
 
-		if (typeof chatRoom !== "string" || !chatRoom || chatRoom.length > 255 || !/^[a-z0-9_]+$/i.test(chatRoom)) {
+		if (!RoomValidation.isValidRoomName(chatRoom)) {
 			res.end(JSON.stringify({ error: "Invalid room name." }));
 			return;
 		}
@@ -2720,7 +2720,7 @@ var server = https.createServer(options, function (req, res) {
 		}
 
 		var historyRoom = parsedUrl.query.room;
-		if (typeof historyRoom !== "string" || !historyRoom || historyRoom.length > 255 || !/^[a-z0-9_]+$/i.test(historyRoom)) {
+		if (!RoomValidation.isValidRoomName(historyRoom)) {
 			res.end(JSON.stringify({ error: "Invalid room name." }));
 			return;
 		}

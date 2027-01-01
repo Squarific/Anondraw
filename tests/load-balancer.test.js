@@ -13,6 +13,8 @@ const drawTogetherPath = path.join(root, "src", "client", "src", "scripts", "Dra
 const RateLimiter = require("../src/server/loadBalancer/scripts/RateLimiter.js");
 const UpdatePayload = require("../src/server/loadBalancer/scripts/UpdatePayload.js");
 const PlayerEntitlements = require("../src/server/loadBalancer/scripts/PlayerEntitlements.js");
+const RoomValidation = require("../src/common/RoomValidation.js");
+const InternalTls = require("../src/common/InternalTls.js");
 
 function loadServersModule() {
 	const serversPath = path.join(root, "src", "server", "loadBalancer", "scripts", "Servers.js");
@@ -31,6 +33,8 @@ function loadServersModule() {
 		require: function (id) {
 			if (id === "https") return { request: function () { return { on: function () {}, end: function () {} }; } };
 			if (id === "url") return require("node:url");
+			if (id === "../../../common/RoomValidation.js") return RoomValidation;
+			if (id === "../../../common/InternalTls.js") return InternalTls;
 			if (id === "../environment.js") return { config: "./mockconfig.js" };
 			if (id === "./mockconfig.js" || id === ".././mockconfig.js") {
 				return {
@@ -119,6 +123,8 @@ function loadSwitch(options) {
 		encodeURIComponent: encodeURIComponent,
 		require: function (id) {
 			if (id === "../../common/nice_console_log.js") return;
+			if (id === "../../common/RoomValidation.js") return RoomValidation;
+			if (id === "../../common/InternalTls.js") return InternalTls;
 			if (id === "./environment.js") return { config: "./mockconfig.js" };
 			if (id === "./mockconfig.js") {
 				return {
@@ -185,6 +191,18 @@ function request(harness, url, ip, headers) {
 	}
 	return result;
 }
+
+test("load balancer rejects reserved room names before reserving or checking ownership", function () {
+	const harness = loadSwitch();
+	for (const room of ["__proto__", "constructor", "prototype", "toString", "a".repeat(65)]) {
+		const response = request(harness, "/getserver?room=" + encodeURIComponent(room), "203.0.113.200");
+		assert.equal(response.status, 400, room);
+		assert.equal(response.json.code, "invalid_room", room);
+		const ownership = request(harness, "/isourroom?room=" + encodeURIComponent(room) + "&id=srv1", "203.0.113.201");
+		assert.equal(ownership.status, 400, room);
+		assert.equal(ownership.json.code, "invalid_room", room);
+	}
+});
 
 test("overloaded servers are skipped for new rooms and games but keep existing rooms", function () {
 	const Servers = loadServersModule();

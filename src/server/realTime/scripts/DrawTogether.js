@@ -6,12 +6,12 @@ var DEFAULT_LAYER_COUNT = 3;
 var MAX_LAYERS = 20;
 
 function DrawTogether (background) {
-	this.drawings = {};
-	this.paths = {};
-	this.layers = {};
-	this.layersLoaded = {};
-	this.layersLoading = {};
-	this.nextLayerId = {};
+	this.drawings = Object.create(null);
+	this.paths = Object.create(null);
+	this.layers = Object.create(null);
+	this.layersLoaded = Object.create(null);
+	this.layersLoading = Object.create(null);
+	this.nextLayerId = Object.create(null);
 	this.background = background;
 }
 
@@ -349,12 +349,12 @@ DrawTogether.prototype.flushRoom = function flushRoom (room, callback) {
 };
 
 DrawTogether.prototype.clearAll = function clearAll () {
-	this.drawings = {};
-	this.paths = {};
-	this.layers = {};
-	this.layersLoaded = {};
-	this.layersLoading = {};
-	this.nextLayerId = {};
+	this.drawings = Object.create(null);
+	this.paths = Object.create(null);
+	this.layers = Object.create(null);
+	this.layersLoaded = Object.create(null);
+	this.layersLoading = Object.create(null);
+	this.nextLayerId = Object.create(null);
 };
 
 DrawTogether.prototype.clear = function clear (room) {

@@ -5,13 +5,14 @@ var os = require("os");
 var path = require("path");
 var DiscordAdminNotifier = require("./DiscordAdminNotifier.js");
 var DiscordWebhook = require("./DiscordWebhook.js");
+var InternalTls = require("../../../common/InternalTls.js");
 
 var DEFAULT_STATE_FILE = path.join(os.homedir(), ".anondraw-discord-health.json");
 
 var DEFAULT_CHECKS = [
 	{ name: "Public website", url: "https://www.anondraw.com/", rejectUnauthorized: true },
-	{ name: "Player server", url: "https://127.0.0.1:4552/getfeedback?limit=1", rejectUnauthorized: false },
-	{ name: "Load balancer", url: "https://127.0.0.1:3552/getrooms", rejectUnauthorized: false }
+	{ name: "Player server", url: "https://127.0.0.1:4552/getfeedback?limit=1", rejectUnauthorized: true, servername: "direct.anondraw.com" },
+	{ name: "Load balancer", url: "https://127.0.0.1:3552/getrooms", rejectUnauthorized: true, servername: "direct.anondraw.com" }
 ];
 
 async function readStateFile(stateFile) {
@@ -52,12 +53,15 @@ async function runHealthCheck(options) {
 		var check = checks[k] || {};
 		if (!check.url) continue;
 		try {
-			await request(check.url, {
+			var requestOptions = {
 				method: "GET",
 				timeoutMs: timeoutMs,
 				maxBytes: 4096,
 				rejectUnauthorized: check.rejectUnauthorized !== false
-			});
+			};
+			if (check.servername) requestOptions.servername = check.servername;
+			if (check.servername && options.ca) requestOptions.ca = options.ca;
+			await request(check.url, requestOptions);
 		} catch (e) {
 			failed.push({
 				name: check.name || check.url,
@@ -133,11 +137,15 @@ function normalizeConfiguredChecks(value) {
 	for (var k = 0; k < value.length; k++) {
 		var entry = value[k];
 		if (!entry || typeof entry.url !== "string" || !/^https?:\/\//i.test(entry.url)) continue;
-		checks.push({
+		var check = {
 			name: typeof entry.name === "string" && entry.name.trim() ? entry.name.trim().slice(0, 80) : entry.url,
 			url: entry.url,
 			rejectUnauthorized: entry.rejectUnauthorized !== false
-		});
+		};
+		if (typeof entry.servername === "string" && entry.servername.trim()) {
+			check.servername = entry.servername.trim().slice(0, 255);
+		}
+		checks.push(check);
 	}
 	return checks.length ? checks : null;
 }
@@ -165,6 +173,7 @@ async function main() {
 	var result = await runHealthCheck({
 		notifier: notifier,
 		checks: checks,
+		ca: InternalTls.readChainCa(config),
 		stateFile: stateFile,
 		timeoutMs: healthConfig.timeoutMs
 	});

@@ -28,7 +28,6 @@ const RAW_RUNTIME_STATE =
       [null, {\
         "packageLocation": "./",\
         "packageDependencies": [\
-          ["crypto-js", "npm:4.2.0"],\
           ["jsonwebtoken", "npm:9.0.3"],\
           ["mysql", "npm:2.18.1"],\
           ["playerserver", "workspace:."],\
@@ -130,15 +129,6 @@ const RAW_RUNTIME_STATE =
           ["cors", "npm:2.8.6"],\
           ["object-assign", "npm:4.1.1"],\
           ["vary", "npm:1.1.2"]\
-        ],\
-        "linkType": "HARD"\
-      }]\
-    ]],\
-    ["crypto-js", [\
-      ["npm:4.2.0", {\
-        "packageLocation": "./.yarn/cache/crypto-js-npm-4.2.0-d6f7744e63-8fbdf9d56f.zip/node_modules/crypto-js/",\
-        "packageDependencies": [\
-          ["crypto-js", "npm:4.2.0"]\
         ],\
         "linkType": "HARD"\
       }]\
@@ -389,7 +379,6 @@ const RAW_RUNTIME_STATE =
       ["workspace:.", {\
         "packageLocation": "./",\
         "packageDependencies": [\
-          ["crypto-js", "npm:4.2.0"],\
           ["jsonwebtoken", "npm:9.0.3"],\
           ["mysql", "npm:2.18.1"],\
           ["playerserver", "workspace:."],\

@@ -8,6 +8,9 @@ var drawcode = config.service.image.password.draw;
 var Canvas = require("canvas");
 var TiledCanvas = require("./scripts/TiledCanvas.js");
 var SocialCard = require("./scripts/SocialCard.js");
+var SocialCardLimiter = require("./scripts/SocialCardLimiter.js");
+var PngValidation = require("../../common/PngValidation.js");
+var RoomValidation = require("../../common/RoomValidation.js");
 var fs = require('graceful-fs');
 
 var options = {
@@ -16,19 +19,49 @@ var options = {
 	ca: fs.readFileSync(config.permfolder + '/chain.pem')
 };
 
-var room_regex = /^[a-z0-9_]+$/i;
 var currentlyDrawing = Object.create(null);
 var ChunkFile = require("./scripts/ChunkFile.js");
 var sendEmptyChunk = ChunkFile.sendEmptyChunk;
+var socialCardLimiters = SocialCardLimiter.createSocialCardLimiters();
+var MAX_IMAGE_DRAWINGS_PER_REQUEST = 100;
+var MAX_TOTAL_IMAGE_PIXELS_PER_REQUEST = 20 * 1000 * 1000;
+var MAX_MOVE_IMAGE_PIXELS = 500000;
 
 function isValidRoom(room) {
-	return typeof room === "string" && room.length > 0 && room_regex.test(room);
+	return RoomValidation.isValidRoomName(room);
 }
 
 function ensureDirectory(folder, callback) {
 	fs.mkdir(folder, { recursive: true }, function (err) {
 		callback(err || null);
 	});
+}
+
+function sanitizeMoveImageDrawings(data) {
+	var filtered = [];
+	var imageCount = 0;
+	var totalPixels = 0;
+	for (var k = 0; k < data.length; k++) {
+		var drawing = data[k];
+		if (drawing && (drawing.type === "move" || drawing.type === "image")) {
+			if (typeof drawing.image !== "string" || drawing.image.indexOf(PngValidation.PNG_DATA_URL_PREFIX) !== 0) continue;
+			var imageBuffer = Buffer.from(drawing.image.slice(PngValidation.PNG_DATA_URL_PREFIX.length), "base64");
+			var dimensions = PngValidation.validatePngBuffer(imageBuffer, {
+				maxDimension: MAX_MOVE_IMAGE_PIXELS,
+				maxPixels: MAX_MOVE_IMAGE_PIXELS
+			});
+			if (!dimensions) continue;
+			if (imageCount >= MAX_IMAGE_DRAWINGS_PER_REQUEST ||
+				totalPixels + dimensions.width * dimensions.height > MAX_TOTAL_IMAGE_PIXELS_PER_REQUEST) {
+				continue;
+			}
+			imageCount++;
+			totalPixels += dimensions.width * dimensions.height;
+			drawing._validatedImageBuffer = imageBuffer;
+		}
+		filtered.push(drawing);
+	}
+	return filtered;
 }
 
 // Layer 0 keeps the historical tile location so existing rooms stay compatible.
@@ -237,6 +270,21 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 		}
 
 		if (parsedUrl.pathname == "/social-card") {
+			if (req.method !== "GET" && req.method !== "HEAD") {
+				res.writeHead(405, { "Content-Type": "application/json", "Allow": "GET, HEAD" });
+				res.end(JSON.stringify({ error: "Method not allowed." }));
+				return;
+			}
+			var socialCardRate = socialCardLimiters.check(req, Date.now());
+			if (!socialCardRate.allowed) {
+				res.writeHead(429, {
+					"Content-Type": "application/json",
+					"Retry-After": String(Math.max(1, Math.ceil(socialCardRate.retryAfterMs / 1000))),
+					"Cache-Control": "no-store"
+				});
+				res.end(JSON.stringify({ error: "Too many social card requests. Please wait before trying again." }));
+				return;
+			}
 			try {
 				var card = SocialCard.getCardBuffer(parsedUrl.query, Canvas);
 				res.writeHead(200, {
@@ -244,7 +292,8 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 					"Cache-Control": "public, max-age=86400",
 					"Content-Length": card.length
 				});
-				res.end(card);
+				if (req.method === "HEAD") res.end();
+				else res.end(card);
 			} catch (e) {
 				console.log("SOCIAL CARD ERROR", e);
 				res.writeHead(500, {
@@ -529,6 +578,7 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 					finishDrawRequest('{"error": "Invalid json!"}');
 					return;
 				}
+				if (Array.isArray(data)) data = sanitizeMoveImageDrawings(data);
 
 				ensureDirectory('./images/' + room, function (err) {
 					if (err) {
@@ -630,31 +680,28 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 						return;
 					}
 
-					var pendingMoveImages = moveDrawings.length;
-					var moveImagesDone = false;
-					function moveImageDone() {
-						if (moveImagesDone) return;
-						pendingMoveImages--;
-						if (pendingMoveImages > 0) return;
-						moveImagesDone = true;
-						startRendering();
-					}
-
-					moveDrawings.forEach(function (drawing) {
-						var prefix = "data:image/png;base64,";
-						if (typeof drawing.image !== "string" || drawing.image.indexOf(prefix) !== 0) {
-							moveImageDone();
+					var nextMoveImage = 0;
+					function loadNextMoveImage() {
+						if (nextMoveImage >= moveDrawings.length) {
+							startRendering();
 							return;
 						}
-						var imageBytes = Buffer.from(drawing.image.slice(prefix.length), "base64");
+						var drawing = moveDrawings[nextMoveImage++];
+						var imageBytes = drawing._validatedImageBuffer;
+						delete drawing._validatedImageBuffer;
+						if (!imageBytes) {
+							loadNextMoveImage();
+							return;
+						}
 						Canvas.loadImage(imageBytes).then(function (image) {
 							drawing._image = image;
-							moveImageDone();
+							loadNextMoveImage();
 						}).catch(function (err) {
 							console.log("Could not load move drawing image", err);
-							moveImageDone();
+							loadNextMoveImage();
 						});
-					});
+					}
+					loadNextMoveImage();
 				});
 			});
 			return;

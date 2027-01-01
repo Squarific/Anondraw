@@ -4,7 +4,6 @@
   "description": "Anondraw player server",
   "main": "playerserver.js",
   "dependencies": {
-    "crypto-js": "^4.2.0",
     "jsonwebtoken": "^9.0.3",
     "mysql": "^2.18.1",
     "socket.io": "^4.8.4"

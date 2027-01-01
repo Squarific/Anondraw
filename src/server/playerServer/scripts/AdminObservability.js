@@ -1,6 +1,7 @@
 "use strict";
 
 var https = require("https");
+var InternalTls = require("../../../common/InternalTls.js");
 
 var STATUS_TIMEOUT_MS = 3000;
 var MAX_RESPONSE_BYTES = 512 * 1024;
@@ -221,8 +222,10 @@ AdminObservability.prototype.requestJson = function requestJson(requestOptions, 
 		port: requestOptions.port,
 		method: requestOptions.method || "GET",
 		path: requestOptions.path,
-		rejectUnauthorized: this.config.insecure
+		rejectUnauthorized: requestOptions.rejectUnauthorized
 	};
+	if (requestOptions.servername) options.servername = requestOptions.servername;
+	if (requestOptions.ca) options.ca = requestOptions.ca;
 	try {
 		req = this.https.request(options, function (res) {
 			var body = "";
@@ -293,11 +296,11 @@ AdminObservability.prototype.fetchLoadBalancer = function fetchLoadBalancer(call
 		return;
 	}
 	var started = this.now();
-	this.requestJson({
+	this.requestJson(InternalTls.internalTlsOptions(this.config, "loadbalancer", {
 		hostname: service.host,
 		port: Number(service.port),
 		path: "/status?pass=" + encodeURIComponent(password)
-	}, function (err, raw) {
+	}), function (err, raw) {
 		var latencyMs = Math.max(0, self.now() - started);
 		if (err) {
 			callback({ ok: false, latencyMs: latencyMs, error: errorText(err) });
@@ -320,11 +323,11 @@ AdminObservability.prototype.fetchImageServer = function fetchImageServer(callba
 		return;
 	}
 	var started = this.now();
-	this.requestJson({
+	this.requestJson(InternalTls.internalTlsOptions(this.config, "image", {
 		hostname: service.host,
 		port: Number(service.port),
 		path: "/status?drawcode=" + encodeURIComponent(drawcode)
-	}, function (err, raw) {
+	}), function (err, raw) {
 		var latencyMs = Math.max(0, self.now() - started);
 		if (err) {
 			callback({ ok: false, latencyMs: latencyMs, error: errorText(err) });
@@ -350,11 +353,12 @@ AdminObservability.prototype.fetchRealtimeServer = function fetchRealtimeServer(
 		return;
 	}
 	var started = this.now();
-	this.requestJson({
+	this.requestJson(InternalTls.internalTlsOptions(this.config, null, {
 		hostname: target.hostname,
 		port: target.port,
-		path: "/status?pass=" + encodeURIComponent(statusPass)
-	}, function (err, raw) {
+		path: "/status?pass=" + encodeURIComponent(statusPass),
+		servername: target.hostname
+	}), function (err, raw) {
 		var latencyMs = Math.max(0, self.now() - started);
 		if (err) {
 			callback({ url: textValue(serverUrl, 255), ok: false, latencyMs: latencyMs, error: errorText(err) });

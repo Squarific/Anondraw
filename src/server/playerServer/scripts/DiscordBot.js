@@ -303,9 +303,12 @@ DiscordBot.prototype.fetchStatusFromLoadBalancer = async function fetchStatusFro
 	if (!this.loadBalancer.host || !this.loadBalancer.port) {
 		return { rooms: {}, activity: {} };
 	}
+	var requestOptions = { rejectUnauthorized: this.loadBalancer.rejectUnauthorized };
+	if (this.loadBalancer.servername) requestOptions.servername = this.loadBalancer.servername;
+	if (this.loadBalancer.ca) requestOptions.ca = this.loadBalancer.ca;
 	var response = await DiscordWebhook.requestJson(
 		"https://" + this.loadBalancer.host + ":" + this.loadBalancer.port + "/getrooms",
-		{ rejectUnauthorized: this.loadBalancer.rejectUnauthorized }
+		requestOptions
 	);
 	var data = response && response.data ? response.data : {};
 	if (!data || data.error || !data.rooms || typeof data.rooms !== "object") {

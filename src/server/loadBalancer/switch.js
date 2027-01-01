@@ -11,9 +11,11 @@ var options = {
 
 var https = require("https");
 var urlParser = require("url");
+var RoomValidation = require("../../common/RoomValidation.js");
+var InternalTls = require("../../common/InternalTls.js");
 var JOIN_CODE = config.service.loadbalancer.password.join;
 var statuscode = config.service.loadbalancer.password.status;
-var room_regex = /^[a-z0-9_]+$/i;
+var room_regex = RoomValidation.ROOM_NAME_REGEX;
 
 var Servers = require("./scripts/Servers.js");
 var UpdatePayload = require("./scripts/UpdatePayload.js");
@@ -28,13 +30,12 @@ var MAX_USERS_PER_ROOM = 25;
 var MAX_USERS_PER_ROOM_HARD = 40;
 
 var playerConfig = (config.service && config.service.player) || {};
-var playerEntitlements = new PlayerEntitlements({
+var playerEntitlements = new PlayerEntitlements(Object.assign({
 	host: playerConfig.host,
 	port: playerConfig.port,
-	rejectUnauthorized: config.insecure,
 	request: https && typeof https.request === "function" ? https.request.bind(https) : undefined,
 	now: function () { return Date.now(); }
-});
+}, InternalTls.internalTlsOptions(config, "player")));
 
 var ROOMS_CACHE_MS = 1000;
 var roomsCache = { at: 0, body: null };
@@ -190,7 +191,7 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		if (!room_regex.test(room)) {
+		if (!RoomValidation.isValidRoomName(room)) {
 			sendJson(res, 400, errorPayload("invalid_room", "Room names should only contain lowercase letters, numbers and _"));
 			return;
 		}
@@ -257,6 +258,10 @@ var server = https.createServer(options, function (req, res) {
 		var room = parsedUrl.query.room;
 		var id = parsedUrl.query.id;
 
+		if (!RoomValidation.isValidRoomName(room)) {
+			sendJson(res, 400, errorPayload("invalid_room", "Invalid room name."));
+			return;
+		}
 		var server = servers.getServerFromRoom(room);
 		if (!server) {
 			sendJson(res, 200, errorPayload("server_not_found", "No server found"));

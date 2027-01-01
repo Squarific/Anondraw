@@ -51,7 +51,9 @@ Errors:
 - HTTP `400` `{"error": "You did not provide the required room query", "code": "missing_room"}`
   if `room` is absent
 - HTTP `400` `{"error": "Room names should only contain lowercase letters, numbers and _", "code": "invalid_room"}`
-  if the room does not match `/^[a-z0-9_]+$/i`
+  if the room does not match `/^[a-z0-9_]{1,64}$/i` or is a reserved
+  object-property name (`__proto__`, `constructor`, `prototype`, `toString`,
+  etc.)
 - HTTP `503` `{"error": "No server available!", "code": "server_unavailable", "retryAfterMs": 2000}`
   if no server is registered
 - HTTP `503` `{"error": "Could not verify account capacity. Please try again.", "code": "entitlement_unavailable", "retryAfterMs": 2000}`
@@ -110,8 +112,9 @@ Both update forms require the same join key as `/register`; a missing or wrong
 key returns `{"error": "Wrong update 'key'", "code": "invalid_key"}` and does
 not change server state.
 
-`rooms` maps room names to current connected player counts. `activity` is an
-optional object mapping room names to coarse drawing session timestamps.
+`rooms` maps valid room names (1–64 characters, not reserved property names) to
+current connected player counts. `activity` is an optional object mapping room
+names to coarse drawing session timestamps.
 `drawingSince` is when the current drawing session started and
 `lastDrawingAt` is the latest accepted drawing input. Both are epoch
 milliseconds and `lastDrawingAt` cannot be earlier than `drawingSince`.

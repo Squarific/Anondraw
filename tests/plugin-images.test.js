@@ -10,12 +10,22 @@ const root = path.resolve(__dirname, "..");
 const pluginImages = require(path.join(root, "src", "server", "brightfoxServer", "libs", "Brightfox-server", "routes", "pluginImages.js"));
 const brightfoxClientPath = path.join(root, "src", "client", "src", "scripts", "libraries", "Brightfox.min.js");
 
+function pngChunk(type, data) {
+	const typeBuffer = Buffer.from(type, "ascii");
+	const length = Buffer.alloc(4);
+	length.writeUInt32BE(data.length, 0);
+	const crc = Buffer.alloc(4);
+	return Buffer.concat([length, typeBuffer, data, crc]);
+}
+
 function makePng(width, height) {
-	const buffer = Buffer.alloc(24);
-	Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]).copy(buffer, 0);
-	buffer.writeUInt32BE(width, 16);
-	buffer.writeUInt32BE(height, 20);
-	return buffer;
+	const signature = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+	const ihdr = Buffer.alloc(13);
+	ihdr.writeUInt32BE(width, 0);
+	ihdr.writeUInt32BE(height, 4);
+	ihdr[8] = 8;
+	ihdr[9] = 6;
+	return Buffer.concat([signature, pngChunk("IHDR", ihdr), pngChunk("IEND", Buffer.alloc(0))]);
 }
 
 function makeJpeg(width, height) {
@@ -28,6 +38,8 @@ function makeJpeg(width, height) {
 	buffer[6] = 8;
 	buffer.writeUInt16BE(height, 7);
 	buffer.writeUInt16BE(width, 9);
+	buffer[22] = 0xFF;
+	buffer[23] = 0xD9;
 	return buffer;
 }
 
@@ -36,6 +48,7 @@ function makeGif(width, height) {
 	buffer.write("GIF89a", 0, "ascii");
 	buffer.writeUInt16LE(width, 6);
 	buffer.writeUInt16LE(height, 8);
+	buffer[12] = 0x3B;
 	return buffer;
 }
 

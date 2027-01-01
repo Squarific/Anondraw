@@ -9,6 +9,8 @@ COPY ./src/server/playerServer/ ./server/playerServer/
 COPY ./src/common/nice_console_log.js ./common/nice_console_log.js
 COPY ./src/common/spamGuard.js ./common/spamGuard.js
 COPY ./src/common/RateLimiter.js ./common/RateLimiter.js
+COPY ./src/common/InternalTls.js ./common/InternalTls.js
+COPY ./src/common/RoomValidation.js ./common/RoomValidation.js
 COPY ./src/common/customEmote.js ./common/customEmote.js
 COPY ./src/common/builtinEmotes.js ./common/builtinEmotes.js
 COPY ./src/common/config.js ./common/config.js

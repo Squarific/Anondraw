@@ -20,6 +20,8 @@ function PlayerEntitlements(options) {
 	this.host = options.host;
 	this.port = options.port;
 	this.rejectUnauthorized = options.rejectUnauthorized;
+	this.servername = options.servername;
+	this.ca = options.ca;
 	this.request = options.request || https.request;
 	this.now = typeof options.now === "function" ? options.now : function () { return Date.now(); };
 	this.ttlMs = options.ttlMs > 0 ? options.ttlMs : 15000;
@@ -149,13 +151,16 @@ PlayerEntitlements.prototype.fetchEntitlements = function fetchEntitlements(uKey
 
 	var req;
 	try {
-		req = this.request({
+		var requestOptions = {
 			hostname: this.host,
 			port: this.port,
 			method: "GET",
 			path: "/getmemberlevel?uKey=" + encodeURIComponent(uKey),
 			rejectUnauthorized: this.rejectUnauthorized
-		}, function (res) {
+		};
+		if (this.servername) requestOptions.servername = this.servername;
+		if (this.ca) requestOptions.ca = this.ca;
+		req = this.request(requestOptions, function (res) {
 			var body = "";
 			res.on("data", function (chunk) {
 				if (body.length > 64 * 1024) return;

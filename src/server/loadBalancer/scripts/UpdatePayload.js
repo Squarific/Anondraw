@@ -1,11 +1,11 @@
-var room_regex = /^[a-z0-9_]+$/i;
+var RoomValidation = require("../../../common/RoomValidation.js");
 
 function validateRooms (rooms) {
 	if (!rooms || typeof rooms !== "object" || Array.isArray(rooms)) {
 		return "Rooms must be an object mapping room names to player counts.";
 	}
 	for (var roomName in rooms) {
-		if (!room_regex.test(roomName) || typeof rooms[roomName] !== "number" ||
+		if (!RoomValidation.isValidRoomName(roomName) || typeof rooms[roomName] !== "number" ||
 			!isFinite(rooms[roomName]) || rooms[roomName] < 0) {
 			return "Rooms contained an invalid room name or player count.";
 		}
@@ -19,7 +19,7 @@ function validateActivity (activity) {
 	}
 	for (var activityRoom in activity) {
 		var entry = activity[activityRoom];
-		if (!room_regex.test(activityRoom) || !entry || typeof entry !== "object" || Array.isArray(entry) ||
+		if (!RoomValidation.isValidRoomName(activityRoom) || !entry || typeof entry !== "object" || Array.isArray(entry) ||
 			typeof entry.drawingSince !== "number" || !isFinite(entry.drawingSince) ||
 			typeof entry.lastDrawingAt !== "number" || !isFinite(entry.lastDrawingAt) ||
 			entry.drawingSince < 0 || entry.lastDrawingAt < entry.drawingSince) {

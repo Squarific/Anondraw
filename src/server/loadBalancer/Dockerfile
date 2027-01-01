@@ -5,6 +5,8 @@ FROM node:26.15.1-bookworm AS build
 WORKDIR /usr/src/app
 COPY ./src/server/loadBalancer/ ./server/loadBalancer/ 
 COPY ./src/common/nice_console_log.js ./common/nice_console_log.js
+COPY ./src/common/RoomValidation.js ./common/RoomValidation.js
+COPY ./src/common/InternalTls.js ./common/InternalTls.js
 COPY ./src/common/config.js ./common/config.js
 COPY ./src/common/configs/config.json ./common/configs/config.json
 

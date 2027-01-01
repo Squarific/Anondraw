@@ -1,6 +1,18 @@
 var https = require("https");
 var url = require('url');
+var RoomValidation = require("../../../common/RoomValidation.js");
+var InternalTls = require("../../../common/InternalTls.js");
 var TIMEOUT = 140 * 1000;
+
+function createNullMap(source) {
+	var result = Object.create(null);
+	if (source && typeof source === "object") {
+		for (var key in source) {
+			if (Object.prototype.hasOwnProperty.call(source, key)) result[key] = source[key];
+		}
+	}
+	return result;
+}
 // Public game matchmaking prefers rooms below this size and creates a fresh
 // game room instead of rejecting when every room is at or above it. It is a
 // matchmaking fill target, not a hard capacity limit; explicit game-room joins
@@ -173,6 +185,7 @@ Servers.prototype.getServersFromRoom = function getServersFromRoom(room) {
 // If multiple servers have the room, cleans up and returns the real server
 // If no servers available returns null
 Servers.prototype.getServerFromRoom = function getServerFromRoom(room) {
+	if (!RoomValidation.isValidRoomName(room)) return null;
 	// Get all servers that have this room
 	var servers = this.getServersFromRoom(room);
 
@@ -279,13 +292,13 @@ Servers.prototype.sendCloseRoomServer = function sendCloseRoomServer(server, roo
 	if (this.observability) this.observability.closeRoomRequests++;
 
 	var self = this;
-	var req = https.request({
+	var req = https.request(InternalTls.internalTlsOptions(config, null, {
 		hostname: parsedUrl.hostname,
 		port: parsedUrl.port,
 		method: "GET",
 		path: "/closeroom?room=" + encodeURIComponent(room) + "&code=" + encodeURIComponent(this.code),
-		rejectUnauthorized: config.insecure
-	}, function (res) {
+		servername: parsedUrl.hostname
+	}), function (res) {
 		var body = "";
 		res.on("data", function (chunk) {
 			body += chunk;
@@ -380,8 +393,8 @@ Servers.prototype.setLoad = function (id, rooms, activity, overloaded) {
 	var server = this.getServer("id", id);
 	if (!server) return false;
 
-	server.rooms = rooms
-	server.activity = (activity && typeof activity === "object" && !Array.isArray(activity)) ? activity : {};
+	server.rooms = createNullMap(rooms);
+	server.activity = createNullMap((activity && typeof activity === "object" && !Array.isArray(activity)) ? activity : {});
 	server.overloaded = overloaded === true;
 	server.lastUpdate = Date.now();
 
@@ -435,8 +448,8 @@ Servers.prototype.add = function add(url) {
 	// If the server is already in our list, reset the load and rooms
 	if (server) {
 		server.load = 0;
-		server.rooms = {};
-		server.activity = {};
+		server.rooms = Object.create(null);
+		server.activity = Object.create(null);
 		server.overloaded = false;
 		server.lastUpdate = Date.now();
 		return server.id;
@@ -447,8 +460,8 @@ Servers.prototype.add = function add(url) {
 		id: id,
 		url: url,
 		lastUpdate: Date.now(),
-		rooms: {},
-		activity: {},
+		rooms: Object.create(null),
+		activity: Object.create(null),
 		load: 0,
 		overloaded: false
 	});

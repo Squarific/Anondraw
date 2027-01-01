@@ -64,8 +64,10 @@ lessons learned.
 ## Trust boundaries and configuration
 
 - All service-to-service HTTP calls use HTTPS with the certificate/key files
-  in `config.permfolder`. `config.insecure` controls certificate verification
-  for internal clients in local development.
+  in `config.permfolder`. Internal clients verify certificates by default
+  using `chain.pem` as the trusted CA and the service's `clienthost` as the TLS
+  server name; `config.insecure: true` is the local-development escape hatch
+  that disables verification and must not be used in production.
 - Shared secrets live in the config file:
   - `service.loadbalancer.password.join`: real-time registration, room
     ownership checks and `/closeroom`
