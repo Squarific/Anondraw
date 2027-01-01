@@ -11,27 +11,27 @@
 		-->
 		<meta name="color-scheme" content="light">
 		<meta name="theme-color" content="#456789">
-		<meta name="description" content="{{ description }}">
-		<meta name="robots" content="index, follow">
+		<meta name="description" content="{{ pageDescription }}">
+		<meta name="robots" content="{{ pageRobots }}">
 		<meta name="referrer" content="strict-origin-when-cross-origin">
-		<title>AnonDraw - Draw online on an infinite paint canvas</title>
-		<link rel="canonical" href="{{ &url }}" />
+		<title>{{ pageTitle }}</title>
+		<link rel="canonical" href="{{ &pageCanonical }}" />
 
 		<meta property="fb:admins" content="{{ facebookAdmin }}" />
-		<meta property="og:type" content="website" />
+		<meta property="og:type" content="{{ pageType }}" />
 		<meta property="og:locale" content="en_US" />
 		<meta property="og:site_name" content="{{ name }}" />
-		<meta property="og:title" content="AnonDraw - Draw online on an infinite paint canvas" />
-		<meta property="og:description" content="{{ description }}" />
-		<meta property="og:url" content="{{ &url }}" />
+		<meta property="og:title" content="{{ pageTitle }}" />
+		<meta property="og:description" content="{{ pageDescription }}" />
+		<meta property="og:url" content="{{ &pageCanonical }}" />
 		<meta property="og:image" content="https://www.anondraw.com/images/promotional/logo-modern.png" />
 		<meta property="og:image:width" content="580" />
 		<meta property="og:image:height" content="580" />
 		<meta property="og:image:alt" content="{{ name }} logo - free multiplayer drawing canvas" />
 
 		<meta name="twitter:card" content="summary" />
-		<meta name="twitter:title" content="AnonDraw - Draw online on an infinite paint canvas" />
-		<meta name="twitter:description" content="{{ description }}" />
+		<meta name="twitter:title" content="{{ pageTitle }}" />
+		<meta name="twitter:description" content="{{ pageDescription }}" />
 		<meta name="twitter:image" content="https://www.anondraw.com/images/promotional/logo-modern.png" />
 		<meta name="twitter:image:alt" content="{{ name }} logo - free multiplayer drawing canvas" />
 
@@ -84,6 +84,7 @@
 			]
 		}
 		</script>
+		{{{ pageJsonLd }}}
 	</head>
 	<body>
 		<noscript>
@@ -99,7 +100,7 @@
 				</ul>
 			</div>
 		</noscript>
-		<div id="fullscreen"></div>
+		<div id="fullscreen"><!--seo-prerender-start-->{{{ prerenderHtml }}}<!--seo-prerender-end--></div>
 		<script src="https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
 		<script src="anondraw.min.js?v={{ version }}"></script>
 		<script>

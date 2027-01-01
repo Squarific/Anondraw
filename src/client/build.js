@@ -3,6 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const childProcess = require("child_process");
 const mustache = require("mustache");
+const vm = require("vm");
 const environment = require("./environment.js")
 // const chokidar = require('chokidar');
 
@@ -68,6 +69,47 @@ let baseConfig = _.merge(
 		}
 	}
 );
+
+function createSeoRuntime () {
+	var sandbox = {};
+	vm.createContext(sandbox);
+	var scriptNames = ["SeoContent.js", "Seo.js", "SeoMarkup.js"];
+	for (var i = 0; i < scriptNames.length; i++) {
+		var scriptPath = path.join(__dirname, "src", "scripts", scriptNames[i]);
+		vm.runInContext(fs.readFileSync(scriptPath, "utf8"), sandbox, { filename: scriptPath });
+	}
+	return sandbox;
+}
+
+var seoRuntime = createSeoRuntime();
+
+var prerenderRoutes = [
+	{ route: "/", output: "index.html" },
+	{ route: "/faq", output: "faq.html" },
+	{ route: "/draw-online", output: "draw-online.html" },
+	{ route: "/draw-with-friends", output: "draw-with-friends.html" },
+	{ route: "/drawing-game", output: "drawing-game.html" }
+];
+
+function createPageConfig (route, config) {
+	var meta = seoRuntime.Seo.getRouteMeta(route);
+	var structured = seoRuntime.Seo.getStructuredDataForPath(route);
+	var jsonLd = "";
+	if (structured && structured.length) {
+		jsonLd = '<script type="application/ld+json">' +
+			JSON.stringify(structured).replace(/</g, "\\u003c") +
+			"</script>";
+	}
+	return Object.assign({}, config, {
+		pageTitle: meta.title,
+		pageDescription: seoRuntime.Seo.normalizeDescription(meta.description),
+		pageCanonical: meta.canonical || seoRuntime.Seo.absoluteUrl(meta.path),
+		pageRobots: meta.robots || "index, follow",
+		pageType: meta.type || "website",
+		pageJsonLd: jsonLd,
+		prerenderHtml: seoRuntime.SeoMarkup.renderRoute(route)
+	});
+}
 
 // Rebuild the Paint.js bundle from the upstream submodule in vendor/paintjs.
 // Editing the generated Paint.min.js by hand is never required.
@@ -140,11 +182,11 @@ async function build() {
 	building = 3;
 
 	const buildInfo = createBuildInfo();
-	const config = _.merge({}, baseConfig, {
+	const config = createPageConfig("/", _.merge({}, baseConfig, {
 		version: buildInfo.version,
 		buildInfo: buildInfo,
 		buildJson: buildInfo.json
-	});
+	}));
 	console.log("Build version:", buildInfo.version, buildInfo.commit ? "(commit " + buildInfo.commit + ")" : "(no git commit available)");
 
 	return (async function () {
@@ -191,7 +233,16 @@ async function build() {
 				}
 			}
 
-			console.log("Templates rebuilt.");
+			var indexTemplate = fs.readFileSync(path.join("src", "index.html"), { encoding: "utf8" });
+			for (let r = 0; r < prerenderRoutes.length; r++) {
+				let prerender = prerenderRoutes[r];
+				if (prerender.route === "/") continue;
+				let routeConfig = createPageConfig(prerender.route, config);
+				fs.writeFileSync(
+					path.join("dist", prerender.output),
+					mustache.render(indexTemplate, routeConfig));
+			}
+			console.log("Templates rebuilt and " + prerenderRoutes.length + " routes prerendered.");
 		}).catch(function (err) {
 			console.log("[ERROR] Reading directory", err);
 		}).finally(function () {

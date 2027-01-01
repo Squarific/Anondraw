@@ -487,6 +487,29 @@ and `last_username` for the real-time server. Feed post/comment bodies are sent 
 request body for create/edit operations; the server
 enforces the length limits in `playerserver.js`.
 
+### Public SEO pages and sitemaps
+
+The public nginx site proxies `/profile/:id`, `/sitemap.xml`,
+`/sitemap-pages.xml` and `/sitemap-profiles-N.xml` to the player server's
+`/seo/*` handlers. These are public, unauthenticated GET endpoints:
+
+- `GET /seo/profile/:id` returns an HTML shell with profile-specific title,
+  description, canonical, Open Graph/Twitter metadata, `ProfilePage` JSON-LD
+  and fallback profile content. It reads the built client `index.html` template
+  from `src/client/dist/index.html` (cached by mtime, with a minimal fallback
+  shell) so asset versions stay in sync with the latest client build.
+  Unknown profiles return `404` with `noindex` metadata.
+- `GET /seo/sitemap.xml` returns a sitemap index for the static pages plus
+  profile sitemap chunks of 5000 profiles (`sitemap-profiles-1.xml`, ...).
+- `GET /seo/sitemap-pages.xml` lists the public static routes.
+- `GET /seo/sitemap-profiles-N.xml` lists public profiles with usernames.
+
+Profile lookups use `PlayerDatabase.getProfileData(id, null, ...)`; sitemap
+queries use `countPublicProfiles` and `getPublicProfilesForSitemap`. The
+handlers set `Cache-Control: public, max-age=300` for profile HTML and `3600`
+for sitemaps. Errors are logged server-side and return `500` without leaking
+database details.
+
 ### Premium custom emotes
 
 Custom emote tokens are plain space-delimited `[A-Za-z0-9_]{2,24}` names,

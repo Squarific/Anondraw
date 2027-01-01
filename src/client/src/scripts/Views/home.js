@@ -1,4 +1,5 @@
 Anondraw.prototype.createHome = function createHome () {
+	var homeData = (typeof SeoContent !== "undefined" && SeoContent.HOME) ? SeoContent.HOME : null;
 	var container = document.createElement("div");
 	container.className = "home-page";
 
@@ -19,15 +20,15 @@ Anondraw.prototype.createHome = function createHome () {
 
 	var eyebrow = heroContent.appendChild(document.createElement("span"));
 	eyebrow.className = "home-eyebrow";
-	eyebrow.textContent = "Free multiplayer drawing";
+	eyebrow.textContent = homeData ? homeData.eyebrow : "Free multiplayer drawing";
 
 	var title = heroContent.appendChild(document.createElement("h1"));
 	title.id = "home-hero-title";
-	title.textContent = "Draw together on an infinite canvas";
+	title.textContent = homeData ? homeData.heading : "Draw together on an infinite canvas";
 
 	var lead = heroContent.appendChild(document.createElement("p"));
 	lead.className = "home-hero-lead";
-	lead.textContent = "Sketch with friends, join a public room full of strangers, or play a quick drawing game. No registration needed to start.";
+	lead.textContent = homeData ? homeData.lead : "Sketch with friends, join a public room full of strangers, or play a quick drawing game. No registration needed to start.";
 
 	var heroActions = heroContent.appendChild(document.createElement("div"));
 	heroActions.className = "home-hero-actions";
@@ -46,7 +47,7 @@ Anondraw.prototype.createHome = function createHome () {
 
 	var meta = heroContent.appendChild(document.createElement("ul"));
 	meta.className = "home-hero-meta";
-	var metaItems = [
+	var metaItems = homeData ? homeData.meta : [
 		"No registration required",
 		"Public and private rooms",
 		"Desktop, tablet and mobile"
@@ -86,7 +87,7 @@ Anondraw.prototype.createHome = function createHome () {
 
 	var profiles = [1, 15981, 16684, 18070, 17603, 12575, 5866, 87, 14344, 18145, 16973, 7833, 3753, 11290, 18041, 4734, 5036, 17988, 15503, 17966, 12238, 17901, 17940, 25918];
 
-	var featureData = [{
+	var featureData = homeData ? homeData.features : [{
 		image: "images/features/collaborate.png",
 		alt: "The Anondraw collaboration canvas with drawing tools and a shared artwork",
 		title: "Collaboration without limits",
@@ -139,7 +140,7 @@ Anondraw.prototype.createHome = function createHome () {
 	highlights.className = "home-highlights";
 	highlights.setAttribute("aria-label", "Ways to use Anondraw");
 
-	var highlightData = [{
+	var highlightData = homeData ? homeData.highlights : [{
 		icon: "fa-globe",
 		title: "Public canvas",
 		text: "Jump into a public room and add your mark to the shared infinite canvas.",
@@ -148,7 +149,7 @@ Anondraw.prototype.createHome = function createHome () {
 		icon: "fa-gamepad",
 		title: "Drawing game",
 		text: "Take turns drawing prompts while everyone else tries to guess the word.",
-		href: "/collab"
+		href: "/drawing-game"
 	}, {
 		icon: "fa-picture-o",
 		title: "Community gallery",
@@ -177,6 +178,44 @@ Anondraw.prototype.createHome = function createHome () {
 
 		var highlightText = highlightBody.appendChild(document.createElement("span"));
 		highlightText.textContent = highlight.text;
+	}
+
+	/*
+		Expanded SEO content and related links
+	*/
+	if (typeof SeoContent !== "undefined" && SeoContent.HOME_SECTIONS && SeoContent.HOME_SECTIONS.length) {
+		var info = main.appendChild(document.createElement("section"));
+		info.className = "home-section home-info-sections";
+		for (var s = 0; s < SeoContent.HOME_SECTIONS.length; s++) {
+			var infoData = SeoContent.HOME_SECTIONS[s];
+			var infoCard = info.appendChild(document.createElement("article"));
+			infoCard.className = "home-info-section";
+			var infoTitle = infoCard.appendChild(document.createElement("h2"));
+			infoTitle.textContent = infoData.heading;
+			var infoParagraphs = infoData.paragraphs || [];
+			for (var ip = 0; ip < infoParagraphs.length; ip++) {
+				var infoParagraph = infoCard.appendChild(document.createElement("p"));
+				infoParagraph.textContent = infoParagraphs[ip];
+			}
+			if (infoData.bullets && infoData.bullets.length) {
+				var infoList = infoCard.appendChild(document.createElement("ul"));
+				for (var ib = 0; ib < infoData.bullets.length; ib++) {
+					var infoItem = infoList.appendChild(document.createElement("li"));
+					infoItem.textContent = infoData.bullets[ib];
+				}
+			}
+		}
+	}
+
+	if (typeof SeoMarkup !== "undefined") {
+		var relatedWrap = document.createElement("div");
+		relatedWrap.innerHTML = SeoMarkup.renderRelated([
+			{ href: "/draw-online", label: "Draw online free", description: "Use the browser-based online drawing pad." },
+			{ href: "/draw-with-friends", label: "Draw with friends", description: "Create a private drawing room and share the invite link." },
+			{ href: "/drawing-game", label: "Play the drawing game", description: "Take turns drawing prompts while others guess." },
+			{ href: "/faq", label: "Read the FAQ", description: "Learn about tools, rooms, ink and reputation." }
+		], "Explore AnonDraw");
+		while (relatedWrap.firstChild) main.appendChild(relatedWrap.firstChild);
 	}
 
 	/*

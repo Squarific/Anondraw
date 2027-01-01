@@ -47,6 +47,14 @@ var Seo = {
 			return meta;
 		}
 
+		var contentPage = (typeof SeoContent !== "undefined" && SeoContent && typeof SeoContent.getPage === "function")
+			? SeoContent.getPage(path)
+			: null;
+		if (contentPage) {
+			setMeta(meta, contentPage.title, contentPage.description);
+			return meta;
+		}
+
 		if (path === "/collab" || path.indexOf("/collab/") === 0) {
 			setMeta(meta, "Collaborative Drawing Canvas - Draw Online with Friends | AnonDraw", "Jump into AnonDraw's free multiplayer drawing canvas. Sketch with friends in a private room or add your art to the shared public paint pad in real time.");
 			return meta;
@@ -151,6 +159,71 @@ var Seo = {
 		});
 	},
 
+	getStructuredDataForPath: function (path) {
+		path = this.normalizePath(path);
+		var data = [];
+		var contentPage = (typeof SeoContent !== "undefined" && SeoContent && typeof SeoContent.getPage === "function")
+			? SeoContent.getPage(path)
+			: null;
+		if (path === "/faq" && typeof SeoContent !== "undefined" && SeoContent && typeof SeoContent.getFaqQuestions === "function") {
+			var questions = SeoContent.getFaqQuestions();
+			var entities = [];
+			for (var q = 0; q < questions.length; q++) {
+				entities.push({
+					"@type": "Question",
+					"name": SeoContent.stripHtml(questions[q].question),
+					"acceptedAnswer": {
+						"@type": "Answer",
+						"text": SeoContent.stripHtml(questions[q].answer)
+					}
+				});
+			}
+			data.push({
+				"@context": "https://schema.org",
+				"@type": "FAQPage",
+				"mainEntity": entities
+			});
+		}
+		if (path === "/faq" || contentPage) {
+			data.push({
+				"@context": "https://schema.org",
+				"@type": "BreadcrumbList",
+				"itemListElement": [{
+					"@type": "ListItem",
+					"position": 1,
+					"name": "Home",
+					"item": this.SITE_URL + "/"
+				}, {
+					"@type": "ListItem",
+					"position": 2,
+					"name": contentPage ? contentPage.heading : "FAQ",
+					"item": this.absoluteUrl(path)
+				}]
+			});
+		}
+		return data;
+	},
+
+	applyRouteJsonLd: function (doc, meta) {
+		var head = this.getHead(doc);
+		if (!head || !meta) return;
+		var structuredData = this.getStructuredDataForPath(meta.path || "/");
+		var script = this.findElement(head, "script", "id", "seo-route-jsonld");
+		if (structuredData.length) {
+			if (!script && typeof doc.createElement === "function") {
+				script = doc.createElement("script");
+				script.setAttribute("type", "application/ld+json");
+				script.setAttribute("id", "seo-route-jsonld");
+				head.appendChild(script);
+			}
+			if (script) {
+				script.textContent = JSON.stringify(structuredData).replace(/</g, "\\u003c");
+			}
+		} else if (script && script.parentNode) {
+			script.parentNode.removeChild(script);
+		}
+	},
+
 	setPath: function (path, options) {
 		var meta = this.getRouteMeta(path);
 		if (options) {
@@ -231,5 +304,6 @@ var Seo = {
 		} else if (canonical && canonical.parentNode) {
 			canonical.parentNode.removeChild(canonical);
 		}
+		this.applyRouteJsonLd(doc, meta);
 	}
 };

@@ -22,6 +22,9 @@ checks:
 - `seo.test.js`: route metadata, canonical/robots handling, structured data and
   social tags in `index.html`, `robots.txt`/`sitemap.xml`, and router/profile
   metadata integration.
+- `seo-pages.test.js`: landing page content and metadata, expanded home/FAQ
+  content and FAQ schema, prerender route wiring, and server-side profile
+  meta/OG rendering plus dynamic sitemap generation.
 - `profile-links.test.js`: profile links in the user list, private chat windows
   and message conversation headers.
 - `undo-history.test.js`: undo-history finalization guesses from the room save

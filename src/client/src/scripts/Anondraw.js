@@ -1,5 +1,6 @@
 function Anondraw (container, settings) {
 	this.settings = settings;
+	while (container.firstChild) container.removeChild(container.firstChild);
 	
 	this.container = container.appendChild(document.createElement("div"));
 	this.container.className = "fillParent";
@@ -231,6 +232,21 @@ Anondraw.prototype.createRouter = function createRouter () {
 	.on('/faq*', function () {
 		this.setContent(this.createFaqPage());
 		ga('set', 'page', '/faq');
+		ga('send', 'pageview');
+	}.bind(this))
+	.on('/draw-online', function () {
+		this.setContent(this.createLandingPage('/draw-online'));
+		ga('set', 'page', '/draw-online');
+		ga('send', 'pageview');
+	}.bind(this))
+	.on('/draw-with-friends', function () {
+		this.setContent(this.createLandingPage('/draw-with-friends'));
+		ga('set', 'page', '/draw-with-friends');
+		ga('send', 'pageview');
+	}.bind(this))
+	.on('/drawing-game', function () {
+		this.setContent(this.createLandingPage('/drawing-game'));
+		ga('set', 'page', '/drawing-game');
 		ga('send', 'pageview');
 	}.bind(this))
 	.on('/gallery*', function () {

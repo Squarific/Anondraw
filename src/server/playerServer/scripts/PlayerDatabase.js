@@ -2541,4 +2541,35 @@ PlayerDatabase.prototype.getRoomChatHistory = function getRoomChatHistory(room, 
 	});
 };
 
+PlayerDatabase.prototype.countPublicProfiles = function countPublicProfiles(callback) {
+	this.database.query("SELECT COUNT(*) AS count FROM users WHERE last_username IS NOT NULL AND last_username <> ''", [], function (err, rows) {
+		if (err) {
+			console.log("COUNT PUBLIC PROFILES DB ERROR", err);
+			callback("Database error.");
+			return;
+		}
+		callback(null, rows && rows[0] ? parseInt(rows[0].count, 10) || 0 : 0);
+	});
+};
+
+PlayerDatabase.prototype.getPublicProfilesForSitemap = function getPublicProfilesForSitemap(limit, offset, callback) {
+	limit = parseInt(limit, 10);
+	offset = parseInt(offset, 10);
+	if (!isFinite(limit) || limit < 1) limit = 5000;
+	if (limit > 5000) limit = 5000;
+	if (!isFinite(offset) || offset < 0) offset = 0;
+	this.database.query(
+		"SELECT id, last_username, last_online FROM users WHERE last_username IS NOT NULL AND last_username <> '' ORDER BY id ASC LIMIT ? OFFSET ?",
+		[limit, offset],
+		function (err, rows) {
+			if (err) {
+				console.log("GET PUBLIC PROFILES FOR SITEMAP DB ERROR", err);
+				callback("Database error.");
+				return;
+			}
+			callback(null, rows || []);
+		}
+	);
+};
+
 module.exports = PlayerDatabase;

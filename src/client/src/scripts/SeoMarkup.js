@@ -1,0 +1,263 @@
+var SeoMarkup = {
+	escapeHtml: function (value) {
+		return String(value === undefined || value === null ? "" : value)
+			.replace(/&/g, "&amp;")
+			.replace(/</g, "&lt;")
+			.replace(/>/g, "&gt;")
+			.replace(/"/g, "&quot;")
+			.replace(/'/g, "&#39;");
+	},
+
+	renderTopbar: function () {
+		return [
+			'<header class="seo-page-topbar">',
+			'<a class="logo" href="/" data-navigo>Anondraw</a>',
+			'<nav class="seo-page-nav" aria-label="Site links">',
+			'<a href="/collab" data-navigo>Draw now</a>',
+			'<a href="/draw-online" data-navigo>Draw online</a>',
+			'<a href="/gallery" data-navigo>Gallery</a>',
+			'<a href="/faq" data-navigo>FAQ</a>',
+			'<a class="button signup" href="/register" data-navigo>Sign up</a>',
+			'</nav>',
+			'</header>'
+		].join("");
+	},
+
+	renderFooter: function () {
+		return [
+			'<footer class="seo-page-footer">',
+			'<p><strong>AnonDraw</strong> - free multiplayer drawing on an infinite canvas.</p>',
+			'<nav aria-label="Footer links">',
+			'<a href="/collab" data-navigo>Draw online</a>',
+			'<a href="/draw-with-friends" data-navigo>Draw with friends</a>',
+			'<a href="/drawing-game" data-navigo>Drawing game</a>',
+			'<a href="/gallery" data-navigo>Gallery</a>',
+			'<a href="/feed" data-navigo>Feed</a>',
+			'<a href="/faq" data-navigo>FAQ</a>',
+			'<a href="https://github.com/Squarific/anondraw" rel="noopener noreferrer">GitHub</a>',
+			'</nav>',
+			'</footer>'
+		].join("");
+	},
+
+	renderSections: function (sections) {
+		var html = [];
+		sections = sections || [];
+		for (var s = 0; s < sections.length; s++) {
+			var section = sections[s];
+			html.push('<section class="seo-content-section">');
+			if (section.heading) html.push("<h2>" + this.escapeHtml(section.heading) + "</h2>");
+			var paragraphs = section.paragraphs || [];
+			for (var p = 0; p < paragraphs.length; p++) {
+				html.push("<p>" + this.escapeHtml(paragraphs[p]) + "</p>");
+			}
+			if (section.bullets && section.bullets.length) {
+				html.push("<ul>");
+				for (var b = 0; b < section.bullets.length; b++) {
+					html.push("<li>" + this.escapeHtml(section.bullets[b]) + "</li>");
+				}
+				html.push("</ul>");
+			}
+			html.push("</section>");
+		}
+		return html.join("");
+	},
+
+	renderRelated: function (items, heading) {
+		items = items || [];
+		if (!items.length) return "";
+		var html = ['<section class="seo-related">'];
+		html.push("<h2>" + this.escapeHtml(heading || "Explore more") + "</h2>");
+		html.push('<ul class="seo-related-list">');
+		for (var k = 0; k < items.length; k++) {
+			var item = items[k];
+			html.push('<li><a href="' + this.escapeHtml(item.href) + '" data-navigo><strong>' +
+				this.escapeHtml(item.label) + "</strong>" +
+				(item.description ? "<span>" + this.escapeHtml(item.description) + "</span>" : "") +
+				"</a></li>");
+		}
+		html.push("</ul></section>");
+		return html.join("");
+	},
+
+	renderCta: function (heading, text) {
+		return [
+			'<section class="seo-cta">',
+			"<h2>" + this.escapeHtml(heading || "Ready to start drawing?") + "</h2>",
+			"<p>" + this.escapeHtml(text || "Open the shared canvas and start drawing online for free - no download or registration required.") + "</p>",
+			'<div class="seo-actions">',
+			'<a class="button trybutton home-button" href="/collab" data-navigo>Start drawing free</a>',
+			'<a class="button home-button home-button-secondary" href="/register" data-navigo>Create a free account</a>',
+			"</div>",
+			"</section>"
+		].join("");
+	},
+
+	renderPageContent: function (path) {
+		if (typeof SeoContent === "undefined") return "";
+		var page = SeoContent.getPage(path);
+		if (!page) return "";
+		var html = ['<div class="seo-page">'];
+		html.push(this.renderTopbar());
+		html.push('<main class="seo-main">');
+		html.push('<section class="seo-hero">');
+		html.push('<span class="seo-eyebrow">' + this.escapeHtml(page.eyebrow) + "</span>");
+		html.push("<h1>" + this.escapeHtml(page.heading) + "</h1>");
+		html.push('<p class="seo-lead">' + this.escapeHtml(page.lead) + "</p>");
+		html.push('<div class="seo-actions">');
+		html.push('<a class="button trybutton home-button" href="/collab" data-navigo>Start drawing free</a>');
+		html.push('<a class="button home-button home-button-secondary" href="/register" data-navigo>Create an account</a>');
+		html.push("</div>");
+		if (page.highlights && page.highlights.length) {
+			html.push('<ul class="seo-highlights">');
+			for (var h = 0; h < page.highlights.length; h++) {
+				html.push("<li>" + this.escapeHtml(page.highlights[h]) + "</li>");
+			}
+			html.push("</ul>");
+		}
+		html.push("</section>");
+		html.push(this.renderSections(page.sections));
+		html.push(this.renderRelated(page.related, "Explore more drawing tools"));
+		html.push(this.renderCta());
+		html.push("</main>");
+		html.push(this.renderFooter());
+		html.push("</div>");
+		return html.join("");
+	},
+
+	renderFaqContent: function () {
+		if (typeof SeoContent === "undefined") return "";
+		var questions = SeoContent.getFaqQuestions();
+		var html = ['<div class="seo-page faq-page">'];
+		html.push(this.renderTopbar());
+		html.push('<main class="seo-main">');
+		html.push('<section class="seo-hero seo-hero-compact">');
+		html.push('<span class="seo-eyebrow">Help center</span>');
+		html.push("<h1>AnonDraw FAQ</h1>");
+		html.push('<p class="seo-lead">Answers about drawing online, multiplayer rooms, the drawing game, ink, reputation and accounts.</p>');
+		html.push("</section>");
+		html.push('<div class="card faqcard">');
+		for (var qKey = 0; qKey < questions.length; qKey++) {
+			var item = questions[qKey];
+			html.push('<div class="question-container">');
+			html.push('<h2 class="question">' + this.escapeHtml(item.question) + "</h2>");
+			html.push('<div class="answer">');
+			var answerLines = String(item.answer || "").split("\n");
+			for (var k = 0; k < answerLines.length; k++) {
+				html.push("<div>" + answerLines[k] + "</div>");
+			}
+			html.push("</div></div>");
+		}
+		html.push("</div>");
+		html.push(this.renderRelated([
+			{ href: "/draw-online", label: "Draw online free", description: "Open the browser-based multiplayer paint pad." },
+			{ href: "/draw-with-friends", label: "Draw with friends", description: "Create a private drawing room and invite friends." },
+			{ href: "/drawing-game", label: "Play the drawing game", description: "Draw a word while other players guess." },
+			{ href: "/collab", label: "Open the canvas", description: "Start drawing together in the public or private rooms." }
+		], "Start drawing"));
+		html.push("</main>");
+		html.push(this.renderFooter());
+		html.push("</div>");
+		return html.join("");
+	},
+
+	renderHomeContent: function () {
+		if (typeof SeoContent === "undefined") return "";
+		var home = SeoContent.HOME;
+		var html = ['<div class="seo-page home-page">'];
+		html.push(this.renderTopbar());
+		html.push('<main class="home-main">');
+		html.push('<section class="home-hero" aria-labelledby="home-hero-title">');
+		html.push('<div class="home-hero-content">');
+		html.push('<span class="home-eyebrow">' + this.escapeHtml(home.eyebrow) + "</span>");
+		html.push('<h1 id="home-hero-title">' + this.escapeHtml(home.heading) + "</h1>");
+		html.push('<p class="home-hero-lead">' + this.escapeHtml(home.lead) + "</p>");
+		html.push('<div class="home-hero-actions">');
+		html.push('<a class="button trybutton home-button" href="/collab" data-navigo>Start drawing free</a>');
+		html.push('<a class="button home-button home-button-secondary" href="/register" data-navigo>Create an account</a>');
+		html.push("</div>");
+		html.push('<ul class="home-hero-meta">');
+		for (var m = 0; m < home.meta.length; m++) {
+			html.push("<li>" + this.escapeHtml(home.meta[m]) + "</li>");
+		}
+		html.push("</ul></div>");
+		html.push('<figure class="home-hero-gallery"><img src="images/header.png" alt="A collage of colourful drawings created by the Anondraw community"></figure>');
+		html.push("</section>");
+
+		html.push('<section class="home-section" aria-labelledby="home-features-title">');
+		html.push('<div class="home-section-head"><h2 id="home-features-title">Everything you need to create together</h2>');
+		html.push("<p>Anondraw is a shared canvas built for collaboration, feedback and showing off your work.</p></div>");
+		html.push('<div class="home-feature-grid">');
+		for (var f = 0; f < home.features.length; f++) {
+			var feature = home.features[f];
+			html.push('<article class="home-feature-card">');
+			html.push('<img src="' + this.escapeHtml(feature.image) + '" alt="' + this.escapeHtml(feature.alt) + '" loading="lazy">');
+			html.push("<h3>" + this.escapeHtml(feature.title) + "</h3>");
+			html.push("<p>" + this.escapeHtml(feature.text) + "</p>");
+			html.push('<a class="home-feature-link" href="' + this.escapeHtml(feature.linkHref) + '" data-navigo>' + this.escapeHtml(feature.linkText) + "</a>");
+			html.push("</article>");
+		}
+		html.push("</div></section>");
+
+		html.push('<section class="home-highlights" aria-label="Ways to use Anondraw">');
+		for (var h = 0; h < home.highlights.length; h++) {
+			var highlight = home.highlights[h];
+			html.push('<a class="home-highlight" href="' + this.escapeHtml(highlight.href) + '" data-navigo>');
+			html.push('<span class="home-highlight-icon"><i class="fa ' + this.escapeHtml(highlight.icon) + '" aria-hidden="true"></i></span>');
+			html.push('<span class="home-highlight-body"><strong>' + this.escapeHtml(highlight.title) + "</strong><span>" + this.escapeHtml(highlight.text) + "</span></span>");
+			html.push("</a>");
+		}
+		html.push("</section>");
+
+		if (SeoContent.HOME_SECTIONS && SeoContent.HOME_SECTIONS.length) {
+			html.push('<section class="home-section home-info-sections">');
+			for (var s = 0; s < SeoContent.HOME_SECTIONS.length; s++) {
+				var section = SeoContent.HOME_SECTIONS[s];
+				html.push('<article class="home-info-section">');
+				html.push("<h2>" + this.escapeHtml(section.heading) + "</h2>");
+				var paragraphs = section.paragraphs || [];
+				for (var p = 0; p < paragraphs.length; p++) {
+					html.push("<p>" + this.escapeHtml(paragraphs[p]) + "</p>");
+				}
+				if (section.bullets && section.bullets.length) {
+					html.push("<ul>");
+					for (var b = 0; b < section.bullets.length; b++) {
+						html.push("<li>" + this.escapeHtml(section.bullets[b]) + "</li>");
+					}
+					html.push("</ul>");
+				}
+				html.push("</article>");
+			}
+			html.push("</section>");
+		}
+
+		html.push(this.renderRelated([
+			{ href: "/draw-online", label: "Draw online free", description: "Use the browser-based online drawing pad." },
+			{ href: "/draw-with-friends", label: "Draw with friends", description: "Create a private drawing room and share the invite link." },
+			{ href: "/drawing-game", label: "Play the drawing game", description: "Take turns drawing prompts while others guess." },
+			{ href: "/faq", label: "Read the FAQ", description: "Learn about tools, rooms, ink and reputation." }
+		], "Explore AnonDraw"));
+
+		html.push('<section class="home-cta" aria-labelledby="home-cta-title">');
+		html.push('<h2 id="home-cta-title">Ready to make something together?</h2>');
+		html.push("<p>Jump onto the shared canvas and see what everyone is making right now.</p>");
+		html.push('<div class="home-cta-actions">');
+		html.push('<a class="button trybutton home-button" href="/collab" data-navigo>Start drawing</a>');
+		html.push('<a class="button home-button home-button-secondary" href="/faq" data-navigo>Read the FAQ</a>');
+		html.push("</div></section>");
+		html.push("</main>");
+		html.push(this.renderFooter());
+		html.push("</div>");
+		return html.join("");
+	},
+
+	renderRoute: function (path) {
+		var normalized = typeof SeoContent !== "undefined" ? SeoContent.normalizePath(path) : String(path || "/");
+		var content;
+		if (normalized === "/") content = this.renderHomeContent();
+		else if (normalized === "/faq") content = this.renderFaqContent();
+		else content = this.renderPageContent(normalized);
+		if (!content) content = this.renderHomeContent();
+		return '<div class="seo-prerender-root">' + content + "</div>";
+	}
+};

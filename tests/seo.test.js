@@ -179,8 +179,11 @@ test("apply updates existing head tags, adds missing ones, and removes canonical
 
 test("index.html has canonical, social metadata, structured data and crawlable noscript content", function () {
 	const html = readClientSource("index.html");
-	assert.match(html, /<link rel="canonical" href="\{\{ &url \}\}" \/>/);
-	assert.match(html, /<meta name="robots" content="index, follow">/);
+	assert.match(html, /<link rel="canonical" href="\{\{ &pageCanonical \}\}" \/>/);
+	assert.match(html, /<meta name="robots" content="\{\{ pageRobots \}\}">/);
+	assert.match(html, /<title>\{\{ pageTitle \}\}<\/title>/);
+	assert.match(html, /\{\{\{ pageJsonLd \}\}\}/);
+	assert.match(html, /<!--seo-prerender-start-->\{\{\{ prerenderHtml \}\}\}<!--seo-prerender-end-->/);
 	assert.match(html, /<meta property="og:image" content="https:\/\/www\.anondraw\.com\/images\/promotional\/logo-modern\.png" \/>/);
 	assert.match(html, /<meta property="og:image:width" content="580" \/>/);
 	assert.match(html, /<meta property="og:image:height" content="580" \/>/);
@@ -232,7 +235,10 @@ test("robots.txt and sitemap.xml expose public pages and keep private routes out
 		"https://www.anondraw.com/gallery",
 		"https://www.anondraw.com/feed",
 		"https://www.anondraw.com/faq",
-		"https://www.anondraw.com/contest"
+		"https://www.anondraw.com/contest",
+		"https://www.anondraw.com/draw-online",
+		"https://www.anondraw.com/draw-with-friends",
+		"https://www.anondraw.com/drawing-game"
 	]);
 	for (const loc of locs) {
 		assert.match(loc, /^https:\/\/www\.anondraw\.com(?:\/|$)/);

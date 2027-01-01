@@ -6,6 +6,7 @@ var emailTemplate = require("./emailTemplate.js");
 var https = require("https");
 var mysql = require("mysql");
 var fs = require('fs');
+var path = require("path");
 var jwt = require('jsonwebtoken');
 var crypto = require('crypto');
 
@@ -74,6 +75,7 @@ var Sessions = require("./scripts/Sessions.js");
 var DiscordActivity = require("./scripts/DiscordActivity.js");
 var SpamGuard = require("../../common/spamGuard.js");
 var emoteValidation = require("../../common/customEmote.js");
+var SeoPages = require("./scripts/SeoPages.js");
 
 var EMPTY_PASS_HASH = crypto.createHash("sha256").update("").digest("base64");
 
@@ -246,6 +248,107 @@ function readSmallBody(req, maxBytes, callback) {
 	});
 }
 
+var clientIndexCandidates = [
+	path.resolve(__dirname, "../../client/dist/index.html"),
+	path.resolve(process.cwd(), "../../client/dist/index.html")
+];
+var clientIndexCache = { path: null, mtimeMs: 0, html: null };
+var seoFallbackBuildTime = new Date().toISOString();
+
+function loadClientIndexTemplate() {
+	for (var k = 0; k < clientIndexCandidates.length; k++) {
+		var candidate = clientIndexCandidates[k];
+		try {
+			var stats = fs.statSync(candidate);
+			if (clientIndexCache.html && clientIndexCache.path === candidate && clientIndexCache.mtimeMs === stats.mtimeMs) {
+				return clientIndexCache.html;
+			}
+			if (fs.existsSync(candidate)) {
+				var html = fs.readFileSync(candidate, "utf8");
+				clientIndexCache = { path: candidate, mtimeMs: stats.mtimeMs, html: html };
+				return html;
+			}
+		} catch (e) {
+			// Try the next candidate or fall back to the built-in shell.
+		}
+	}
+	return SeoPages.FALLBACK_TEMPLATE;
+}
+
+function getClientBuildTime() {
+	for (var k = 0; k < clientIndexCandidates.length; k++) {
+		try {
+			if (fs.existsSync(clientIndexCandidates[k])) {
+				return fs.statSync(clientIndexCandidates[k]).mtime.toISOString();
+			}
+		} catch (e) {}
+	}
+	return seoFallbackBuildTime;
+}
+
+function sendSeoResponse(res, status, contentType, body, cacheControl) {
+	res.statusCode = status;
+	res.setHeader("Content-Type", contentType);
+	res.setHeader("Cache-Control", cacheControl || "public, max-age=300");
+	res.end(body);
+}
+
+function handleSeoRequest(parsedUrl, res) {
+	var pathname = parsedUrl.pathname;
+	var profileMatch = pathname.match(/^\/seo\/profile\/(\d+)$/);
+	if (profileMatch) {
+		var profileId = parsePositiveInt(profileMatch[1]);
+		if (!profileId) {
+			sendSeoResponse(res, 404, "text/html; charset=utf-8", SeoPages.renderProfileNotFound(0, loadClientIndexTemplate()), "public, max-age=60");
+			return;
+		}
+		playerDatabase.getProfileData(profileId, null, function (err, profile) {
+			if (err || !profile) {
+				sendSeoResponse(res, 404, "text/html; charset=utf-8", SeoPages.renderProfileNotFound(profileId, loadClientIndexTemplate()), "public, max-age=60");
+				return;
+			}
+			sendSeoResponse(res, 200, "text/html; charset=utf-8", SeoPages.renderProfilePage(profileId, profile, loadClientIndexTemplate()), "public, max-age=300");
+		});
+		return;
+	}
+
+	if (pathname === "/seo/sitemap.xml") {
+		playerDatabase.countPublicProfiles(function (err, count) {
+			if (err) {
+				sendSeoResponse(res, 500, "text/plain; charset=utf-8", "Could not generate sitemap.", "no-store");
+				return;
+			}
+			sendSeoResponse(res, 200, "application/xml; charset=utf-8", SeoPages.renderSitemapIndex(count, SeoPages.PROFILE_CHUNK_SIZE, getClientBuildTime()), "public, max-age=3600");
+		});
+		return;
+	}
+
+	if (pathname === "/seo/sitemap-pages.xml") {
+		sendSeoResponse(res, 200, "application/xml; charset=utf-8", SeoPages.renderPagesSitemap(getClientBuildTime()), "public, max-age=3600");
+		return;
+	}
+
+	var sitemapProfilesMatch = pathname.match(/^\/seo\/sitemap-profiles-(\d+)\.xml$/);
+	if (sitemapProfilesMatch) {
+		var chunk = parseInt(sitemapProfilesMatch[1], 10);
+		if (!isFinite(chunk) || chunk < 1) {
+			sendSeoResponse(res, 404, "text/plain; charset=utf-8", "Not found", "public, max-age=60");
+			return;
+		}
+		var offset = (chunk - 1) * SeoPages.PROFILE_CHUNK_SIZE;
+		playerDatabase.getPublicProfilesForSitemap(SeoPages.PROFILE_CHUNK_SIZE, offset, function (err, rows) {
+			if (err) {
+				sendSeoResponse(res, 500, "text/plain; charset=utf-8", "Could not generate sitemap.", "no-store");
+				return;
+			}
+			sendSeoResponse(res, 200, "application/xml; charset=utf-8", SeoPages.renderProfilesSitemap(rows), "public, max-age=3600");
+		});
+		return;
+	}
+
+	sendSeoResponse(res, 404, "text/plain; charset=utf-8", "Not found", "public, max-age=60");
+}
+
 var server = https.createServer(options, function (req, res) {
 	var url = require("url");
 	var parsedUrl = url.parse(req.url, true);
@@ -254,6 +357,11 @@ var server = https.createServer(options, function (req, res) {
 
 	res.setHeader("Access-Control-Allow-Origin", "*");
 	res.setHeader("Content-Type", "application/json");
+
+	if (parsedUrl.pathname.indexOf("/seo/") === 0) {
+		handleSeoRequest(parsedUrl, res);
+		return;
+	}
 
 	if (parsedUrl.pathname == "/userimage") {
 		var imageId = parsedUrl.query.id;

@@ -24,4 +24,16 @@
 		<loc>https://www.anondraw.com/contest</loc>
 		<lastmod>{{ buildInfo.builtAt }}</lastmod>
 	</url>
+	<url>
+		<loc>https://www.anondraw.com/draw-online</loc>
+		<lastmod>{{ buildInfo.builtAt }}</lastmod>
+	</url>
+	<url>
+		<loc>https://www.anondraw.com/draw-with-friends</loc>
+		<lastmod>{{ buildInfo.builtAt }}</lastmod>
+	</url>
+	<url>
+		<loc>https://www.anondraw.com/drawing-game</loc>
+		<lastmod>{{ buildInfo.builtAt }}</lastmod>
+	</url>
 </urlset>

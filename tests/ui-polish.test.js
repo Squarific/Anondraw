@@ -322,7 +322,7 @@ test("vote page uses real buttons, handles errors, and shows empty/completion st
 });
 
 test("FAQ copy is cleaned up and external links are safe", function () {
-	const loaded = loadScripts(["Views/faq.js"], {
+	const loaded = loadScripts(["SeoContent.js", "Views/faq.js"], {
 		Anondraw: function Anondraw() {},
 		DrawTogether: { getReputationBenefitsText: function () { return "Reputation benefits."; } }
 	});
