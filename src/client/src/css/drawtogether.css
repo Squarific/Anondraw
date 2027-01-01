@@ -4792,6 +4792,225 @@ button.contest-user-suggestion {
   line-height: 1.2;
 }
 
+/* Floating symmetry guide palette */
+.drawtogether-symmetry-panel {
+  position: absolute;
+  top: 3.15rem;
+  right: 0.6rem;
+  z-index: 118;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+  max-width: calc(100% - 1.2rem);
+  pointer-events: none;
+}
+
+.drawtogether-symmetry-panel > * {
+  pointer-events: auto;
+}
+
+.drawtogether-symmetry-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  max-width: 100%;
+  padding: 0.36rem 0.55rem;
+  border: 1px solid #c7d6e3;
+  border-radius: 0.55rem;
+  background: rgba(255, 255, 255, 0.96);
+  color: #223547;
+  box-shadow: 0 3px 12px rgba(17, 25, 33, 0.18);
+  font: 700 0.78rem/1.2 "Noto Sans", sans-serif;
+  cursor: pointer;
+}
+
+.drawtogether-symmetry-toggle:hover {
+  background: #f3f8fc;
+  border-color: #a9bfd2;
+}
+
+.drawtogether-symmetry-panel.is-active .drawtogether-symmetry-toggle {
+  border-color: var(--ui-brand);
+  background: #edf6ff;
+}
+
+.drawtogether-symmetry-title {
+  white-space: nowrap;
+}
+
+.drawtogether-symmetry-state {
+  padding: 0.1rem 0.38rem;
+  border-radius: 999px;
+  background: #e7eef4;
+  color: #42566a;
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+
+.drawtogether-symmetry-panel.is-active .drawtogether-symmetry-state {
+  background: var(--ui-brand);
+  color: #ffffff;
+}
+
+.drawtogether-symmetry-chevron {
+  flex: 0 0 auto;
+  width: 0.42rem;
+  height: 0.42rem;
+  border-right: 0.12rem solid currentColor;
+  border-bottom: 0.12rem solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.15s ease;
+}
+
+.drawtogether-symmetry-panel.is-open .drawtogether-symmetry-chevron {
+  transform: rotate(225deg);
+}
+
+.drawtogether-symmetry-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: min(18rem, calc(100vw - 1rem));
+  max-width: 100%;
+  padding: 0.65rem;
+  box-sizing: border-box;
+  border: 1px solid #c7d6e3;
+  border-radius: 0.65rem;
+  background: #ffffff;
+  box-shadow: 0 10px 28px rgba(17, 25, 33, 0.25);
+}
+
+.drawtogether-symmetry-controls[hidden] {
+  display: none !important;
+}
+
+.drawtogether-symmetry-controls .control-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  width: 100%;
+  height: auto;
+  color: #223547;
+  font-size: 0.78rem;
+}
+
+.drawtogether-symmetry-controls .control-select-label {
+  flex: 0 0 auto;
+  color: #334455;
+  font-weight: 700;
+}
+
+.drawtogether-symmetry-controls .control-select-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+  height: 2rem;
+  padding: 0 0.45rem;
+  border: 1px solid #c7d4df;
+  border-radius: 0.4rem;
+  background: #ffffff;
+  color: #1f2a35;
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.drawtogether-symmetry-controls .control-integer {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  position: relative;
+}
+
+.drawtogether-symmetry-controls [data-control-name="symmetry-folds"]::before {
+  content: "Folds";
+  flex: 0 0 auto;
+  color: #334455;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.drawtogether-symmetry-controls .control-integer-output {
+  position: static;
+  width: 2rem;
+  min-width: 2rem;
+  color: #1b2733;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
+
+.drawtogether-symmetry-controls .control-integer .control-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 1.85rem;
+  height: 1.85rem;
+  min-width: 1.85rem;
+  padding: 0;
+  border: 0;
+  border-bottom: 0.15rem solid var(--ui-ink);
+  border-radius: 0.35rem;
+  background: var(--ui-brand);
+  color: #ffffff;
+  box-shadow: none;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.drawtogether-symmetry-controls .control-integer-input {
+  flex: 1 1 auto;
+  min-width: 4rem;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  height: auto;
+  background: transparent;
+}
+
+.drawtogether-symmetry-controls .control-button.symmetry-center-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 2.15rem;
+  padding: 0 0.65rem;
+  box-sizing: border-box;
+  border: 0;
+  border-bottom: 0.18rem solid var(--ui-ink);
+  border-radius: 0.4rem;
+  background: var(--ui-brand);
+  color: #ffffff;
+  box-shadow: none;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.drawtogether-symmetry-controls .control-button.symmetry-center-button:hover,
+.drawtogether-symmetry-controls .control-integer .control-button:hover {
+  filter: brightness(0.94);
+}
+
+.drawtogether-symmetry-panel:not([data-symmetry-mode="radial"]) .drawtogether-symmetry-controls [data-control-name="symmetry-folds"] {
+  display: none;
+}
+
+.drawtogether-paint-container.fullscreen .drawtogether-symmetry-panel {
+  display: none;
+}
+
+@media (min-width: 1025px) {
+  html.anondraw-pro-layout .drawtogether-symmetry-panel {
+    top: 2.6rem;
+  }
+}
+
 /* Fast in-app tooltips replace the slow native browser title popups. */
 .drawtogether-tooltip {
   position: fixed;
@@ -4822,6 +5041,16 @@ button.contest-user-suggestion {
 
   .drawtogether-canvas-menu {
     width: min(18rem, calc(100vw - 1rem));
+  }
+
+  .drawtogether-symmetry-panel {
+    top: 3.7rem;
+    right: 0.35rem;
+    max-width: calc(100% - 0.7rem);
+  }
+
+  .drawtogether-symmetry-controls {
+    width: min(17rem, calc(100vw - 0.7rem));
   }
 }
 

@@ -5,10 +5,47 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
+const fakeDom = require("./helpers/fake-dom.js");
 
 const root = path.resolve(__dirname, "..");
 const paintPath = path.join(root, "src", "client", "vendor", "paintjs", "Paint.js");
+const drawTogetherPath = path.join(root, "src", "client", "src", "scripts", "DrawTogether.js");
 const imageTiledCanvasPath = path.join(root, "src", "server", "imageServer", "scripts", "TiledCanvas.js");
+
+function createStorage(initial) {
+	const data = Object.assign({}, initial || {});
+	return {
+		getItem: function (key) { return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null; },
+		setItem: function (key, value) { data[key] = String(value); },
+		removeItem: function (key) { delete data[key]; }
+	};
+}
+
+function loadDrawTogether() {
+	const document = fakeDom.createDocument();
+	document.documentElement = document.createElement("html");
+	const location = { pathname: "/collab", search: "", hash: "", href: "https://example.test/collab", origin: "https://example.test" };
+	const sandbox = {
+		console: console,
+		document: document,
+		window: { addEventListener: function () {}, location: location },
+		location: location,
+		localStorage: createStorage(),
+		sessionStorage: createStorage(),
+		setTimeout: setTimeout,
+		clearTimeout: clearTimeout,
+		setInterval: function () { return 1; },
+		clearInterval: function () {},
+		requestAnimationFrame: function () { return 1; },
+		cancelAnimationFrame: function () {},
+		ga: function () {},
+		module: { exports: {} },
+		exports: {}
+	};
+	vm.createContext(sandbox);
+	vm.runInContext(fs.readFileSync(drawTogetherPath, "utf8"), sandbox, { filename: drawTogetherPath });
+	return { DrawTogether: sandbox.DrawTogether, document: document };
+}
 
 function plain(value) { return JSON.parse(JSON.stringify(value)); }
 
@@ -174,4 +211,85 @@ test("image server TiledCanvas renders symmetry copies and mirroring is document
 	assert.match(network, /drawing\.symmetry = symmetryInfo\.symmetry/);
 	assert.match(drawTogether, /event\.props\.symmetry \|\| null/);
 	assert.match(docs, /Symmetry guides and mirrored drawings/);
+});
+
+test("symmetry controls live in a collapsible floating palette off the main toolbar", function () {
+	const { DrawTogether, document } = loadDrawTogether();
+	const dt = Object.create(DrawTogether.prototype);
+	dt.paintContainer = document.createElement("div");
+	dt.paintContainer.className = "drawtogether-paint-container";
+	document.body.appendChild(dt.paintContainer);
+	const controlContainer = dt.paintContainer.appendChild(document.createElement("div"));
+	controlContainer.className = "control-container";
+
+	const paintEvents = {};
+	const byName = {};
+	["symmetry-mode", "symmetry-folds", "symmetry-center"].forEach(function (name) {
+		const element = document.createElement("div");
+		element.setAttribute("data-control-name", name);
+		controlContainer.appendChild(element);
+		byName[name] = { input: element, containerAppend: element };
+	});
+	assert.equal(DrawTogether.prototype.paintToolbarOrder.indexOf("symmetry-mode"), -1);
+	assert.equal(DrawTogether.prototype.paintToolbarOrder.indexOf("symmetry-folds"), -1);
+	assert.equal(DrawTogether.prototype.paintToolbarOrder.indexOf("symmetry-center"), -1);
+
+	dt.paint = {
+		controlContainer: controlContainer,
+		controls: { byName: byName },
+		symmetryMode: "off",
+		symmetryFolds: 6,
+		normalizeSymmetryMode: function (value) {
+			return value === "vertical" || value === "horizontal" || value === "quad" || value === "radial" ? value : "off";
+		},
+		normalizeSymmetryFolds: function (value) {
+			const parsed = parseInt(value, 10);
+			return Math.max(2, Math.min(12, isFinite(parsed) ? parsed : 6));
+		},
+		addEventListener: function (type, handler) { paintEvents[type] = handler; }
+	};
+
+	dt.setupSymmetryPanel();
+	const panel = fakeDom.findByClass(dt.paintContainer, "drawtogether-symmetry-panel");
+	assert.ok(panel);
+	assert.equal(panel.getAttribute("data-symmetry-mode"), "off");
+	assert.equal(panel.classList.contains("is-active"), false);
+	const toggle = fakeDom.findByClass(panel, "drawtogether-symmetry-toggle");
+	const controls = fakeDom.findByClass(panel, "drawtogether-symmetry-controls");
+	const state = fakeDom.findByClass(panel, "drawtogether-symmetry-state");
+	assert.ok(toggle);
+	assert.ok(controls);
+	assert.equal(state.textContent, "Off");
+	assert.equal(controls.hidden, true);
+	assert.equal(toggle.getAttribute("aria-expanded"), "false");
+	["symmetry-mode", "symmetry-folds", "symmetry-center"].forEach(function (name) {
+		assert.equal(byName[name].containerAppend.parentNode, controls);
+		assert.notEqual(byName[name].containerAppend.parentNode, controlContainer);
+	});
+
+	toggle.dispatchEvent("click", fakeDom.createEvent());
+	assert.equal(controls.hidden, false);
+	assert.equal(toggle.getAttribute("aria-expanded"), "true");
+	assert.equal(panel.classList.contains("is-open"), true);
+
+	document.dispatchDocumentEvent("click", fakeDom.createEvent({ target: document.body }));
+	assert.equal(controls.hidden, true);
+	assert.equal(toggle.getAttribute("aria-expanded"), "false");
+
+	toggle.dispatchEvent("click", fakeDom.createEvent());
+	document.dispatchDocumentEvent("keydown", fakeDom.createEvent({ key: "Escape", keyCode: 27 }));
+	assert.equal(controls.hidden, true);
+	assert.equal(document.activeElement, toggle);
+
+	dt.paint.symmetryMode = "radial";
+	dt.paint.symmetryFolds = 8;
+	paintEvents.symmetrychange({});
+	assert.equal(panel.getAttribute("data-symmetry-mode"), "radial");
+	assert.equal(panel.classList.contains("is-active"), true);
+	assert.equal(state.textContent, "Radial \u00b7 8");
+
+	const css = fs.readFileSync(path.join(root, "src", "client", "src", "css", "drawtogether.css"), "utf8");
+	assert.match(css, /\.drawtogether-symmetry-panel\s*\{/);
+	assert.match(css, /\.drawtogether-symmetry-controls\[hidden\]/);
+	assert.match(css, /\.drawtogether-paint-container\.fullscreen \.drawtogether-symmetry-panel/);
 });

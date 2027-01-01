@@ -350,9 +350,6 @@ DrawTogether.prototype.paintToolbarOrder = [
 	"zoom-out",
 	"zoom",
 	"grab",
-	"symmetry-mode",
-	"symmetry-folds",
-	"symmetry-center",
 	"toggle-grid"
 ];
 DrawTogether.prototype.paintToolRailOrder = [
@@ -4262,6 +4259,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 			colorModel: "anondraw-color-model"
 		}
 	});
+	this.setupSymmetryPanel();
 	this.paint.addEventListener("zoomchange", this.updateDeepZoomNotice.bind(this));
 	if (typeof OverviewMap === "function") {
 		this.overviewMap = new OverviewMap(drawContainer, {
@@ -11522,6 +11520,108 @@ DrawTogether.prototype.createRoomWindow = function createRoomWindow() {
 
 	this.roomShareContainer = roomWindowConentContainer.appendChild(document.createElement("div"));
 	this.roomShareContainer.className = "drawtogether-room-share";
+};
+
+DrawTogether.prototype.setupSymmetryPanel = function setupSymmetryPanel() {
+	if (this.symmetryPanel || !this.paint || !this.paintContainer || !this.paint.controls || !this.paint.controls.byName) return;
+	var byName = this.paint.controls.byName;
+	var modeControl = byName["symmetry-mode"];
+	var foldsControl = byName["symmetry-folds"];
+	var centerControl = byName["symmetry-center"];
+	if (!modeControl || !foldsControl || !centerControl) return;
+
+	var panel = this.paintContainer.appendChild(document.createElement("div"));
+	panel.className = "drawtogether-symmetry-panel";
+	panel.setAttribute("data-symmetry-mode", "off");
+
+	var toggle = panel.appendChild(document.createElement("button"));
+	toggle.type = "button";
+	toggle.className = "drawtogether-symmetry-toggle";
+	toggle.setAttribute("aria-controls", "drawtogether-symmetry-controls");
+	toggle.setAttribute("aria-expanded", "false");
+
+	var title = toggle.appendChild(document.createElement("span"));
+	title.className = "drawtogether-symmetry-title";
+	title.textContent = "Symmetry";
+
+	var state = toggle.appendChild(document.createElement("span"));
+	state.className = "drawtogether-symmetry-state";
+	state.textContent = "Off";
+
+	var chevron = toggle.appendChild(document.createElement("span"));
+	chevron.className = "drawtogether-symmetry-chevron";
+	chevron.setAttribute("aria-hidden", "true");
+
+	var controls = panel.appendChild(document.createElement("div"));
+	controls.className = "drawtogether-symmetry-controls";
+	controls.id = "drawtogether-symmetry-controls";
+	controls.hidden = true;
+	controls.appendChild(modeControl.containerAppend);
+	controls.appendChild(foldsControl.containerAppend);
+	controls.appendChild(centerControl.containerAppend);
+
+	this.symmetryPanel = panel;
+	this.symmetryPanelToggle = toggle;
+	this.symmetryPanelBody = controls;
+	this.symmetryPanelState = state;
+
+	toggle.addEventListener("click", function (event) {
+		if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+		this.setSymmetryPanelOpen(this.symmetryPanelBody.hidden);
+	}.bind(this));
+
+	this._symmetryPanelOutsideHandler = function (event) {
+		if (!this.symmetryPanelBody || this.symmetryPanelBody.hidden) return;
+		var target = event && event.target;
+		if (this.symmetryPanel && this.symmetryPanel.contains && this.symmetryPanel.contains(target)) return;
+		this.setSymmetryPanelOpen(false);
+	}.bind(this);
+	document.addEventListener("click", this._symmetryPanelOutsideHandler);
+
+	this._symmetryPanelKeyHandler = function (event) {
+		if (!this.symmetryPanelBody || this.symmetryPanelBody.hidden) return;
+		if (!event || (event.key !== "Escape" && event.keyCode !== 27)) return;
+		this.setSymmetryPanelOpen(false);
+		if (this.symmetryPanelToggle && typeof this.symmetryPanelToggle.focus === "function") {
+			this.symmetryPanelToggle.focus();
+		}
+	}.bind(this);
+	document.addEventListener("keydown", this._symmetryPanelKeyHandler);
+
+	if (typeof this.paint.addEventListener === "function" && !this._paintSymmetryListenerBound) {
+		this._paintSymmetryListenerBound = true;
+		this.paint.addEventListener("symmetrychange", this.updateSymmetryPanel.bind(this));
+	}
+	this.updateSymmetryPanel();
+};
+
+DrawTogether.prototype.setSymmetryPanelOpen = function setSymmetryPanelOpen(open) {
+	if (!this.symmetryPanel || !this.symmetryPanelBody) return;
+	open = !!open;
+	this.symmetryPanelBody.hidden = !open;
+	this.symmetryPanel.classList.toggle("is-open", open);
+	if (this.symmetryPanelToggle) {
+		this.symmetryPanelToggle.setAttribute("aria-expanded", open ? "true" : "false");
+	}
+};
+
+DrawTogether.prototype.updateSymmetryPanel = function updateSymmetryPanel() {
+	if (!this.symmetryPanel || !this.paint) return;
+	var mode = typeof this.paint.normalizeSymmetryMode === "function" ?
+		this.paint.normalizeSymmetryMode(this.paint.symmetryMode) : (this.paint.symmetryMode || "off");
+	var folds = typeof this.paint.normalizeSymmetryFolds === "function" ?
+		this.paint.normalizeSymmetryFolds(this.paint.symmetryFolds) : (this.paint.symmetryFolds || 6);
+	var label = "Off";
+	if (mode === "vertical") label = "Vertical";
+	else if (mode === "horizontal") label = "Horizontal";
+	else if (mode === "quad") label = "Quad";
+	else if (mode === "radial") label = "Radial \u00b7 " + folds;
+	this.symmetryPanel.setAttribute("data-symmetry-mode", mode);
+	this.symmetryPanel.classList.toggle("is-active", mode !== "off");
+	if (this.symmetryPanelState) this.symmetryPanelState.textContent = label;
+	if (this.symmetryPanelToggle) {
+		this.symmetryPanelToggle.setAttribute("data-tooltip", "Symmetry guides and mirrored drawing: " + label);
+	}
 };
 
 DrawTogether.prototype.setupPaintToolbarOrder = function setupPaintToolbarOrder() {
