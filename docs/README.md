@@ -5,6 +5,7 @@ messages pass between them, and how the MySQL schema is organized.
 
 - [Protocols between services and clients](protocols.md)
 - [Database schema and audit notes](database.md)
+- [Security sweep — 2027-01-01](security-sweep-2027-01-01.md) (issue #316)
 
 ## Service topology
 
