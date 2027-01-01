@@ -438,25 +438,28 @@ test("changeRoom retries transient failures on the same room using server retryA
 	assert.equal(harness.calls[1].room, "main");
 });
 
-test("capacity failures fall back through a bounded chain with jittered delays", function () {
+test("capacity failures keep advancing through numbered rooms with short jittered delays", function () {
 	const harness = createChangeRoomHarness(function (room, callback) {
 		callback({ message: "Too many users", code: "room_full" });
 	}, 0);
 	harness.dt.changeRoom("main", undefined, 0, 0, true, false);
 
 	const delays = [];
-	let guard = 0;
-	while (harness.loaded.timers.length && guard++ < 20) {
+	for (let i = 0; i < 10; i++) {
 		const timer = harness.loaded.timers.shift();
+		assert.ok(timer, "expected another fallback timer");
 		delays.push(timer.delay);
 		timer.fn();
 	}
-	assert.equal(harness.calls.length, 7);
-	assert.deepEqual(harness.calls.map(function (call) { return call.room; }), ["main", "main1", "main2", "main3", "main4", "main5", "main6"]);
-	assert.equal(delays.length, 6);
-	assert.ok(delays.every(function (delay) { return delay > 0 && delay <= 4000; }));
-	assert.equal(harness.timers.length, 0);
-	assert.match(harness.warnings[harness.warnings.length - 1], /Please choose another room/);
+	assert.equal(harness.calls.length, 11);
+	assert.deepEqual(
+		harness.calls.map(function (call) { return call.room; }),
+		["main", "main1", "main2", "main3", "main4", "main5", "main6", "main7", "main8", "main9", "main10"]
+	);
+	assert.equal(delays.length, 10);
+	assert.ok(delays.every(function (delay) { return delay > 0 && delay <= 2000; }));
+	assert.equal(harness.timers.length, 1, "fallback continues beyond main6");
+	assert.equal(harness.warnings.some(function (warning) { return /Please choose another room/.test(warning); }), false);
 });
 
 test("structured transient errors retry the same room even if message text mentions capacity", function () {

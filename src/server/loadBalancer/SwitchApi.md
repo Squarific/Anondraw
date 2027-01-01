@@ -41,7 +41,7 @@ The returned `server` is a `host:port` value; clients connect using HTTPS and
 Socket.IO websocket transport. Clients retry transient (`server_unavailable`,
 `rate_limited`, network, handoff/auth verification) errors on the same room
 with jittered exponential backoff honoring `retryAfterMs`/`Retry-After`, while
-`room_full` advances through a bounded numbered-room fallback chain.
+`room_full` advances through numbered-room fallbacks with short jittered delays capped at about 2 seconds.
 
 ## Register a server
 

@@ -60,10 +60,10 @@ Notes on load-balancer behavior:
   `/register` and successful `/update` calls.
 - The client retries transient room-load errors on the same room using
   jittered exponential backoff (1s base, 30s cap, honoring `retryAfterMs` /
-  `Retry-After`). Capacity errors advance through `room1`, `room2`, and so on
-  at most six fallback attempts with short jittered delays; non-retryable
-  invalid-room errors stop instead of looping. `Network.js` no longer sends the
-  deprecated override query flags.
+  `Retry-After`). Capacity errors keep advancing through `room1`, `room2`, and
+  so on without a fixed room-number cap, using short jittered delays capped at
+  about 2 seconds; non-retryable invalid-room errors stop instead of looping.
+  `Network.js` no longer sends the deprecated override query flags.
 - The client treats `server` as an HTTPS origin. The load balancer must return
   the registered `host:port`, not a mutated `http://` URL (the server now keeps
   the registered URL unchanged when sending `/closeroom`).

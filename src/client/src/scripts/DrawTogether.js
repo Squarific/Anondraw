@@ -359,9 +359,9 @@ DrawTogether.prototype.TIME_BETWEEN_TIMEOUT_WARNINGS = 5 * 1000;
 DrawTogether.prototype.AFK_TIMEOUT = 5 * 60 * 1000;
 DrawTogether.prototype.AFK_CHECK_INTERVAL = 15 * 1000;
 DrawTogether.prototype.TELEPORT_HISTORY_LIMIT = 30;
-DrawTogether.prototype.ROOM_LOAD_MAX_FALLBACK_ATTEMPTS = 6;
 DrawTogether.prototype.ROOM_LOAD_RETRY_BASE_MS = 1000;
 DrawTogether.prototype.ROOM_LOAD_FALLBACK_BASE_MS = 250;
+DrawTogether.prototype.ROOM_LOAD_FALLBACK_MAX_MS = 2000;
 DrawTogether.prototype.ROOM_LOAD_RETRY_MAX_MS = 30000;
 DrawTogether.prototype.ROOM_LOAD_RETRY_MAX_SERVER_MS = 120000;
 
@@ -1855,10 +1855,10 @@ DrawTogether.prototype.computeRoomRetryDelay = function computeRoomRetryDelay (a
 
 // Try to change the room
 // We will change it to the first parameter; if that room is full we try
-// room + number where number starts at 1, with a bounded, jittered backoff.
+// room + number where number starts at 1, with a short jittered backoff.
 DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, specific, override, retryState) {
 	// Change the room to room + number, if not possible try to join
-	// room + (number + 1), if not possible repeat up to a bounded limit
+	// room + (number + 1), if not possible keep advancing through numbered rooms
 	if (room === this.current_room) {
 		this.chat.addMessage("CLIENT", "You are already in room '" + room + "'");
 		return;
@@ -1899,17 +1899,15 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 		if (err) {
 			var errorInfo = getRoomLoadErrorInfo(err);
 			if (errorInfo.capacity) {
-				if (retryState.fallbackAttempts >= this.ROOM_LOAD_MAX_FALLBACK_ATTEMPTS) {
-					this.warnUser("Room '" + room + number + "' is full. Please choose another room.");
-					this.removeLoading();
-					return;
-				}
 				var nextNumber = (number || 0) + 1;
-				var fallbackDelay = this.computeRoomRetryDelay(
-					retryState.fallbackAttempts,
-					0,
-					undefined,
-					this.ROOM_LOAD_FALLBACK_BASE_MS
+				var fallbackDelay = Math.min(
+					this.ROOM_LOAD_FALLBACK_MAX_MS,
+					this.computeRoomRetryDelay(
+						retryState.fallbackAttempts,
+						0,
+						undefined,
+						this.ROOM_LOAD_FALLBACK_BASE_MS
+					)
 				);
 				retryState.fallbackAttempts++;
 				this.warnUser("Room '" + room + number + "' is full! Trying " + room + nextNumber + " shortly.");
