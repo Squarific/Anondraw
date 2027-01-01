@@ -340,6 +340,9 @@ DrawTogether.prototype.paintToolbarOrder = [
 ];
 
 DrawTogether.getReputationBenefitsText = function getReputationBenefitsText () {
+	if (typeof ReputationBenefits !== "undefined" && ReputationBenefits && typeof ReputationBenefits.getText === "function") {
+		return ReputationBenefits.getText();
+	}
 	var p = DrawTogether.prototype;
 	return [
 		"Everyone can draw, chat, and use brush and text sizes up to 20.",
@@ -7395,7 +7398,51 @@ DrawTogether.prototype.exportImageFromSrc = function (title, src) {
 	exportwindow.appendChild(img);
 };
 
+DrawTogether.prototype.loadCaptureLibrary = function loadCaptureLibrary () {
+	if (typeof CCapture !== "undefined") return Promise.resolve();
+	if (this.captureLoadPromise) return this.captureLoadPromise;
+	var version = "";
+	if (this.settings && this.settings.buildInfo && this.settings.buildInfo.version) {
+		version = this.settings.buildInfo.version;
+	} else if (typeof clientBuildInfo !== "undefined" && clientBuildInfo && clientBuildInfo.version) {
+		version = clientBuildInfo.version;
+	}
+	var src = "anondraw-capture.min.js" + (version ? "?v=" + encodeURIComponent(version) : "");
+	var container = document.head || document.body || document.documentElement;
+	this.captureLoadPromise = new Promise(function (resolve, reject) {
+		var script = document.createElement("script");
+		script.src = src;
+		script.async = true;
+		script.onload = function () {
+			if (typeof CCapture === "undefined") {
+				reject(new Error("Capture bundle loaded without CCapture"));
+				return;
+			}
+			resolve();
+		};
+		script.onerror = function () {
+			if (script.parentNode && typeof script.parentNode.removeChild === "function") script.parentNode.removeChild(script);
+			reject(new Error("Failed to load " + src));
+		};
+		container.appendChild(script);
+	}).catch(function (err) {
+		this.captureLoadPromise = null;
+		throw err;
+	}.bind(this));
+	return this.captureLoadPromise;
+};
+
 DrawTogether.prototype.exportVideoRender = function (fileName, from, to, leftTop, squares, sqwidth, sqheight, gutter, bufferFrames) {
+	if (typeof CCapture === "undefined") {
+		var exportArgs = arguments;
+		this.loadCaptureLibrary().then(function () {
+			this.exportVideoRender.apply(this, exportArgs);
+		}.bind(this), function (err) {
+			if (typeof console !== "undefined" && console.error) console.error("[Anondraw] Could not load video capture library", err);
+			this.displayMessage("Video export could not be loaded. Check your connection and try again.");
+		}.bind(this));
+		return;
+	}
 
 	var start = leftTop || [
 		Math.min(from[0], to[0]),

@@ -1065,7 +1065,9 @@ var SeoContent = {
 			var item = this.FAQ_QUESTIONS[k];
 			var answer = item.answer;
 			if (answer === "__REPUTATION_BENEFITS__") {
-				if (typeof DrawTogether !== "undefined" && DrawTogether && typeof DrawTogether.getReputationBenefitsText === "function") {
+				if (typeof ReputationBenefits !== "undefined" && ReputationBenefits && typeof ReputationBenefits.getText === "function") {
+					answer = ReputationBenefits.getText();
+				} else if (typeof DrawTogether !== "undefined" && DrawTogether && typeof DrawTogether.getReputationBenefitsText === "function") {
 					answer = DrawTogether.getReputationBenefitsText();
 				} else {
 					answer = "Higher reputation unlocks zoomed-out drawing, larger brushes and grids, member rooms, protected regions, the ability to upvote other players and additional moderation tools.";

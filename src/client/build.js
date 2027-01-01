@@ -5,6 +5,7 @@ const childProcess = require("child_process");
 const mustache = require("mustache");
 const vm = require("vm");
 const environment = require("./environment.js")
+const scriptBundles = require("./script-bundles.js");
 // const chokidar = require('chokidar');
 
 // @node-minify v10+ is ESM-only, so load it dynamically from this CommonJS build script.
@@ -73,7 +74,7 @@ let baseConfig = _.merge(
 function createSeoRuntime () {
 	var sandbox = {};
 	vm.createContext(sandbox);
-	var scriptNames = ["SeoContent.js", "Seo.js", "ShareLinks.js", "SeoMarkup.js"];
+	var scriptNames = ["ReputationBenefits.js", "SeoContent.js", "Seo.js", "ShareLinks.js", "SeoMarkup.js"];
 	for (var i = 0; i < scriptNames.length; i++) {
 		var scriptPath = path.join(__dirname, "src", "scripts", scriptNames[i]);
 		vm.runInContext(fs.readFileSync(scriptPath, "utf8"), sandbox, { filename: scriptPath });
@@ -137,7 +138,8 @@ function createPageConfig (route, config) {
 		pageRobots: meta.robots || "index, follow",
 		pageType: meta.type || "website",
 		pageJsonLd: jsonLd,
-		prerenderHtml: seoRuntime.SeoMarkup.renderRoute(route)
+		prerenderHtml: seoRuntime.SeoMarkup.renderRoute(route),
+		preloadEditor: route === "/collab" || route === "/new"
 	});
 }
 
@@ -218,8 +220,9 @@ async function build() {
 	copyVendorAssets();
 	buildVendoredPaint();
 
+	const bundles = scriptBundles.getScriptBundles(path.join(__dirname, "src", "scripts"));
 	console.log("=== Starting a build ===");
-	building = 3;
+	building = bundles.length + 2;
 
 	const buildInfo = createBuildInfo();
 	const config = createPageConfig("/", _.merge({}, baseConfig, {
@@ -230,23 +233,25 @@ async function build() {
 	console.log("Build version:", buildInfo.version, buildInfo.commit ? "(commit " + buildInfo.commit + ")" : "(no git commit available)");
 
 	return (async function () {
-		const scriptJob = minify({
-			compressor: terser,
-			input: "src/scripts/**/*.js",
-			output: "dist/anondraw.min.js",
-			options: {
-				mangle: true, // pass false to skip mangling names.
-				compress: true // pass false to skip compressing entirely. Pass an object to specify custom compressor options.
-			}
-		}).then(function () {
-			console.log("Scripts rebuilt.");
-		}).catch(function (err) {
-			console.log("[ERROR] Rebuilding scripts failed", err);
-		}).finally(function () {
-			building--;
+		const scriptJobs = bundles.map(function (bundle) {
+			return minify({
+				compressor: terser,
+				input: bundle.files.map(function (file) { return "src/scripts/" + file; }),
+				output: "dist/" + bundle.name,
+				options: {
+					mangle: true, // pass false to skip mangling names.
+					compress: true // pass false to skip compressing entirely. Pass an object to specify custom compressor options.
+				}
+			}).then(function () {
+				console.log("Scripts rebuilt:", bundle.name);
+			}).catch(function (err) {
+				console.log("[ERROR] Rebuilding scripts failed", bundle.name, err);
+			}).finally(function () {
+				building--;
+			});
 		});
 
-		console.log("Submitted script rebuilding job");
+		console.log("Submitted script rebuilding jobs");
 
 		const styleJob = minify({
 			compressor: cleanCSS,
@@ -293,7 +298,7 @@ async function build() {
 
 		console.log("Submitted templates rebuilding job");
 
-		await Promise.all([scriptJob, styleJob, templateJob]);
+		await Promise.all(scriptJobs.concat([styleJob, templateJob]));
 		building = 0;
 	})();
 }

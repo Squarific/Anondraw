@@ -352,5 +352,9 @@ test("Anondraw passes its router to private chat windows", function () {
 		messageServer: "https://messages.test",
 		privateChatServer: "https://chat.test"
 	});
+	assert.equal(anondraw.privateChats, null, "private chats should not connect before the editor is opened");
+	const chats = anondraw.ensurePrivateChats();
+	assert.ok(chats, "expected private chats to be created on demand");
+	assert.equal(anondraw.privateChats, chats);
 	assert.equal(anondraw.privateChats.router, anondraw.router);
 });

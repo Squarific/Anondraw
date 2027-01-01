@@ -12,7 +12,9 @@ function Anondraw (container, settings) {
 	
 	this.account.isLoggedIn(function () {});
 	this.messages = new Messages(this.settings.messageServer, this.account);
-	this.privateChats = new PrivateChats(this.pmContainer, this.settings.privateChatServer, this.account, this.messages);
+	this.privateChats = null;
+	this.editorLoadPromise = null;
+	this.collabRouteLoading = false;
 	
 	var windowContainer = container.appendChild(document.createElement("div"));
 	windowContainer.className = "windowcontainer";
@@ -24,7 +26,6 @@ function Anondraw (container, settings) {
 	
 	this.createSideMenu();
 	this.createRouter();
-	this.privateChats.router = this.router;
 }
 
 Anondraw.prototype.view = {};
@@ -132,16 +133,10 @@ Anondraw.prototype.createRouter = function createRouter () {
 	this.router = new Navigo(window.location.protocol + "//" + window.location.host);
 	
 	this.router
-	.on('/collab*', function () {	
-		this.initCollab();
+	.on('/collab*', function () {
 		ga('set', 'page', '/collab');
 		ga('send', 'pageview');
-		this.setContent(this.collabContainer);
-		this.collab.createAccountWindow(); // Dirty quick fix for syncing account status
-		if (this.collab.network.socket) this.collab.network.socket.emit("uKey", this.account.uKey, this.collab.isAutomaticName());
-		this.collab.paint.resize();
-		this.collab.chat.scrollChat();
-		if (typeof this.collab.refreshPrivateMessageWarning === "function") this.collab.refreshPrivateMessageWarning();
+		this.openCollabRoute();
 	}.bind(this))
 	.on('/messages/:id/:username', function (params) {
 		this.setContent(this.createMessagePage(params));
@@ -391,9 +386,110 @@ Anondraw.prototype.createRouter = function createRouter () {
 	this.router.resolve();
 };
 
+Anondraw.prototype.isCollabRouteActive = function isCollabRouteActive () {
+	var path = "";
+	if (typeof window !== "undefined" && window.location) path = String(window.location.pathname || "");
+	return path === "/collab" || path.indexOf("/collab/") === 0;
+};
+
+Anondraw.prototype.loadEditor = function loadEditor () {
+	if (typeof DrawTogether !== "undefined") return Promise.resolve();
+	if (this.editorLoadPromise) return this.editorLoadPromise;
+	var version = "";
+	if (this.settings && this.settings.buildInfo && this.settings.buildInfo.version) {
+		version = this.settings.buildInfo.version;
+	} else if (typeof clientBuildInfo !== "undefined" && clientBuildInfo && clientBuildInfo.version) {
+		version = clientBuildInfo.version;
+	}
+	var src = "anondraw-editor.min.js" + (version ? "?v=" + encodeURIComponent(version) : "");
+	var container = document.head || document.body || document.documentElement;
+	this.editorLoadPromise = new Promise(function (resolve, reject) {
+		var script = document.createElement("script");
+		script.src = src;
+		script.async = true;
+		script.onload = function () {
+			if (typeof DrawTogether === "undefined") {
+				reject(new Error("Editor bundle loaded without DrawTogether"));
+				return;
+			}
+			resolve();
+		};
+		script.onerror = function () {
+			if (script.parentNode && typeof script.parentNode.removeChild === "function") script.parentNode.removeChild(script);
+			reject(new Error("Failed to load " + src));
+		};
+		container.appendChild(script);
+	}).catch(function (err) {
+		this.editorLoadPromise = null;
+		throw err;
+	}.bind(this));
+	return this.editorLoadPromise;
+};
+
+Anondraw.prototype.createCollabLoadError = function createCollabLoadError () {
+	var container = document.createElement("div");
+	container.className = "card error-state";
+	container.setAttribute("role", "alert");
+
+	var text = container.appendChild(document.createElement("p"));
+	text.textContent = "The drawing editor could not be loaded. Check your connection and try again.";
+
+	var retry = container.appendChild(document.createElement("button"));
+	retry.type = "button";
+	retry.className = "button";
+	retry.textContent = "Try again";
+	retry.addEventListener("click", function () {
+		this.openCollabRoute();
+	}.bind(this));
+
+	return container;
+};
+
+Anondraw.prototype.openCollabRoute = function openCollabRoute () {
+	if (typeof DrawTogether !== "undefined") {
+		this.startCollabRoute();
+		return;
+	}
+	if (this.collabRouteLoading) {
+		this.setContent(this.createLoadingState("Loading drawing canvas..."));
+		return;
+	}
+	this.collabRouteLoading = true;
+	this.setContent(this.createLoadingState("Loading drawing canvas..."));
+	this.loadEditor().then(function () {
+		this.collabRouteLoading = false;
+		if (!this.isCollabRouteActive()) return;
+		this.startCollabRoute();
+	}.bind(this), function (err) {
+		this.collabRouteLoading = false;
+		if (typeof console !== "undefined" && console.error) console.error("[Anondraw] Could not load drawing editor", err);
+		if (!this.isCollabRouteActive()) return;
+		this.setContent(this.createCollabLoadError());
+	}.bind(this));
+};
+
+Anondraw.prototype.startCollabRoute = function startCollabRoute () {
+	this.initCollab();
+	this.setContent(this.collabContainer);
+	this.collab.createAccountWindow(); // Dirty quick fix for syncing account status
+	if (this.collab.network.socket) this.collab.network.socket.emit("uKey", this.account.uKey, this.collab.isAutomaticName());
+	this.collab.paint.resize();
+	this.collab.chat.scrollChat();
+	if (typeof this.collab.refreshPrivateMessageWarning === "function") this.collab.refreshPrivateMessageWarning();
+};
+
+Anondraw.prototype.ensurePrivateChats = function ensurePrivateChats () {
+	if (this.privateChats) return this.privateChats;
+	if (typeof PrivateChats === "undefined") return null;
+	this.privateChats = new PrivateChats(this.pmContainer, this.settings.privateChatServer, this.account, this.messages);
+	if (this.router) this.privateChats.router = this.router;
+	return this.privateChats;
+};
+
 Anondraw.prototype.initCollab = function initCollab () {
 	if (this.collabInitDone) return;
 	this.collabInitDone = true;
+	this.ensurePrivateChats();
 	
 	// Draw and paint online
 	var urlInfo = location.hash.substr(1, location.hash.length).split(",");

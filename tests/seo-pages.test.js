@@ -14,7 +14,7 @@ const SeoPages = require(path.join(root, "src", "server", "playerServer", "scrip
 function loadClientSeo(extra) {
 	const sandbox = Object.assign({ console: console }, extra || {});
 	vm.createContext(sandbox);
-	const files = ["SeoContent.js", "Seo.js", "ShareLinks.js", "SeoMarkup.js"];
+	const files = ["ReputationBenefits.js", "SeoContent.js", "Seo.js", "ShareLinks.js", "SeoMarkup.js"];
 	for (const file of files) {
 		const filePath = path.join(scriptsRoot, file);
 		vm.runInContext(fs.readFileSync(filePath, "utf8"), sandbox, { filename: filePath });
@@ -88,6 +88,7 @@ test("home and FAQ content is expanded and shared between client and prerender",
 	assert.match(questionText, /Is AnonDraw free to use\?/);
 	const answerText = questions.map(function (item) { return item.answer; }).join(" ");
 	assert.doesNotMatch(answerText, /__REPUTATION_BENEFITS__/);
+	assert.match(answerText, /At 2 reputation, you can draw while zoomed out\./);
 
 	const faqHtml = SeoMarkup.renderRoute("/faq");
 	assert.match(faqHtml, /<h1>AnonDraw FAQ<\/h1>/);
