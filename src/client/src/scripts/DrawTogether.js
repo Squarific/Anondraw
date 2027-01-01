@@ -161,7 +161,8 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.initDom();
 	this.setupPrivateMessageWarning();
 	if (window.AnonMods) {
-		window.AnonMods.init(this, { sourceBase: this.settings.brightfoxServer + "/sources/" });
+		window.AnonMods.init(this, { sourceBase: this.settings.brightfoxServer + "/sources/", deferLoad: true });
+		this.setupModLoadPrompt();
 	}
 	this.updateInk();
 
@@ -359,6 +360,21 @@ DrawTogether.prototype.paintStampToolNames = [
 	"stamp_down",
 	"stamp_smile"
 ];
+DrawTogether.prototype.paintToolDescriptions = {
+	brush: "Brush — draw freehand",
+	eraser: "Eraser — remove paint",
+	fill: "Fill bucket — flood fill an area",
+	line: "Line — draw a straight line",
+	curve: "Curve — click points to draw a curve",
+	text: "Text — add text to the canvas",
+	picker: "Color picker — pick a color from the canvas",
+	pressure: "Pressure brush — size follows pen pressure",
+	blend: "Blend — smudge colors together",
+	spray: "Spray — soft airbrush spray",
+	select: "Select region — move, copy or delete an area",
+	zoom: "Zoom tool — click to zoom in",
+	grab: "Hand — drag to pan the canvas"
+};
 
 DrawTogether.getReputationBenefitsText = function getReputationBenefitsText () {
 	if (typeof ReputationBenefits !== "undefined" && ReputationBenefits && typeof ReputationBenefits.getText === "function") {
@@ -2888,9 +2904,209 @@ DrawTogether.prototype.initDom = function initDom() {
 	this.createKeybindingsWindow();
 	this.createStatusWindow();
 	this.setupEditHistory();
+	this.setupCanvasActionMenu();
 	this.setAdvancedToolsEnabled(this.userSettings.getBoolean("Show advanced tools"));
 	this.setProLayoutEnabled(this.userSettings.getBoolean("Pro drawing layout"));
+	this.setupTooltips();
 	this.refreshCustomEmotes();
+};
+
+DrawTogether.prototype.setupTooltips = function setupTooltips () {
+	if (this._tooltipSetup) return;
+	this._tooltipSetup = true;
+	var tooltip = document.createElement("div");
+	tooltip.className = "drawtogether-tooltip";
+	tooltip.setAttribute("role", "tooltip");
+	tooltip.hidden = true;
+	document.body.appendChild(tooltip);
+	this._tooltipElement = tooltip;
+	var showTimer = null;
+	var activeTarget = null;
+	var suppressedTitles = [];
+
+	function containsNode (parent, node) {
+		if (!parent || !node) return false;
+		if (parent === node) return true;
+		if (typeof parent.contains === "function") return parent.contains(node);
+		return false;
+	}
+
+	function isInteractive (element) {
+		if (!element || !element.matches) return false;
+		return !!(element.matches("button") || element.matches("a") ||
+			element.matches(".control-button") || element.matches("input") ||
+			element.matches("select") || element.matches("textarea"));
+	}
+
+	function findInfo (node) {
+		var current = node;
+		var fallback = null;
+		var fallbackText = "";
+		while (current && current !== document.body) {
+			if (current.getAttribute) {
+				var text = current.getAttribute("data-tooltip") || current.getAttribute("title") || current.getAttribute("aria-label");
+				if (text && !fallback) {
+					fallback = current;
+					fallbackText = text;
+				}
+				if (isInteractive(current)) {
+					return {
+						element: current,
+						text: current.getAttribute("data-tooltip") || current.getAttribute("title") || current.getAttribute("aria-label") || fallbackText
+					};
+				}
+			}
+			current = current.parentNode;
+		}
+		if (fallbackText) return { element: fallback, text: fallbackText };
+		return null;
+	}
+
+	function suppressNativeTitles (node) {
+		var list = [];
+		var current = node;
+		while (current && current !== document.body) {
+			if (current.getAttribute && current.getAttribute("title") !== null) {
+				list.push({ element: current, title: current.getAttribute("title") });
+				current.removeAttribute("title");
+			}
+			current = current.parentNode;
+		}
+		return list;
+	}
+
+	function restoreNativeTitles () {
+		for (var k = suppressedTitles.length - 1; k >= 0; k--) {
+			var entry = suppressedTitles[k];
+			if (entry.element && entry.element.getAttribute("title") === null) {
+				entry.element.setAttribute("title", entry.title);
+			}
+		}
+		suppressedTitles = [];
+	}
+
+	function hide () {
+		if (showTimer) {
+			clearTimeout(showTimer);
+			showTimer = null;
+		}
+		tooltip.hidden = true;
+		activeTarget = null;
+		restoreNativeTitles();
+	}
+
+	function positionTooltip (target) {
+		if (!target || !target.getBoundingClientRect) return;
+		var rect = target.getBoundingClientRect();
+		var tipRect = tooltip.getBoundingClientRect();
+		var viewportWidth = window.innerWidth || 1024;
+		var viewportHeight = window.innerHeight || 768;
+		var left = rect.left + rect.width / 2 - tipRect.width / 2;
+		left = Math.max(8, Math.min(viewportWidth - tipRect.width - 8, left));
+		var top = rect.top - tipRect.height - 10;
+		if (top < 8) top = rect.bottom + 10;
+		if (top + tipRect.height > viewportHeight - 8) top = Math.max(8, viewportHeight - tipRect.height - 8);
+		tooltip.style.left = Math.round(left) + "px";
+		tooltip.style.top = Math.round(top) + "px";
+	}
+
+	function scheduleShow (node, delay) {
+		var info = findInfo(node);
+		if (!info) {
+			hide();
+			return;
+		}
+		if (activeTarget === info.element && !tooltip.hidden) return;
+		if (showTimer) {
+			clearTimeout(showTimer);
+			showTimer = null;
+		}
+		if (activeTarget) {
+			tooltip.hidden = true;
+			activeTarget = null;
+			restoreNativeTitles();
+		}
+		showTimer = setTimeout(function () {
+			showTimer = null;
+			activeTarget = info.element;
+			suppressedTitles = suppressNativeTitles(node);
+			tooltip.textContent = info.text;
+			tooltip.hidden = false;
+			positionTooltip(info.element);
+		}, delay);
+	}
+
+	document.addEventListener("mouseover", function (event) {
+		var target = event.target;
+		if (!target || !target.getAttribute) return;
+		if (target === tooltip || containsNode(tooltip, target)) return;
+		if (activeTarget && containsNode(activeTarget, target)) return;
+		scheduleShow(target, 110);
+	});
+	document.addEventListener("mouseout", function (event) {
+		if (!activeTarget) {
+			if (showTimer) {
+				clearTimeout(showTimer);
+				showTimer = null;
+			}
+			return;
+		}
+		var related = event.relatedTarget;
+		if (related && containsNode(activeTarget, related)) return;
+		hide();
+	});
+	document.addEventListener("focusin", function (event) {
+		if (!event.target || !event.target.getAttribute) return;
+		scheduleShow(event.target, 0);
+	});
+	document.addEventListener("focusout", hide);
+	document.addEventListener("mousedown", hide);
+	document.addEventListener("scroll", hide, true);
+	document.addEventListener("keydown", function (event) {
+		if (event.key === "Escape" || event.keyCode === 27) hide();
+	});
+	window.addEventListener("resize", hide);
+	this._hideTooltip = hide;
+};
+
+DrawTogether.prototype.setupModLoadPrompt = function setupModLoadPrompt () {
+	if (!window.AnonMods || typeof window.AnonMods.getInstalled !== "function") return;
+	var installed = window.AnonMods.getInstalled();
+	var enabled = [];
+	for (var k = 0; k < installed.length; k++) {
+		var record = installed[k];
+		if (record && record.enabled && record.kind !== "modpack") enabled.push(record);
+	}
+	function loadMods () {
+		if (typeof window.AnonMods.loadEnabledMods === "function") window.AnonMods.loadEnabledMods();
+	}
+	if (!enabled.length) {
+		loadMods();
+		return;
+	}
+	if (!this.gui || typeof this.gui.prompt !== "function") {
+		loadMods();
+		return;
+	}
+	var names = enabled.map(function (record) { return record.name || record.uuid; });
+	var visibleNames = names.slice(0, 4).join(", ");
+	if (names.length > 4) visibleNames += " and " + (names.length - 4) + " more";
+	var countLabel = enabled.length + " installed mod" + (enabled.length === 1 ? "" : "s");
+	var self = this;
+	this.gui.prompt(
+		"Load " + countLabel + " this session? (" + visibleNames + "). If AnonDraw is misbehaving, start without mods to troubleshoot.",
+		["Load mods", "Start without mods"],
+		function (answer) {
+			if (answer === "Load mods") {
+				loadMods();
+				return;
+			}
+			self.modsPausedForSession = true;
+			if (typeof self.displayMessage === "function") {
+				self.displayMessage("Mods are paused for this session. Open Mods → Installed mods and choose Reload on a mod to load it.", 9000);
+			}
+		}
+	);
 };
 
 DrawTogether.prototype.usernameFromSocketid = function usernameFromSocketid(socketid) {
@@ -4487,6 +4703,149 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	popout.alt = "Popout";
 	popout.title = "Popout";
 	popout.addEventListener('click', this.toggleFullscreen.bind(this));
+};
+
+DrawTogether.prototype.setupCanvasActionMenu = function setupCanvasActionMenu () {
+	if (!this.paint || !this.paint.coordDiv || this.canvasActionMenu) return;
+	var coordDiv = this.paint.coordDiv;
+	var menuParent = this.paint.container || this.container;
+	var self = this;
+	var menu = document.createElement("div");
+	menu.className = "drawtogether-canvas-menu";
+	menu.setAttribute("role", "menu");
+	menu.hidden = true;
+
+	function setTooltip (element, text) {
+		if (element && element.setAttribute) element.setAttribute("data-tooltip", text);
+	}
+
+	setTooltip(coordDiv.querySelector(".random-button"), "Random location — jump somewhere new");
+	setTooltip(coordDiv.querySelector(".random-drawing-button"), "Random drawing — jump to a random artwork");
+	setTooltip(coordDiv.querySelector(".history-back-button"), "Back — return to your previous location");
+	setTooltip(coordDiv.querySelector(".layers-button"), "Layers — show or hide layers");
+	var inputs = coordDiv.querySelectorAll("input");
+	var numberIndex = 0;
+	for (var i = 0; i < inputs.length; i++) {
+		if (inputs[i].type === "number") {
+			setTooltip(inputs[i], numberIndex === 0 ? "Canvas X coordinate — type a value to jump" : "Canvas Y coordinate — type a value to jump");
+			numberIndex++;
+		}
+	}
+
+	var groups = [{
+		heading: "Location",
+		items: [
+			{ selector: ".share-location-button", label: "Share location", description: "Post this view in chat" },
+			{ selector: ".spawn-button", label: "Go to spawn", description: "Jump to the shared starting area" },
+			{ selector: ".favorites-button", label: "Favorites", description: "Saved places to revisit" },
+			{ selector: ".history-button", label: "Teleport history", description: "Recent places you have visited" }
+		]
+	}, {
+		heading: "Canvas panels",
+		items: [
+			{ selector: ".regions-button", label: "Protected regions", description: "Manage your protected areas" },
+			{ selector: ".region-view-button", label: "Region view", description: "Show protected regions on the canvas" },
+			{ selector: ".public-list-button", label: "Public list", description: "Popular places in this room" },
+			{ selector: ".anim-manager-button", label: "Animations", description: "Frames and animation timeline" },
+			{ selector: ".edit-history-button", label: "Undo history", description: "See undo and redo history" },
+			{ selector: ".tilesmap-button", label: "Minimap", description: "Jump around with the tile map" },
+			{ selector: ".clickablearea-button", label: "Canvas buttons", description: "Show or hide clickable canvas buttons" }
+		]
+	}];
+
+	for (var g = 0; g < groups.length; g++) {
+		var headingAdded = false;
+		for (var itemIndex = 0; itemIndex < groups[g].items.length; itemIndex++) {
+			var item = groups[g].items[itemIndex];
+			var button = coordDiv.querySelector(item.selector);
+			if (!button) continue;
+			if (!headingAdded) {
+				var heading = document.createElement("div");
+				heading.className = "drawtogether-canvas-menu-heading";
+				heading.textContent = groups[g].heading;
+				menu.appendChild(heading);
+				headingAdded = true;
+			}
+			setTooltip(button, item.label + " — " + item.description);
+			var copy = document.createElement("span");
+			copy.className = "drawtogether-menu-copy";
+			var label = copy.appendChild(document.createElement("span"));
+			label.className = "drawtogether-menu-label";
+			label.textContent = item.label;
+			var description = copy.appendChild(document.createElement("span"));
+			description.className = "drawtogether-menu-desc";
+			description.textContent = item.description;
+			button.appendChild(copy);
+			menu.appendChild(button);
+		}
+	}
+
+	var moreButton = document.createElement("button");
+	moreButton.type = "button";
+	moreButton.className = "control-button drawtogether-more-button";
+	moreButton.setAttribute("aria-haspopup", "true");
+	moreButton.setAttribute("aria-expanded", "false");
+	moreButton.setAttribute("aria-label", "More canvas tools");
+	moreButton.setAttribute("data-tooltip", "More canvas tools and panels");
+	var moreIcon = moreButton.appendChild(document.createElement("span"));
+	moreIcon.className = "drawtogether-more-icon";
+	moreIcon.setAttribute("aria-hidden", "true");
+	moreIcon.textContent = "⋯";
+	var moreLabel = moreButton.appendChild(document.createElement("span"));
+	moreLabel.className = "drawtogether-more-label";
+	moreLabel.textContent = "More";
+	coordDiv.appendChild(moreButton);
+
+	menuParent.appendChild(menu);
+	this.canvasActionMenu = menu;
+	this.canvasMenuButton = moreButton;
+
+	moreButton.addEventListener("click", function (event) {
+		if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+		self.setCanvasActionMenuOpen(menu.hidden);
+	});
+	menu.addEventListener("click", function (event) {
+		var target = event && event.target;
+		while (target && target !== menu) {
+			if (target.tagName === "BUTTON") {
+				self.setCanvasActionMenuOpen(false);
+				break;
+			}
+			target = target.parentNode;
+		}
+	});
+	this._canvasMenuOutsideHandler = function (event) {
+		if (!self.canvasActionMenu || self.canvasActionMenu.hidden) return;
+		var target = event && event.target;
+		if (self.canvasActionMenu.contains && self.canvasActionMenu.contains(target)) return;
+		if (self.canvasMenuButton && (self.canvasMenuButton === target || (self.canvasMenuButton.contains && self.canvasMenuButton.contains(target)))) return;
+		self.setCanvasActionMenuOpen(false);
+	};
+	document.addEventListener("click", this._canvasMenuOutsideHandler);
+	this._canvasMenuKeyHandler = function (event) {
+		if (event && (event.key === "Escape" || event.keyCode === 27)) self.setCanvasActionMenuOpen(false);
+	};
+	document.addEventListener("keydown", this._canvasMenuKeyHandler);
+};
+
+DrawTogether.prototype.setCanvasActionMenuOpen = function setCanvasActionMenuOpen (open) {
+	if (!this.canvasActionMenu || !this.canvasMenuButton) return;
+	this.canvasActionMenu.hidden = !open;
+	this.canvasMenuButton.setAttribute("aria-expanded", open ? "true" : "false");
+	if (!open) return;
+	this.canvasActionMenu.style.position = "fixed";
+	var rect = this.canvasMenuButton.getBoundingClientRect();
+	var menuWidth = this.canvasActionMenu.offsetWidth || 304;
+	var menuHeight = this.canvasActionMenu.offsetHeight || 420;
+	var viewportWidth = window.innerWidth || 1024;
+	var viewportHeight = window.innerHeight || 768;
+	var left = rect.right - menuWidth;
+	if (left < 8) left = 8;
+	if (left + menuWidth > viewportWidth - 8) left = Math.max(8, viewportWidth - menuWidth - 8);
+	var top = rect.top - menuHeight - 8;
+	if (top < 8) top = 8;
+	this.canvasActionMenu.style.left = Math.round(left) + "px";
+	this.canvasActionMenu.style.top = Math.round(top) + "px";
 };
 
 DrawTogether.prototype.canManageLayers = function canManageLayers () {
@@ -10341,8 +10700,13 @@ DrawTogether.prototype.applyPaintToolRail = function applyPaintToolRail() {
 	rail.className = "drawtogether-tool-rail";
 	rail.setAttribute("aria-label", "Drawing tools");
 	for (var k = 0; k < this.paintToolRailOrder.length; k++) {
-		var control = byName[this.paintToolRailOrder[k]];
-		if (control && control.containerAppend) rail.appendChild(control.containerAppend);
+		var railName = this.paintToolRailOrder[k];
+		var control = byName[railName];
+		if (!control || !control.containerAppend) continue;
+		if (this.paintToolDescriptions && this.paintToolDescriptions[railName] && control.containerAppend.setAttribute) {
+			control.containerAppend.setAttribute("data-tooltip", this.paintToolDescriptions[railName]);
+		}
+		rail.appendChild(control.containerAppend);
 	}
 	this.paintToolRail = rail;
 	this.paintContainer.appendChild(rail);
@@ -10373,6 +10737,7 @@ DrawTogether.prototype.setupPaintStampPicker = function setupPaintStampPicker(ra
 	trigger.setAttribute("aria-haspopup", "true");
 	trigger.setAttribute("aria-expanded", "false");
 	trigger.title = "Stamps";
+	trigger.setAttribute("data-tooltip", "Stamps");
 	var menu = document.createElement("div");
 	menu.className = "drawtogether-stamp-menu";
 	menu.setAttribute("role", "menu");
@@ -10452,6 +10817,7 @@ DrawTogether.prototype.updatePaintStampPicker = function updatePaintStampPicker(
 		var title = isStamp ? "Stamps (current: " + stampName + ")" : "Choose a stamp tool";
 		this.stampTrigger.title = title;
 		this.stampTrigger.setAttribute("aria-label", title);
+		this.stampTrigger.setAttribute("data-tooltip", title);
 		if (this.stampTrigger.classList) this.stampTrigger.classList.toggle("paint-selected-tool", isStamp);
 	}
 	for (var k = 0; k < names.length; k++) {

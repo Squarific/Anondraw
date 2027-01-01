@@ -130,6 +130,11 @@
 			try { callback(); } catch (err) { this._reportError(null, "Ready callback failed", err); }
 		}, this);
 		var self = this;
+		if (options.deferLoad) {
+			this.deferredLoad = true;
+			return;
+		}
+		this.deferredLoad = false;
 		setTimeout(function () {
 			self.loadEnabledMods();
 		}, 0);
@@ -544,6 +549,7 @@
 	};
 
 	AnonModsRuntime.prototype.loadEnabledMods = function loadEnabledMods() {
+		this.deferredLoad = false;
 		if (this._loadPromise) return this._loadPromise;
 		var self = this;
 		var records = this._sortEnabledRecords();

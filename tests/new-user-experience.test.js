@@ -317,6 +317,8 @@ test("desktop paint tools use a left rail and stamps share one flyout button", f
 	dt.paintToolRailOrder.forEach(function (name) {
 		assert.equal(byName[name].containerAppend.parentNode, rail, name + " should be in the left rail");
 	});
+	assert.match(byName.brush.containerAppend.getAttribute("data-tooltip"), /Brush/);
+	assert.match(fakeDom.findByClass(dt.paintContainer, "drawtogether-stamp-trigger").getAttribute("data-tooltip"), /stamp/i);
 	assert.equal(byName["tool-size"].containerAppend.parentNode, controlContainer);
 	assert.equal(byName["undo"].containerAppend.parentNode, controlContainer);
 	const picker = fakeDom.findByClass(dt.paintContainer, "drawtogether-stamp-picker");
@@ -355,4 +357,163 @@ test("desktop paint tools use a left rail and stamps share one flyout button", f
 	assert.match(css, /\.drawtogether-tool-rail\s*\{/);
 	assert.match(css, /\.drawtogether-stamp-menu\s*\{/);
 	assert.doesNotMatch(css, /\.drawtogether-simple-tools \.drawtogether-control-container \[data-control-name="mods"\]/);
+});
+
+test("startup asks before loading enabled mods and supports starting without mods", function () {
+	const loaded = loadDrawTogether();
+	const { DrawTogether, document, sandbox } = loaded;
+	const dt = Object.create(DrawTogether.prototype);
+	dt.container = document.createElement("div");
+	document.body.appendChild(dt.container);
+	let loadCalls = 0;
+	let lastQuestion = "";
+	let lastOptions = null;
+	let lastCallback = null;
+	const messages = [];
+	dt.gui = {
+		prompt: function (question, options, callback) {
+			lastQuestion = question;
+			lastOptions = options;
+			lastCallback = callback;
+		}
+	};
+	dt.displayMessage = function (message) { messages.push(message); };
+	sandbox.window.AnonMods = {
+		getInstalled: function () {
+			return [
+				{ uuid: "mod-1", name: "Photoshop Look", kind: "mod", enabled: true },
+				{ uuid: "mod-2", name: "Broken Mod", kind: "mod", enabled: true }
+			];
+		},
+		loadEnabledMods: function () { loadCalls++; }
+	};
+
+	dt.setupModLoadPrompt();
+	assert.match(lastQuestion, /Load 2 installed mods this session/);
+	assert.match(lastQuestion, /Photoshop Look/);
+	assert.match(lastQuestion, /Broken Mod/);
+	assert.deepEqual(Array.from(lastOptions), ["Load mods", "Start without mods"]);
+	assert.equal(loadCalls, 0);
+
+	lastCallback("Start without mods");
+	assert.equal(loadCalls, 0);
+	assert.equal(dt.modsPausedForSession, true);
+	assert.match(messages[0], /paused for this session/i);
+
+	dt.setupModLoadPrompt();
+	lastCallback("Load mods");
+	assert.equal(loadCalls, 1);
+
+	const noMods = loadDrawTogether();
+	const dt2 = Object.create(noMods.DrawTogether.prototype);
+	dt2.container = noMods.document.createElement("div");
+	noMods.document.body.appendChild(dt2.container);
+	let prompted = false;
+	let autoLoadCalls = 0;
+	dt2.gui = { prompt: function () { prompted = true; } };
+	noMods.sandbox.window.AnonMods = {
+		getInstalled: function () { return [{ uuid: "off", name: "Off", kind: "mod", enabled: false }]; },
+		loadEnabledMods: function () { autoLoadCalls++; }
+	};
+	dt2.setupModLoadPrompt();
+	assert.equal(prompted, false);
+	assert.equal(autoLoadCalls, 1);
+});
+
+test("mod runtime can defer initial loading until the startup choice is confirmed", async function () {
+	const document = fakeDom.createDocument();
+	const localStorage = createStorage({
+		"anondraw.installedMods.v1": JSON.stringify([{
+			uuid: "mod-1", name: "One", version: "1.0.0", kind: "mod", enabled: true
+		}])
+	});
+	const sandbox = {
+		console: console,
+		document: document,
+		localStorage: localStorage,
+		setTimeout: setTimeout,
+		clearTimeout: clearTimeout,
+		CustomEvent: function () {}
+	};
+	sandbox.window = sandbox;
+	vm.createContext(sandbox);
+	const anonModsPath = path.join(root, "src", "client", "src", "scripts", "AnonMods.js");
+	vm.runInContext(fs.readFileSync(anonModsPath, "utf8"), sandbox, { filename: anonModsPath });
+	const runtime = sandbox.window.AnonMods;
+	let activations = 0;
+	runtime.activate = function () { activations++; return Promise.resolve(); };
+	runtime.init({ settings: {} }, { deferLoad: true, sourceBase: "https://mods.test/sources/" });
+	await new Promise(function (resolve) { setTimeout(resolve, 15); });
+	assert.equal(activations, 0);
+	assert.equal(runtime.deferredLoad, true);
+	await runtime.loadEnabledMods();
+	assert.equal(activations, 1);
+	assert.equal(runtime.deferredLoad, false);
+});
+
+test("bottom canvas bar moves secondary actions into a labeled More menu", function () {
+	const { DrawTogether, document } = loadDrawTogether();
+	const dt = Object.create(DrawTogether.prototype);
+	dt.container = document.createElement("div");
+	document.body.appendChild(dt.container);
+	const coordDiv = document.createElement("div");
+	coordDiv.className = "mouse-coords";
+	dt.paint = { coordDiv: coordDiv, container: dt.container };
+	const selectors = [
+		"random-button", "random-drawing-button", "history-back-button", "layers-button",
+		"share-location-button", "spawn-button", "favorites-button", "history-button",
+		"regions-button", "region-view-button", "public-list-button", "anim-manager-button",
+		"edit-history-button", "tilesmap-button", "clickablearea-button"
+	];
+	selectors.forEach(function (className) {
+		const button = document.createElement("button");
+		button.className = "control-button " + className;
+		button.title = className;
+		coordDiv.appendChild(button);
+	});
+	const xInput = document.createElement("input");
+	xInput.type = "number";
+	const yInput = document.createElement("input");
+	yInput.type = "number";
+	coordDiv.appendChild(xInput);
+	coordDiv.appendChild(yInput);
+	dt.setupCanvasActionMenu();
+
+	const menu = fakeDom.findByClass(dt.container, "drawtogether-canvas-menu");
+	assert.ok(menu);
+	assert.equal(menu.hidden, true);
+	assert.equal(coordDiv.querySelector(".share-location-button"), null);
+	assert.equal(fakeDom.findAllByClass(menu, "control-button").length, 11);
+	assert.equal(fakeDom.findAllByClass(menu, "drawtogether-menu-label").length, 11);
+	assert.ok(coordDiv.querySelector(".layers-button"));
+	assert.ok(coordDiv.querySelector(".history-back-button"));
+	const more = fakeDom.findByClass(coordDiv, "drawtogether-more-button");
+	assert.ok(more);
+	assert.match(more.textContent, /More/);
+	assert.match(xInput.getAttribute("data-tooltip"), /X coordinate/);
+	more.dispatchEvent("click", fakeDom.createEvent());
+	assert.equal(menu.hidden, false);
+	document.dispatchDocumentEvent("keydown", fakeDom.createEvent({ key: "Escape", keyCode: 27 }));
+	assert.equal(menu.hidden, true);
+});
+
+test("fast in-app tooltips show immediately on focus and suppress native title tooltips", async function () {
+	const { DrawTogether, document } = loadDrawTogether();
+	const dt = Object.create(DrawTogether.prototype);
+	const button = document.createElement("button");
+	button.setAttribute("data-tooltip", "Clear tool description");
+	button.setAttribute("title", "Native slow tooltip");
+	document.body.appendChild(button);
+	dt.setupTooltips();
+	const tooltip = fakeDom.findByClass(document.body, "drawtogether-tooltip");
+	assert.ok(tooltip);
+	assert.equal(tooltip.hidden, true);
+	document.dispatchDocumentEvent("focusin", { target: button });
+	await new Promise(function (resolve) { setTimeout(resolve, 15); });
+	assert.equal(tooltip.hidden, false);
+	assert.equal(tooltip.textContent, "Clear tool description");
+	assert.equal(button.getAttribute("title"), null);
+	document.dispatchDocumentEvent("focusout", { target: button });
+	assert.equal(tooltip.hidden, true);
+	assert.equal(button.getAttribute("title"), "Native slow tooltip");
 });
