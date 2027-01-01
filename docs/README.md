@@ -41,9 +41,11 @@ lessons learned.
 ### Data ownership
 
 - **MySQL** is owned by all services for different tables. The player server is
-  the main writer for account, social, feed and region metadata. Brightfox owns
-  the `plugins` and `versions` tables. The real-time and image servers do not
-  read MySQL directly; they talk to the player server and image server.
+  the main writer for account, social, feed and region metadata, shared login
+  sessions (`user_sessions`, storing SHA-256 hashes of session keys with
+  sliding expiry) and admin settings/audit rows. Brightfox owns the `plugins`
+  and `versions` tables. The real-time and image servers do not read MySQL
+  directly; they talk to the player server and image server.
 - **Image server filesystem** owns binary drawing data:
   - `images/<room>/<x>_<y>.png` for the historical layer (layer 0)
   - `images/<room>/layer_<id>/<x>_<y>.png` for additional layers
@@ -57,9 +59,11 @@ lessons learned.
   durable. Rooms that stay empty for a grace period have pending drawings
   flushed to the image server and are then unloaded from memory so room caches
   do not accumulate indefinitely.
-- **Load balancer memory** owns the current list of registered real-time
-  servers, their per-room player counts and coarse per-room drawing activity
-  timestamps. Registration expires after 140 seconds without an update.
+- **Load balancer** owns the current list of registered real-time servers,
+  their per-room player counts and coarse per-room drawing activity timestamps.
+  Registrations are persisted in MySQL `realtime_servers` with 60-second
+  renewing leases and are reloaded after a load-balancer restart; draining or
+  expired servers are skipped for new room placement.
 
 ## Trust boundaries and configuration
 

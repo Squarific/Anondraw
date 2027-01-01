@@ -175,11 +175,17 @@ GET /<method>?<querystring.stringify(query)>
 ```
 
 The `uKey` values are opaque session keys issued by the player server's
-`/login`, `/register` or `/reset` endpoints. They are held in `Sessions.js`
-and persisted to the player server's `.sessions.json` file (mode `0600`,
-ignored by git) so active logins survive player-server restarts when the
-service directory is retained; sessions still expire after 30 minutes of
-inactivity.
+`/login`, `/register` or `/reset` endpoints. Active logins are stored in the
+shared MySQL `user_sessions` table as SHA-256 `key_hash` values (raw keys are
+never persisted to MySQL or logged) with a sliding 30-minute expiry. Every
+player-server instance validates requests, logs out, and enforces the
+`maxSessions` limit through this table, so multiple instances accept and
+invalidate the same sessions and active logins survive player-server restarts.
+On first start against an existing database, active entries from a legacy
+`.sessions.json` file (mode `0600`, ignored by git) are imported once via the
+`user_sessions_meta` `legacy_sessions_file_imported` marker and the file is
+left untouched; if the shared store is temporarily unavailable, session
+operations fall back to in-memory/file sessions.
 
 ### Moderation
 

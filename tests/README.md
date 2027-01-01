@@ -84,6 +84,10 @@ checks:
   docs wiring, player-server `/getmemberlevel` entitlement lookup, bounded
   short-TTL caching, invalid-session handling, coalesced requests, and
   retryable player-server failures.
+- `shared-sessions.test.js`: MySQL-backed shared player-server sessions,
+  hashed-at-rest keys, cross-instance login validation/logout, sliding expiry
+  and cleanup, shared per-email session limits, one-time legacy
+  `.sessions.json` import/restart behavior, and store-failure fallbacks.
 - `background.test.js`: chunked/backpressured streaming JSON serialization.
 - `load-balancer-update.test.js`: POST/GET `/update` payload validation
   (including the overload flag), legacy GET compatibility, lease tokens and
