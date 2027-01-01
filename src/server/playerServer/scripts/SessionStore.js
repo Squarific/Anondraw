@@ -153,10 +153,10 @@ SessionStore.prototype.insert = function insert(session, callback) {
 	);
 };
 
-SessionStore.prototype.rotateRememberedSession = function rotateRememberedSession(oldKeyHash, tokenHash, session, now, callback) {
+SessionStore.prototype.rotateRememberedSession = function rotateRememberedSession(oldKeyHash, tokenHash, newTokenHash, session, now, callback) {
 	this.database.query(
 		"UPDATE user_sessions SET key_hash = ?, last_seen_at = ?, expires_at = ?, user_agent = ?, ip = ?, " +
-		"remember_expires_at = ?, last_remember_at = ? " +
+		"remember_token_hash = ?, remember_expires_at = ?, last_remember_at = ? " +
 		"WHERE key_hash = ? AND remember_token_hash = ? AND remember_me = 1 AND remember_expires_at > ?",
 		[
 			session.keyHash,
@@ -164,6 +164,7 @@ SessionStore.prototype.rotateRememberedSession = function rotateRememberedSessio
 			session.expiresAt,
 			session.userAgent || null,
 			session.ip || null,
+			newTokenHash || tokenHash,
 			session.rememberExpiresAt,
 			now,
 			oldKeyHash,

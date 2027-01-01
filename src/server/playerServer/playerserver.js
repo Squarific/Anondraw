@@ -23,7 +23,8 @@ var options = {
 // fix to use config
 // jsonwebtoken 9 parses PEM-looking buffers as asymmetric keys even when using HS256.
 // Keep treating the configured key material as an HMAC secret, matching the previous behavior.
-var privateKey = crypto.createSecretKey(fs.readFileSync(config.permfolder + '/private.key'));
+var privateKeyMaterial = fs.readFileSync(config.permfolder + '/private.key');
+var privateKey = crypto.createSecretKey(privateKeyMaterial);
 
 var kickbancode = config.service.player.password.kickban;
 var statuscode = config.service.player.password.status;
@@ -246,7 +247,8 @@ if (discordOAuthConfig && discordOAuthConfig.enabled) {
 			clientSecret: discordOAuthConfig.clientSecret,
 			redirectUri: discordOAuthConfig.redirectUri,
 			linkedRolesVerificationUrl: discordOAuthConfig.linkedRolesVerificationUrl,
-			siteUrl: discordOAuthConfig.siteUrl
+			siteUrl: discordOAuthConfig.siteUrl,
+			stateSecret: privateKeyMaterial
 		});
 	}
 }
@@ -309,6 +311,27 @@ function redirectResponse(res, location) {
 	res.statusCode = 302;
 	res.setHeader("Location", location);
 	res.end();
+}
+
+var DISCORD_OAUTH_COOKIE = "anondraw_discord_oauth";
+
+function readRequestCookie(req, name) {
+	var header = req && req.headers && req.headers.cookie;
+	if (typeof header !== "string" || !header) return "";
+	var parts = header.split(";");
+	for (var k = 0; k < parts.length; k++) {
+		var part = parts[k].trim();
+		var eq = part.indexOf("=");
+		if (eq === -1) continue;
+		if (part.slice(0, eq) === name) {
+			try {
+				return decodeURIComponent(part.slice(eq + 1));
+			} catch (e) {
+				return "";
+			}
+		}
+	}
+	return "";
 }
 
 function escapeHtml(value) {
@@ -394,6 +417,7 @@ var contestUploadLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 10 }
 var emoteUploadLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 20 });
 var socialPostLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 60 });
 var commentWriteLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 120 });
+var voteLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 300 });
 var likeWriteLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 300 });
 var friendWriteLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 120 });
 var clickableAreaLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 30 });
@@ -559,6 +583,46 @@ function sessionAuthResponseFields(meta) {
 		fields.rememberExpiresAt = meta.rememberExpiresAt;
 	}
 	return fields;
+}
+
+function banAppealSuffix(info) {
+	return info && info.appealToken
+		? " Appeal this ban at https://www.anondraw.com/appeal?token=" + encodeURIComponent(info.appealToken)
+		: "";
+}
+
+function accountBanMessage(info) {
+	return "You have been banned till " + new Date(info.enddate) + ". Reason: " + info.reason + "." + banAppealSuffix(info);
+}
+
+function ipBanMessage(info) {
+	return "Your ip has been banned till " + new Date(info.enddate) + ". Reason: " + info.reason + "." + banAppealSuffix(info);
+}
+
+function checkIpBan(req, callback) {
+	playerDatabase.isIpBanned(getClientIp(req), function (err, banned, info) {
+		if (err) {
+			console.log("[BAN CHECK] IP ban check failed:", err);
+			callback("Couldn't check if your ip was banned.");
+			return;
+		}
+		callback(banned ? ipBanMessage(info) : null);
+	});
+}
+
+function checkSessionBans(userId, req, callback) {
+	playerDatabase.isIdBanned(userId, function (err, banned, info) {
+		if (err) {
+			console.log("[BAN CHECK] Account ban check failed:", err);
+			callback("Couldn't check if your account was banned.");
+			return;
+		}
+		if (banned) {
+			callback(accountBanMessage(info));
+			return;
+		}
+		checkIpBan(req, callback);
+	});
 }
 
 function getMcpClientIp(req) {
@@ -997,8 +1061,10 @@ function dispatchRequest(req, res, parsedUrl) {
 			redirectResponse(res, discordOAuth.buildResultRedirect("error"));
 			return;
 		}
+		var oauthBinding = crypto.randomBytes(24).toString("hex");
+		res.setHeader("Set-Cookie", DISCORD_OAUTH_COOKIE + "=" + oauthBinding + "; Path=/discord/oauth; HttpOnly; Secure; SameSite=Lax; Max-Age=600");
 		try {
-			redirectResponse(res, discordOAuth.startLink(oauthUser.uKey || parsedUrl.query.uKey));
+			redirectResponse(res, discordOAuth.startLink(oauthUser.uKey || parsedUrl.query.uKey, oauthBinding));
 		} catch (e) {
 			console.log("[DISCORD OAUTH] could not start link:", e && e.message ? e.message : e);
 			redirectResponse(res, discordOAuth.buildResultRedirect("error"));
@@ -1015,11 +1081,13 @@ function dispatchRequest(req, res, parsedUrl) {
 		if (enforceRateLimit(req, res, discordOAuthLimiter, "Too many Discord authorization requests. Please wait before trying again.")) return;
 		var oauthCode = parsedUrl.query.code;
 		var oauthState = parsedUrl.query.state;
-		if (parsedUrl.query.error || !oauthCode || !oauthState) {
+		var oauthBinding = readRequestCookie(req, DISCORD_OAUTH_COOKIE);
+		res.setHeader("Set-Cookie", DISCORD_OAUTH_COOKIE + "=; Path=/discord/oauth; HttpOnly; Secure; SameSite=Lax; Max-Age=0");
+		if (parsedUrl.query.error || !oauthCode || !oauthState || !oauthBinding) {
 			redirectResponse(res, discordOAuth.buildResultRedirect("error"));
 			return;
 		}
-		discordOAuth.completeLink(oauthState, oauthCode).then(function (result) {
+		discordOAuth.completeLink(oauthState, oauthCode, oauthBinding).then(function (result) {
 			sessions.resolve(result.uKey, function (sessionErr, sessionUser) {
 				if (!sessionUser) {
 					redirectResponse(res, discordOAuth.buildResultRedirect("error"));
@@ -1676,17 +1744,32 @@ function dispatchRequest(req, res, parsedUrl) {
 			res.end(JSON.stringify({ error: "You need to be logged in to vote!" }));
 			return;
 		}
+		if (enforceAccountRateLimit(res, voteLimiter, user, "Too many votes. Please wait before trying again.")) return;
+		if (typeof imageId !== "string" || !imageId || imageId.length > 128) {
+			res.end(JSON.stringify({ error: "Invalid contest entry." }));
+			return;
+		}
 
-		contestManager.canVote(function (voteErr) {
+		contestManager.canVote(function (voteErr, contest) {
 			if (voteErr) {
 				res.end(JSON.stringify({ error: voteErr }));
 				return;
 			}
 
-			playerDatabase.vote(user.id, imageId, function (err) {
-				res.end(JSON.stringify({
-					error: err
-				}));
+			contestManager.isEntryInContest(contest, imageId, function (entryErr, isEntry) {
+				if (entryErr) {
+					res.end(JSON.stringify({ error: "Could not verify contest entry." }));
+					return;
+				}
+				if (!isEntry) {
+					res.end(JSON.stringify({ error: "That entry is not part of the current contest." }));
+					return;
+				}
+				playerDatabase.vote(user.id, imageId, function (err) {
+					res.end(JSON.stringify({
+						error: err
+					}));
+				});
 			});
 		});
 		return;
@@ -2662,25 +2745,39 @@ function dispatchRequest(req, res, parsedUrl) {
 					return;
 				}
 
-				sessions.logoutUser(id, function () {
-					sessions.addSession(id, email, {
-						rememberMe: rememberMe,
-						userAgent: clientMeta.userAgent,
-						ip: clientMeta.ip
-					}, function (sessionErr, uKey, sessionMeta) {
-						if (sessionErr || !uKey) {
-							res.end(JSON.stringify({ err: "Could not create session." }));
+				checkSessionBans(id, req, function (banError) {
+					if (banError) {
+						sessions.logoutUser(id, function () {
+							res.end(JSON.stringify({ err: banError }));
+						});
+						return;
+					}
+					sessions.logoutUser(id, function (logoutErr) {
+						if (logoutErr) {
+							res.statusCode = 503;
+							res.setHeader("Retry-After", "2");
+							res.end(JSON.stringify({ err: "Could not revoke previous sessions. Please try again." }));
 							return;
 						}
-						playerDatabase.setOnline(id);
-						var response = {
-							uKey: uKey,
-							id: id,
-							email: email
-						};
-						var rememberFields = sessionAuthResponseFields(sessionMeta);
-						for (var field in rememberFields) response[field] = rememberFields[field];
-						res.end(JSON.stringify(response));
+						sessions.addSession(id, email, {
+							rememberMe: rememberMe,
+							userAgent: clientMeta.userAgent,
+							ip: clientMeta.ip
+						}, function (sessionErr, uKey, sessionMeta) {
+							if (sessionErr || !uKey) {
+								res.end(JSON.stringify({ err: "Could not create session." }));
+								return;
+							}
+							playerDatabase.setOnline(id);
+							var response = {
+								uKey: uKey,
+								id: id,
+								email: email
+							};
+							var rememberFields = sessionAuthResponseFields(sessionMeta);
+							for (var field in rememberFields) response[field] = rememberFields[field];
+							res.end(JSON.stringify(response));
+						});
 					});
 				});
 			});
@@ -2707,38 +2804,44 @@ function dispatchRequest(req, res, parsedUrl) {
 				return;
 			}
 
-			sessions.tooManySessions(email, function (limitErr, tooMany) {
-				if (tooMany) {
-					res.end(JSON.stringify({ error: "You have too many open sessions. Try logging out or waiting!" }));
+			checkIpBan(req, function (ipBanError) {
+				if (ipBanError) {
+					res.end(JSON.stringify({ error: ipBanError }));
 					return;
 				}
-
-				playerDatabase.login(email, pass, function (err, id) {
-					if (err) {
-						res.end(JSON.stringify({ error: err }));
+				sessions.tooManySessions(email, function (limitErr, tooMany) {
+					if (tooMany) {
+						res.end(JSON.stringify({ error: "You have too many open sessions. Try logging out or waiting!" }));
 						return;
 					}
 
-					sessions.addSession(id, email, {
-						rememberMe: rememberMe,
-						userAgent: clientMeta.userAgent,
-						ip: clientMeta.ip
-					}, function (sessionErr, uKey, sessionMeta) {
-						if (sessionErr || !uKey) {
-							res.end(JSON.stringify({ error: "Could not create session." }));
+					playerDatabase.login(email, pass, function (err, id) {
+						if (err) {
+							res.end(JSON.stringify({ error: err }));
 							return;
 						}
-						playerDatabase.setOnline(id);
-						playerDatabase.getUserRole(id, function (roleErr, role) {
-							var response = {
-								success: "Logged in",
-								uKey: uKey,
-								id: id,
-								role: role || "user"
-							};
-							var rememberFields = sessionAuthResponseFields(sessionMeta);
-							for (var field in rememberFields) response[field] = rememberFields[field];
-							res.end(JSON.stringify(response));
+
+						sessions.addSession(id, email, {
+							rememberMe: rememberMe,
+							userAgent: clientMeta.userAgent,
+							ip: clientMeta.ip
+						}, function (sessionErr, uKey, sessionMeta) {
+							if (sessionErr || !uKey) {
+								res.end(JSON.stringify({ error: "Could not create session." }));
+								return;
+							}
+							playerDatabase.setOnline(id);
+							playerDatabase.getUserRole(id, function (roleErr, role) {
+								var response = {
+									success: "Logged in",
+									uKey: uKey,
+									id: id,
+									role: role || "user"
+								};
+								var rememberFields = sessionAuthResponseFields(sessionMeta);
+								for (var field in rememberFields) response[field] = rememberFields[field];
+								res.end(JSON.stringify(response));
+							});
 						});
 					});
 				});
@@ -2776,17 +2879,25 @@ function dispatchRequest(req, res, parsedUrl) {
 					res.end(JSON.stringify({ error: "Remember me token is invalid or expired." }));
 					return;
 				}
-				playerDatabase.setOnline(user.id);
-				playerDatabase.getUserRole(user.id, function (roleErr, role) {
-					var response = {
-						success: "Logged in",
-						uKey: user.uKey,
-						id: user.id,
-						role: roleErr ? "user" : (role || "user")
-					};
-					var rememberFields = sessionAuthResponseFields(sessionMeta);
-					for (var field in rememberFields) response[field] = rememberFields[field];
-					res.end(JSON.stringify(response));
+				checkSessionBans(user.id, req, function (banError) {
+					if (banError) {
+						sessions.logoutUser(user.id, function () {
+							res.end(JSON.stringify({ error: banError }));
+						});
+						return;
+					}
+					playerDatabase.setOnline(user.id);
+					playerDatabase.getUserRole(user.id, function (roleErr, role) {
+						var response = {
+							success: "Logged in",
+							uKey: user.uKey,
+							id: user.id,
+							role: roleErr ? "user" : (role || "user")
+						};
+						var rememberFields = sessionAuthResponseFields(sessionMeta);
+						for (var field in rememberFields) response[field] = rememberFields[field];
+						res.end(JSON.stringify(response));
+					});
 				});
 			});
 		});
@@ -3532,8 +3643,14 @@ function dispatchRequest(req, res, parsedUrl) {
 						return;
 					}
 
-					res.end(JSON.stringify({ success: "User banned", bans: record ? [record] : [] }));
-					sessions.logoutUser(target.id);
+					sessions.logoutUser(target.id, function (logoutErr) {
+						var payload = { success: "User banned", bans: record ? [record] : [] };
+						if (logoutErr) {
+							console.log("[BANID][LOGOUT ERROR]", logoutErr, target.id);
+							payload.warning = "User banned but active sessions could not be revoked.";
+						}
+						res.end(JSON.stringify(payload));
+					});
 				});
 				return;
 			}
@@ -3555,7 +3672,18 @@ function dispatchRequest(req, res, parsedUrl) {
 					return;
 				}
 
-				res.end(JSON.stringify({ success: "Ip banned", bans: record ? [record] : [] }));
+				if (!targetUserId) {
+					res.end(JSON.stringify({ success: "Ip banned", bans: record ? [record] : [] }));
+					return;
+				}
+				sessions.logoutUser(targetUserId, function (logoutErr) {
+					var payload = { success: "Ip banned", bans: record ? [record] : [] };
+					if (logoutErr) {
+						console.log("[BANIP][LOGOUT ERROR]", logoutErr, targetUserId);
+						payload.warning = "IP banned but target active sessions could not be revoked.";
+					}
+					res.end(JSON.stringify(payload));
+				});
 			});
 		});
 		return;

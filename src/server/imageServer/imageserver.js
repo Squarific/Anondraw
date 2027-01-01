@@ -28,6 +28,11 @@ var sendEmptyChunk = ChunkFile.sendEmptyChunk;
 var overviewTiles = OverviewTiles.create({ Canvas: Canvas });
 var socialCardLimiters = SocialCardLimiter.createSocialCardLimiters();
 var randomDrawingLimiters = SocialCardLimiter.createRandomDrawingLimiters();
+var roomMetadataLimiters = SocialCardLimiter.createEndpointLimiters({
+	windowMs: 60 * 1000,
+	perIpMax: 120,
+	globalMax: 1200
+});
 var MAX_IMAGE_DRAWINGS_PER_REQUEST = 100;
 var MAX_TOTAL_IMAGE_PIXELS_PER_REQUEST = 20 * 1000 * 1000;
 var MAX_MOVE_IMAGE_PIXELS = 500000;
@@ -251,7 +256,13 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 				}
 
 				var img = new Canvas.Image();
-				img.src = imgBytes;
+				try {
+					img.src = imgBytes;
+				} catch (decodeErr) {
+					console.log("Corrupt chunk image ignored:", folder, x, y, decodeErr && decodeErr.message ? decodeErr.message : decodeErr);
+					callback(null);
+					return;
+				}
 				callback(img);
 			});
 		};
@@ -385,6 +396,16 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 
 		if (parsedUrl.pathname == "/tiles") {
 			var room = parsedUrl.query.room;
+			var tilesRate = roomMetadataLimiters.check(req, Date.now());
+			if (!tilesRate.allowed) {
+				res.writeHead(429, {
+					"Content-Type": "application/json",
+					"Cache-Control": "no-store",
+					"Retry-After": String(Math.max(1, Math.ceil(tilesRate.retryAfterMs / 1000)))
+				});
+				res.end(JSON.stringify({ error: "Too many room requests. Please wait before trying again." }));
+				return;
+			}
 
 			res.writeHead(200, {
 				"Content-Type": "application/json"
@@ -483,6 +504,18 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 			});
 
 			var room = parsedUrl.query.room;
+			if (req.method === "GET") {
+				var layersRate = roomMetadataLimiters.check(req, Date.now());
+				if (!layersRate.allowed) {
+					res.writeHead(429, {
+						"Content-Type": "application/json",
+						"Cache-Control": "no-store",
+						"Retry-After": String(Math.max(1, Math.ceil(layersRate.retryAfterMs / 1000)))
+					});
+					res.end(JSON.stringify({ error: "Too many room requests. Please wait before trying again." }));
+					return;
+				}
+			}
 			if (!isValidRoom(room)) {
 				res.end(JSON.stringify({ error: "The room should only contain lowercase alphanumeric characters and _" }));
 				return;
@@ -604,13 +637,27 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 			currentlyDrawing[room] = true;
 
 			var drawFinished = false;
+			var drawLockTimer = setTimeout(function () {
+				if (drawFinished) return;
+				console.log("[DRAWING] Save timed out for room", room);
+				finishDrawRequest('{"error": "Save timed out"}');
+			}, 2 * 60 * 1000);
+			if (drawLockTimer.unref) drawLockTimer.unref();
+			function clearDrawLockTimer() {
+				if (drawLockTimer) {
+					clearTimeout(drawLockTimer);
+					drawLockTimer = null;
+				}
+			}
 			function finishDrawRequest(payload) {
 				if (drawFinished) return;
 				drawFinished = true;
+				clearDrawLockTimer();
 				delete currentlyDrawing[room];
 				res.end(payload);
 			}
 			function releaseDrawLock() {
+				clearDrawLockTimer();
 				delete currentlyDrawing[room];
 			}
 
@@ -716,9 +763,13 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 										function processNextBatch() {
 											if (batchIndex >= batches.length) {
 												if (changedChunks.length) {
-													overviewTiles.invalidateBaseChunks(room, layerId, changedChunks).catch(function (err) {
+													overviewTiles.invalidateBaseChunks(room, layerId, changedChunks).then(function () {
+														layerDone();
+													}, function (err) {
 														console.log("[OVERVIEW] Could not invalidate base chunks", room, layerId, err && err.message ? err.message : err);
+														layerDone();
 													});
+													return;
 												}
 												layerDone();
 												return;
@@ -735,21 +786,29 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 													}
 
 													var chunkPath = folder + "/" + x + "_" + y + ".png";
-													ChunkFile.invalidateChunk(chunkPath);
-													fs.writeFile(chunkPath, bytes, function (err) {
-														ChunkFile.invalidateChunk(chunkPath);
+													var tempChunkPath = chunkPath + ".tmp-" + process.pid + "-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+													var chunkX = parseInt(x, 10);
+													var chunkY = parseInt(y, 10);
+													fs.writeFile(tempChunkPath, bytes, function (err) {
 														if (err) {
+															fs.unlink(tempChunkPath, function () {});
 															console.log("[DRAW][ERROR] Save image error", err);
 															callback();
 															return;
 														}
-														var chunkX = parseInt(x, 10);
-														var chunkY = parseInt(y, 10);
-														if (isFinite(chunkX) && isFinite(chunkY)) {
-															changedChunks.push({ x: chunkX, y: chunkY });
-														}
-
-														callback();
+														fs.rename(tempChunkPath, chunkPath, function (err) {
+															if (err) {
+																fs.unlink(tempChunkPath, function () {});
+																console.log("[DRAW][ERROR] Rename image error", err);
+																callback();
+																return;
+															}
+															ChunkFile.invalidateChunk(chunkPath);
+															if (isFinite(chunkX) && isFinite(chunkY)) {
+																changedChunks.push({ x: chunkX, y: chunkY });
+															}
+															callback();
+														});
 													});
 												}, function () {
 													// In case there is a memory leak, this might help

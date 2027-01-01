@@ -184,6 +184,39 @@ test("hot chunks are served from cache until invalidated", async function () {
 	}, proxyFs);
 });
 
+test("in-flight chunk reads do not repopulate the cache after invalidation", async function () {
+	let releaseRead = null;
+	let readStartedResolve = null;
+	const readStarted = new Promise(function (resolve) { readStartedResolve = resolve; });
+	let readCount = 0;
+	const proxyFs = {
+		stat: function () { return fs.stat.apply(fs, arguments); },
+		readFile: function (file, callback) {
+			readCount++;
+			if (readCount === 1) {
+				readStartedResolve();
+				releaseRead = function () { fs.readFile(file, callback); };
+				return;
+			}
+			fs.readFile(file, callback);
+		}
+	};
+	await withChunkServer({ "0_0.png": Buffer.from("old-cache-bytes") }, async function (port, tempDir) {
+		const firstPromise = request(port, "/chunk/0_0.png");
+		await readStarted;
+		const filePath = path.join(tempDir, "0_0.png");
+		fs.writeFileSync(filePath, Buffer.from("new-cache-bytes"));
+		ChunkFile.invalidateChunk(filePath);
+		releaseRead();
+		const first = await firstPromise;
+		assert.equal(first.status, 200);
+
+		const second = await request(port, "/chunk/0_0.png");
+		assert.equal(second.status, 200);
+		assert.deepEqual(second.body, Buffer.from("new-cache-bytes"), "stale in-flight read must not poison the cache");
+	}, proxyFs);
+});
+
 test("chunk cache evicts entries to stay within its byte cap", async function () {
 	let readCalls = 0;
 	const proxyFs = {

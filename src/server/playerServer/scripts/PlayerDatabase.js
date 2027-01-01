@@ -1743,7 +1743,7 @@ PlayerDatabase.prototype.reset = function reset(code, pass, callback) {
 						return;
 					}
 
-					connection.query("UPDATE forgotkeys SET active = 0 WHERE code = ?", [rows[0].forgot_code], function (err) {
+					connection.query("UPDATE forgotkeys SET active = 0 WHERE email = ? AND active = 1", [rows[0].email], function (err) {
 						if (err) {
 							console.log("[RESET] DB ERROR 2:", err);
 							rollback("Reset database error #1");

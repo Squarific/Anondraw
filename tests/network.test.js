@@ -1136,6 +1136,75 @@ test("realtime clearing or replacing uKey cancels stale entitlement bypass", fun
 	assert.equal(socket.capacityBypass, false);
 });
 
+test("realtime strips unknown drawing fields before storing and broadcasting", function () {
+	const harness = createRealtimeJoinHarness();
+	const added = [];
+	const sent = [];
+	harness.protocol.roomNeedsRegionCheck = function () { return false; };
+	harness.protocol.noteRoomDrawingActivity = function () {};
+	harness.protocol.sendDrawing = function (room, id, drawing) { sent.push(drawing); };
+	harness.protocol.drawTogether.addDrawing = function (room, drawing, callback) {
+		added.push(drawing);
+		callback(true);
+	};
+	const socket = harness.connectSocket();
+	socket.room = "main";
+	socket.permissions = {};
+	socket.reputation = 100;
+	socket.ink = 1000;
+
+	let done = false;
+	socket.handlers.drawing({
+		type: "brush",
+		x: 10,
+		y: 20,
+		size: 4,
+		color: "#ff0000",
+		layer: 0,
+		points: [],
+		image: "data:image/png;base64,AAAA",
+		extra: "dropped"
+	}, function () { done = true; });
+	assert.equal(done, true);
+	assert.equal(added.length, 1);
+	assert.equal(added[0].type, "brush");
+	assert.equal(added[0].points, undefined);
+	assert.equal(added[0].image, undefined);
+	assert.equal(added[0].extra, undefined);
+	assert.equal(sent.length, 1);
+	assert.equal(sent[0].points, undefined);
+	assert.equal(sent[0].extra, undefined);
+});
+
+test("realtime changeroom discards permission results from a replaced account", function () {
+	const pendingPermission = [];
+	const harness = createRealtimeJoinHarness();
+	harness.protocol.players.request = function (method, args, callback) {
+		if (method === "getpermission") {
+			pendingPermission.push(callback);
+			return;
+		}
+		callback(null, { level: 0 });
+	};
+	const socket = harness.connectSocket();
+	socket.uKey = "old-key";
+	socket.userid = 6;
+	socket.permissions = Object.create(null);
+	let result = "pending";
+	socket.handlers.changeroom("user_5", function (err) {
+		result = err === null ? "joined" : err;
+	});
+	assert.equal(result, "pending");
+	assert.equal(pendingPermission.length, 1);
+	socket.uKey = "new-key";
+	socket.userid = 7;
+	socket.permissions = Object.create(null);
+	pendingPermission[0](null, { level: 7 });
+	assert.equal(result, "Room change was cancelled.");
+	assert.equal(socket.room, undefined);
+	assert.equal(socket.permissions[5], undefined);
+});
+
 test("realtime cancels an active path without finalizing it", function () {
 	const harness = createRealtimeJoinHarness();
 	const removed = [];

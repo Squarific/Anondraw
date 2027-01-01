@@ -1,3 +1,24 @@
+function randomPrivateRoomSuffix(length) {
+	length = length || 16;
+	var alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+	var out = "";
+	var cryptoObj = null;
+	try {
+		if (typeof crypto !== "undefined" && crypto && typeof crypto.getRandomValues === "function") cryptoObj = crypto;
+		else if (typeof window !== "undefined" && window.crypto && typeof window.crypto.getRandomValues === "function") cryptoObj = window.crypto;
+	} catch (e) {
+		cryptoObj = null;
+	}
+	if (cryptoObj) {
+		var bytes = new Uint8Array(length);
+		cryptoObj.getRandomValues(bytes);
+		for (var i = 0; i < length; i++) out += alphabet[bytes[i] % alphabet.length];
+		return out;
+	}
+	for (var k = 0; k < length; k++) out += alphabet[Math.floor(Math.random() * alphabet.length)];
+	return out;
+}
+
 function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	// Normalize settings, set container
 	this.container = container;
@@ -195,7 +216,7 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 			this.settings.leftTopY,
 			true);
 	} else if (this.settings.mode == "private") {
-		this.settings.room = "private_" + Math.random().toString(36).substr(2, 5); // Random 5 letter room;
+		this.settings.room = "private_" + randomPrivateRoomSuffix(16);
 		this.changeRoom(this.settings.room, undefined, 0, 0, true);
 	} else if (this.settings.mode == "member") {
 		this.changeRoom("member-main");
@@ -2126,7 +2147,7 @@ DrawTogether.prototype.joinGame = function joinGame(retryState) {
 
 DrawTogether.prototype.createPrivateGame = function createPrivateGame() {
 	ga("send", "event", "modeselector", "newprivategame");
-	this.changeRoom("private_game_" + Math.random().toString(36).substr(2, 5));
+	this.changeRoom("private_game_" + randomPrivateRoomSuffix(16));
 };
 
 // DrawTogether.prototype.joinOneOnOne = function joinOneOnOne () {
@@ -11514,7 +11535,7 @@ DrawTogether.prototype.createRoomWindow = function createRoomWindow() {
 	roomButton.appendChild(document.createTextNode("Create private room"));
 	roomButton.className = "drawtogether-button create-private-room";
 	roomButton.addEventListener("click", function (event) {
-		this.changeRoom("private_" + Math.random().toString(36).substr(2, 5), undefined, 0, 0, true);
+		this.changeRoom("private_" + randomPrivateRoomSuffix(16), undefined, 0, 0, true);
 		this.closeRoomWindow();
 	}.bind(this));
 
@@ -12111,7 +12132,7 @@ DrawTogether.prototype.createModeSelector = function createModeSelector() {
 	}.bind(this), { recommended: true });
 
 	createModeButton("images/invite.png", "Sketch alone or with friends", "Create a private room", function () {
-		this.settings.room = "private_" + Math.random().toString(36).substr(2, 5); // Random 5 letter room
+		this.settings.room = "private_" + randomPrivateRoomSuffix(16);
 		this.changeRoom(this.settings.room, undefined, 0, 0, true);
 		ga("send", "event", "modeselector", "private");
 		this.selectWindow.style.display = "";

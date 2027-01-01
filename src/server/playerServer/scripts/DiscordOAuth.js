@@ -48,6 +48,17 @@ function DiscordOAuth(options) {
 	this.now = options.now || function () { return Date.now(); };
 	this.request = options.request || DiscordWebhook.requestJson;
 	this.states = new Map();
+	this.stateKey = null;
+	if (options.stateSecret) {
+		try {
+			var secretMaterial = Buffer.isBuffer(options.stateSecret)
+				? options.stateSecret
+				: (typeof options.stateSecret.export === "function" ? options.stateSecret.export() : Buffer.from(String(options.stateSecret), "utf8"));
+			this.stateKey = crypto.createHash("sha256").update(secretMaterial).digest();
+		} catch (e) {
+			this.stateKey = null;
+		}
+	}
 }
 
 DiscordOAuth.DEFAULTS = DEFAULTS;
@@ -74,22 +85,68 @@ DiscordOAuth.prototype.pruneStates = function pruneStates() {
 	}
 };
 
-DiscordOAuth.prototype.createState = function createState(uKey) {
+DiscordOAuth.prototype.createState = function createState(uKey, binding) {
+	var expiresAt = this.now() + this.stateTtlMs;
+	var cleanBinding = typeof binding === "string" ? binding.slice(0, 256) : "";
+	if (this.stateKey) {
+		try {
+			var payload = JSON.stringify({
+				u: String(uKey || ""),
+				b: cleanBinding,
+				e: expiresAt,
+				n: crypto.randomBytes(12).toString("hex")
+			});
+			var iv = crypto.randomBytes(12);
+			var cipher = crypto.createCipheriv("aes-256-gcm", this.stateKey, iv);
+			var encrypted = Buffer.concat([cipher.update(payload, "utf8"), cipher.final()]);
+			var tag = cipher.getAuthTag();
+			return iv.toString("base64url") + "." + encrypted.toString("base64url") + "." + tag.toString("base64url");
+		} catch (e) {
+			throw new Error("Could not create Discord link state");
+		}
+	}
 	this.pruneStates();
 	var state = crypto.randomBytes(24).toString("hex");
 	this.states.set(state, {
 		uKey: String(uKey || ""),
-		expiresAt: this.now() + this.stateTtlMs
+		binding: cleanBinding,
+		expiresAt: expiresAt
 	});
 	return state;
 };
 
-DiscordOAuth.prototype.consumeState = function consumeState(state) {
+DiscordOAuth.prototype.consumeState = function consumeState(state, binding) {
 	if (typeof state !== "string" || !state) return null;
+	var cleanBinding = typeof binding === "string" ? binding.slice(0, 256) : "";
+	if (this.stateKey) {
+		var parts = state.split(".");
+		if (parts.length !== 3) return null;
+		try {
+			var iv = Buffer.from(parts[0], "base64url");
+			var encrypted = Buffer.from(parts[1], "base64url");
+			var tag = Buffer.from(parts[2], "base64url");
+			if (iv.length !== 12 || tag.length !== 16) return null;
+			var decipher = crypto.createDecipheriv("aes-256-gcm", this.stateKey, iv);
+			decipher.setAuthTag(tag);
+			var payloadText = Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
+			var payload = JSON.parse(payloadText);
+			if (!payload || typeof payload.u !== "string" || typeof payload.e !== "number") return null;
+			if (payload.e <= this.now()) return null;
+			if (payload.b && payload.b !== cleanBinding) return null;
+			return {
+				uKey: payload.u,
+				binding: payload.b || "",
+				expiresAt: payload.e
+			};
+		} catch (e) {
+			return null;
+		}
+	}
 	var entry = this.states.get(state);
 	if (!entry) return null;
 	this.states.delete(state);
 	if (entry.expiresAt <= this.now()) return null;
+	if (entry.binding && entry.binding !== cleanBinding) return null;
 	return entry;
 };
 
@@ -108,9 +165,9 @@ DiscordOAuth.prototype.buildAuthorizeUrl = function buildAuthorizeUrl(state) {
 	return parsed.toString();
 };
 
-DiscordOAuth.prototype.startLink = function startLink(uKey) {
+DiscordOAuth.prototype.startLink = function startLink(uKey, binding) {
 	if (!this.canLink()) throw new Error("Discord account linking is not configured");
-	var state = this.createState(uKey);
+	var state = this.createState(uKey, binding);
 	return this.buildAuthorizeUrl(state);
 };
 
@@ -149,8 +206,8 @@ DiscordOAuth.prototype.fetchUser = async function fetchUser(accessToken) {
 	};
 };
 
-DiscordOAuth.prototype.completeLink = async function completeLink(state, code) {
-	var stateEntry = this.consumeState(state);
+DiscordOAuth.prototype.completeLink = async function completeLink(state, code, binding) {
+	var stateEntry = this.consumeState(state, binding);
 	if (!stateEntry) throw new Error("Invalid or expired Discord link state");
 	var accessToken = await this.exchangeCode(code);
 	var discordUser = await this.fetchUser(accessToken);

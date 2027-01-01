@@ -447,6 +447,24 @@ ContestManager.prototype.canVote = function canVote(callback) {
 	});
 };
 
+ContestManager.prototype.isEntryInContest = function isEntryInContest(contest, imageId, callback) {
+	if (!contest || typeof imageId !== "string" || !imageId) {
+		callback(null, false);
+		return;
+	}
+	this.database.query(
+		"SELECT 1 FROM teams WHERE image = ? AND submittime >= ? AND submittime <= ? LIMIT 1",
+		[imageId, formatUtc(parseUtc(contest.entry_start)), formatUtc(parseUtc(contest.entry_end))],
+		function (err, rows) {
+			if (err) {
+				callback(err);
+				return;
+			}
+			callback(null, !!(rows && rows.length));
+		}
+	);
+};
+
 ContestManager.prototype.getContestEntriesForUser = function getContestEntriesForUser(userid, callback) {
 	var self = this;
 	this.canVote(function (err, contest) {

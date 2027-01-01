@@ -18,6 +18,7 @@ var maxEntryBytes = DEFAULT_MAX_ENTRY_BYTES;
 var cache = new Map();
 var cacheKeys = [];
 var cacheBytes = 0;
+var cacheVersions = new Map();
 var cacheStats = {
 	hits: 0,
 	misses: 0,
@@ -64,9 +65,15 @@ function removeCachedKey (key) {
 	return true;
 }
 
+function cacheVersion (key) {
+	return cacheVersions.get(key) || 0;
+}
+
 function invalidateChunk (file) {
 	if (!file) return;
-	if (removeCachedKey(cacheKey(file))) cacheStats.invalidations++;
+	var key = cacheKey(file);
+	cacheVersions.set(key, cacheVersion(key) + 1);
+	if (removeCachedKey(key)) cacheStats.invalidations++;
 }
 
 function clearChunkCache () {
@@ -180,6 +187,7 @@ function serveChunkFile (fs, req, res, chunkFile, sendEmptyChunkFn) {
 		sendCachedChunk(req, res, cached);
 		return;
 	}
+	var versionAtStart = cacheVersion(key);
 
 	fs.stat(chunkFile, function (statErr, stat) {
 		if (statErr) {
@@ -225,7 +233,9 @@ function serveChunkFile (fs, req, res, chunkFile, sendEmptyChunkFn) {
 				return;
 			}
 
-			cacheChunk(key, data, etag);
+			if (cacheVersion(key) === versionAtStart) {
+				cacheChunk(key, data, etag);
+			}
 			headers["Content-Length"] = data.length;
 			res.writeHead(200, headers);
 			if (req && req.method === "HEAD") {

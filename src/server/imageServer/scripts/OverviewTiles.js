@@ -9,11 +9,17 @@
 // tiles.
 
 var path = require("path");
+var RoomValidation = require("../../../common/RoomValidation.js");
 var ChunkFile = require("./ChunkFile.js");
 
 var TILE_SIZE = 256;
 var MAX_LEVEL = 8;
 var MAX_OCCUPANCY_ENTRIES = 6;
+var DEFAULT_MAX_ACTIVE_SCANS = 2;
+var DEFAULT_MAX_ROOT_QUEUE = 128;
+var DEFAULT_MAX_RENDER_QUEUE = 256;
+var DEFAULT_MAX_TILES_PER_ROOT = 256;
+var MAX_TRACKED_TILE_GENERATIONS = 10000;
 var POWERS = [];
 for (var powerIndex = 0; powerIndex <= MAX_LEVEL; powerIndex++) {
 	POWERS.push(Math.pow(2, powerIndex));
@@ -24,7 +30,7 @@ function immediate() {
 }
 
 function isValidRoom(room) {
-	return typeof room === "string" && room.length >= 1 && room.length <= 64 && /^[a-z0-9_]+$/.test(room);
+	return RoomValidation.isValidRoomName(room);
 }
 
 function createOverviewTiles(options) {
@@ -36,6 +42,10 @@ function createOverviewTiles(options) {
 	var maxLevel = typeof options.maxLevel === "number" ? options.maxLevel : MAX_LEVEL;
 	var tileSize = typeof options.tileSize === "number" ? options.tileSize : TILE_SIZE;
 	var maxConcurrentRenders = typeof options.maxConcurrentRenders === "number" ? options.maxConcurrentRenders : 2;
+	var maxActiveScans = typeof options.maxActiveScans === "number" && options.maxActiveScans > 0 ? options.maxActiveScans : DEFAULT_MAX_ACTIVE_SCANS;
+	var maxRootQueue = typeof options.maxRootQueue === "number" && options.maxRootQueue > 0 ? options.maxRootQueue : DEFAULT_MAX_ROOT_QUEUE;
+	var maxRenderQueue = typeof options.maxRenderQueue === "number" && options.maxRenderQueue > 0 ? options.maxRenderQueue : DEFAULT_MAX_RENDER_QUEUE;
+	var maxTilesPerRoot = typeof options.maxTilesPerRoot === "number" && options.maxTilesPerRoot > 0 ? options.maxTilesPerRoot : DEFAULT_MAX_TILES_PER_ROOT;
 	var customRender = typeof options.renderTile === "function" ? options.renderTile : null;
 	var log = typeof options.log === "function" ? options.log : console.log.bind(console);
 
@@ -48,9 +58,34 @@ function createOverviewTiles(options) {
 	var activeRoots = 0;
 	var rootQueued = new Set();
 	var MAX_ACTIVE_ROOTS = 2;
+	var activeScans = 0;
+	var tileGenerations = new Map();
+	var activeTileOutputs = new Set();
+	var invalidatingTiles = new Set();
 
 	function tileSizeForLevel(level) {
 		return Math.pow(2, level);
+	}
+
+	function bumpTileGeneration(file) {
+		var key = path.resolve(file);
+		var next = (tileGenerations.get(key) || 0) + 1;
+		tileGenerations.delete(key);
+		tileGenerations.set(key, next);
+		while (tileGenerations.size > MAX_TRACKED_TILE_GENERATIONS) {
+			var evicted = false;
+			for (var oldKey of tileGenerations.keys()) {
+				if (activeTileOutputs.has(oldKey) || invalidatingTiles.has(oldKey)) continue;
+				tileGenerations.delete(oldKey);
+				evicted = true;
+				break;
+			}
+			if (!evicted) break;
+		}
+	}
+
+	function currentTileGeneration(file) {
+		return tileGenerations.get(path.resolve(file)) || 0;
 	}
 
 	function baseFolder(room, layerId) {
@@ -148,6 +183,7 @@ function createOverviewTiles(options) {
 			entry.lastUsed = Date.now();
 			return entry;
 		}
+		if (activeScans >= maxActiveScans) return null;
 		entry = {
 			status: "building",
 			sets: null,
@@ -159,10 +195,16 @@ function createOverviewTiles(options) {
 		occupancyCache.set(cacheKey, entry);
 		occupancyOrder.push(cacheKey);
 		evictOccupancyCache();
+		activeScans++;
 		entry.promise = scanBaseFolder(room, layerId, entry).catch(function (err) {
 			entry.status = "error";
 			entry.error = err;
 			entry.promise = null;
+		});
+		entry.promise.then(function () {
+			activeScans = Math.max(0, activeScans - 1);
+		}, function () {
+			activeScans = Math.max(0, activeScans - 1);
 		});
 		return entry;
 	}
@@ -222,6 +264,12 @@ function createOverviewTiles(options) {
 
 	function queueRender(inputs, output) {
 		return new Promise(function (resolve, reject) {
+			if (renderQueue.length >= maxRenderQueue) {
+				var queueError = new Error("Overview render queue is full");
+				queueError.code = "OVERVIEW_QUEUE_FULL";
+				reject(queueError);
+				return;
+			}
 			renderQueue.push({ inputs: inputs, output: output, resolve: resolve, reject: reject });
 			pumpRender();
 		});
@@ -257,12 +305,24 @@ function createOverviewTiles(options) {
 		await writeAtomic(output, png);
 	}
 
-	async function ensureTile(room, layerId, level, x, y) {
+	async function ensureTile(room, layerId, level, x, y, state) {
 		var cacheKey = room + "|" + layerId;
 		var entry = occupancyCache.get(cacheKey);
 		if (!entry || entry.status !== "ready" || !isOccupied(entry, level, x, y)) return;
 		var output = overviewPath(room, layerId, level, x, y);
 		if (await fileExists(output)) return;
+		if (state) {
+			if (state.remaining <= 0) {
+				var budgetError = new Error("Overview tile build budget exceeded");
+				budgetError.code = "OVERVIEW_BUDGET_EXCEEDED";
+				throw budgetError;
+			}
+			state.remaining--;
+		}
+		var outputKey = path.resolve(output);
+		activeTileOutputs.add(outputKey);
+		try {
+		var generation = currentTileGeneration(output);
 
 		var inputs = [];
 		if (level === 1) {
@@ -281,7 +341,7 @@ function createOverviewTiles(options) {
 					var childX = x * 2 + cdx;
 					var childY = y * 2 + cdy;
 					if (isOccupied(entry, level - 1, childX, childY)) {
-						childPromises.push(ensureTile(room, layerId, level - 1, childX, childY));
+						childPromises.push(ensureTile(room, layerId, level - 1, childX, childY, state));
 					}
 				}
 			}
@@ -299,18 +359,46 @@ function createOverviewTiles(options) {
 			}
 		}
 
-		if (inputs.length === 0) {
-			await writeAtomic(output, Buffer.alloc(0));
-			return;
+		if (currentTileGeneration(output) !== generation) return;
+		var stage = output + ".render-" + process.pid + "-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+		try {
+			if (inputs.length === 0) {
+				await writeAtomic(stage, Buffer.alloc(0));
+			} else {
+				await queueRender(inputs, stage);
+			}
+			if (currentTileGeneration(output) !== generation) {
+				try {
+					await fsPromises.unlink(stage);
+				} catch (e) {}
+				return;
+			}
+			await fsPromises.mkdir(path.dirname(output), { recursive: true });
+			await fsPromises.rename(stage, output);
+			ChunkFile.invalidateChunk(output);
+			if (currentTileGeneration(output) !== generation) {
+				try {
+					await fsPromises.unlink(output);
+				} catch (e) {}
+				ChunkFile.invalidateChunk(output);
+			}
+		} catch (err) {
+			try {
+				await fsPromises.unlink(stage);
+			} catch (e) {}
+			throw err;
 		}
-		await queueRender(inputs, output);
+		} finally {
+			activeTileOutputs.delete(outputKey);
+		}
 	}
 
 	function ensureTileDeduped(room, layerId, level, x, y) {
 		var key = room + "|" + layerId + "|" + level + "|" + x + "|" + y;
 		var existing = inFlight.get(key);
 		if (existing) return existing;
-		var promise = ensureTile(room, layerId, level, x, y).catch(function (err) {
+		var promise = ensureTile(room, layerId, level, x, y, { remaining: maxTilesPerRoot }).catch(function (err) {
+			if (err && (err.code === "OVERVIEW_BUDGET_EXCEEDED" || err.code === "OVERVIEW_QUEUE_FULL")) return;
 			log("[OVERVIEW] Failed to build tile", room, layerId, level, x, y, err && err.message ? err.message : err);
 		});
 		promise = promise.finally(function () {
@@ -335,6 +423,7 @@ function createOverviewTiles(options) {
 	function queueRootTile(room, layerId, level, x, y) {
 		var key = room + "|" + layerId + "|" + level + "|" + x + "|" + y;
 		if (inFlight.has(key) || rootQueued.has(key)) return;
+		if (rootQueue.length >= maxRootQueue) return;
 		rootQueued.add(key);
 		rootQueue.push({ key: key, room: room, layerId: layerId, level: level, x: x, y: y });
 		pumpRootQueue();
@@ -352,6 +441,10 @@ function createOverviewTiles(options) {
 		}
 
 		var entry = getOccupancy(room, layerId);
+		if (!entry) {
+			callback(null, { state: "pending" });
+			return;
+		}
 		if (entry.status === "building") {
 			callback(null, { state: "pending" });
 			return;
@@ -366,8 +459,17 @@ function createOverviewTiles(options) {
 		}
 
 		var file = overviewPath(room, layerId, level, x, y);
+		var fileKey = path.resolve(file);
+		if (invalidatingTiles.has(fileKey)) {
+			callback(null, { state: "pending" });
+			return;
+		}
 		fs.stat(file, function (err) {
 			if (!err) {
+				if (invalidatingTiles.has(fileKey)) {
+					callback(null, { state: "pending" });
+					return;
+				}
 				callback(null, { state: "ready", path: file });
 				return;
 			}
@@ -402,13 +504,20 @@ function createOverviewTiles(options) {
 		}
 		var files = Array.from(staleFiles);
 		for (var f = 0; f < files.length; f++) {
+			bumpTileGeneration(files[f]);
+			invalidatingTiles.add(path.resolve(files[f]));
 			ChunkFile.invalidateChunk(files[f]);
+		}
+		for (var u = 0; u < files.length; u++) {
+			var fileKey = path.resolve(files[u]);
 			try {
-				await fsPromises.unlink(files[f]);
+				await fsPromises.unlink(files[u]);
 			} catch (e) {
 				if (!e || e.code !== "ENOENT") {
-					log("[OVERVIEW] Could not invalidate tile", files[f], e && e.message ? e.message : e);
+					log("[OVERVIEW] Could not invalidate tile", files[u], e && e.message ? e.message : e);
 				}
+			} finally {
+				invalidatingTiles.delete(fileKey);
 			}
 		}
 	}
@@ -420,7 +529,8 @@ function createOverviewTiles(options) {
 			queuedRoots: rootQueue.length,
 			activeRoots: activeRoots,
 			queuedRenders: renderQueue.length,
-			activeRenders: renderActive
+			activeRenders: renderActive,
+			activeScans: activeScans
 		};
 	}
 

@@ -87,7 +87,9 @@ Account.prototype.tryRememberLogin = function tryRememberLogin(callback) {
 	this.postJSON("/remember", { rememberToken: rememberToken }, function (err, data) {
 		if (err || !data || !data.uKey) {
 			if (err === "Remember me token is invalid or expired.") {
-				localStorage.removeItem("drawtogether-remember-token");
+				if (localStorage.getItem("drawtogether-remember-token") === rememberToken) {
+					localStorage.removeItem("drawtogether-remember-token");
+				}
 				callback(null, false);
 				return;
 			}
@@ -765,7 +767,9 @@ Account.prototype.logout = function logout(callback) {
 		}
 	}.bind(this));
 
-	req.open("GET", this.server + "/logout?uKey=" + encodeURIComponent(this.uKey));
+	var storedKey = localStorage.getItem("drawtogether-uKey");
+	var logoutKey = storedKey || this.uKey;
+	req.open("GET", this.server + "/logout?uKey=" + encodeURIComponent(logoutKey));
 	req.send();
 };
 
@@ -808,19 +812,20 @@ Account.prototype.checkLogin = function checkLogin(callback) {
 
 			if (data.error) {
 				if (data.error == "Not logged in.") {
-					delete this.uKey;
-					delete this.id;
-					this.role = "user";
-					localStorage.removeItem("drawtogether-uKey");
-					localStorage.removeItem("drawtogether-pass");
-
-					// Another tab may already have restored a newer uKey.
+					// Read the shared key before removing it: another tab may have
+					// already restored or replaced this expired session.
 					var storedKey = localStorage.getItem("drawtogether-uKey");
 					if (storedKey && storedKey !== requestKey) {
 						this.uKey = storedKey;
 						this.checkLogin(callback);
 						return;
 					}
+
+					delete this.uKey;
+					delete this.id;
+					this.role = "user";
+					localStorage.removeItem("drawtogether-uKey");
+					localStorage.removeItem("drawtogether-pass");
 
 					this.tryRememberLogin(function (rememberErr, restored) {
 						if (rememberErr) {
@@ -831,7 +836,6 @@ Account.prototype.checkLogin = function checkLogin(callback) {
 							callback(null, true);
 							return;
 						}
-						localStorage.removeItem("drawtogether-remember-token");
 						callback(null, false);
 						this.dispatchEvent({ type: "change" });
 					}.bind(this));

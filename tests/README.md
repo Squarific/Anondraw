@@ -195,6 +195,9 @@ checks:
   title/body/draft-link generation, optional API issue creation, player
   database create/list/update/soft-delete behavior, `/feedback` route,
   prerender/sitemap wiring, account API methods and docs/schema consistency.
+- `security-sweep5.test.js`: TiledCanvas own-property/exception containment,
+  player-server ban/revocation/vote/OAuth binding wiring, overview concurrency
+  bounds and private-room entropy checks.
 - `security-sweep2.test.js`: reserved room-name validation and null-prototype
   realtime caches, PNG decompression-bomb rejection, Brightfox image-ending
   and write quota/rate-limit policy, internal TLS verification options, social

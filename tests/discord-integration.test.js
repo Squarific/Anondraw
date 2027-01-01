@@ -477,6 +477,34 @@ test("Discord OAuth builds authorize URLs and links users through injected API",
 	assert.equal(new DiscordOAuth({}).canLink(), false);
 });
 
+test("Discord OAuth encrypted state stays opaque and is bound to the initiating browser", async function () {
+	const oauth = new DiscordOAuth({
+		clientId: "client-123",
+		clientSecret: "secret-456",
+		stateSecret: "server-side-state-secret",
+		redirectUri: "https://direct.anondraw.com:4552/discord/oauth/callback",
+		request: async function (url) {
+			if (url.endsWith("/oauth2/token")) return { statusCode: 200, data: { access_token: "token" } };
+			if (url.endsWith("/users/@me")) return { statusCode: 200, data: { id: "42", username: "alice" } };
+			throw new Error("Unexpected URL " + url);
+		}
+	});
+	const startUrl = oauth.startLink("session-key", "browser-binding-a");
+	const state = new URL(startUrl).searchParams.get("state");
+	assert.match(state, /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+	assert.ok(!state.includes("session-key"), "state must not expose the session key to Discord");
+	assert.equal(oauth.consumeState(state, "browser-binding-b"), null);
+	const entry = oauth.consumeState(state, "browser-binding-a");
+	assert.equal(entry.uKey, "session-key");
+	const stateParts = state.split(".");
+	stateParts[1] = (stateParts[1][0] === "A" ? "B" : "A") + stateParts[1].slice(1);
+	const tampered = stateParts.join(".");
+	assert.equal(oauth.consumeState(tampered, "browser-binding-a"), null);
+	const result = await oauth.completeLink(state, "code-abc", "browser-binding-a");
+	assert.equal(result.uKey, "session-key");
+	assert.equal(result.discordUser.id, "42");
+});
+
 test("player server wires the Discord bot, artwork, OAuth and activity routes", function () {
 	const source = fs.readFileSync(path.join(root, "src", "server", "playerServer", "playerserver.js"), "utf8");
 	assert.match(source, /DiscordArtwork/);

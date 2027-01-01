@@ -115,6 +115,121 @@ test("OverviewTiles invalidates ancestor tiles when base chunks change", async f
 	}
 });
 
+test("OverviewTiles drops stale in-flight renders invalidated by a base chunk save", async function () {
+	const imagesDir = makeTempImages();
+	try {
+		writeBase(imagesDir, "main", 0, 0, 0, "old");
+		const renderer = makeRenderer();
+		let releaseFirst;
+		let firstStartedResolve;
+		const firstStarted = new Promise(function (resolve) { firstStartedResolve = resolve; });
+		const release = new Promise(function (resolve) { releaseFirst = resolve; });
+		let renderCalls = 0;
+		const manager = OverviewTiles.create({
+			imagesDir: imagesDir,
+			renderTile: async function (inputs, output) {
+				renderCalls++;
+				if (renderCalls === 1) {
+					firstStartedResolve();
+					await release;
+				}
+				await renderer(inputs, output);
+			}
+		});
+
+		const params = { room: "main", layer: 0, level: 1, x: 0, y: 0 };
+		const start = Date.now();
+		while (renderCalls < 1) {
+			if (Date.now() - start > 2000) throw new Error("Timed out waiting for render start");
+			await requestTile(manager, params);
+			await new Promise(function (resolve) { setTimeout(resolve, 5); });
+		}
+		await firstStarted;
+		writeBase(imagesDir, "main", 0, 0, 0, "updated");
+		await manager.invalidateBaseChunks("main", 0, [{ x: 0, y: 0 }]);
+		releaseFirst();
+		while (manager.getStats().inFlightTiles > 0) {
+			await new Promise(function (resolve) { setTimeout(resolve, 5); });
+		}
+		const stalePath = path.join(imagesDir, "main", "overview_1", "layer_0", "0_0.png");
+		assert.equal(fs.existsSync(stalePath), false, "stale in-flight tile must not persist after invalidation");
+
+		const ready = await waitForTile(manager, params);
+		assert.equal(ready.state, "ready");
+		assert.match(fs.readFileSync(ready.path, "utf8"), /0,0:0_0\.png/);
+		assert.ok(renderCalls >= 2);
+	} finally {
+		fs.rmSync(imagesDir, { recursive: true, force: true });
+	}
+});
+
+test("OverviewTiles limits concurrent occupancy scans and queues excess tile requests as pending", async function () {
+	const imagesDir = makeTempImages();
+	try {
+		writeBase(imagesDir, "first", 0, 0, 0, "a");
+		writeBase(imagesDir, "second", 0, 0, 0, "b");
+		let releaseScan;
+		const scanGate = new Promise(function (resolve) { releaseScan = resolve; });
+		const realPromises = fs.promises;
+		const fsPromises = {
+			opendir: async function (dir) {
+				await scanGate;
+				return realPromises.opendir(dir);
+			},
+			stat: realPromises.stat.bind(realPromises),
+			readFile: realPromises.readFile.bind(realPromises),
+			writeFile: realPromises.writeFile.bind(realPromises),
+			rename: realPromises.rename.bind(realPromises),
+			mkdir: realPromises.mkdir.bind(realPromises),
+			unlink: realPromises.unlink.bind(realPromises)
+		};
+		const manager = OverviewTiles.create({
+			imagesDir: imagesDir,
+			fsPromises: fsPromises,
+			renderTile: makeRenderer(),
+			maxActiveScans: 1
+		});
+
+		const first = await requestTile(manager, { room: "first", layer: 0, level: 1, x: 0, y: 0 });
+		const second = await requestTile(manager, { room: "second", layer: 0, level: 1, x: 0, y: 0 });
+		assert.equal(first.state, "pending");
+		assert.equal(second.state, "pending");
+		assert.equal(manager.getStats().activeScans, 1);
+		assert.equal(manager.getStats().occupancyEntries, 1);
+
+		releaseScan();
+		const readyFirst = await waitForTile(manager, { room: "first", layer: 0, level: 1, x: 0, y: 0 });
+		assert.equal(readyFirst.state, "ready");
+		assert.equal(manager.getStats().activeScans, 0);
+		const readySecond = await waitForTile(manager, { room: "second", layer: 0, level: 1, x: 0, y: 0 });
+		assert.equal(readySecond.state, "ready");
+	} finally {
+		fs.rmSync(imagesDir, { recursive: true, force: true });
+	}
+});
+
+test("OverviewTiles bounds work per root tile and eventually builds larger pyramids", async function () {
+	const imagesDir = makeTempImages();
+	try {
+		writeBase(imagesDir, "main", 0, 0, 0, "a");
+		writeBase(imagesDir, "main", 0, 2, 0, "b");
+		writeBase(imagesDir, "main", 0, 0, 2, "c");
+		writeBase(imagesDir, "main", 0, 2, 2, "d");
+		const manager = OverviewTiles.create({
+			imagesDir: imagesDir,
+			renderTile: makeRenderer(),
+			maxTilesPerRoot: 2
+		});
+		const ready = await waitForTile(manager, { room: "main", layer: 0, level: 2, x: 0, y: 0 }, 5000);
+		assert.equal(ready.state, "ready");
+		const body = fs.readFileSync(ready.path, "utf8");
+		assert.match(body, /0,0:0_0\.png|1,0:1_0\.png/);
+		assert.ok(manager.getStats().queuedRenders <= 256);
+	} finally {
+		fs.rmSync(imagesDir, { recursive: true, force: true });
+	}
+});
+
 test("OverviewTiles validates requests and handles missing rooms as empty", async function () {
 	const imagesDir = makeTempImages();
 	try {

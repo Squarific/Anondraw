@@ -39,6 +39,36 @@ var REGION_MIN_REP = 30;
 var MODERATE_REGION_MIN_REP = 100;
 
 var DRAWING_TYPES = ["brush", "line", "block", "path", "text", "fill", "gradient", "move", "image", "blend", "spray", "stamp", "shape"];
+var DRAWING_FIELD_ALLOWLISTS = Object.create(null);
+function defineDrawingFields(type, fields) {
+	DRAWING_FIELD_ALLOWLISTS[type] = fields;
+}
+defineDrawingFields("brush", ["type", "layer", "color", "size", "x", "y", "captype", "clip"]);
+defineDrawingFields("block", ["type", "layer", "color", "size", "x", "y", "captype", "clip"]);
+defineDrawingFields("line", ["type", "layer", "color", "size", "x", "y", "x1", "y1", "captype", "clip", "symmetry"]);
+defineDrawingFields("text", ["type", "layer", "color", "size", "x", "y", "x1", "text", "rotation", "fontFamily", "bold", "italic", "clip", "symmetry"]);
+defineDrawingFields("fill", ["type", "layer", "color", "rects", "behind", "x", "y", "x1", "y1", "pixelCount", "size", "clip"]);
+defineDrawingFields("gradient", ["type", "layer", "gradient", "x1", "y1", "x2", "y2", "bounds", "stops", "clip", "symmetry"]);
+defineDrawingFields("shape", ["type", "layer", "shape", "mode", "size", "color", "points", "captype", "clip", "symmetry"]);
+defineDrawingFields("move", ["type", "layer", "mode", "x", "y", "width", "height", "cutX", "cutY", "cutWidth", "cutHeight", "image", "x1", "y1", "pixelCount", "size", "clip"]);
+defineDrawingFields("image", ["type", "layer", "x", "y", "width", "height", "image", "x1", "y1", "pixelCount", "size", "clip"]);
+defineDrawingFields("blend", ["type", "layer", "size", "color", "x", "y", "dabs", "clip"]);
+defineDrawingFields("spray", ["type", "layer", "size", "color", "x", "y", "dabs", "clip"]);
+defineDrawingFields("stamp", ["type", "layer", "stamp", "x", "y", "size", "color", "clip"]);
+
+function sanitizeDrawingFields(drawing) {
+	if (!drawing || typeof drawing !== "object") return null;
+	var fields = DRAWING_FIELD_ALLOWLISTS[drawing.type];
+	if (!fields) return null;
+	var clean = {};
+	for (var k = 0; k < fields.length; k++) {
+		var field = fields[k];
+		if (!Object.prototype.hasOwnProperty.call(drawing, field)) continue;
+		if (typeof drawing[field] === "undefined") continue;
+		clean[field] = drawing[field];
+	}
+	return clean;
+}
 
 // Ink settings
 var MAX_INK = 200000;
@@ -308,6 +338,8 @@ function getDabDrawingInfo (drawing, mode) {
 	if (drawing.dabs.length < 1 || drawing.dabs.length > maxDabs) return { error: "too_complex" };
 	if (typeof drawing.size !== "number" || !isFinite(drawing.size) || drawing.size <= 0 || drawing.size > MAX_SIZE) return { error: "invalid" };
 	if (mode === "spray" && !isColorString(drawing.color)) return { error: "invalid" };
+	if (typeof drawing.x !== "undefined" && !isFiniteCoordinate(drawing.x)) return { error: "invalid" };
+	if (typeof drawing.y !== "undefined" && !isFiniteCoordinate(drawing.y)) return { error: "invalid" };
 
 	var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
 	for (var k = 0; k < drawing.dabs.length; k++) {
@@ -617,6 +649,7 @@ var PERMISSIONS = {
 };
 
 var MAX_DISTANCE_BETWEEN_PATH_POINTS = 1000;
+var MAX_REDO_STACK = 50;
 
 function deepCopyWithoutFunctions (target, alreadyDone) {
 	var newObject = {};
@@ -2028,7 +2061,9 @@ Protocol.prototype.bindIO = function bindIO () {
 					}
 					//shadowban this ass.
 					console.log("Shadow Banned:", socket.name, socket.ip, oldIp);
-					shadowbanned.push(socket.ip);
+					if (shadowbanned.indexOf(socket.ip) === -1 && shadowbanned.length < 500) {
+						shadowbanned.push(socket.ip);
+					}
 					return;
 				}
 			});
@@ -2895,6 +2930,11 @@ Protocol.prototype.bindIO = function bindIO () {
 				socket.ink -= usage;
 			}
 
+			drawing = sanitizeDrawingFields(drawing);
+			if (!drawing) {
+				callback();
+				return;
+			}
 			protocol.noteRoomDrawingActivity(socket.room);
 			drawing.socketid = socket.id;
 			protocol.drawTogether.addDrawing(socket.room, drawing, function (accepted) {
@@ -2969,8 +3009,14 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 			protocol.flushPpBatch(socket.room);
-			protocol.drawTogether.finalizePath(socket.room, socket.id, callback.bind(undefined, socket.id));
-			socket.broadcast.to(socket.room).emit("ep", socket.id);
+			var pathAccepted = true;
+			protocol.drawTogether.finalizePath(socket.room, socket.id, function (accepted) {
+				if (accepted === false) pathAccepted = false;
+				callback(socket.id, accepted);
+			});
+			if (pathAccepted) {
+				socket.broadcast.to(socket.room).emit("ep", socket.id);
+			}
 		});
 
 		socket.on("cp", function () {
@@ -3190,6 +3236,18 @@ Protocol.prototype.bindIO = function bindIO () {
 			// Callback (err, drawings)
 			callback = (typeof callback == "function") ? callback : function () {};
 			var changeToken = socket._roomChangeToken = (socket._roomChangeToken || 0) + 1;
+			var authKeyAtStart = socket.uKey;
+			function roomPermissionsStillValid() {
+				return socket._roomChangeToken === changeToken &&
+					socket.uKey === authKeyAtStart;
+			}
+			function roomChangeStillValid() {
+				if (socket._roomChangeToken !== changeToken) return false;
+				if (socket.uKey === authKeyAtStart) return true;
+				// Clearing auth while waiting degrades to a guest join; switching
+				// to a different account must cancel the stale join.
+				return !socket.uKey && !!authKeyAtStart;
+			}
 
 			if (!RoomValidation.isValidRoomName(room)) {
 				callback("The room can only exist of lowercase letters, numbers and _");
@@ -3205,7 +3263,7 @@ Protocol.prototype.bindIO = function bindIO () {
 				protocol.metrics.entitlementWaits++;
 			}
 			whenEntitlementsReady(socket, function () {
-				if (socket._roomChangeToken !== changeToken) {
+				if (!roomChangeStillValid()) {
 					callback("Room change was cancelled.");
 					return;
 				}
@@ -3247,6 +3305,10 @@ Protocol.prototype.bindIO = function bindIO () {
 						roomid: parseInt(room.slice(5)),
 						uKey: socket.uKey
 					}, function (err, data) {
+						if (!roomPermissionsStillValid() || !roomChangeStillValid()) {
+							callback("Room change was cancelled.");
+							return;
+						}
 						if (err || (data && data.err)) {
 							console.log("Get permission error", err || (data && data.err));
 						}
@@ -3262,8 +3324,16 @@ Protocol.prototype.bindIO = function bindIO () {
 			});
 
 			function handleRoom () {
+				if (!roomChangeStillValid()) {
+					callback("Room change was cancelled.");
+					return;
+				}
 				// Check if this room should be on this server
 				protocol.register.isOurs(room, function (err, ours) {
+					if (!roomChangeStillValid()) {
+						callback("Room change was cancelled.");
+						return;
+					}
 					if (err) {
 						callback("Unknown error, try again later. (Error asking the loadbalancer if we are on the right server)");
 						console.log("[JOIN][ERROR]", err);
@@ -3278,12 +3348,30 @@ Protocol.prototype.bindIO = function bindIO () {
 
 					// Make sure the persisted layer metadata for the room is loaded before joining.
 					protocol.drawTogether.ensureLayers(room, function () {
-					if (socket._roomChangeToken !== changeToken) {
+					if (!roomChangeStillValid()) {
 						callback("Room change was cancelled.");
 						return;
 					}
 
 					function finishJoin () {
+					if (!roomChangeStillValid()) {
+						callback("Room change was cancelled.");
+						return;
+					}
+					if (!socketCanBypassRoomCapacity(socket) &&
+						protocol.getUserCount(room) >= protocol.getEffectiveMaxUsersInRoom()) {
+						if (protocol.isOverloaded()) {
+							var retrySettings = protocol.getRuntimeSettings();
+							callback({
+								message: "The server is busy right now. Please try again shortly.",
+								code: "server_unavailable",
+								retryAfterMs: retrySettings.serverBusyRetryAfterMs
+							});
+						} else {
+							callback("Too many users");
+						}
+						return;
+					}
 					// Leave our current room
 					socket.redoStack = [];
 					socket.isDrawing = false;
@@ -3362,7 +3450,7 @@ Protocol.prototype.bindIO = function bindIO () {
 
 					if (!protocol.protectedRegions[room]) {
 						protocol.updateProtectedRegions(room, function (regionErr) {
-							if (socket._roomChangeToken !== changeToken) {
+							if (!roomChangeStillValid()) {
 								callback("Room change was cancelled.");
 								return;
 							}
@@ -3404,6 +3492,7 @@ Protocol.prototype.bindIO = function bindIO () {
 			var undone = protocol.drawTogether.undoDrawings(socket.room, socket.id);
 			if (undone) {
 				socket.redoStack = socket.redoStack || [];
+				if (socket.redoStack.length >= MAX_REDO_STACK) socket.redoStack.shift();
 				socket.redoStack.push({ room: socket.room, drawing: undone });
 			}
 			protocol.io.to(socket.room).emit("undodrawings", socket.id);
@@ -3988,6 +4077,14 @@ Protocol.prototype.bindIO = function bindIO () {
 			}
 
 			var leftSocket = deepCopyWithoutFunctions(socket);
+			delete leftSocket.uKey;
+			delete leftSocket.permissions;
+			delete leftSocket.redoStack;
+			delete leftSocket.handshake;
+			delete leftSocket.conn;
+			delete leftSocket.request;
+			delete leftSocket.nsp;
+			delete leftSocket.client;
 			leftSocket.time = Date.now();
 			protocol.leftSocketIpAndId[socket.id] = leftSocket;
 

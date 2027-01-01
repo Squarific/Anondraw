@@ -182,7 +182,9 @@ function getSymmetryDrawingCopies(drawing) {
 	for (var k = 0; k < matrices.length; k++) {
 		var m = matrices[k], copy = {};
 		for (var key in drawing) {
-			if (Object.prototype.hasOwnProperty.call(drawing, key)) copy[key] = drawing[key];
+			if (!Object.prototype.hasOwnProperty.call(drawing, key)) continue;
+			if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+			copy[key] = drawing[key];
 		}
 		copy.symmetry = null;
 		if (k === 0) {

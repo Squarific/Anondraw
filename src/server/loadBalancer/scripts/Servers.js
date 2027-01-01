@@ -470,6 +470,21 @@ Servers.prototype.getServersFromRoom = function getServersFromRoom(room) {
 	return servers;
 };
 
+Servers.prototype.reserveRoom = function reserveRoom(server, room) {
+	if (!server || !server.rooms || typeof room !== "string") return;
+	if (Object.prototype.hasOwnProperty.call(server.rooms, room)) {
+		if (!(server.rooms[room] > 0)) server.rooms[room] = 0;
+		return;
+	}
+	var count = 0;
+	for (var name in server.rooms) {
+		if (!Object.prototype.hasOwnProperty.call(server.rooms, name)) continue;
+		count++;
+		if (count >= 2000) return;
+	}
+	server.rooms[room] = 0;
+};
+
 // Get the server that should be used for this room
 // Returns the server with the room or the least loaded
 // If multiple servers have the room, cleans up and returns the real server
@@ -488,7 +503,7 @@ Servers.prototype.getServerFromRoom = function getServerFromRoom(room) {
 
 		// Reserve this server so if someone asks again and noone has connected yet
 		// and the loads have been changed then we still give back this one
-		target.rooms[room] = 0;
+		this.reserveRoom(target, room);
 
 		return target;
 	}
@@ -554,7 +569,7 @@ Servers.prototype.retargetRoom = function retargetRoom(room) {
 		servers.splice(key, 1);
 
 	this.sendCloseRoom(servers, room);
-	target.rooms[room] = 0;
+	this.reserveRoom(target, room);
 	if (target.activity) delete target.activity[room];
 	if (this.observability) this.observability.emptyRoomsRetargeted++;
 	this.recordEvent("rebalance", "Moved empty room " + room + " to " + target.url);

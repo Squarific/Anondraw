@@ -21,9 +21,9 @@ var STAMP_IMAGE_DATA = {
     down: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAMAAABiM0N1AAAAk1BMVEVHcEz/217/217/217/217/217/217/217/217/217/217/217/217ulUf/217ulUfulUf/217ulUfulUf/2178zVn3uFP7zFnwnEnwn0r0r1Dvm0nulUfulUf4v1XulUf/217ulUf7ylj3uFP0r1Dzq07+1138zlr5wVX90lvyp03wnkrvmUj6xVf1tFH4vFTxoktMaP/BAAAAIHRSTlMAcN9gIBCfQL+Az6/v7zAQMFDfgI/vgN+f34C/YFBQcOXmsP8AAAIOSURBVHherdcJctsgGIZhJCGBZMeN031H++Yl9z9dIZMpoeKrYOA9wDMYmN+IbGJFKkDTc2309P4dQeUHgRo0o6lH4JwqAZPOtgfrmlghcK0C1uVNL/IXsDW4VTqdaU8S6nPTScROs1rPdpWXkRkOE3s1EmqFJRM67EKjhPp9SOx3kVJjgahx6g5QV8tujdkgONgi3HCpLXW/vKHRCtUPPzyhWTp26RFCeIu61qxT0ncvaFDOZL8U1Pc+dmLbtPTjOexi68qwFenOYXuko6GnprqPgke6R+s3AOFJi/rtBd1q3E8PaFbAMjX/dle/+CuA0Ojv0VDoT+7QIqFZ2Br7bkj8IAEr3aFeQlcIZe7QXULrjCAKIDho+3abXCf3uUdTjXr+SAMgMGyZ38jGTxLmNLIvU7OtVZv3yR2qZSMceZ/Ja7n/P7/u2jaCqFSV06TFue+22qIBOkfyt8xhrPVQKoiOFv+FrrVqeVuL3kh5Vu2cv5k+xZTo8LKw1OgFbWMplJpuNZybHiK28kr4dZSOXTp6OQUlqLO7whPJ4LgLwcuEAQBec16+lrGXKHHNPLmKeIU/TA7+gH2qcD8Af5qk3gCaBQEQxd8/Ov9zSwIgYwp8CICSWMfGwEQOvEkkIAM6BUBVwPnjUZLHgkgkiMeCklgQjQQdSCSIRoJKElSiXyxh5aleT6CUlbxIqDPwB3JugUWb8lrzAAAAAElFTkSuQmCC",
     smile: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAMAAABiM0N1AAAAVFBMVEVHcEz/zE3/zE3/zE3/zE3/zE3/zE3/zE3/zE3/zE3/zE3/zE3/zE3/zE2ziSdwTQVmRQDPojX1xEifeB2MZxPsu0ODXg55VgrZqjrGmTCWbxjisz+dUJF3AAAADXRSTlMA36/PgFCPIJ/vQL9g4e8akwAAAbpJREFUeF7tmNluwyAQRcGJWWxfvGfr//9nrTQuSsCYTEftS4+Ul4l0NQx4NpFAN6qWeCBr1WhBoDQSAdKU4i20stjAqny/qgJJiirPG4NdTIZXR4sM7HHPnQMyOSSdKi2ysWXiWHiLzeMZvIlJ6DAoGRAwe/Ghx6kEkZe70xZE7PN7OoDMIQgQlWPiYNTDGQSQ3kCFH7LmpzCP9eeuO/fItRePCIU63Z0+146vKCm8MLTdnXbIswPqLhRcmeseuDw7YOMfx2kVOu3YPWX07rtvEvbwBciE0Jy2e2RwZ0SPoEXDI9QIBY5gQ4kaoF+/p/axpj1IH20AhE8kxAsRP1ovROCvhf6FJFiQogYLtVBgQYkGLDRCgwUteKItNwp/2/bYoG/bjfJfIppsbzMizLflr62+zSJg7Bam62tiu07dwogAGy/ZwLwm59FdFj6WnxtPvhbFS7ZGIm2HOIRo39aEh9tgREiRarTGfB1Uydavb0OZ+KswO83o4M7PMmc37HXaR8S5uGmtZZO7IM6Rq2FnHSH4hxr6mMU4+NGV+Idawzyu8y8Q6CsN/iULfe3DtYjiX43xL+vY1oefIwTWrJDpq5sAAAAASUVORK5CYII="
 };
-var stampImages = {};
-var stampImageWaiting = {};
-var stampImageFailed = {};
+var stampImages = Object.create(null);
+var stampImageWaiting = Object.create(null);
+var stampImageFailed = Object.create(null);
 var TEXT_FONT_STACKS = {
     "sans-serif": "Verdana, Geneva, sans-serif",
     "serif": "serif",
@@ -109,7 +109,9 @@ function getSymmetryDrawingCopies (drawing) {
     for (var k = 0; k < matrices.length; k++) {
         var m = matrices[k], copy = {};
         for (var key in drawing) {
-            if (Object.prototype.hasOwnProperty.call(drawing, key)) copy[key] = drawing[key];
+            if (!Object.prototype.hasOwnProperty.call(drawing, key)) continue;
+            if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+            copy[key] = drawing[key];
         }
         copy.symmetry = null;
         if (k === 0) { copies.push(copy); continue; }
@@ -261,8 +263,12 @@ function getPressurePointWidth (path, point) {
 
 var Canvas = require("canvas");
 
+function hasStampData (stamp) {
+    return typeof stamp === "string" && Object.prototype.hasOwnProperty.call(STAMP_IMAGE_DATA, stamp);
+}
+
 function loadStampImage (stamp, callback) {
-    if (!STAMP_IMAGE_DATA[stamp]) {
+    if (!hasStampData(stamp)) {
         callback(new Error("Unknown stamp"));
         return;
     }
@@ -327,7 +333,7 @@ TiledCanvas.prototype.drawDrawings = function drawDrawings (drawings, callback) 
         var stampDrawing = drawings[sd];
         if (!stampDrawing || stampDrawing.type !== "stamp") continue;
         var stampKey = stampDrawing.stamp;
-        if (!STAMP_IMAGE_DATA[stampKey] || stampImages[stampKey] || stampImageFailed[stampKey]) continue;
+        if (!hasStampData(stampKey) || stampImages[stampKey] || stampImageFailed[stampKey]) continue;
         if (missingStamps.indexOf(stampKey) === -1) missingStamps.push(stampKey);
     }
     if (missingStamps.length > 0) {
@@ -386,14 +392,18 @@ TiledCanvas.prototype.drawDrawing = function drawDrawing (decodedDrawing, callba
         }
     }
 
-    var drawFunction = this.drawFunctions[decodedDrawing.type];
+    var drawType = decodedDrawing.type;
+    var drawFunction = typeof drawType === "string" &&
+        Object.prototype.hasOwnProperty.call(this.drawFunctions, drawType)
+        ? this.drawFunctions[drawType]
+        : null;
     if (typeof drawFunction !== "function") {
         callback();
         return;
     }
 
     this.pendingChunks = null;
-    if (["line", "path", "fill", "shape", "gradient", "move", "image", "blend", "spray"].indexOf(decodedDrawing.type) !== -1) {
+    if (["line", "path", "fill", "shape", "gradient", "move", "image", "blend", "spray"].indexOf(drawType) !== -1) {
         var chunks = CanvasChunkBounds.collectDrawingChunks(decodedDrawing, CanvasChunkBounds.MAX_CHUNKS_PER_DRAWING);
         if (!chunks) {
             callback();
@@ -402,7 +412,21 @@ TiledCanvas.prototype.drawDrawing = function drawDrawing (decodedDrawing, callba
         this.pendingChunks = chunks;
     }
 
-    drawFunction.call(this.drawFunctions, this.context, decodedDrawing, this, callback);
+    var callbackCalled = false;
+    function finishDrawing () {
+        if (callbackCalled) return;
+        callbackCalled = true;
+        callback();
+    }
+    try {
+        drawFunction.call(this.drawFunctions, this.context, decodedDrawing, this, finishDrawing);
+    } catch (err) {
+        if (!callbackCalled) {
+            callbackCalled = true;
+            console.log("[TILED] Drawing failed", drawType, err && err.message ? err.message : err);
+            callback();
+        }
+    }
 };
 
 TiledCanvas.prototype.drawFunctions = {
@@ -1029,7 +1053,10 @@ TiledCanvas.prototype.drawFunctions = {
         }
     },
     stamp: function (ctx, drawing, tiledCanvas, callback) {
-        var glyph = STAMP_GLYPHS[drawing && drawing.stamp];
+        var stampId = drawing && drawing.stamp;
+        var glyph = typeof stampId === "string" && Object.prototype.hasOwnProperty.call(STAMP_GLYPHS, stampId)
+            ? STAMP_GLYPHS[stampId]
+            : null;
         if (!glyph || typeof drawing.x !== "number" || typeof drawing.y !== "number" ||
             typeof drawing.size !== "number") {
             callback();
@@ -1037,7 +1064,7 @@ TiledCanvas.prototype.drawFunctions = {
         }
         var fontSize = Math.max(8, Number(drawing.size) * 4 || 20);
         var color = drawing.color && typeof drawing.color.toRgbString === "function" ? drawing.color.toRgbString() : (drawing.color || "#000000");
-        var image = stampImages[drawing.stamp];
+        var image = typeof stampId === "string" ? stampImages[stampId] : null;
         ctx.save();
         applyClip(ctx, drawing.clip);
         if (image) {

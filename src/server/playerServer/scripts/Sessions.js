@@ -784,10 +784,12 @@ Sessions.prototype.localRemember = function localRemember (rememberToken, tokenH
 		var oldKeyHash = entry.keyHash;
 		var uKey = randomString(32);
 		var keyHash = SessionStore.hashKey(uKey);
+		var newToken = newRememberToken();
 		entry.uKey = uKey;
 		entry.keyHash = keyHash;
 		entry.lastUpdate = now;
 		entry.expiresAt = now + this.settings.stayLoggedIn;
+		entry.rememberTokenHash = SessionStore.hashKey(newToken);
 		entry.rememberExpiresAt = now + this.settings.rememberMeDuration;
 		entry.lastRememberAt = now;
 		if (options.userAgent) entry.userAgent = sanitizeMetaText(options.userAgent, 512);
@@ -803,7 +805,7 @@ Sessions.prototype.localRemember = function localRemember (rememberToken, tokenH
 			user: this.userFromEntry(entry, uKey, now),
 			meta: {
 				sessionId: entry.sessionId,
-				rememberToken: rememberToken,
+				rememberToken: newToken,
 				rememberExpiresAt: entry.rememberExpiresAt
 			}
 		};
@@ -834,12 +836,21 @@ Sessions.prototype.remember = function remember (rememberToken, options, callbac
 		});
 		return;
 	}
-	if (!this.store || !this.storeReady) {
+	if (!this.store) {
 		var localOnly = this.localRemember(rememberToken, tokenHash, now, { userAgent: userAgent, ip: ip });
 		if (localOnly) {
 			callback(null, localOnly.user, localOnly.meta);
 		} else {
 			callback(null, null);
+		}
+		return;
+	}
+	if (!this.storeReady) {
+		var localFallback = this.localRemember(rememberToken, tokenHash, now, { userAgent: userAgent, ip: ip });
+		if (localFallback) {
+			callback(null, localFallback.user, localFallback.meta);
+		} else {
+			callback("Could not restore session.");
 		}
 		return;
 	}
@@ -881,8 +892,10 @@ Sessions.prototype.remember = function remember (rememberToken, options, callbac
 			}
 			var expiresAt = now + self.settings.stayLoggedIn;
 			var rememberExpiresAt = now + self.settings.rememberMeDuration;
+			var rotatedRememberToken = newRememberToken();
+			var rotatedRememberTokenHash = SessionStore.hashKey(rotatedRememberToken);
 			self.metrics.storeWrites++;
-			self.store.rotateRememberedSession(row.keyHash, tokenHash, {
+			self.store.rotateRememberedSession(row.keyHash, tokenHash, rotatedRememberTokenHash, {
 				keyHash: keyHash,
 				lastSeenAt: now,
 				expiresAt: expiresAt,
@@ -920,7 +933,7 @@ Sessions.prototype.remember = function remember (rememberToken, options, callbac
 				self.upsertMirror(user);
 				callback(null, user, {
 					sessionId: user.sessionId,
-					rememberToken: rememberToken,
+					rememberToken: rotatedRememberToken,
 					rememberExpiresAt: rememberExpiresAt
 				});
 			});

@@ -74,6 +74,60 @@ test("flushRoom waits for an in-flight save and then persists the remainder", as
 	assert.equal(drawTogether.drawings.main.sending, false);
 });
 
+test("pending drawing limits count malformed points and cap per-room bytes", function () {
+	const drawTogether = new DrawTogether({ sendDrawings: function () {} });
+	let accepted = null;
+	drawTogether.addDrawing("main", {
+		type: "brush", x: 0, y: 0, size: 1, color: "#000000", layer: 0, points: []
+	}, function (ok) { accepted = ok; });
+	assert.equal(accepted, true);
+	assert.equal(drawTogether.drawings.main.currentParts, drawTogether.PARTS_PER_DRAWING);
+
+	const huge = "A".repeat(9 * 1024 * 1024);
+	const imageDrawing = { type: "image", x: 0, y: 0, width: 1, height: 1, image: huge, layer: 0 };
+	let firstImage = null;
+	let secondImage = null;
+	drawTogether.addDrawing("main", imageDrawing, function (ok) { firstImage = ok; });
+	drawTogether.addDrawing("main", imageDrawing, function (ok) { secondImage = ok; });
+	assert.equal(firstImage, true);
+	assert.equal(secondImage, false, "per-room pending byte budget must reject oversized queues");
+	assert.equal(drawTogether.drawings.main.length, 2);
+});
+
+test("byte-heavy rooms save in bounded request batches", function () {
+	const requests = [];
+	const drawTogether = new DrawTogether({
+		sendDrawings: function (room, drawings) {
+			requests.push(drawings.slice());
+		}
+	});
+	const imageData = "A".repeat(800 * 1024);
+	const drawing = { type: "image", x: 0, y: 0, width: 1, height: 1, image: imageData, layer: 0 };
+	for (let i = 0; i < 9; i++) drawTogether.addDrawing("main", drawing, function () {});
+	assert.equal(requests.length, 1);
+	assert.ok(requests[0].length >= 1);
+	assert.ok(requests[0].length <= 7, "save batches must stay below the image-server request cap");
+});
+
+test("oversized paths and invalid redos are rejected before enqueueing", function () {
+	const drawTogether = new DrawTogether({ sendDrawings: function () {} });
+	const hugePath = {
+		type: "path", points: [[0, 0], [70000, 0]], size: 1, color: "#000000", layer: 0
+	};
+	let pathResult = "pending";
+	drawTogether.addDrawing("main", hugePath, function (ok) { pathResult = ok; });
+	assert.equal(pathResult, false);
+	assert.equal(drawTogether.drawings.main, undefined);
+
+	let redoResult = "pending";
+	drawTogether.redoDrawing("main", hugePath, function (ok) { redoResult = ok; });
+	assert.equal(redoResult, false);
+	let validRedo = "pending";
+	drawTogether.redoDrawing("main", makeDrawing(3), function (ok) { validRedo = ok; });
+	assert.equal(validRedo, true);
+	assert.equal(drawTogether.drawings.main.length, 1);
+});
+
 test("flushRoom keeps pending drawings when the save fails", async function () {
 	const requests = [];
 	const drawTogether = new DrawTogether({

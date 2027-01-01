@@ -1,11 +1,31 @@
 var CACHE_LENGTH = 4000; //How many drawingparts are held before being send to permanent
+var CanvasChunkBounds = require("../../../common/CanvasChunkBounds.js");
 var PARTS_PER_DRAWING = 10;
 var CACHE_IGNORE = 200; // How many drawings we ignore in the cache count
 var WAIT_BEFORE_SYNC_RETRY = 20000;
 var DEFAULT_LAYER_COUNT = 3;
 var MAX_LAYERS = 20;
 var MAX_PENDING_PARTS_PER_ROOM = 50000;
+var MAX_PENDING_BYTES_PER_ROOM = 16 * 1024 * 1024;
+var MAX_SEND_BYTES_PER_REQUEST = 6 * 1024 * 1024;
 var MAX_PATH_POINTS_PER_STROKE = 4096;
+
+function drawingParts(drawing) {
+	if (drawing && Array.isArray(drawing.points) && drawing.points.length > 0) return drawing.points.length;
+	return PARTS_PER_DRAWING;
+}
+
+function drawingByteSize(drawing) {
+	var size = 256;
+	if (!drawing || typeof drawing !== "object") return size;
+	if (typeof drawing.image === "string") size += drawing.image.length;
+	if (typeof drawing.text === "string") size += drawing.text.length;
+	if (Array.isArray(drawing.rects)) size += drawing.rects.length * 64;
+	if (Array.isArray(drawing.dabs)) size += drawing.dabs.length * 48;
+	if (Array.isArray(drawing.points)) size += drawing.points.length * 32;
+	if (Array.isArray(drawing.stops)) size += drawing.stops.length * 64;
+	return size;
+}
 
 function DrawTogether (background) {
 	this.drawings = Object.create(null);
@@ -23,6 +43,7 @@ DrawTogether.prototype.PARTS_PER_DRAWING = PARTS_PER_DRAWING;
 DrawTogether.prototype.CACHE_IGNORE = CACHE_IGNORE;
 DrawTogether.prototype.WAIT_BEFORE_SYNC_RETRY = WAIT_BEFORE_SYNC_RETRY;
 DrawTogether.prototype.MAX_PENDING_PARTS_PER_ROOM = MAX_PENDING_PARTS_PER_ROOM;
+DrawTogether.prototype.MAX_PENDING_BYTES_PER_ROOM = MAX_PENDING_BYTES_PER_ROOM;
 DrawTogether.prototype.MAX_PATH_POINTS_PER_STROKE = MAX_PATH_POINTS_PER_STROKE;
 
 DrawTogether.prototype.defaultLayers = function defaultLayers () {
@@ -180,10 +201,15 @@ DrawTogether.prototype.removeLayer = function removeLayer (room, layerId) {
 
 	// Discard drawings/paths that were pending on the removed layer
 	if (this.drawings[room]) {
+		var removedAny = false;
 		for (var d = this.drawings[room].length - 1; d >= 0; d--) {
 			if (this.drawings[room][d].layer === id) {
 				this.drawings[room].splice(d, 1);
+				removedAny = true;
 			}
+		}
+		if (removedAny) {
+			this.drawings[room].currentBytes = this.countBytes(this.drawings[room], 0);
 		}
 	}
 	if (this.paths[room]) {
@@ -224,10 +250,18 @@ DrawTogether.prototype.notifySendWaiters = function notifySendWaiters (pendingDr
 
 DrawTogether.prototype.addDrawing = function addDrawing (room, drawing, callback) {
 	// Put the given drawing in the database for the given room
+	if (!drawing || typeof drawing !== "object" ||
+		!CanvasChunkBounds.collectDrawingChunks(drawing, CanvasChunkBounds.MAX_CHUNKS_PER_DRAWING)) {
+		if (typeof callback === "function") callback(false);
+		return;
+	}
 	this.drawings[room] = this.drawings[room] || [];
 	this.drawings[room].currentParts = this.drawings[room].currentParts || 0;
-	var incomingParts = drawing.points ? drawing.points.length : PARTS_PER_DRAWING;
-	if (this.drawings[room].currentParts + incomingParts > MAX_PENDING_PARTS_PER_ROOM) {
+	this.drawings[room].currentBytes = this.drawings[room].currentBytes || 0;
+	var incomingParts = drawingParts(drawing);
+	var incomingBytes = drawingByteSize(drawing);
+	if (this.drawings[room].currentParts + incomingParts > MAX_PENDING_PARTS_PER_ROOM ||
+		this.drawings[room].currentBytes + incomingBytes > MAX_PENDING_BYTES_PER_ROOM) {
 		if (typeof callback === "function") callback(false);
 		return;
 	}
@@ -235,12 +269,14 @@ DrawTogether.prototype.addDrawing = function addDrawing (room, drawing, callback
 
 	// If it is a path, add how many points there are, otherwise add the value for drawings
 	this.drawings[room].currentParts += incomingParts;
+	this.drawings[room].currentBytes += incomingBytes;
+	var bytesHigh = this.drawings[room].currentBytes >= MAX_SEND_BYTES_PER_REQUEST;
 	
 	// If we have enough drawings and they are long enough
 	// and if we are not yet sending anything and this is not a gameroom
 	// then we will sync the drawings with the background server
-	if ( ( this.drawings[room].currentParts > CACHE_LENGTH || this.drawings[room].ignoreCache ) &&
-	    ( this.drawings[room].length > CACHE_IGNORE || this.drawings[room].ignoreCache ) &&
+	if ( ( this.drawings[room].currentParts > CACHE_LENGTH || this.drawings[room].ignoreCache || bytesHigh ) &&
+	    ( this.drawings[room].length > CACHE_IGNORE || this.drawings[room].ignoreCache || bytesHigh ) &&
 		( new Date() - (this.drawings[room].last_send_to_img_server || 0) > WAIT_BEFORE_SYNC_RETRY ) &&
 	    !this.drawings[room].sending &&
 	    room.indexOf("game_") !== 0 &&
@@ -249,9 +285,19 @@ DrawTogether.prototype.addDrawing = function addDrawing (room, drawing, callback
 		// Make sure we wait till the server responded
 		this.drawings[room].sending = true;
 
-		var cacheIgnore = (this.drawings[room].ignoreCache) ? 0 : CACHE_IGNORE; // ignore cache on forcesync
+		var cacheIgnore = (this.drawings[room].ignoreCache || bytesHigh) ? 0 : CACHE_IGNORE; // ignore cache on forcesync
+		var maxSendLength = this.drawings[room].length - cacheIgnore;
+		var sendByteTotal = 0;
+		var fitLength = 0;
+		while (fitLength < maxSendLength) {
+			var nextBytes = drawingByteSize(this.drawings[room][fitLength]);
+			if (fitLength > 0 && sendByteTotal + nextBytes > MAX_SEND_BYTES_PER_REQUEST) break;
+			sendByteTotal += nextBytes;
+			fitLength++;
+		}
+		if (fitLength > 0) maxSendLength = fitLength;
 		
-		this.drawings[room].sendLength = this.drawings[room].length - cacheIgnore; 
+		this.drawings[room].sendLength = maxSendLength;
 
 		if (typeof this.onFinalize == "function") this.onFinalize(room, cacheIgnore);
 		else console.log("No finalize handler");
@@ -278,6 +324,7 @@ DrawTogether.prototype.addDrawing = function addDrawing (room, drawing, callback
 			// Reset the amount of parts, we recount instead of
 			// subtracting what we send to ensure it never goes out of sync
 			pendingDrawings.currentParts = this.countParts(pendingDrawings, cacheIgnore);
+			pendingDrawings.currentBytes = this.countBytes(pendingDrawings, 0);
 			
 			if(pendingDrawings.ignoreCache)
 				console.log("Room " + room + " force synced.");
@@ -349,6 +396,7 @@ DrawTogether.prototype.flushRoom = function flushRoom (room, callback) {
 
 		pendingDrawings.splice(0, sendLength);
 		pendingDrawings.currentParts = self.countParts(pendingDrawings, 0);
+		pendingDrawings.currentBytes = self.countBytes(pendingDrawings, 0);
 		console.log("Room " + room + " flushed for idle cleanup.");
 		pendingDrawings.sending = false;
 		pendingDrawings.ignoreCache = false;
@@ -396,19 +444,25 @@ DrawTogether.prototype.undoDrawings = function undoDrawings (room, socketid, all
 	}
 
 	var undone = null;
+	var removedAny = false;
 	for (var k = this.drawings[room].length - 1; k >= stop; k--) {
 		if (this.drawings[room][k].id == socketid || this.drawings[room][k].socketid == socketid) {
 			undone = this.drawings[room].splice(k, 1)[0];
+			removedAny = true;
 
-			if (!all) return undone;
+			if (!all) break;
 		}
+	}
+	if (removedAny) {
+		this.drawings[room].currentBytes = this.countBytes(this.drawings[room], 0);
 	}
 
 	return undone;
 };
 
 DrawTogether.prototype.redoDrawing = function redoDrawing (room, drawing, callback) {
-	if (!drawing) {
+	if (!drawing || typeof drawing !== "object" ||
+		!CanvasChunkBounds.collectDrawingChunks(drawing, CanvasChunkBounds.MAX_CHUNKS_PER_DRAWING)) {
 		callback(false);
 		return;
 	}
@@ -420,17 +474,27 @@ DrawTogether.prototype.redoDrawing = function redoDrawing (room, drawing, callba
 	}
 
 	drawing.layer = layerId;
-	this.addDrawing(room, drawing, function () {
-		callback(true);
+	this.addDrawing(room, drawing, function (accepted) {
+		callback(accepted !== false);
 	});
 };
 
 DrawTogether.prototype.countParts = function countParts (drawingList, cacheIgnore) {
 	var size = 0;
 
-	for (var k = 0; k < drawingList.length - cacheIgnore; k++)
-		size += drawingList[k].points ? drawingList[k].points.length : 1;
+	for (var k = 0; k < drawingList.length - cacheIgnore; k++) {
+		var points = drawingList[k] && drawingList[k].points;
+		size += Array.isArray(points) && points.length > 0 ? points.length : 1;
+	}
 
+	return size;
+};
+
+DrawTogether.prototype.countBytes = function countBytes (drawingList, cacheIgnore) {
+	var size = 0;
+	for (var k = 0; k < drawingList.length - (cacheIgnore || 0); k++) {
+		size += drawingByteSize(drawingList[k]);
+	}
 	return size;
 };
 

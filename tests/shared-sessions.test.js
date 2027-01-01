@@ -136,11 +136,11 @@ function createSessionDatabase() {
 					} else {
 						result = { affectedRows: 0 };
 					}
-				} else if (/^UPDATE user_sessions SET key_hash = \?, last_seen_at = \?, expires_at = \?, user_agent = \?, ip = \?, remember_expires_at = \?, last_remember_at = \? WHERE key_hash = \? AND remember_token_hash = \? AND remember_me = 1 AND remember_expires_at > \?$/.test(normalized)) {
-					const oldKeyHash = values[7];
-					const tokenHash = values[8];
+				} else if (/^UPDATE user_sessions SET key_hash = \?, last_seen_at = \?, expires_at = \?, user_agent = \?, ip = \?, remember_token_hash = \?, remember_expires_at = \?, last_remember_at = \? WHERE key_hash = \? AND remember_token_hash = \? AND remember_me = 1 AND remember_expires_at > \?$/.test(normalized)) {
+					const oldKeyHash = values[8];
+					const tokenHash = values[9];
 					const row = state.sessions.get(oldKeyHash);
-					if (row && row.remember_token_hash === tokenHash && row.remember_me === 1 && row.remember_expires_at !== null && row.remember_expires_at > values[9]) {
+					if (row && row.remember_token_hash === tokenHash && row.remember_me === 1 && row.remember_expires_at !== null && row.remember_expires_at > values[10]) {
 						if (values[0] !== oldKeyHash && state.sessions.has(values[0])) throw duplicateError();
 						state.sessions.delete(oldKeyHash);
 						row.key_hash = values[0];
@@ -148,8 +148,9 @@ function createSessionDatabase() {
 						row.expires_at = values[2];
 						row.user_agent = values[3];
 						row.ip = values[4];
-						row.remember_expires_at = values[5];
-						row.last_remember_at = values[6];
+						row.remember_token_hash = values[5];
+						row.remember_expires_at = values[6];
+						row.last_remember_at = values[7];
 						state.sessions.set(row.key_hash, row);
 						result = { affectedRows: 1 };
 					} else {
@@ -659,17 +660,20 @@ test("remember-me sessions issue opaque tokens and restore after the short sessi
 		assert.equal(restored.user.sessionId, created.meta.sessionId);
 		assert.notEqual(restored.user.uKey, created.uKey);
 		assert.equal(restored.user.rememberMe, true);
-		assert.equal(restored.meta.rememberToken, token);
+		assert.notEqual(restored.meta.rememberToken, token);
+		assert.match(restored.meta.rememberToken, /^[A-Za-z0-9_-]{43}$/);
+		const rotatedToken = restored.meta.rememberToken;
 		assert.equal(restored.meta.rememberExpiresAt, clock.now + 30 * 24 * 60 * 60 * 1000);
 		assert.equal(db.state.sessions.size, 1, "restoring rotates the uKey on the same session row");
 		assert.equal((await resolveSession(serverA, created.uKey)).user, null);
 		assert.equal((await resolveSession(serverA, restored.user.uKey)).user.id, 55);
 		assert.equal(serverB.metrics.rememberRestores, 1);
+		assert.equal((await rememberSession(serverB, token, {})).user, null, "rotated remember tokens cannot be replayed");
 		assert.equal((await rememberSession(serverB, "not-a-real-token", {})).user, null);
 
 		clock.now = restored.meta.rememberExpiresAt + 1;
 		assert.equal((await resolveSession(serverA, restored.user.uKey)).user, null);
-		assert.equal((await rememberSession(serverA, token, {})).user, null);
+		assert.equal((await rememberSession(serverA, rotatedToken, {})).user, null);
 		await cleanSessions(serverA);
 		assert.equal(db.state.sessions.size, 0);
 	} finally {
@@ -800,10 +804,13 @@ test("local fallback supports remember-me tokens without a database", async func
 		assert.notEqual(restored.user.uKey, sessionKey);
 		assert.equal(restored.user.sessionId, meta.sessionId);
 		assert.equal((await resolveSession(sessions, restored.user.uKey)).user.id, 88);
+		assert.notEqual(restored.meta.rememberToken, meta.rememberToken);
+		assert.equal((await rememberSession(sessions, meta.rememberToken, {})).user, null);
+		const rotatedLocalToken = restored.meta.rememberToken;
 
 		clock.now += 61 * 60 * 1000;
 		assert.equal((await resolveSession(sessions, restored.user.uKey)).user, null);
-		assert.equal((await rememberSession(sessions, meta.rememberToken, {})).user, null);
+		assert.equal((await rememberSession(sessions, rotatedLocalToken, {})).user, null);
 	} finally {
 		fs.rmSync(dir.dir, { recursive: true, force: true });
 	}
@@ -857,6 +864,9 @@ test("shared session store failures fall back to local sessions without logging 
 		assert.equal(created.err, null);
 		assert.match(created.uKey, /^[a-z0-9]{32}$/);
 		assert.equal(server.metrics.fallbackAdds, 1);
+		const unavailableRemember = await rememberSession(server, "stored-remember-token", {});
+		assert.equal(unavailableRemember.err, "Could not restore session.", "store failures stay retryable instead of invalidating the token");
+		assert.equal(unavailableRemember.user, undefined);
 		const resolved = await resolveSession(server, created.uKey);
 		assert.equal(resolved.user.id, 31);
 		await logoutSession(server, created.uKey);

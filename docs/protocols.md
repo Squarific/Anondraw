@@ -182,6 +182,8 @@ When `rememberMe` is requested, the login response also includes an opaque
 `rememberToken` (stored only as SHA-256 `remember_token_hash`) with a sliding
 30-day `rememberExpiresAt`; the client stores it in localStorage and exchanges
 it at `POST /remember` for a fresh `uKey` after the short session expires.
+Each successful restore rotates both `uKey` and `rememberToken`; the previous
+remember token is rejected and the new token is returned to the client.
 Sessions also store an opaque `session_id`, user agent and IP for the
 account's session-management window. Every player-server instance validates
 requests, logs out, lists/revokes sessions, and enforces the `maxSessions`
@@ -805,7 +807,7 @@ online counts, never session keys or emails.
 
 | Method | Parameters | Response / effect |
 | --- | --- | --- |
-| `POST /remember` | JSON `{rememberToken}` | Exchanges a valid opaque 30-day remember token for a fresh short-lived `uKey` on the same `session_id` and returns `{success, uKey, id, role, rememberToken, rememberExpiresAt}`. Invalid/expired tokens return `{error:"Remember me token is invalid or expired."}`; database failures return a retryable error without revealing token data. Rate-limited per IP; tokens are sent only in the POST body and never logged. |
+| `POST /remember` | JSON `{rememberToken}` | Exchanges a valid opaque 30-day remember token for a fresh short-lived `uKey` and a newly rotated remember token on the same `session_id`, returning `{success, uKey, id, role, rememberToken, rememberExpiresAt}`. The presented token is invalidated on success; account/IP bans reject restoration and revoke sessions. Invalid/expired tokens return `{error:"Remember me token is invalid or expired."}`; database failures return a retryable error without revealing token data. Rate-limited per IP; tokens are sent only in the POST body and never logged. |
 | `GET /getsessions` | `uKey` | Returns `{sessions:[{id, createdAt, lastSeenAt, expiresAt, rememberMe, rememberExpiresAt, lastRememberAt, userAgent, ip, current}]}` for the logged-in account, including remembered devices whose short session expired. Never returns `uKey`, `key_hash` or remember-token hashes. |
 | `POST /revokesession` | `uKey`, JSON `{sessionId}` | Revokes one session owned by the logged-in account (deleting its `uKey` and remember token). Returns `{success, revoked, currentRevoked}`; other users' sessions cannot be revoked. |
 | `POST /revokeothersessions` | `uKey`, JSON `{}` | Revokes every session for the account except the caller's current `session_id` and returns `{success, revoked}`. |
@@ -1146,8 +1148,10 @@ Important behavior documented in the schema audit:
   from day 28. `/getContest` returns the current theme/phase/deadlines and
   recent finalized winner podiums; `/getFullEntries` returns stored ranked
   results for finalized contests (or live standings before finalization).
-  `/getContestEntries` hides the voter's own entries and `/vote` rejects votes
-  for entries owned by or linked to the voter.
+  `/getContestEntries` hides the voter's own entries and `/vote` verifies that
+  the submitted image belongs to an entry in the current contest window,
+  rejects entries owned by or linked to the voter and is rate-limited per
+  account.
 - Contest teams use a server-side account picker:
   - `/searchusers?query=...&limit=...&offset=...` is public, rate-limited per IP
     and returns `{error, users, hasMore}` with users as
@@ -1412,14 +1416,17 @@ When `discord.oauth.enabled` is true and `clientId`/`clientSecret` are set, the
 player server exposes optional OAuth2 `identify` linking:
 
 - `GET /discord/oauth/start?uKey=<session>` requires a logged-in session,
-  creates a 10-minute in-memory state token and redirects to Discord's
+  creates a 10-minute opaque state token (encrypted with the server key in
+  production, in-memory one-time fallback otherwise), sets an `HttpOnly`,
+  `Secure`, `SameSite=Lax` browser-binding cookie and redirects to Discord's
   `/oauth2/authorize` URL with the configured `redirectUri`.
-- `GET /discord/oauth/callback?code=<code>&state=<state>` validates/consumes the
-  state token (single use), exchanges the code for a token
+- `GET /discord/oauth/callback?code=<code>&state=<state>` validates the state
+  token and matching browser-binding cookie, exchanges the code for a token
   (`POST /oauth2/token`), fetches `GET /users/@me`, and upserts the link in
-  `discord_account_links` for the session user. The browser is then redirected
-  to `<siteUrl>/collab?discord=linked` (or `?discord=error`). OAuth tokens are
-  not stored.
+  `discord_account_links` for the session user. The state does not expose the
+  `uKey` to Discord and a callback URL generated for another browser is
+  rejected. The browser is then redirected to `<siteUrl>/collab?discord=linked`
+  (or `?discord=error`). OAuth tokens are not stored.
 - `GET /getdiscordlink?uKey=<session>` returns
   `{error, oauthEnabled, linked, link:{discordUserId, username, avatar,
   showProfileBadge, linkedAt}}`.
@@ -1714,6 +1721,35 @@ this change.
     from allocating thousands of chunk canvases in one render.
   - Chat auto-links only accept `http`/`https` targets and open with
     `noopener noreferrer`.
+- Security sweep 5 hardening:
+  - Realtime drawing payloads are sanitized to explicit per-type field
+    allowlists before storage/broadcast, pending room queues have a 16 MB byte
+    budget, malformed/empty `points` cannot reduce drawing parts accounting,
+    save batches stay below 6 MB to fit the image-server request cap, and
+    oversized paths/redos are rejected before enqueueing. Path finalization
+    only broadcasts `ep` when accepted and the redo stack is bounded.
+  - Remember-me restores rotate both `uKey` and `rememberToken` (old tokens are
+    rejected), shared-store unavailability is retryable instead of clearing
+    the client token, and account/IP bans plus awaited session revocation are
+    enforced on login, reset, remember restore and admin bans. Password resets
+    deactivate every active reset code for the account.
+  - Discord OAuth link state is encrypted/opaque and bound to the initiating
+    browser with an `HttpOnly` `Secure` `SameSite=Lax` cookie; callbacks from
+    another browser or tampered state are rejected.
+  - `/vote` validates the image belongs to the current contest and is rate
+    limited per account. New private room names use 16 cryptographically random
+    characters; image-server `/tiles` and `/layers` metadata reads are
+    rate-limited.
+  - Image-server chunk writes are atomic (temp file + rename), corrupt chunk
+    images are ignored instead of crashing the process, `TiledCanvas` uses
+    own-property type/stamp lookups with exception containment, and room save
+    locks time out. Overview tiles bound concurrent occupancy scans, root/render
+    queues and per-root build work, avoid serving tiles while invalidating, and
+    guard in-flight renders with generation checks and atomic commits.
+  - Chunk cache reads capture an invalidation version so an in-flight read
+    cannot repopulate stale bytes after a rewrite. Realtime `changeroom`
+    callbacks verify the socket's auth key and room-change token and recheck
+    capacity before joining; load-balancer room reservations are capped.
 - There is no protocol version negotiation between services. Deploy schema
   migrations and server changes in compatible order; see
   [database.md](database.md).

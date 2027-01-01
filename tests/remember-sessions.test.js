@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
+const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "..");
 
@@ -90,4 +91,146 @@ test("session management window and endpoints are wired up", function () {
 	assert.match(databaseDocs, /remember_token_hash/);
 	assert.match(databaseDocs, /session_id/);
 	assert.match(testsReadme, /remember-sessions\.test\.js/);
+});
+
+test("checkLogin adopts a session restored by another tab instead of deleting it", function () {
+	const store = { "drawtogether-uKey": "newer-key" };
+	const localStorage = {
+		getItem: function (key) { return Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null; },
+		setItem: function (key, value) { store[key] = String(value); },
+		removeItem: function (key) { delete store[key]; }
+	};
+	const requestedUrls = [];
+	function FakeXHR() {
+		this.listeners = {};
+	}
+	FakeXHR.prototype.addEventListener = function (type, listener) {
+		this.listeners[type] = this.listeners[type] || [];
+		this.listeners[type].push(listener);
+	};
+	FakeXHR.prototype.open = function (method, url) {
+		this.method = method;
+		this.url = url;
+		requestedUrls.push(url);
+	};
+	FakeXHR.prototype.send = function () {
+		var self = this;
+		if (this.url.indexOf("uKey=newer-key") !== -1) {
+			this.status = 200;
+			this.responseText = JSON.stringify({ success: "Logged in", id: 7, role: "user" });
+		} else {
+			this.status = 200;
+			this.responseText = JSON.stringify({ error: "Not logged in." });
+		}
+		this.readyState = 4;
+		(this.listeners.readystatechange || []).forEach(function (listener) {
+			listener.call(self, {});
+		});
+	};
+
+	const sandbox = {
+		console: console,
+		localStorage: localStorage,
+		XMLHttpRequest: FakeXHR,
+		setTimeout: function (callback) { callback(); return 0; },
+		clearTimeout: function () {},
+		Date: Date,
+		Math: Math,
+		JSON: JSON
+	};
+	vm.createContext(sandbox);
+	vm.runInContext(read("src/client/src/scripts/Account.js"), sandbox, { filename: "Account.js" });
+	const account = Object.create(sandbox.Account.prototype);
+	account.uKey = "old-key";
+	account.server = "https://example.test";
+
+	let result = null;
+	account.checkLogin(function (err, loggedIn) {
+		result = [err, loggedIn];
+	});
+	assert.deepEqual(JSON.parse(JSON.stringify(result)), [null, true]);
+	assert.equal(account.uKey, "newer-key");
+	assert.equal(localStorage.getItem("drawtogether-uKey"), "newer-key");
+	assert.equal(requestedUrls.length, 2);
+	assert.match(requestedUrls[0], /uKey=old-key$/);
+	assert.match(requestedUrls[1], /uKey=newer-key$/);
+});
+
+test("logout uses the tab-shared current key and failed remember restore keeps a newer token", function () {
+	const store = {
+		"drawtogether-uKey": "current-key",
+		"drawtogether-remember-token": "new-token"
+	};
+	const localStorage = {
+		getItem: function (key) { return Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null; },
+		setItem: function (key, value) { store[key] = String(value); },
+		removeItem: function (key) { delete store[key]; }
+	};
+	const requests = [];
+	let onSend = null;
+	function FakeXHR() { this.listeners = {}; }
+	FakeXHR.prototype.addEventListener = function (type, listener) {
+		this.listeners[type] = this.listeners[type] || [];
+		this.listeners[type].push(listener);
+	};
+	FakeXHR.prototype.open = function (method, url) {
+		this.method = method;
+		this.url = url;
+		requests.push({ method: method, url: url });
+	};
+	FakeXHR.prototype.setRequestHeader = function () {};
+	FakeXHR.prototype.send = function (body) {
+		var self = this;
+		if (onSend) onSend(this, body);
+		this.status = 200;
+		this.readyState = 4;
+		(this.listeners.readystatechange || []).forEach(function (listener) {
+			listener.call(self, {});
+		});
+	};
+	const sandbox = {
+		console: console,
+		localStorage: localStorage,
+		XMLHttpRequest: FakeXHR,
+		setTimeout: function (callback) { callback(); return 0; },
+		clearTimeout: function () {},
+		Date: Date,
+		Math: Math,
+		JSON: JSON
+	};
+	vm.createContext(sandbox);
+	vm.runInContext(read("src/client/src/scripts/Account.js"), sandbox, { filename: "Account.js" });
+	const account = Object.create(sandbox.Account.prototype);
+	account.server = "https://example.test";
+	account.uKey = "stale-key";
+
+	// A failed restore must not remove a token that another tab just stored.
+	onSend = function (xhr) {
+		if (xhr.url.indexOf("/remember") !== -1) {
+			store["drawtogether-remember-token"] = "newer-token";
+			xhr.responseText = JSON.stringify({ error: "Remember me token is invalid or expired." });
+		}
+	};
+	store["drawtogether-remember-token"] = "stale-token";
+	let restoreResult = null;
+	account.tryRememberLogin(function (err, restored) {
+		restoreResult = [err, restored];
+	});
+	assert.deepEqual(JSON.parse(JSON.stringify(restoreResult)), [null, false]);
+	assert.equal(localStorage.getItem("drawtogether-remember-token"), "newer-token");
+
+	// Logout should revoke the current shared key rather than a stale tab copy.
+	onSend = function (xhr) {
+		if (xhr.url.indexOf("/logout") !== -1) {
+			xhr.responseText = JSON.stringify({ success: "You have been logged out." });
+		}
+	};
+	let logoutResult = null;
+	account.logout(function (err, ok) {
+		logoutResult = [err, ok];
+	});
+	assert.deepEqual(JSON.parse(JSON.stringify(logoutResult)), [null, true]);
+	const logoutRequest = requests.filter(function (request) { return request.url.indexOf("/logout") !== -1; })[0];
+	assert.match(logoutRequest.url, /uKey=current-key$/);
+	assert.equal(localStorage.getItem("drawtogether-uKey"), null);
 });
