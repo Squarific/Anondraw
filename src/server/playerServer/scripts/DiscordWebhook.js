@@ -94,7 +94,13 @@ function requestJson(requestUrl, options) {
 }
 
 function postWebhook(webhookUrl, payload) {
-	return requestJson(webhookUrl, {
+	var targetUrl = webhookUrl;
+	try {
+		var parsed = new URL(webhookUrl);
+		if (!parsed.searchParams.has("wait")) parsed.searchParams.set("wait", "true");
+		targetUrl = parsed.toString();
+	} catch (e) {}
+	return requestJson(targetUrl, {
 		method: "POST",
 		body: JSON.stringify(Object.assign({
 			allowed_mentions: { parse: [] }

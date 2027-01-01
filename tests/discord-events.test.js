@@ -21,6 +21,38 @@ function makeContest(overrides) {
 	}, overrides || {});
 }
 
+test("DiscordWebhook.postWebhook appends wait=true so Discord returns the created message", async function () {
+	const fs = require("node:fs");
+	const http = require("node:http");
+	const vm = require("node:vm");
+	const sandbox = { console: console, URL: URL, Buffer: Buffer, module: { exports: {} }, require: require };
+	vm.createContext(sandbox);
+	const filePath = path.join(root, "src", "server", "playerServer", "scripts", "DiscordWebhook.js");
+	vm.runInContext(fs.readFileSync(filePath, "utf8"), sandbox, { filename: filePath });
+	const DiscordWebhook = sandbox.module.exports;
+	let captured = null;
+	const server = http.createServer(function (req, res) {
+		const chunks = [];
+		req.on("data", function (chunk) { chunks.push(chunk); });
+		req.on("end", function () {
+			captured = { url: req.url, method: req.method, body: JSON.parse(Buffer.concat(chunks).toString("utf8")) };
+			res.writeHead(200, { "Content-Type": "application/json" });
+			res.end(JSON.stringify({ id: "123" }));
+		});
+	});
+	await new Promise(function (resolve) { server.listen(0, "127.0.0.1", resolve); });
+	try {
+		const result = await DiscordWebhook.postWebhook("http://127.0.0.1:" + server.address().port + "/webhooks/1/token", { content: "hello" });
+		assert.equal(result.statusCode, 200);
+		assert.equal(captured.method, "POST");
+		assert.equal(captured.url, "/webhooks/1/token?wait=true");
+		assert.equal(captured.body.content, "hello");
+		assert.deepEqual(captured.body.allowed_mentions, { parse: [] });
+	} finally {
+		await new Promise(function (resolve) { server.close(resolve); });
+	}
+});
+
 test("Discord event payloads build safe contest and weekly digest embeds", function () {
 	const siteUrl = "https://www.anondraw.com/";
 	const entry = DiscordEvents.buildContestPayload(makeContest(), "entry", siteUrl);
