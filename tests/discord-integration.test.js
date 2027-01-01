@@ -425,6 +425,7 @@ test("player server wires the Discord bot, artwork, OAuth and activity routes", 
 	assert.match(source, /parsedUrl\.pathname == "\/unlinkdiscord"/);
 	assert.match(source, /announceDiscordArtwork/);
 	assert.match(source, /getRandomPublicDrawing/);
+	assert.match(source, /playerDatabase\.getProfileData\(userId, null, callback\)/);
 	assert.match(source, /getContestOverview: contestManager\.getContestOverview/);
 	assert.match(source, /getDiscordLink: playerDatabase\.getDiscordLink/);
 });

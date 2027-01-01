@@ -153,7 +153,9 @@ if (discordBotConfig && discordBotConfig.enabled) {
 			getLatestDrawings: playerDatabase.getLatestPublicDrawings.bind(playerDatabase),
 			getRandomDrawing: playerDatabase.getRandomPublicDrawing.bind(playerDatabase),
 			searchUsers: playerDatabase.searchUsers.bind(playerDatabase),
-			getProfileData: playerDatabase.getProfileData.bind(playerDatabase),
+			getProfileData: function (userId, callback) {
+				playerDatabase.getProfileData(userId, null, callback);
+			},
 			getDiscordLink: playerDatabase.getDiscordLink.bind(playerDatabase),
 			getContestOverview: contestManager.getContestOverview.bind(contestManager)
 		});
