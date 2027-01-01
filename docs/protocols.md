@@ -650,7 +650,7 @@ The client calls the account server over HTTPS with query parameters and
 `/togglepostlike`, `/getpostcomments`, `/addcomment`, `/editcomment`,
 `/deletecomment`, `/addfriend`, `/removefriend`, `/acceptfriendrequest`,
 `/declinefriendrequest`, `/cancelfriendrequest`, `/getfriendrequests`,
-`/friendlist`, `/getfavorites`, `/createfavorite`, `/getregionhistory`,
+`/friendlist`, `/teammatesuggestions`, `/getfavorites`, `/createfavorite`, `/getregionhistory`,
 `/getdiscordlink`, `/setdiscordprofilebadge`, `/unlinkdiscord`,
 `/discord/oauth/start`, `/discord/oauth/callback`, `/discord/linked-roles`,
 `/getfeedback`, `/createfeedback`,
@@ -940,11 +940,29 @@ Important behavior documented in the schema audit:
   `/getContestEntries` hides the voter's own entries and `/vote` rejects votes
   for entries owned by or linked to the voter.
 - Contest teams use a server-side account picker:
-  - `/searchusers?query=...` is public and returns up to `limit` users (default
-    10, max 50) as `{id, last_username, reputation}`. An empty or under-2-character
-    query returns the highest-reputation users first (`reputation DESC, username
-    ASC`); longer queries return matching users ordered by exact username match,
-    reputation, then username.
+  - `/searchusers?query=...&limit=...&offset=...` is public, rate-limited per IP
+    and returns `{error, users, hasMore}` with users as
+    `{id, last_username, reputation}`. `limit` defaults to 10 (max 50) and
+    `offset` is bounded to 1000; an extra row is fetched to compute `hasMore`.
+    A numeric query (`123` or `#123`) resolves that account ID directly. An empty
+    or under-2-character text query returns highest-reputation users first;
+    longer text queries match substrings ordered by exact username, prefix match,
+    reputation, recent account activity, username length and username. Public
+    fields only; no emails or private profile data are returned.
+  - `/teammatesuggestions?uKey=...&limit=...` requires a logged-in session,
+    is rate-limited with search, and returns `{error, friends,
+    previousTeammates, recentlyActive}` where each group contains up to `limit`
+    (default 8, max 12) users as `{id, last_username}` from accepted friends,
+    linked contest teammates, and recently active accounts. The client adds an
+    in-room group from the current player list, excludes the current account and
+    already-selected teammates, and de-duplicates groups in priority order
+    (room, friends, previous teammates, recently active).
+  - The contest picker supports contextual quick groups, debounced username/ID
+    search, stale-response cancellation, keyboard navigation (Arrow keys/Enter/
+    Escape), loading/error/empty states and "Load more" pagination. Selected
+    teammate names/IDs are re-validated against `users` when `/entercontest`
+    runs; deleted accounts are rejected and renamed accounts use the current
+    stored username.
   - `/entercontest` accepts `ownerSocial`, registered teammate arrays
     `memberUserIds`/`memberUserSocials`, and optional external guest arrays
     `names`/`socials`. Missing profile URLs default to

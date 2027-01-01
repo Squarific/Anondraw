@@ -106,13 +106,26 @@ Account.prototype.getContestEntries = function getContestEntries(callback) {
 		this.parseData.bind(this, callback));
 };
 
-Account.prototype.searchUsers = function searchUsers(query, callback, limit) {
+Account.prototype.searchUsers = function searchUsers(query, callback, options) {
 	var params = {
 		uKey: this.uKey,
 		query: query
 	};
-	if (limit) params.limit = limit;
+	if (typeof options === "number") {
+		params.limit = options;
+	} else if (options && typeof options === "object") {
+		if (options.limit) params.limit = options.limit;
+		if (options.offset) params.offset = options.offset;
+	}
 	this.request("/searchusers", params, this.parseData.bind(this, callback));
+};
+
+Account.prototype.getTeammateSuggestions = function getTeammateSuggestions(callback, limit) {
+	var params = {
+		uKey: this.uKey
+	};
+	if (limit) params.limit = limit;
+	this.request("/teammatesuggestions", params, this.parseData.bind(this, callback));
 };
 
 Account.prototype.getAllEntries = function getAllEntries(params, callback) {

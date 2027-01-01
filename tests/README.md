@@ -15,6 +15,10 @@ checks:
   fallback.
 - `paint-bundle.test.js`: verifies `src/client/src/scripts/libraries/Paint.min.js`
   is regenerated from `src/client/vendor/paintjs/Paint.js` and its depends.
+- `contest-teammate-search.test.js`: paged/ranked user search with numeric ID
+  lookup, authenticated teammate suggestion groups, contest picker contextual
+  suggestions, debounce/stale responses, keyboard selection, load more and
+  error/empty states.
 - `touch-gestures.test.js`: two-finger pinch/pan math, zoom limits, cancelling an
   active touch stroke without finalizing it, leftover-finger suppression,
   canvas `touch-action` and path-cancellation wiring.

@@ -352,6 +352,7 @@ var analyticsLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 60 });
 var feedbackLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 20 });
 var reportLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 30 });
 var adminSettingsLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 120 });
+var userSearchLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 120 });
 var MAX_STORY_LENGTH = 4096;
 var MAX_COMMENT_LENGTH = 2000;
 var MAX_ROOM_CHAT_MESSAGE_LENGTH = 4096;
@@ -2762,21 +2763,74 @@ var server = https.createServer(options, function (req, res) {
 	}
 
 	if (parsedUrl.pathname == "/searchusers") {
-		var searchQuery = typeof parsedUrl.query.query == "string" ? parsedUrl.query.query.trim() : "";
+		if (enforceRateLimit(req, res, userSearchLimiter, "Too many user search requests. Please wait before trying again.")) return;
+
+		var rawSearchQuery = typeof parsedUrl.query.query == "string" ? parsedUrl.query.query.trim() : "";
 		var searchLimit = parseInt(parsedUrl.query.limit, 10);
 		if (!isFinite(searchLimit) || searchLimit < 1) searchLimit = 10;
 		if (searchLimit > 50) searchLimit = 50;
+		var searchOffset = parseInt(parsedUrl.query.offset, 10);
+		if (!isFinite(searchOffset) || searchOffset < 0) searchOffset = 0;
+		if (searchOffset > 1000) searchOffset = 1000;
 
+		var searchIdMatch = /^#?([0-9]{1,10})$/.exec(rawSearchQuery);
+		if (searchIdMatch) {
+			var searchUserId = parsePositiveInt(searchIdMatch[1]);
+			if (!searchUserId) {
+				res.end(JSON.stringify({ error: null, users: [], hasMore: false }));
+				return;
+			}
+			playerDatabase.getUserSearchResult(searchUserId, function (err, user) {
+				res.end(JSON.stringify({
+					error: err ? "Could not search users." : null,
+					users: user ? [user] : [],
+					hasMore: false
+				}));
+			});
+			return;
+		}
+
+		var searchQuery = rawSearchQuery;
 		if (searchQuery.length < 2) {
 			searchQuery = "";
 		} else if (searchQuery.length > 64) {
 			searchQuery = searchQuery.slice(0, 64);
 		}
 
-		playerDatabase.searchUsers(searchQuery, searchLimit, function (err, rows) {
+		playerDatabase.searchUsersPage(searchQuery, searchLimit, searchOffset, function (err, page) {
+			page = page || { users: [], hasMore: false };
 			res.end(JSON.stringify({
 				error: err ? "Could not search users." : null,
-				users: rows || []
+				users: page.users || [],
+				hasMore: !!page.hasMore
+			}));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/teammatesuggestions") {
+		if (enforceRateLimit(req, res, userSearchLimiter, "Too many user search requests. Please wait before trying again.")) return;
+		var suggestionUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		if (!suggestionUser) {
+			res.end(JSON.stringify({ error: "You are not logged in!" }));
+			return;
+		}
+		var suggestionLimit = parseInt(parsedUrl.query.limit, 10);
+		if (!isFinite(suggestionLimit) || suggestionLimit < 1) suggestionLimit = 8;
+		if (suggestionLimit > 12) suggestionLimit = 12;
+
+		playerDatabase.getTeammateSuggestions(suggestionUser.id, suggestionLimit, function (err, data) {
+			if (err) {
+				console.log("[TEAMMATE SUGGESTIONS][ERROR]", err);
+				res.end(JSON.stringify({ error: "Could not load teammate suggestions." }));
+				return;
+			}
+			data = data || {};
+			res.end(JSON.stringify({
+				error: null,
+				friends: data.friends || [],
+				previousTeammates: data.previousTeammates || [],
+				recentlyActive: data.recentlyActive || []
 			}));
 		});
 		return;

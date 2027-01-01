@@ -7456,6 +7456,72 @@ DrawTogether.prototype.setMinimumRepInProtectedRegion = function (repAmount, reg
 	}.bind(this));
 };
 
+DrawTogether.prototype.normalizeContestTeammateCandidate = function normalizeContestTeammateCandidate(user) {
+	if (!user || user.id === undefined || user.id === null || user.id === "") return null;
+	var id = Number(user.id);
+	if (!isFinite(id) || id <= 0) return null;
+	return {
+		id: id,
+		last_username: user.last_username || user.name || ("User " + id)
+	};
+};
+
+DrawTogether.prototype.collectContestTeammateCandidates = function collectContestTeammateCandidates(users, selectedMemberIds, limit, seen) {
+	var result = [];
+	if (!Array.isArray(users)) return result;
+	if (!seen) seen = {};
+	if (!limit || limit < 1) limit = 10;
+	for (var k = 0; k < users.length && result.length < limit; k++) {
+		var candidate = this.normalizeContestTeammateCandidate(users[k]);
+		if (!candidate) continue;
+		var key = String(candidate.id);
+		if (this.account && this.account.id !== undefined && this.account.id !== null &&
+			String(this.account.id) === key) continue;
+		if (selectedMemberIds && selectedMemberIds[key]) continue;
+		if (seen[key]) continue;
+		seen[key] = true;
+		result.push(candidate);
+	}
+	return result;
+};
+
+DrawTogether.prototype.getContestTeammateGroups = function getContestTeammateGroups(suggestions, selectedMemberIds, maxPerGroup) {
+	var seen = {};
+	if (this.account && this.account.id !== undefined && this.account.id !== null) {
+		seen[String(this.account.id)] = true;
+	}
+	if (selectedMemberIds) {
+		for (var selectedId in selectedMemberIds) {
+			if (Object.prototype.hasOwnProperty.call(selectedMemberIds, selectedId) && selectedMemberIds[selectedId]) {
+				seen[String(selectedId)] = true;
+			}
+		}
+	}
+	var limit = maxPerGroup || 8;
+	var roomUsers = [];
+	if (Array.isArray(this.playerList)) {
+		for (var k = 0; k < this.playerList.length; k++) {
+			var player = this.playerList[k];
+			if (!player || player.userid === undefined || player.userid === null || player.userid === "") continue;
+			roomUsers.push({
+				id: player.userid,
+				last_username: player.name || player.last_username || ("User " + player.userid)
+			});
+		}
+	}
+	var groups = [
+		{ key: "room", label: "In this room", users: this.collectContestTeammateCandidates(roomUsers, selectedMemberIds, limit, seen) },
+		{ key: "friends", label: "Friends", users: this.collectContestTeammateCandidates(suggestions && suggestions.friends, selectedMemberIds, limit, seen) },
+		{ key: "previous", label: "Previous contest teammates", users: this.collectContestTeammateCandidates(suggestions && suggestions.previousTeammates, selectedMemberIds, limit, seen) },
+		{ key: "recent", label: "Recently active", users: this.collectContestTeammateCandidates(suggestions && suggestions.recentlyActive, selectedMemberIds, limit, seen) }
+	];
+	var visibleGroups = [];
+	for (var g = 0; g < groups.length; g++) {
+		if (groups[g].users.length) visibleGroups.push(groups[g]);
+	}
+	return visibleGroups;
+};
+
 DrawTogether.prototype.enterTheContest = function (from, to) {
 	var img = document.createElement("img");
 	var imageBase64 = this.paint.exportImage(from, to);
@@ -7519,20 +7585,44 @@ DrawTogether.prototype.enterTheContest = function (from, to) {
 		});
 	}
 
-	// Registered teammates via user search picker.
+	// Registered teammates via contextual suggestions and user search picker.
 	var registeredSection = fields.appendChild(document.createElement("div"));
 	registeredSection.className = "contest-section";
 	var registeredTitle = registeredSection.appendChild(document.createElement("h4"));
 	registeredTitle.appendChild(document.createTextNode("Registered teammates"));
 
+	var searchLabel = registeredSection.appendChild(document.createElement("label"));
+	searchLabel.className = "contest-user-search-label";
+	searchLabel.htmlFor = "contest-user-search-input";
+	searchLabel.appendChild(document.createTextNode("Search by username or account ID"));
+
 	var searchInput = registeredSection.appendChild(document.createElement("input"));
 	searchInput.type = "text";
+	searchInput.id = "contest-user-search-input";
 	searchInput.className = "contest-user-search";
-	searchInput.placeholder = "Search Anondraw users by name (min 2 characters)";
+	searchInput.placeholder = "Username or account ID (e.g. #123)";
 	searchInput.autocomplete = "off";
+	searchInput.maxLength = 64;
+	searchInput.setAttribute("role", "combobox");
+	searchInput.setAttribute("aria-autocomplete", "list");
+	searchInput.setAttribute("aria-expanded", "false");
+	searchInput.setAttribute("aria-controls", "contest-user-suggestions");
+	searchInput.setAttribute("aria-describedby", "contest-user-search-status");
+
+	var searchStatus = registeredSection.appendChild(document.createElement("div"));
+	searchStatus.id = "contest-user-search-status";
+	searchStatus.className = "contest-user-search-status";
+	searchStatus.setAttribute("role", "status");
+	searchStatus.setAttribute("aria-live", "polite");
 
 	var suggestions = registeredSection.appendChild(document.createElement("div"));
+	suggestions.id = "contest-user-suggestions";
 	suggestions.className = "contest-user-suggestions";
+	suggestions.setAttribute("role", "listbox");
+	suggestions.setAttribute("aria-label", "Teammate suggestions");
+
+	var searchActions = registeredSection.appendChild(document.createElement("div"));
+	searchActions.className = "contest-user-search-actions";
 
 	var selectedMembersContainer = registeredSection.appendChild(document.createElement("div"));
 	selectedMembersContainer.className = "contest-selected-members";
@@ -7541,10 +7631,254 @@ DrawTogether.prototype.enterTheContest = function (from, to) {
 	var selectedMemberIds = {};
 	var searchTimer = null;
 	var searchRequestId = 0;
+	var searchResults = [];
+	var searchHasMore = false;
+	var searchOffset = 0;
+	var searchLoading = false;
+	var searchLoadingMore = false;
+	var searchError = "";
+	var searchQueryText = "";
+	var contextSuggestions = null;
+	var contextLoading = false;
+	var contextError = false;
+	var suggestionButtons = [];
+	var activeSuggestionIndex = -1;
 	var account = this.account;
+	var drawTogether = this;
+
+	function setSearchStatus(message, isError) {
+		while (searchStatus.firstChild) searchStatus.removeChild(searchStatus.firstChild);
+		searchStatus.classList.toggle("error", !!isError);
+		if (message) searchStatus.appendChild(document.createTextNode(message));
+	}
+
+	function resetActiveSuggestion() {
+		activeSuggestionIndex = -1;
+		if (searchInput.removeAttribute) searchInput.removeAttribute("aria-activedescendant");
+	}
 
 	function clearSuggestions() {
+		suggestionButtons = [];
+		resetActiveSuggestion();
 		while (suggestions.firstChild) suggestions.removeChild(suggestions.firstChild);
+		while (searchActions.firstChild) searchActions.removeChild(searchActions.firstChild);
+		searchInput.setAttribute("aria-expanded", "false");
+	}
+
+	function setActiveSuggestion(index) {
+		activeSuggestionIndex = index;
+		for (var k = 0; k < suggestionButtons.length; k++) {
+			var selected = k === index;
+			suggestionButtons[k].classList.toggle("active", selected);
+			suggestionButtons[k].setAttribute("aria-selected", selected ? "true" : "false");
+		}
+		if (index >= 0 && suggestionButtons[index]) {
+			searchInput.setAttribute("aria-activedescendant", suggestionButtons[index].id);
+			if (typeof suggestionButtons[index].scrollIntoView === "function") {
+				suggestionButtons[index].scrollIntoView({ block: "nearest" });
+			}
+		} else if (searchInput.removeAttribute) {
+			searchInput.removeAttribute("aria-activedescendant");
+		}
+	}
+
+	function appendSuggestionItem(user, groupLabel) {
+		if (groupLabel) {
+			var label = suggestions.appendChild(document.createElement("div"));
+			label.className = "contest-user-suggestion-group";
+			label.setAttribute("role", "presentation");
+			label.appendChild(document.createTextNode(groupLabel));
+		}
+		var item = suggestions.appendChild(document.createElement("button"));
+		item.type = "button";
+		item.className = "contest-user-suggestion";
+		item.id = suggestions.id + "-option-" + suggestionButtons.length;
+		item.setAttribute("role", "option");
+		item.setAttribute("aria-selected", "false");
+		item._contestTeammate = user;
+
+		var name = item.appendChild(document.createElement("span"));
+		name.className = "contest-user-suggestion-name";
+		name.appendChild(document.createTextNode(user.last_username));
+
+		var idLabel = item.appendChild(document.createElement("span"));
+		idLabel.className = "contest-user-suggestion-id";
+		idLabel.appendChild(document.createTextNode("#" + user.id));
+
+		item.addEventListener("click", function (selectedUser) {
+			chooseSuggestion(selectedUser);
+		}.bind(null, user));
+		suggestionButtons.push(item);
+		searchInput.setAttribute("aria-expanded", "true");
+	}
+
+	function getVisibleSearchResults() {
+		var seen = {};
+		if (account && account.id !== undefined && account.id !== null) seen[String(account.id)] = true;
+		for (var selectedId in selectedMemberIds) {
+			if (Object.prototype.hasOwnProperty.call(selectedMemberIds, selectedId) && selectedMemberIds[selectedId]) {
+				seen[String(selectedId)] = true;
+			}
+		}
+		return drawTogether.collectContestTeammateCandidates(searchResults, selectedMemberIds, 10, seen);
+	}
+
+	function renderContextSuggestions() {
+		if (searchInput.value.trim()) return;
+		clearSuggestions();
+		if (contextLoading) {
+			setSearchStatus("Loading suggestions...", false);
+			return;
+		}
+		var groups = drawTogether.getContestTeammateGroups(contextSuggestions || {}, selectedMemberIds, 6);
+		if (!groups.length) {
+			setSearchStatus(
+				contextError
+					? "Could not load suggestions. Search by username or account ID."
+					: "Type a username or account ID (e.g. #123) to find a teammate.",
+				contextError
+			);
+			return;
+		}
+		setSearchStatus(
+			contextError
+				? "Could not load all suggestions. Showing available teammates."
+				: "Suggested teammates. Type a username or account ID to search all users.",
+			contextError
+		);
+		for (var g = 0; g < groups.length; g++) {
+			for (var k = 0; k < groups[g].users.length; k++) {
+				appendSuggestionItem(groups[g].users[k], k === 0 ? groups[g].label : null);
+			}
+		}
+	}
+
+	function renderSearchResults() {
+		clearSuggestions();
+		if (searchLoading) {
+			setSearchStatus("Searching users...", false);
+			return;
+		}
+		if (searchError) {
+			setSearchStatus(searchError, true);
+			return;
+		}
+		if (!searchQueryText) {
+			renderContextSuggestions();
+			return;
+		}
+		var visible = getVisibleSearchResults();
+		for (var k = 0; k < visible.length; k++) {
+			appendSuggestionItem(visible[k], null);
+		}
+		if (searchLoadingMore) {
+			setSearchStatus("Loading more users...", false);
+		} else if (!visible.length) {
+			setSearchStatus(
+				searchResults.length
+					? "All matching users are already selected or unavailable."
+					: "No users matched your search.",
+				false
+			);
+		} else {
+			setSearchStatus("Select a teammate from the results below.", false);
+		}
+		if (searchHasMore) {
+			var loadMore = searchActions.appendChild(document.createElement("button"));
+			loadMore.type = "button";
+			loadMore.className = "button-small contest-user-load-more";
+			loadMore.disabled = searchLoadingMore;
+			loadMore.setAttribute("aria-label", "Load more user search results");
+			loadMore.appendChild(document.createTextNode(searchLoadingMore ? "Loading more..." : "Load more"));
+			loadMore.addEventListener("click", loadMoreSearchResults);
+		}
+	}
+
+	function chooseSuggestion(user) {
+		addSelectedMember(user);
+		clearTimeout(searchTimer);
+		searchRequestId++;
+		searchInput.value = "";
+		searchResults = [];
+		searchHasMore = false;
+		searchOffset = 0;
+		searchLoading = false;
+		searchLoadingMore = false;
+		searchError = "";
+		searchQueryText = "";
+		renderContextSuggestions();
+		if (typeof searchInput.focus === "function") searchInput.focus();
+	}
+
+	function runSearch(query) {
+		var requestId = ++searchRequestId;
+		searchLoading = true;
+		searchLoadingMore = false;
+		searchError = "";
+		searchQueryText = query;
+		searchResults = [];
+		searchHasMore = false;
+		searchOffset = 0;
+		renderSearchResults();
+		account.searchUsers(query, function (err, data) {
+			if (requestId !== searchRequestId) return;
+			searchLoading = false;
+			if (err || !data) {
+				searchError = err || "Could not search users. Please try again.";
+				renderSearchResults();
+				return;
+			}
+			searchResults = Array.isArray(data.users) ? data.users : [];
+			searchHasMore = !!data.hasMore;
+			searchOffset = searchResults.length;
+			renderSearchResults();
+		}, { limit: 10, offset: 0 });
+	}
+
+	function loadMoreSearchResults() {
+		if (!searchHasMore || searchLoading || searchLoadingMore || !searchQueryText) return;
+		var query = searchQueryText;
+		var offset = searchOffset;
+		var requestId = ++searchRequestId;
+		searchLoadingMore = true;
+		renderSearchResults();
+		account.searchUsers(query, function (err, data) {
+			if (requestId !== searchRequestId || query !== searchQueryText) return;
+			searchLoadingMore = false;
+			if (err || !data) {
+				searchError = err || "Could not load more users. Please try again.";
+				renderSearchResults();
+				return;
+			}
+			var users = Array.isArray(data.users) ? data.users : [];
+			for (var k = 0; k < users.length; k++) searchResults.push(users[k]);
+			searchOffset += users.length;
+			searchHasMore = !!data.hasMore;
+			searchError = "";
+			renderSearchResults();
+		}, { limit: 10, offset: offset });
+	}
+
+	function loadContextSuggestions() {
+		if (!account || typeof account.getTeammateSuggestions !== "function") {
+			contextSuggestions = {};
+			contextLoading = false;
+			if (!searchInput.value.trim()) renderContextSuggestions();
+			return;
+		}
+		contextLoading = true;
+		contextError = false;
+		if (!searchInput.value.trim()) renderContextSuggestions();
+		account.getTeammateSuggestions(function (err, data) {
+			contextLoading = false;
+			if (err || !data) {
+				contextError = true;
+			} else {
+				contextSuggestions = data;
+				contextError = false;
+			}
+			if (!searchInput.value.trim()) renderContextSuggestions();
+		});
 	}
 
 	function renderSelectedMembers() {
@@ -7557,7 +7891,7 @@ DrawTogether.prototype.enterTheContest = function (from, to) {
 
 			var name = row.appendChild(document.createElement("span"));
 			name.className = "contest-member-name";
-			name.appendChild(document.createTextNode(member.last_username));
+			name.appendChild(document.createTextNode(member.last_username + " (#" + member.userId + ")"));
 
 			var urlInput = row.appendChild(document.createElement("input"));
 			urlInput.type = "text";
@@ -7575,56 +7909,84 @@ DrawTogether.prototype.enterTheContest = function (from, to) {
 				delete selectedMemberIds[member.userId];
 				selectedMembers.splice(selectedMembers.indexOf(member), 1);
 				renderSelectedMembers();
+				if (!searchInput.value.trim()) renderContextSuggestions();
 			}.bind(null, member));
 		}
 	}
 
 	function addSelectedMember(user) {
-		if (!user || !user.id || user.id === account.id || selectedMemberIds[user.id]) return;
-		selectedMemberIds[user.id] = true;
+		var candidate = drawTogether.normalizeContestTeammateCandidate(user);
+		if (!candidate) return;
+		if (account && account.id !== undefined && account.id !== null && candidate.id === Number(account.id)) return;
+		if (selectedMemberIds[candidate.id]) return;
+		selectedMemberIds[candidate.id] = true;
 		selectedMembers.push({
-			userId: user.id,
-			last_username: user.last_username || ("User " + user.id),
-			social: defaultProfileUrl(user.id)
+			userId: candidate.id,
+			last_username: candidate.last_username,
+			social: defaultProfileUrl(candidate.id)
 		});
 		renderSelectedMembers();
-	}
-
-	function showSuggestions(users) {
-		clearSuggestions();
-		for (var k = 0; k < users.length; k++) {
-			var item = suggestions.appendChild(document.createElement("button"));
-			item.type = "button";
-			item.className = "contest-user-suggestion";
-			item.appendChild(document.createTextNode(users[k].last_username));
-			item.addEventListener("click", function (user) {
-				addSelectedMember(user);
-				searchInput.value = "";
-				clearSuggestions();
-			}.bind(null, users[k]));
-		}
 	}
 
 	searchInput.addEventListener("input", function () {
 		clearTimeout(searchTimer);
 		var query = searchInput.value.trim();
 		var requestId = ++searchRequestId;
-		if (query.length < 2) {
-			clearSuggestions();
+		searchLoading = false;
+		searchLoadingMore = false;
+		searchError = "";
+		if (!query) {
+			searchQueryText = "";
+			searchResults = [];
+			searchHasMore = false;
+			searchOffset = 0;
+			renderContextSuggestions();
 			return;
 		}
-
+		var isIdQuery = /^#?[0-9]{1,10}$/.test(query);
+		if (!isIdQuery && query.length < 2) {
+			searchQueryText = "";
+			searchResults = [];
+			searchHasMore = false;
+			clearSuggestions();
+			setSearchStatus("Type at least 2 characters or an account ID (e.g. #123).", false);
+			return;
+		}
+		searchQueryText = query;
+		searchResults = [];
+		searchHasMore = false;
+		searchLoading = true;
+		clearSuggestions();
+		setSearchStatus("Searching users...", false);
 		searchTimer = setTimeout(function () {
-			account.searchUsers(query, function (err, data) {
-				if (requestId !== searchRequestId) return;
-				if (err || !data) {
-					clearSuggestions();
-					return;
-				}
-				showSuggestions(data.users || []);
-			});
+			if (requestId !== searchRequestId) return;
+			runSearch(query);
 		}, 250);
 	});
+
+	searchInput.addEventListener("keydown", function (event) {
+		var key = event.key || event.keyCode;
+		if (key === "Escape" || key === 27) {
+			clearSuggestions();
+			setSearchStatus("", false);
+			return;
+		}
+		if (!suggestionButtons.length) return;
+		if (key === "ArrowDown" || key === 40) {
+			event.preventDefault();
+			setActiveSuggestion(activeSuggestionIndex < suggestionButtons.length - 1 ? activeSuggestionIndex + 1 : 0);
+		} else if (key === "ArrowUp" || key === 38) {
+			event.preventDefault();
+			setActiveSuggestion(activeSuggestionIndex > 0 ? activeSuggestionIndex - 1 : suggestionButtons.length - 1);
+		} else if (key === "Enter" || key === 13) {
+			event.preventDefault();
+			var index = activeSuggestionIndex >= 0 ? activeSuggestionIndex : 0;
+			var button = suggestionButtons[index];
+			if (button && button._contestTeammate) chooseSuggestion(button._contestTeammate);
+		}
+	});
+
+	loadContextSuggestions();
 
 	// Optional external guests without Anondraw accounts.
 	var externalSection = fields.appendChild(document.createElement("div"));
