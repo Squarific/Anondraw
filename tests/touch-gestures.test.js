@@ -92,7 +92,7 @@ test("two-finger pinch zooms around the gesture midpoint and respects zoom limit
 	paint.updateTouchGesture([50, 100], [300, 100]);
 	assert.deepEqual(transforms, [[2.5, 80, 60]]);
 
-	assert.equal(paint.clampZoom(0.001), 0.1);
+	assert.equal(paint.clampZoom(0.001), 0.02);
 	assert.equal(paint.clampZoom(1000), 10);
 	assert.equal(paint.clampZoom(101), 10);
 	assert.equal(paint.clampZoom(0.99), 1);

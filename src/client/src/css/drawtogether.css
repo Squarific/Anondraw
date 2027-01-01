@@ -539,6 +539,59 @@ input.paint-texttool {
   }
 }
 
+.drawtogether-deep-zoom-notice {
+  display:none;
+  position:fixed;
+  left:50%;
+  bottom:4.25em;
+  transform:translateX(-50%);
+  max-width:calc(100% - 1em);
+  box-sizing:border-box;
+  align-items:center;
+  gap:.6em;
+  padding:.55em .75em;
+  background:#5b3b08;
+  color:#fff;
+  border:1px solid #f0c36d;
+  border-radius:.35em;
+  box-shadow:0 .15em .6em rgba(0, 0, 0, 0.4);
+  font-family:"Noto Sans", sans-serif;
+  font-size:.95em;
+  line-height:1.35;
+  z-index:1390;
+}
+
+.drawtogether-deep-zoom-notice-text {
+  flex:1 1 auto;
+}
+
+.drawtogether-deep-zoom-notice button {
+  cursor:pointer;
+  border:0;
+  border-radius:.25em;
+  padding:.35em .6em;
+  font:inherit;
+}
+
+.drawtogether-deep-zoom-notice .drawtogether-deep-zoom-safe-button {
+  background:#fff;
+  color:#5b3b08;
+  font-weight:700;
+  white-space:nowrap;
+}
+
+.drawtogether-deep-zoom-notice .drawtogether-deep-zoom-safe-button:hover {
+  background:#ffe9c2;
+}
+
+@media (max-width: 750px) {
+  .drawtogether-deep-zoom-notice {
+    bottom:7.75em;
+    flex-wrap:wrap;
+    font-size:.9em;
+  }
+}
+
 /**
  * View for mode selection
  */

@@ -52,6 +52,11 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.lastInkWarning = 0;        // Last time we showed that we are out of ink
 	this.lastBrushSizeWarning = 0;  // Last time we showed the warning that our brush is too big
 	this.lastZoomWarning = 0;       // Last time we showed the zoom warning
+	this.deepZoomPromptOpen = false;
+	this.pendingDeepZoomAllow = null;
+	this.deepZoomNotice = null;
+	this.deepZoomNoticeText = null;
+	this.deepZoomNoticeButton = null;
 	this.lastViewDeduction = 0;     // Time since we last deducted someones viewscore
 	this.lastTimeoutError = 0;      // Last time since a socket timed out
 
@@ -3233,6 +3238,95 @@ DrawTogether.prototype.showInkWarning = function showInkWarning() {
 	this.chat.addMessage("SERVER", "Tip: Small brushes use less ink.", undefined, undefined, true);
 };
 
+DrawTogether.prototype.getDeepZoomThreshold = function getDeepZoomThreshold() {
+	return this.paint && typeof this.paint.DEEP_ZOOM_THRESHOLD === "number"
+		? this.paint.DEEP_ZOOM_THRESHOLD
+		: 0.1;
+};
+
+DrawTogether.prototype.formatChunkCount = function formatChunkCount(count) {
+	var value = Math.max(0, Math.round(Number(count) || 0));
+	return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+};
+
+DrawTogether.prototype.handleDeepZoomOutRequest = function handleDeepZoomOutRequest(request, callback) {
+	if (typeof callback !== "function") return;
+	if (this.deepZoomPromptOpen) return;
+	this.pendingDeepZoomAllow = callback;
+
+	var targetZoom = request && typeof request.targetZoom === "number" ? request.targetZoom : 0.09;
+	var threshold = request && typeof request.threshold === "number" ? request.threshold : this.getDeepZoomThreshold();
+	var percent = Math.max(1, Math.round(targetZoom * 100));
+	var chunkCount = this.paint && typeof this.paint.getVisibleChunkCount === "function"
+		? this.paint.getVisibleChunkCount(targetZoom)
+		: 0;
+	var chunkText = chunkCount > 0
+		? "At " + percent + "% zoom this view would load about " + this.formatChunkCount(chunkCount) + " canvas chunks across visible layers"
+		: "At " + percent + "% zoom the canvas covers a very large area";
+	var question = "Zoom out below " + Math.round(threshold * 100) + "%? " + chunkText +
+		", which can use a lot of memory and make your browser slow or unresponsive. You can zoom back in or reset zoom at any time.";
+
+	this.deepZoomPromptOpen = true;
+	this.gui.prompt(question, ["Cancel", "Zoom out anyway"], function (answer) {
+		this.deepZoomPromptOpen = false;
+		var allow = this.pendingDeepZoomAllow;
+		this.pendingDeepZoomAllow = null;
+		if (typeof allow === "function") allow(answer === "Zoom out anyway");
+	}.bind(this));
+};
+
+DrawTogether.prototype.createDeepZoomNotice = function createDeepZoomNotice() {
+	if (!this.container) return;
+	var notice = this.container.appendChild(document.createElement("div"));
+	notice.className = "drawtogether-deep-zoom-notice";
+	notice.setAttribute("role", "status");
+	notice.style.display = "none";
+
+	var text = notice.appendChild(document.createElement("span"));
+	text.className = "drawtogether-deep-zoom-notice-text";
+
+	var button = notice.appendChild(document.createElement("button"));
+	button.type = "button";
+	button.className = "drawtogether-button drawtogether-deep-zoom-safe-button";
+	button.addEventListener("click", function () {
+		if (this.paint) this.paint.zoomAbsolute(this.getDeepZoomThreshold());
+	}.bind(this));
+
+	this.deepZoomNotice = notice;
+	this.deepZoomNoticeText = text;
+	this.deepZoomNoticeButton = button;
+};
+
+DrawTogether.prototype.updateDeepZoomNotice = function updateDeepZoomNotice(event) {
+	if (!this.paint || !this.paint.public) return;
+	var zoom = typeof event === "object" && event && typeof event.zoom === "number"
+		? event.zoom
+		: this.paint.public.zoom;
+	if (typeof zoom !== "number" || !isFinite(zoom)) return;
+	var threshold = this.getDeepZoomThreshold();
+	var isDeep = zoom < threshold - 1e-9;
+	if (!isDeep) {
+		if (this.deepZoomNotice) this.deepZoomNotice.style.display = "none";
+		return;
+	}
+	if (!this.deepZoomNotice) this.createDeepZoomNotice();
+	if (!this.deepZoomNotice) return;
+
+	var chunks = typeof this.paint.getVisibleChunkCount === "function"
+		? this.paint.getVisibleChunkCount(zoom)
+		: 0;
+	var percent = Math.max(1, Math.round(zoom * 100));
+	var chunkText = chunks > 0 ? "about " + this.formatChunkCount(chunks) + " canvas chunks visible; " : "";
+	if (this.deepZoomNoticeText) {
+		this.deepZoomNoticeText.textContent = "Zoomed out to " + percent + "% — " + chunkText +
+			"this may use a lot of memory.";
+	}
+	if (this.deepZoomNoticeButton) {
+		this.deepZoomNoticeButton.textContent = "Back to " + Math.round(threshold * 100) + "% zoom";
+	}
+	this.deepZoomNotice.style.display = "flex";
+};
+
 DrawTogether.prototype.hideSpawnGuidanceNotice = function hideSpawnGuidanceNotice(dismissed) {
 	if (dismissed) this.spawnGuidanceDismissed = true;
 	this.spawnGuidanceEligible = false;
@@ -4159,6 +4253,8 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 			colorModel: "anondraw-color-model"
 		}
 	});
+	this.paint.onDeepZoomOut = this.handleDeepZoomOutRequest.bind(this);
+	this.paint.addEventListener("zoomchange", this.updateDeepZoomNotice.bind(this));
 	this.setupPaintToolbarOrder();
 	this.paint.addEventListener("randomdrawing", this.gotoRandomDrawing.bind(this));
 	this.paint.addEventListener("randomlocation", function (event) {
