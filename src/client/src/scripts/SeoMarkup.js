@@ -276,7 +276,11 @@ var SeoMarkup = {
 			html.push("<li>" + this.escapeHtml(home.meta[m]) + "</li>");
 		}
 		html.push("</ul></div>");
-		html.push('<figure class="home-hero-gallery"><img src="images/header.png" alt="A collage of colourful drawings created by the Anondraw community"></figure>');
+		if (typeof ResponsiveImages !== "undefined") {
+			html.push('<figure class="home-hero-gallery">' + ResponsiveImages.renderHeroHtml() + "</figure>");
+		} else {
+			html.push('<figure class="home-hero-gallery"><img src="images/header.png" alt="A collage of colourful drawings created by the Anondraw community"></figure>');
+		}
 		html.push("</section>");
 
 		html.push('<section class="home-section" aria-labelledby="home-features-title">');
@@ -286,7 +290,11 @@ var SeoMarkup = {
 		for (var f = 0; f < home.features.length; f++) {
 			var feature = home.features[f];
 			html.push('<article class="home-feature-card">');
-			html.push('<img src="' + this.escapeHtml(feature.image) + '" alt="' + this.escapeHtml(feature.alt) + '" loading="lazy">');
+			if (typeof ResponsiveImages !== "undefined") {
+				html.push(ResponsiveImages.renderFeatureHtml(feature));
+			} else {
+				html.push('<img src="' + this.escapeHtml(feature.image) + '" alt="' + this.escapeHtml(feature.alt) + '" loading="lazy">');
+			}
 			html.push("<h3>" + this.escapeHtml(feature.title) + "</h3>");
 			html.push("<p>" + this.escapeHtml(feature.text) + "</p>");
 			html.push('<a class="home-feature-link" href="' + this.escapeHtml(feature.linkHref) + '" data-navigo>' + this.escapeHtml(feature.linkText) + "</a>");

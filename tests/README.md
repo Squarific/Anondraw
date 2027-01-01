@@ -131,6 +131,9 @@ checks:
 - `client-assets.test.js`: self-hosted jQuery asset/build wiring, removal of
   CDN, Idea Informer and Google Ads references, third-party embed audit
   inventory and documentation/privacy policy consistency.
+- `home-image-optimization.test.js`: responsive AVIF/WebP hero and feature
+  image markup, generated asset existence, LCP preload matching, client/prerender
+  parity and stripping the home-only preload from server-rendered pages.
 - `feedback.test.js`: native public feedback validation, GitHub issue
   title/body/draft-link generation, optional API issue creation, player
   database create/list/update/soft-delete behavior, `/feedback` route,

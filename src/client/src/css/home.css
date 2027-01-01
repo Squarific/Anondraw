@@ -120,9 +120,15 @@
 	padding: 0 0.75rem 0.75rem;
 }
 
+.home-hero-gallery picture,
+.home-feature-card picture {
+	display: contents;
+}
+
 .home-hero-gallery img {
 	display: block;
 	width: 100%;
+	height: auto;
 	aspect-ratio: 6 / 1;
 	object-fit: cover;
 	object-position: center;

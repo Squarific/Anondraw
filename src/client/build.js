@@ -74,7 +74,7 @@ let baseConfig = _.merge(
 function createSeoRuntime () {
 	var sandbox = {};
 	vm.createContext(sandbox);
-	var scriptNames = ["ReputationBenefits.js", "SeoContent.js", "Seo.js", "ShareLinks.js", "SeoMarkup.js"];
+	var scriptNames = ["ResponsiveImages.js", "ReputationBenefits.js", "SeoContent.js", "Seo.js", "ShareLinks.js", "SeoMarkup.js"];
 	for (var i = 0; i < scriptNames.length; i++) {
 		var scriptPath = path.join(__dirname, "src", "scripts", scriptNames[i]);
 		vm.runInContext(fs.readFileSync(scriptPath, "utf8"), sandbox, { filename: scriptPath });
@@ -139,6 +139,7 @@ function createPageConfig (route, config) {
 		pageType: meta.type || "website",
 		pageJsonLd: jsonLd,
 		prerenderHtml: seoRuntime.SeoMarkup.renderRoute(route),
+		pageHeroPreload: route === "/" ? seoRuntime.ResponsiveImages.renderHomePreload() : "",
 		preloadEditor: route === "/collab" || route === "/new"
 	});
 }

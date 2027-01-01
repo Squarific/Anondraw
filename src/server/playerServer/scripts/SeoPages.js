@@ -295,6 +295,7 @@ function replacePrerender(html, contentHtml) {
 }
 
 function applyCommonMeta(html, options) {
+	html = html.replace(/\s*<!--seo-home-preload-start-->[\s\S]*?<!--seo-home-preload-end-->/g, "");
 	html = replaceTag(html, /<title>[\s\S]*?<\/title>/i, "<title>" + escapeHtml(options.title) + "</title>");
 	html = replaceMeta(html, "name", "description", options.description);
 	html = replaceMeta(html, "name", "robots", options.robots);

@@ -60,10 +60,14 @@ Anondraw.prototype.createHome = function createHome () {
 	var gallery = hero.appendChild(document.createElement("figure"));
 	gallery.className = "home-hero-gallery";
 
-	var headerImage = gallery.appendChild(document.createElement("img"));
-	headerImage.src = "images/header.png";
-	headerImage.alt = "A collage of colourful drawings created by the Anondraw community";
-	headerImage.loading = "eager";
+	if (typeof ResponsiveImages !== "undefined") {
+		ResponsiveImages.appendHero(document, gallery);
+	} else {
+		var headerImage = gallery.appendChild(document.createElement("img"));
+		headerImage.src = "images/header.png";
+		headerImage.alt = "A collage of colourful drawings created by the Anondraw community";
+		headerImage.loading = "eager";
+	}
 
 	/*
 		Features
@@ -115,10 +119,14 @@ Anondraw.prototype.createHome = function createHome () {
 		var card = featureGrid.appendChild(document.createElement("article"));
 		card.className = "home-feature-card";
 
-		var featureImage = card.appendChild(document.createElement("img"));
-		featureImage.src = feature.image;
-		featureImage.alt = feature.alt;
-		featureImage.loading = "lazy";
+		if (typeof ResponsiveImages !== "undefined") {
+			ResponsiveImages.appendFeature(document, card, feature);
+		} else {
+			var featureImage = card.appendChild(document.createElement("img"));
+			featureImage.src = feature.image;
+			featureImage.alt = feature.alt;
+			featureImage.loading = "lazy";
+		}
 
 		var featureTitle = card.appendChild(document.createElement("h3"));
 		featureTitle.textContent = feature.title;
