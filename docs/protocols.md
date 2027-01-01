@@ -711,20 +711,33 @@ player server sends one Discord webhook message after `minCooldownMs` (default
 `21600000`, 6 hours) has elapsed since the previous announcement. If activity
 ends before the cooldown expires, the pending announcement is dropped. If a new
 wave is still active when cooldown expires, the pending message is sent then.
-There are no repeat announcements while activity stays continuously active.
-The message tells people that drawing is happening on the shared canvas, asks
-them to open it, pick a brush and add a stroke, and links to the collaboration
-canvas (`/collab`, resolved relative to `siteUrl`). The webhook payload sets
+There are no new repeat announcements while activity stays continuously active.
+
+The message names each qualifying public room with its current player count and
+whether it has sustained drawing activity, sorted by player count (up to five
+rooms, then `+N more`), for example:
+`Drawing is active on AnonDraw right now: room main (3 people), room user_5 (1 person drawing). Open the shared canvas, pick a brush and add a stroke (no account needed): https://www.anondraw.com/collab`
+The link is `/collab` resolved relative to `siteUrl`. The webhook payload sets
 `allowed_mentions: { parse: [] }` so user config cannot trigger mentions.
 
+The initial webhook `POST` appends `wait=true` so Discord returns the created
+message id. While the announcement remains active, later polls compare the
+rendered room/count message with the last sent content and edit the same Discord
+message with
+`PATCH /webhooks/<id>/<token>/messages/<messageId>` when it changes (for
+example more people join a room or a room becomes active/inactive). The message
+id and last content are persisted in `discord_activity_state` so edits survive
+restarts. When a wave becomes inactive the stored message id/content are
+cleared, and the next active wave posts a new message.
+
 On first start, before a state row exists, the current activity level is stored
-as a baseline without sending a message. State (active, pending and
-`last_announced_at`) is persisted in the singleton
-`discord_activity_state` row (`id = 1`) so restarts respect hysteresis,
-cooldown and pending announcements. Webhook failures leave the announcement
-pending and it is retried on the next poll. Load-balancer/webhook HTTP requests
-time out after 10 seconds; failures are logged without the webhook URL and do
-not crash the player server.
+as a baseline without sending a message. State (active, pending,
+`last_announced_at`, `message_id` and `message_content`) is persisted in the
+singleton `discord_activity_state` row (`id = 1`) so restarts respect
+hysteresis, cooldown, pending announcements and message edits. Webhook failures
+leave the announcement pending and are retried on the next poll. Load-balancer
+and webhook HTTP requests time out after 10 seconds; failures are logged without
+the webhook URL and do not crash the player server.
 
 ## 9. Protocol audit notes and follow-ups
 

@@ -45,8 +45,9 @@ checks:
   room drawing-activity session tracking.
 - `background.test.js`: chunked/backpressured streaming JSON serialization.
 - `discord-activity.test.js`: Discord activity announcement filtering (two
-  players in one public room or sustained solo drawing), hysteresis, cooldown
-  deferral, retry/persistence, and webhook payload/error handling.
+  players in one public room or sustained solo drawing), room/count message
+  details, active-message edits, hysteresis, cooldown deferral,
+  retry/persistence, and webhook payload/error handling.
 
 These unit tests complement, rather than replace, the local verification steps
 in `AGENTS.md` (`docker compose config`, client builds, and targeted runtime/API

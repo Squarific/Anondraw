@@ -28,11 +28,18 @@ function createStore(initial) {
 
 function createActivity(options) {
 	options = options || {};
-	const store = options.store || createStore({ active: false, pending: false, lastAnnouncedAt: null });
+	const store = options.store || createStore({
+		active: false,
+		pending: false,
+		lastAnnouncedAt: null,
+		messageId: null,
+		messageContent: null
+	});
 	let rooms = options.rooms || {};
 	let activityData = options.activity || {};
 	let clock = options.now || 0;
 	const sent = [];
+	const edits = [];
 	const logs = [];
 	const attempts = options.attempts || { count: 0 };
 	const activity = new DiscordActivity({
@@ -55,6 +62,13 @@ function createActivity(options) {
 				throw new Error("webhook down");
 			}
 			sent.push(content);
+			return { id: "message-" + attempts.count };
+		},
+		editWebhook: async function (messageId, content) {
+			if (options.failEdit && options.failEdit(messageId, content)) {
+				throw new Error("edit down");
+			}
+			edits.push({ messageId: messageId, content: content });
 		},
 		loadState: store.loadState,
 		saveState: store.saveState
@@ -63,6 +77,7 @@ function createActivity(options) {
 		activity: activity,
 		attempts: attempts,
 		sent: sent,
+		edits: edits,
 		logs: logs,
 		store: store,
 		setRooms: function (next) { rooms = next; },
@@ -104,13 +119,19 @@ test("first start baselines current activity without announcing", async function
 
 	await env.activity.tick();
 	assert.equal(env.sent.length, 0);
-	assert.deepEqual(store.state, { active: true, pending: false, lastAnnouncedAt: null });
+	assert.deepEqual(store.state, {
+		active: true,
+		pending: false,
+		lastAnnouncedAt: null,
+		messageId: null,
+		messageContent: null
+	});
 
 	await pollMany(env, { main: 3 }, 2, 2000);
 	assert.equal(env.sent.length, 0);
 });
 
-test("announces a confirmed dead to active transition once and stays quiet while active", async function () {
+test("announces a confirmed dead to active transition and edits details while active", async function () {
 	const env = createActivity({ now: 1000 });
 
 	await pollMany(env, { main: 2 }, 1, 1000);
@@ -119,13 +140,47 @@ test("announces a confirmed dead to active transition once and stays quiet while
 
 	await pollMany(env, { main: 2 }, 1, 2000);
 	assert.equal(env.sent.length, 1);
-	assert.match(env.sent[0], /Drawing is happening on the shared AnonDraw canvas right now/);
-	assert.match(env.sent[0], /open it, pick a brush and add a stroke/);
+	assert.match(env.sent[0], /Drawing is active on AnonDraw right now: room main \(2 people\)\./);
+	assert.match(env.sent[0], /Open the shared canvas, pick a brush and add a stroke/);
 	assert.match(env.sent[0], /https:\/\/www\.anondraw\.com\/collab$/);
-	assert.deepEqual(env.store.state, { active: true, pending: false, lastAnnouncedAt: 2000 });
+	assert.deepEqual(env.store.state, {
+		active: true,
+		pending: false,
+		lastAnnouncedAt: 2000,
+		messageId: "message-1",
+		messageContent: env.sent[0]
+	});
 
 	await pollMany(env, { main: 12 }, 5, 10000);
 	assert.equal(env.sent.length, 1);
+	assert.equal(env.edits.length, 1);
+	assert.equal(env.edits[0].messageId, "message-1");
+	assert.match(env.edits[0].content, /room main \(12 people\)/);
+});
+
+test("edits the active message when room counts change or decrease", async function () {
+	const env = createActivity({ now: 0 });
+
+	await pollMany(env, { main: 2 }, 2, 0);
+	assert.equal(env.sent.length, 1);
+	assert.equal(env.edits.length, 0);
+
+	await pollMany(env, { main: 2, user_5: 3 }, 1, 60000);
+	assert.equal(env.sent.length, 1);
+	assert.equal(env.edits.length, 1);
+	assert.equal(env.edits[0].messageId, "message-1");
+	assert.match(env.edits[0].content, /room user_5 \(3 people\), room main \(2 people\)/);
+
+	// Unchanged details do not edit again.
+	await pollMany(env, { main: 2, user_5: 3 }, 1, 120000);
+	assert.equal(env.edits.length, 1);
+
+	// A decrease while still qualified also updates the message.
+	await pollMany(env, { main: 3 }, 1, 180000);
+	assert.equal(env.sent.length, 1);
+	assert.equal(env.edits.length, 2);
+	assert.match(env.edits[1].content, /room main \(3 people\)/);
+	assert.doesNotMatch(env.edits[1].content, /user_5/);
 });
 
 test("single idle player and players split across rooms do not qualify", async function () {
@@ -161,6 +216,7 @@ test("sustained drawing by one player qualifies but a brief stroke does not", as
 	env.setActivity({ main: { drawingSince: 0, lastDrawingAt: 120000 } });
 	await pollMany(env, { main: 1 }, 1, 120000);
 	assert.equal(env.sent.length, 1);
+	assert.match(env.sent[0], /room main \(1 person drawing\)/);
 	assert.equal(env.store.state.active, true);
 
 	// Activity that stopped long ago is ignored once it falls out of the freshness window.
@@ -249,15 +305,28 @@ test("failed webhook stays pending and is retried on the next poll", async funct
 });
 
 test("persisted state prevents duplicate announcements across restarts", async function () {
-	const store = createStore({ active: false, pending: false, lastAnnouncedAt: null });
+	const store = createStore({
+		active: false,
+		pending: false,
+		lastAnnouncedAt: null,
+		messageId: null,
+		messageContent: null
+	});
 	const first = createActivity({ store: store, now: 0 });
 	await pollMany(first, { main: 2 }, 2, 0);
 	assert.equal(first.sent.length, 1);
-	assert.deepEqual(store.state, { active: true, pending: false, lastAnnouncedAt: 0 });
+	assert.deepEqual(store.state, {
+		active: true,
+		pending: false,
+		lastAnnouncedAt: 0,
+		messageId: "message-1",
+		messageContent: first.sent[0]
+	});
 
 	const second = createActivity({ store: store, now: 1000 });
 	await pollMany(second, { main: 2 }, 3, 1000);
 	assert.equal(second.sent.length, 0);
+	assert.equal(second.edits.length, 0);
 	assert.equal(second.store.state.active, true);
 });
 
@@ -292,9 +361,14 @@ test("tick catches fetch errors without leaving the notifier stuck", async funct
 	assert.equal(sent.length, 1);
 });
 
-test("buildMessage points the CTA at the shared collaboration canvas", function () {
-	const message = DiscordActivity.buildMessage("https://example.com/");
-	assert.match(message, /shared AnonDraw canvas/);
+test("buildMessage includes active rooms, counts and the shared canvas CTA", function () {
+	const message = DiscordActivity.buildMessage("https://example.com/", [
+		{ room: "main", players: 3, drawing: true },
+		{ room: "user_5", players: 1, drawing: true }
+	]);
+	assert.match(message, /Drawing is active on AnonDraw right now/);
+	assert.match(message, /room main \(3 people, drawing\)/);
+	assert.match(message, /room user_5 \(1 person drawing\)/);
 	assert.match(message, /pick a brush and add a stroke/);
 	assert.match(message, /https:\/\/example\.com\/collab$/);
 	assert.match(
@@ -303,20 +377,20 @@ test("buildMessage points the CTA at the shared collaboration canvas", function 
 	);
 });
 
-test("default webhook posts mention-safe JSON", async function () {
-	let request = null;
+test("default webhook posts and edits mention-safe JSON", async function () {
+	const requests = [];
 	const server = http.createServer(function (req, res) {
 		const chunks = [];
 		req.on("data", function (chunk) { chunks.push(chunk); });
 		req.on("end", function () {
-			request = {
+			requests.push({
 				method: req.method,
 				url: req.url,
 				headers: req.headers,
 				body: JSON.parse(Buffer.concat(chunks).toString("utf8"))
-			};
-			res.writeHead(204);
-			res.end();
+			});
+			res.writeHead(200, { "Content-Type": "application/json" });
+			res.end(JSON.stringify({ id: "123456789012345678" }));
 		});
 	});
 	await new Promise(function (resolve) { server.listen(0, "127.0.0.1", resolve); });
@@ -326,12 +400,23 @@ test("default webhook posts mention-safe JSON", async function () {
 		const activity = new DiscordActivity({
 			webhookUrl: "http://127.0.0.1:" + port + "/webhook/test"
 		});
-		await activity.sendWebhook("People are drawing");
-		assert.equal(request.method, "POST");
-		assert.equal(request.url, "/webhook/test");
-		assert.match(request.headers["content-type"], /application\/json/);
-		assert.deepEqual(request.body, {
+		const sent = await activity.sendWebhook("People are drawing");
+		assert.deepEqual(sent, { id: "123456789012345678" });
+		await activity.editWebhook("123456789012345678", "Edited drawing message");
+
+		assert.equal(requests.length, 2);
+		assert.equal(requests[0].method, "POST");
+		assert.equal(requests[0].url, "/webhook/test?wait=true");
+		assert.match(requests[0].headers["content-type"], /application\/json/);
+		assert.deepEqual(requests[0].body, {
 			content: "People are drawing",
+			allowed_mentions: { parse: [] }
+		});
+
+		assert.equal(requests[1].method, "PATCH");
+		assert.equal(requests[1].url, "/webhook/test/messages/123456789012345678");
+		assert.deepEqual(requests[1].body, {
+			content: "Edited drawing message",
 			allowed_mentions: { parse: [] }
 		});
 	} finally {

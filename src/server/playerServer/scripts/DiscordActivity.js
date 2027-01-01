@@ -71,39 +71,50 @@ function getStatusActivity(status) {
 	return {};
 }
 
-function hasSustainedDrawing(rooms, activity, now, options) {
+function isSustainedDrawingRoom(room, activity, now, options) {
+	var entry = activity[room];
+	if (!entry || typeof entry !== "object") return false;
+	var drawingSince = Number(entry.drawingSince);
+	var lastDrawingAt = Number(entry.lastDrawingAt);
+	if (!isFinite(drawingSince) || !isFinite(lastDrawingAt)) return false;
+	if (lastDrawingAt < drawingSince) return false;
+	if (lastDrawingAt - drawingSince < options.minDrawingDurationMs) return false;
+	if (now - lastDrawingAt > options.drawingActiveTimeoutMs) return false;
+	return true;
+}
+
+function getQualifyingRooms(status, options) {
+	var rooms = getStatusRooms(status);
+	var activity = getStatusActivity(status);
+	var result = [];
+
 	for (var room in rooms) {
 		if (!isPublicDrawingRoom(room)) continue;
 		var count = Number(rooms[room]);
 		if (!isFinite(count) || count <= 0) continue;
 
-		var entry = activity[room];
-		if (!entry || typeof entry !== "object") continue;
-		var drawingSince = Number(entry.drawingSince);
-		var lastDrawingAt = Number(entry.lastDrawingAt);
-		if (!isFinite(drawingSince) || !isFinite(lastDrawingAt)) continue;
-		if (lastDrawingAt < drawingSince) continue;
-		if (lastDrawingAt - drawingSince < options.minDrawingDurationMs) continue;
-		if (now - lastDrawingAt > options.drawingActiveTimeoutMs) continue;
-		return true;
+		var players = Math.floor(count);
+		var drawing = isSustainedDrawingRoom(room, activity, options.now, options);
+		if (players >= options.minPlayersInRoom || drawing) {
+			result.push({
+				room: room,
+				players: players,
+				drawing: drawing
+			});
+		}
 	}
-	return false;
+
+	result.sort(function (a, b) {
+		if (b.players !== a.players) return b.players - a.players;
+		if (a.drawing !== b.drawing) return a.drawing ? -1 : 1;
+		return a.room < b.room ? -1 : (a.room > b.room ? 1 : 0);
+	});
+
+	return result;
 }
 
 function hasQualifyingActivity(status, options) {
-	var rooms = getStatusRooms(status);
-	var activity = getStatusActivity(status);
-	var now = options.now;
-	var minPlayersInRoom = options.minPlayersInRoom;
-
-	for (var room in rooms) {
-		if (!isPublicDrawingRoom(room)) continue;
-		var count = Number(rooms[room]);
-		if (!isFinite(count) || count <= 0) continue;
-		if (Math.floor(count) >= minPlayersInRoom) return true;
-	}
-
-	return hasSustainedDrawing(rooms, activity, now, options);
+	return getQualifyingRooms(status, options).length > 0;
 }
 
 function buildCanvasUrl(siteUrl) {
@@ -119,8 +130,30 @@ function buildCanvasUrl(siteUrl) {
 	}
 }
 
-function buildMessage(siteUrl) {
-	return "Drawing is happening on the shared AnonDraw canvas right now - open it, pick a brush and add a stroke (no account needed): " + buildCanvasUrl(siteUrl);
+function formatRooms(rooms) {
+	if (!Array.isArray(rooms) || !rooms.length) return "";
+	var limit = 5;
+	var shown = rooms.slice(0, limit);
+	var parts = shown.map(function (entry) {
+		var players = Number(entry.players);
+		if (!isFinite(players) || players <= 0) players = 1;
+		players = Math.floor(players);
+		var label = players + (players === 1 ? " person" : " people");
+		if (entry.drawing) label += players === 1 ? " drawing" : ", drawing";
+		return "room " + entry.room + " (" + label + ")";
+	});
+	if (rooms.length > shown.length) {
+		parts.push("+" + (rooms.length - shown.length) + " more");
+	}
+	return parts.join(", ");
+}
+
+function buildMessage(siteUrl, rooms) {
+	var summary = formatRooms(rooms);
+	var lead = summary
+		? "Drawing is active on AnonDraw right now: " + summary + ". "
+		: "Drawing is active on AnonDraw right now. ";
+	return lead + "Open the shared canvas, pick a brush and add a stroke (no account needed): " + buildCanvasUrl(siteUrl);
 }
 
 function readResponse(res, options) {
@@ -175,6 +208,7 @@ function DiscordActivity(options) {
 		this.fetchStatus = this.fetchStatusFromLoadBalancer.bind(this);
 	}
 	this.sendWebhook = options.sendWebhook || this.postDiscordWebhook.bind(this);
+	this.editWebhook = options.editWebhook || this.editDiscordWebhook.bind(this);
 	this.loadState = options.loadState || this.loadStateFromDatabase.bind(this);
 	this.saveState = options.saveState || this.saveStateToDatabase.bind(this);
 
@@ -189,6 +223,7 @@ function DiscordActivity(options) {
 
 DiscordActivity.DEFAULTS = DEFAULTS;
 DiscordActivity.countActivePlayers = countActivePlayers;
+DiscordActivity.getQualifyingRooms = getQualifyingRooms;
 DiscordActivity.hasQualifyingActivity = hasQualifyingActivity;
 DiscordActivity.isPublicDrawingRoom = isPublicDrawingRoom;
 DiscordActivity.buildMessage = buildMessage;
@@ -218,7 +253,7 @@ DiscordActivity.prototype.loadStateFromDatabase = function loadStateFromDatabase
 			return;
 		}
 		self.database.query(
-			"SELECT active, pending, last_announced_at FROM discord_activity_state WHERE id = ? LIMIT 1",
+			"SELECT active, pending, last_announced_at, message_id, message_content FROM discord_activity_state WHERE id = ? LIMIT 1",
 			[STATE_ID],
 			function (err, rows) {
 				if (err) {
@@ -235,7 +270,13 @@ DiscordActivity.prototype.loadStateFromDatabase = function loadStateFromDatabase
 					pending: !!Number(row.pending),
 					lastAnnouncedAt: row.last_announced_at === null || row.last_announced_at === undefined
 						? null
-						: Number(row.last_announced_at)
+						: Number(row.last_announced_at),
+					messageId: row.message_id === null || row.message_id === undefined || row.message_id === ""
+						? null
+						: String(row.message_id),
+					messageContent: row.message_content === null || row.message_content === undefined
+						? null
+						: String(row.message_content)
 				});
 			}
 		);
@@ -254,11 +295,18 @@ DiscordActivity.prototype.saveStateToDatabase = function saveStateToDatabase(sta
 		var lastAnnouncedAt = state.lastAnnouncedAt === null || state.lastAnnouncedAt === undefined
 			? null
 			: Number(state.lastAnnouncedAt);
+		var messageId = state.messageId === null || state.messageId === undefined || state.messageId === ""
+			? null
+			: String(state.messageId);
+		var messageContent = state.messageContent === null || state.messageContent === undefined
+			? null
+			: String(state.messageContent);
 		self.database.query(
-			"INSERT INTO discord_activity_state (id, active, pending, last_announced_at) " +
-			"VALUES (?, ?, ?, ?) " +
-			"ON DUPLICATE KEY UPDATE active = ?, pending = ?, last_announced_at = ?, updated_at = CURRENT_TIMESTAMP",
-			[STATE_ID, active, pending, lastAnnouncedAt, active, pending, lastAnnouncedAt],
+			"INSERT INTO discord_activity_state (id, active, pending, last_announced_at, message_id, message_content) " +
+			"VALUES (?, ?, ?, ?, ?, ?) " +
+			"ON DUPLICATE KEY UPDATE active = ?, pending = ?, last_announced_at = ?, message_id = ?, message_content = ?, updated_at = CURRENT_TIMESTAMP",
+			[STATE_ID, active, pending, lastAnnouncedAt, messageId, messageContent,
+				active, pending, lastAnnouncedAt, messageId, messageContent],
 			function (err) {
 				if (err) reject(err);
 				else resolve();
@@ -317,7 +365,7 @@ DiscordActivity.prototype.fetchStatusFromLoadBalancer = function fetchStatusFrom
 	});
 };
 
-DiscordActivity.prototype.postDiscordWebhook = function postDiscordWebhook(content) {
+DiscordActivity.prototype.requestDiscordWebhook = function requestDiscordWebhook(method, content, messageId) {
 	var self = this;
 	return new Promise(function (resolve, reject) {
 		var parsed;
@@ -332,6 +380,15 @@ DiscordActivity.prototype.postDiscordWebhook = function postDiscordWebhook(conte
 			return;
 		}
 
+		var requestPath = parsed.pathname.replace(/\/+$/, "");
+		var search = parsed.search || "";
+		if (messageId) {
+			requestPath += "/messages/" + encodeURIComponent(messageId);
+		} else if (!parsed.searchParams.has("wait")) {
+			parsed.searchParams.set("wait", "true");
+			search = "?" + parsed.searchParams.toString();
+		}
+
 		var body = JSON.stringify({
 			content: content,
 			allowed_mentions: { parse: [] }
@@ -341,21 +398,31 @@ DiscordActivity.prototype.postDiscordWebhook = function postDiscordWebhook(conte
 			protocol: parsed.protocol,
 			hostname: parsed.hostname,
 			port: parsed.port || undefined,
-			path: parsed.pathname + parsed.search,
-			method: "POST",
+			path: requestPath + search,
+			method: method,
 			headers: {
 				"Content-Type": "application/json",
 				"Content-Length": Buffer.byteLength(body),
 				"User-Agent": "AnonDraw"
 			}
 		}, function (res) {
-			readResponse(res, { maxBytes: MAX_WEBHOOK_ERROR_BYTES }).then(function (responseBody) {
+			readResponse(res, { maxBytes: MAX_RESPONSE_BYTES }).then(function (responseBody) {
 				if (res.statusCode >= 200 && res.statusCode < 300) {
-					resolve();
+					if (!responseBody) {
+						resolve(null);
+						return;
+					}
+					try {
+						resolve(JSON.parse(responseBody));
+					} catch (e) {
+						resolve(null);
+					}
 					return;
 				}
-				var detail = responseBody ? ": " + responseBody : "";
-				reject(new Error("Discord webhook returned HTTP " + res.statusCode + detail));
+				var detail = responseBody ? ": " + responseBody.slice(0, MAX_WEBHOOK_ERROR_BYTES) : "";
+				var error = new Error("Discord webhook returned HTTP " + res.statusCode + detail);
+				error.statusCode = res.statusCode;
+				reject(error);
 			}, reject);
 		});
 		req.setTimeout(REQUEST_TIMEOUT_MS, function () {
@@ -366,13 +433,24 @@ DiscordActivity.prototype.postDiscordWebhook = function postDiscordWebhook(conte
 	});
 };
 
+DiscordActivity.prototype.postDiscordWebhook = function postDiscordWebhook(content) {
+	return this.requestDiscordWebhook("POST", content, null);
+};
+
+DiscordActivity.prototype.editDiscordWebhook = function editDiscordWebhook(messageId, content) {
+	if (!messageId) return Promise.reject(new Error("Discord message id is required"));
+	return this.requestDiscordWebhook("PATCH", content, String(messageId));
+};
+
 DiscordActivity.prototype.persistState = async function persistState() {
 	if (!this.state) return false;
 	try {
 		await this.saveState({
 			active: this.state.active,
 			pending: this.state.pending,
-			lastAnnouncedAt: this.state.lastAnnouncedAt
+			lastAnnouncedAt: this.state.lastAnnouncedAt,
+			messageId: this.state.messageId,
+			messageContent: this.state.messageContent
 		});
 		this.dirty = false;
 		return true;
@@ -390,7 +468,13 @@ DiscordActivity.prototype.initialize = async function initialize() {
 			pending: !!loaded.pending,
 			lastAnnouncedAt: loaded.lastAnnouncedAt === null || loaded.lastAnnouncedAt === undefined
 				? null
-				: Number(loaded.lastAnnouncedAt)
+				: Number(loaded.lastAnnouncedAt),
+			messageId: loaded.messageId === null || loaded.messageId === undefined || loaded.messageId === ""
+				? null
+				: String(loaded.messageId),
+			messageContent: loaded.messageContent === null || loaded.messageContent === undefined
+				? null
+				: String(loaded.messageContent)
 		};
 		this.initialized = true;
 		return true;
@@ -401,7 +485,9 @@ DiscordActivity.prototype.initialize = async function initialize() {
 	this.state = {
 		active: this.isQualifying(status, now),
 		pending: false,
-		lastAnnouncedAt: null
+		lastAnnouncedAt: null,
+		messageId: null,
+		messageContent: null
 	};
 	this.activeStreak = 0;
 	this.inactiveStreak = 0;
@@ -411,8 +497,8 @@ DiscordActivity.prototype.initialize = async function initialize() {
 	return false;
 };
 
-DiscordActivity.prototype.isQualifying = function isQualifying(status, now) {
-	return hasQualifyingActivity(status, {
+DiscordActivity.prototype.getQualifyingRooms = function getQualifyingRoomsForActivity(status, now) {
+	return getQualifyingRooms(status, {
 		now: now,
 		minPlayersInRoom: this.minPlayersInRoom,
 		minDrawingDurationMs: this.minDrawingDurationMs,
@@ -420,10 +506,24 @@ DiscordActivity.prototype.isQualifying = function isQualifying(status, now) {
 	});
 };
 
+DiscordActivity.prototype.isQualifying = function isQualifying(status, now) {
+	return this.getQualifyingRooms(status, now).length > 0;
+};
+
+function extractMessageId(result) {
+	if (!result) return null;
+	if (typeof result === "string") return result || null;
+	if (typeof result === "object" && result.id !== undefined && result.id !== null && result.id !== "") {
+		return String(result.id);
+	}
+	return null;
+}
+
 DiscordActivity.prototype.poll = async function poll() {
 	var status = await this.fetchStatus();
 	var now = this.now();
-	var qualifying = this.isQualifying(status, now);
+	var qualifyingRooms = this.getQualifyingRooms(status, now);
+	var qualifying = qualifyingRooms.length > 0;
 	var changed = false;
 
 	if (qualifying) {
@@ -440,23 +540,45 @@ DiscordActivity.prototype.poll = async function poll() {
 		if (this.state.active && this.inactiveStreak >= this.confirmPolls) {
 			this.state.active = false;
 			this.state.pending = false;
+			this.state.messageId = null;
+			this.state.messageContent = null;
 			changed = true;
 		}
 	}
 
 	if (changed) this.dirty = true;
 
-	if (this.state.active && this.state.pending) {
+	if (this.state.active && this.state.pending && qualifying) {
 		var last = this.state.lastAnnouncedAt;
 		var cooldownElapsed = last === null || last === undefined || (now - Number(last)) >= this.minCooldownMs;
 		if (cooldownElapsed) {
+			var content = buildMessage(this.siteUrl, qualifyingRooms);
 			try {
-				await this.sendWebhook(buildMessage(this.siteUrl));
+				var sent = await this.sendWebhook(content);
 				this.state.pending = false;
 				this.state.lastAnnouncedAt = now;
+				this.state.messageId = extractMessageId(sent);
+				this.state.messageContent = content;
 				this.dirty = true;
 			} catch (e) {
 				this.logger.log("[DISCORD ACTIVITY] Could not send webhook:", e && e.message ? e.message : e);
+			}
+		}
+	} else if (this.state.active && !this.state.pending && qualifying && this.state.messageId) {
+		var nextContent = buildMessage(this.siteUrl, qualifyingRooms);
+		if (nextContent !== this.state.messageContent) {
+			try {
+				await this.editWebhook(this.state.messageId, nextContent);
+				this.state.messageContent = nextContent;
+				this.dirty = true;
+			} catch (e) {
+				this.logger.log("[DISCORD ACTIVITY] Could not edit webhook:", e && e.message ? e.message : e);
+				if (e && Number(e.statusCode) === 404) {
+					this.state.messageId = null;
+					this.state.messageContent = null;
+					this.state.pending = true;
+					this.dirty = true;
+				}
 			}
 		}
 	}
