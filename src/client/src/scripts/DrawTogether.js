@@ -357,6 +357,11 @@ DrawTogether.prototype.TIME_BETWEEN_TIMEOUT_WARNINGS = 5 * 1000;
 DrawTogether.prototype.AFK_TIMEOUT = 5 * 60 * 1000;
 DrawTogether.prototype.AFK_CHECK_INTERVAL = 15 * 1000;
 DrawTogether.prototype.TELEPORT_HISTORY_LIMIT = 30;
+DrawTogether.prototype.ROOM_LOAD_MAX_FALLBACK_ATTEMPTS = 6;
+DrawTogether.prototype.ROOM_LOAD_RETRY_BASE_MS = 1000;
+DrawTogether.prototype.ROOM_LOAD_FALLBACK_BASE_MS = 250;
+DrawTogether.prototype.ROOM_LOAD_RETRY_MAX_MS = 30000;
+DrawTogether.prototype.ROOM_LOAD_RETRY_MAX_SERVER_MS = 120000;
 
 DrawTogether.prototype.defaultSettings = {
 	mode: "ask",                           // Mode: public, private, oneonone, join, game, main, ask, defaults to public
@@ -1768,15 +1773,64 @@ DrawTogether.prototype.getSpawn = function getSpawn(room) {
 	return [base[0] + weeks * width, base[1]];
 };
 
+function getRoomLoadErrorInfo (err) {
+	if (!err) {
+		return { message: "", code: "", retryAfterMs: 0, capacity: false, retryable: false };
+	}
+	if (typeof err === "string") {
+		return {
+			message: err,
+			code: "",
+			retryAfterMs: 0,
+			capacity: err.indexOf("Too many users") !== -1,
+			retryable: true
+		};
+	}
+
+	var message = typeof err.message === "string" ? err.message : String(err);
+	var code = typeof err.code === "string" ? err.code : "";
+	var retryAfterMs = typeof err.retryAfterMs === "number" && isFinite(err.retryAfterMs) && err.retryAfterMs > 0
+		? err.retryAfterMs
+		: 0;
+	// When the server supplies a structured code, trust the code instead of
+	// matching message text so transient handoff/verification errors never
+	// look like a full room.
+	var capacity = code ? code === "room_full" : message.indexOf("Too many users") !== -1;
+	var retryable = code !== "invalid_room" && code !== "missing_room" && code !== "invalid_request";
+	return {
+		message: message,
+		code: code,
+		retryAfterMs: retryAfterMs,
+		capacity: capacity,
+		retryable: retryable
+	};
+}
+
+DrawTogether.prototype.computeRoomRetryDelay = function computeRoomRetryDelay (attempt, serverRetryAfterMs, random, baseMs) {
+	var base = typeof baseMs === "number" && baseMs > 0 ? baseMs : this.ROOM_LOAD_RETRY_BASE_MS;
+	if (typeof base !== "number" || !isFinite(base) || base <= 0) base = 1000;
+	var cap = this.ROOM_LOAD_RETRY_MAX_MS || 30000;
+	var exp = Math.min(cap, base * Math.pow(2, Math.max(0, attempt || 0)));
+	var r = typeof random === "number" && isFinite(random) ? Math.min(1, Math.max(0, random)) : Math.random();
+	var serverDelay = Number(serverRetryAfterMs);
+	if (!isFinite(serverDelay) || serverDelay < 0) serverDelay = 0;
+	var maxServerDelay = this.ROOM_LOAD_RETRY_MAX_SERVER_MS || 120000;
+	serverDelay = Math.min(serverDelay, maxServerDelay);
+
+	var jittered = exp * (0.5 + r * 0.5);
+	var delay = Math.max(jittered, serverDelay);
+	if (serverDelay > jittered) {
+		delay += r * Math.min(1000, serverDelay * 0.25);
+	}
+	return Math.ceil(delay);
+};
+
 // Try to change the room
-// We will change it to the first parameter, if thta doesn't work we will go to
-// room + number where number starts at 1 and raises with 1 for every full room
-// If you make the third parameter true we will tell the server we really want
-// to join that particular room and the fourth is a "secret" override that 
-// ignores if a room is full
-DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, specific, override) {
+// We will change it to the first parameter; if that room is full we try
+// room + number where number starts at 1, with a bounded, jittered backoff.
+DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, specific, override, retryState) {
 	// Change the room to room + number, if not possible try to join
-	// room + (number + 1), if not possible repeat
+	// room + (number + 1), if not possible repeat up to a bounded limit
 	if (room === this.current_room) {
 		this.chat.addMessage("CLIENT", "You are already in room '" + room + "'");
 		return;
@@ -1784,6 +1838,22 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 
 	// Don't change the room if we are still waiting for the server
 	if (this.changingRoom) return;
+
+	if (!retryState) {
+		if (this.roomChangeRetryTimer) {
+			clearTimeout(this.roomChangeRetryTimer);
+			this.roomChangeRetryTimer = null;
+		}
+		this.roomChangeToken = (this.roomChangeToken || 0) + 1;
+		retryState = {
+			token: this.roomChangeToken,
+			transientAttempts: 0,
+			fallbackAttempts: 0
+		};
+	} else if (retryState.token !== this.roomChangeToken) {
+		return;
+	}
+
 	this.changingRoom = true;
 	if (this.paint && this.paint.clearSelection) this.paint.clearSelection();
 	this.hideSpawnGuidanceNotice(false);
@@ -1794,16 +1864,53 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 	}.bind(this), 2000);
 
 	number = number || "";
-	this.network.loadRoom(room + number, specific, override, function (err, drawings, clickableAreas) {
+	this.network.loadRoom(room + number, specific, false, function (err, drawings, clickableAreas) {
+		if (retryState.token !== this.roomChangeToken) return;
+		clearTimeout(changingRoomTimeout);
 		this.changingRoom = false;
-		if (err && err.indexOf("Too many users") !== -1) {
-			this.warnUser("Room '" + room + number + "' is full! Trying " + room + ((number || 0) + 1));
-			this.changeRoom(room, (number || 0) + 1, x, y);
+		if (err) {
+			var errorInfo = getRoomLoadErrorInfo(err);
+			if (errorInfo.capacity) {
+				if (retryState.fallbackAttempts >= this.ROOM_LOAD_MAX_FALLBACK_ATTEMPTS) {
+					this.warnUser("Room '" + room + number + "' is full. Please choose another room.");
+					this.removeLoading();
+					return;
+				}
+				var nextNumber = (number || 0) + 1;
+				var fallbackDelay = this.computeRoomRetryDelay(
+					retryState.fallbackAttempts,
+					0,
+					undefined,
+					this.ROOM_LOAD_FALLBACK_BASE_MS
+				);
+				retryState.fallbackAttempts++;
+				this.warnUser("Room '" + room + number + "' is full! Trying " + room + nextNumber + " shortly.");
+				this.roomChangeRetryTimer = setTimeout(function () {
+					this.roomChangeRetryTimer = null;
+					this.changeRoom(room, nextNumber, x, y, specific, override, retryState);
+				}.bind(this), fallbackDelay);
+				return;
+			}
+
+			if (!errorInfo.retryable) {
+				this.warnUser("Failed to load room '" + room + number + "'. " + errorInfo.message);
+				this.removeLoading();
+				return;
+			}
+
+			var retryDelay = this.computeRoomRetryDelay(retryState.transientAttempts, errorInfo.retryAfterMs);
+			retryState.transientAttempts++;
+			var retrySeconds = Math.max(1, Math.round(retryDelay / 1000));
+			this.warnUser("Failed to load room '" + room + "'. Server error: " + errorInfo.message +
+				". Trying again in " + retrySeconds + " second" + (retrySeconds === 1 ? "" : "s") + ".");
+			this.roomChangeRetryTimer = setTimeout(function () {
+				this.roomChangeRetryTimer = null;
+				this.changeRoom(room, number, x, y, specific, override, retryState);
+			}.bind(this), retryDelay);
 			return;
-		} else if (err) {
-			this.warnUser("Failed to load room '" + room + "'. Server error: " + err + ". Trying again in 5 seconds.");
-			setTimeout(this.changeRoom.bind(this, room, number, x, y, specific, override), 5000);
-		} else {
+		}
+
+		{
 			this.setRoom(room + number);
 
 			this.paint.clear();
@@ -1843,21 +1950,51 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 	this.setLoading(room);
 };
 
-DrawTogether.prototype.joinGame = function joinGame() {
+DrawTogether.prototype.joinGame = function joinGame(retryState) {
+	if (!retryState) {
+		if (this.gameJoinRetryTimer) {
+			clearTimeout(this.gameJoinRetryTimer);
+			this.gameJoinRetryTimer = null;
+		}
+		this.gameJoinToken = (this.gameJoinToken || 0) + 1;
+		retryState = { token: this.gameJoinToken, transientAttempts: 0 };
+	} else if (retryState.token !== this.gameJoinToken) {
+		return;
+	}
+
 	ga("send", "event", "modeselector", "publicgame");
-	this.network.joinGame(this.controls.byName.name.input.value == "Uberlord", function (err, room, drawings) {
-		if (err && err.indexOf("Too many users") !== -1) {
-			this.warnUser("Couldn't join gameroom, too many users.");
-			this.gui.prompt("With whom would you like to play?", ["Join strangers", "Create private room", "Cancel"], function (whom) {
-				if (whom == "Cancel") this.openModeSelector();
-				else if (whom == "Join strangers") this.joinGame();
-				else if (whom == "Create private room") this.createPrivateGame();
-			}.bind(this));
+	this.network.joinGame(false, function (err, room, drawings) {
+		if (retryState.token !== this.gameJoinToken) return;
+		if (err) {
+			var errorInfo = getRoomLoadErrorInfo(err);
+			if (errorInfo.capacity) {
+				this.warnUser("Couldn't join gameroom, too many users.");
+				this.gui.prompt("With whom would you like to play?", ["Join strangers", "Create private room", "Cancel"], function (whom) {
+					if (whom == "Cancel") this.openModeSelector();
+					else if (whom == "Join strangers") this.joinGame();
+					else if (whom == "Create private room") this.createPrivateGame();
+				}.bind(this));
+				return;
+			}
+
+			if (!errorInfo.retryable) {
+				this.warnUser("Failed to join game. " + errorInfo.message);
+				return;
+			}
+
+			var retryDelay = this.computeRoomRetryDelay(retryState.transientAttempts, errorInfo.retryAfterMs);
+			retryState.transientAttempts++;
+			var retrySeconds = Math.max(1, Math.round(retryDelay / 1000));
+			this.warnUser("Failed to join game. Trying again in " + retrySeconds + " second" +
+				(retrySeconds === 1 ? "" : "s") + ". Error: " + errorInfo.message);
+			this.gameJoinRetryTimer = setTimeout(function () {
+				this.gameJoinRetryTimer = null;
+				this.joinGame(retryState);
+			}.bind(this), retryDelay);
 			return;
-		} else if (err) {
-			this.warnUser("Failed to join game. Trying again in 5 seconds. Error: " + err);
-			setTimeout(this.joinGame.bind(this), 5000);
-		} else {
+		}
+
+		{
 			this.setRoom(room);
 
 			this.paint.clear();
@@ -2410,6 +2547,13 @@ DrawTogether.prototype.openRoomWindow = function openRoomWindow() {
 	this.network.getRooms(function (err, rooms) {
 		while (this.publicRoomsContainer.firstChild)
 			this.publicRoomsContainer.removeChild(this.publicRoomsContainer.firstChild);
+
+		if (err || !rooms) {
+			var roomError = this.publicRoomsContainer.appendChild(document.createElement("div"));
+			roomError.className = "drawtogether-room-text drawtogether-room-error";
+			roomError.textContent = err ? (getRoomLoadErrorInfo(err).message || "Could not load rooms.") : "Could not load rooms.";
+			return;
+		}
 
 		var sorted = Object.keys(rooms).sort();
 		for (var k = 0; k < sorted.length; k++) {
@@ -9068,7 +9212,7 @@ DrawTogether.prototype.createRoomWindow = function createRoomWindow() {
 	roomButton.className = "drawtogether-button";
 	roomButton.addEventListener("click", function (event) {
 		if (this.roomInput.value == this.current_room)
-			this.changeRoom("main", undefined, 0, 0, true, this.controls.byName.name.input.value == "Uberlord");
+			this.changeRoom("main", undefined, 0, 0, true);
 		else
 			this.changeRoom(this.roomInput.value);
 		this.closeRoomWindow();

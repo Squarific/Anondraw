@@ -17,15 +17,65 @@ var room_regex = /^[a-z0-9_]+$/i;
 
 var Servers = require("./scripts/Servers.js");
 var UpdatePayload = require("./scripts/UpdatePayload.js");
+var RateLimiter = require("./scripts/RateLimiter.js");
 var servers = new Servers(JOIN_CODE);
 var MAX_UPDATE_BODY_BYTES = 1024 * 1024;
 
-// This is the amount of people the autobalancer uses
-// for the first joined room
+// This is the soft capacity limit for public room placement.
 var MAX_USERS_PER_ROOM = 25;
 
-// How many people are allowed to really join when they ask for a specific room
-var MAX_USERS_PER_ROOM_IF_SPECIFIC = 30;
+var ROOMS_CACHE_MS = 1000;
+var roomsCache = { at: 0, body: null };
+var getServerLimiter = new RateLimiter({ windowMs: 10 * 1000, max: 30 });
+var getGameRoomLimiter = new RateLimiter({ windowMs: 10 * 1000, max: 20 });
+var getRoomsLimiter = new RateLimiter({ windowMs: 10 * 1000, max: 60 });
+
+function errorPayload (code, error, extra) {
+	var payload = { error: error, code: code };
+	if (extra) {
+		for (var key in extra) {
+			if (Object.prototype.hasOwnProperty.call(extra, key)) payload[key] = extra[key];
+		}
+	}
+	return payload;
+}
+
+function sendJson (res, status, body, extraHeaders) {
+	var headers = {
+		"Access-Control-Allow-Origin": "*",
+		"Content-Type": "application/json",
+		"X-Content-Type-Options": "nosniff"
+	};
+	if (extraHeaders) {
+		for (var name in extraHeaders) {
+			if (Object.prototype.hasOwnProperty.call(extraHeaders, name)) headers[name] = extraHeaders[name];
+		}
+	}
+	res.writeHead(status, headers);
+	res.end(typeof body === "string" ? body : JSON.stringify(body));
+}
+
+function getClientIp (req) {
+	if (req.connection && req.connection.remoteAddress) return req.connection.remoteAddress;
+	if (req.socket && req.socket.remoteAddress) return req.socket.remoteAddress;
+	return "unknown";
+}
+
+function enforceRateLimit (req, res, limiter) {
+	var result = limiter.check(getClientIp(req), Date.now());
+	if (result.allowed) return true;
+	var retryAfterSeconds = Math.max(1, Math.ceil(result.retryAfterMs / 1000));
+	sendJson(res, 429, errorPayload(
+		"rate_limited",
+		"Too many requests. Please wait before trying again.",
+		{ retryAfterMs: result.retryAfterMs }
+	), { "Retry-After": String(retryAfterSeconds) });
+	return false;
+}
+
+function unavailable (res, message) {
+	sendJson(res, 503, errorPayload("server_unavailable", message, { retryAfterMs: 2000 }), { "Retry-After": "2" });
+}
 
 // Tor ip adresses
 var torIps = ["103.10.197.50", "103.236.201.110", "103.240.91.7", "103.56.207.84", "104.156.240.161", "104.156.240.172", "104.157.152.118", "104.167.102.244", "104.167.107.142", "104.167.113.138", "104.167.99.191", "104.177.150.66", "104.192.0.18", "104.208.241.245", "104.208.247.43", "104.232.3.33", "104.233.103.132", "104.233.124.244", "104.233.83.206", "104.233.92.73", "104.237.152.195", "104.245.233.128", "104.40.219.63", "105.101.102.59", "106.186.117.83", "106.186.28.33", "106.187.99.148", "107.131.237.203", "107.170.228.105", "107.181.174.84", "107.181.178.204", "107.182.131.117", "108.166.168.158", "108.61.123.86", "108.61.212.102", "108.61.228.12", "109.108.218.232", "109.111.160.8", "109.120.173.48", "109.132.63.218", "109.162.49.250", "109.163.234.2", "109.163.234.4", "109.163.234.5", "109.163.234.7", "109.163.234.8", "109.163.234.9", "109.169.0.29", "109.169.23.202", "109.169.33.163", "109.190.200.97", "109.200.130.62", "109.201.133.100", "109.201.152.228", "109.201.152.238", "109.201.152.244", "109.201.152.245", "109.201.152.246", "109.201.152.26", "109.201.152.5", "109.201.152.7", "109.201.154.140", "109.201.154.143", "109.201.154.147", "109.201.154.148", "109.201.154.150", "109.201.154.154", "109.201.154.160", "109.201.154.163", "109.201.154.170", "109.201.154.177", "109.201.154.178", "109.201.154.182", "109.201.154.187",
@@ -42,32 +92,32 @@ var torIps = ["103.10.197.50", "103.236.201.110", "103.240.91.7", "103.56.207.84
 	"93.174.90.30", "93.174.93.133", "93.174.93.154", "93.184.66.227", "93.186.170.7", "93.191.128.252", "93.211.246.32", "93.230.161.90", "93.64.207.55", "93.95.228.115", "93.95.228.116", "93.95.228.220", "93.95.228.5", "93.95.228.82", "94.102.52.41", "94.102.53.177", "94.142.242.84", "94.198.100.17", "94.199.51.101", "94.210.0.28", "94.229.154.147", "94.23.247.86", "94.23.252.31", "94.231.175.89", "94.242.195.186", "94.242.206.183", "94.242.206.35", "94.242.228.108", "94.242.246.23", "94.242.246.24", "94.242.250.117", "94.242.253.92", "94.242.57.2", "94.242.57.38", "94.243.186.3", "94.26.140.150", "94.6.251.135", "95.105.164.157", "95.128.43.164", "95.130.10.216", "95.130.11.147", "95.130.11.155", "95.130.12.37", "95.130.12.91", "95.130.13.157", "95.140.42.183", "95.142.161.63", "95.154.24.73", "95.157.8.60", "95.163.107.14", "95.163.107.15", "95.163.107.16", "95.163.107.36", "95.163.107.61", "95.163.107.9", "95.163.121.105", "95.163.121.131", "95.163.121.140", "95.183.49.224", "95.211.184.250", "95.211.205.151", "95.211.226.242", "95.211.226.243", "95.215.44.194", "95.215.45.142", "95.215.45.187", "95.215.46.36", "95.215.46.72", "95.215.47.107", "95.223.204.243", "95.238.239.91", "95.252.73.254", "95.69.233.211", "95.73.125.97", "95.85.10.71", "96.35.130.131", "96.58.40.136", "97.74.237.196", "98.26.106.139", "99.95.213.114"];
 
 var server = https.createServer(options, function (req, res) {
-	res.writeHead(200, {
-		"Access-Control-Allow-Origin": "*",
-		"Content-Type": "application/json"
-	});
-
 	if (torIps.indexOf(req.connection.remoteAddress) !== -1) {
-		res.end('{"error": "Nah tor isn\'t cool man."}');
+		sendJson(res, 200, errorPayload("blocked", "Nah tor isn't cool man."));
 		return;
 	}
 
 	var parsedUrl = urlParser.parse(req.url, true);
 
+	if (parsedUrl.pathname == "/getserver" && !enforceRateLimit(req, res, getServerLimiter)) return;
+	if (parsedUrl.pathname == "/getgameroom" && !enforceRateLimit(req, res, getGameRoomLimiter)) return;
+	if (parsedUrl.pathname == "/getrooms" && !enforceRateLimit(req, res, getRoomsLimiter)) return;
+
 	if (parsedUrl.pathname == "/register") {
 		if (parsedUrl.query.key !== JOIN_CODE) {
-			res.end('{"error": "Wrong register \'key\'"}');
+			sendJson(res, 200, errorPayload("invalid_key", "Wrong register 'key'"));
 			return;
 		}
 
 		var url = parsedUrl.query.url;
-		if (!url) {
-			res.end('{"error": "No url provided"}');
+		if (typeof url !== "string" || !url) {
+			sendJson(res, 200, errorPayload("missing_url", "No url provided"));
 			return;
 		}
 
 		var id = servers.add(url);
-		res.end('{"success": "Registered", "id": "' + id + '"}');
+		roomsCache.body = null;
+		sendJson(res, 200, { success: "Registered", id: id });
 		console.log("[REGISTERED]", id, url)
 		return;
 	}
@@ -75,55 +125,45 @@ var server = https.createServer(options, function (req, res) {
 	if (parsedUrl.pathname == "/getserver") {
 		var room = parsedUrl.query.room;
 
-		// This one means we wanted this room
-		// Be a bit more lenient about the amount of people allowed
-		var specificOverride = parsedUrl.query.specificoverride;
-
-		var maxOverride = parsedUrl.query.maxoverride; // This one can be forced
-
-		if (!room) {
-			res.end('{"error": "You did not provide the required room query"}');
+		if (typeof room !== "string" || !room) {
+			sendJson(res, 400, errorPayload("missing_room", "You did not provide the required room query"));
 			return;
 		}
 
 		if (!room_regex.test(room)) {
-			res.end('{"error": "Room names should only contain lowercase letters, numbers and _"}');
+			sendJson(res, 400, errorPayload("invalid_room", "Room names should only contain lowercase letters, numbers and _"));
 			return;
 		}
 
 		var server = servers.getServerFromRoom(room);
 		if (!server) {
-			res.end('{"error": "No server available!"}');
+			unavailable(res, "No server available!");
 			return;
 		}
 
-		if (server.rooms[room] >= MAX_USERS_PER_ROOM && !maxOverride && !specificOverride) {
-			res.end('{"error": "Too many users"}');
+		// Client-supplied maxoverride/specificoverride flags are intentionally ignored.
+		var roomUsers = server.rooms && typeof server.rooms[room] === "number" ? server.rooms[room] : 0;
+		if (roomUsers >= MAX_USERS_PER_ROOM) {
+			sendJson(res, 200, errorPayload("room_full", "Too many users"));
 			return;
 		}
 
-		if (server.rooms[room] >= MAX_USERS_PER_ROOM_IF_SPECIFIC && !maxOverride) {
-			res.end('{"error": "Too many users in this room"}');
-			return;
-		}
-
-		res.end(JSON.stringify({ server: server.url }));
+		sendJson(res, 200, { server: server.url });
 		return;
 	}
 
 	if (parsedUrl.pathname == "/getgameroom") {
-		var maxOverride = parsedUrl.query.maxoverride;
 		var data = servers.getFreePublicGameRoom();
 
-		if (!data.server) {
-			res.end('{"error": "No server found"}');
+		if (!data || !data.server) {
+			unavailable(res, "No server found");
 			return;
 		}
 
-		res.end(JSON.stringify({
+		sendJson(res, 200, {
 			room: data.room,
 			server: data.server.url
-		}));
+		});
 		return;
 	}
 
@@ -133,39 +173,47 @@ var server = https.createServer(options, function (req, res) {
 
 		var server = servers.getServerFromRoom(room);
 		if (!server) {
-			res.end('{"error": "No server found"}');
+			sendJson(res, 200, errorPayload("server_not_found", "No server found"));
 			return;
 		}
 
 		if (server.id == id) {
-			res.end('{"isours": true}');
+			sendJson(res, 200, { isours: true });
 			return;
 		}
 
-		res.end('{"isours": false}');
+		sendJson(res, 200, { isours: false });
 		return;
 	}
 
 	if (parsedUrl.pathname == "/getrooms") {
-		var rooms = servers.getRooms();
+		var now = Date.now();
+		if (roomsCache.body === null || now - roomsCache.at >= ROOMS_CACHE_MS) {
+			var rooms = servers.getRooms();
 
-		rooms.main = rooms.main || 0;
-		rooms.member_main = rooms.member_main || 0;
+			rooms.main = rooms.main || 0;
+			rooms.member_main = rooms.member_main || 0;
 
-		res.end(JSON.stringify({
-			rooms: rooms,
-			activity: servers.getActivity()
-		}));
+			roomsCache = {
+				at: now,
+				body: JSON.stringify({
+					rooms: rooms,
+					activity: servers.getActivity()
+				})
+			};
+		}
+		sendJson(res, 200, roomsCache.body, { "Cache-Control": "public, max-age=1" });
 		return;
 	}
 
 	if (parsedUrl.pathname == "/update") {
 		function finishUpdate (id, rooms, activity) {
 			if (!servers.setLoad(id, rooms, activity)) {
-				res.end('{"error": "No server with this id"}');
+				sendJson(res, 200, '{"error": "No server with this id"}');
 				return;
 			}
-			res.end('{"success": "Player count updated"}');
+			roomsCache.body = null;
+			sendJson(res, 200, '{"success": "Player count updated"}');
 		}
 
 		if (req.method === "POST") {
@@ -181,41 +229,41 @@ var server = https.createServer(options, function (req, res) {
 			});
 			req.on("end", function () {
 				if (bodyTooLarge) {
-					res.end('{"error": "Update body is too large."}');
+					sendJson(res, 200, '{"error": "Update body is too large."}');
 					return;
 				}
 				var payload;
 				try {
 					payload = JSON.parse(body);
 				} catch (e) {
-					res.end('{"error": "Update body was not valid JSON!"}');
+					sendJson(res, 200, '{"error": "Update body was not valid JSON!"}');
 					return;
 				}
 				if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-					res.end('{"error": "Update body must be an object."}');
+					sendJson(res, 200, '{"error": "Update body must be an object."}');
 					return;
 				}
 				var roomsError = UpdatePayload.validateRooms(payload.rooms);
 				if (roomsError) {
-					res.end('{"error": "' + roomsError + '"}');
+					sendJson(res, 200, JSON.stringify({ error: roomsError }));
 					return;
 				}
 				var activity = (payload.activity === undefined || payload.activity === null) ? {} : payload.activity;
 				var activityError = UpdatePayload.validateActivity(activity);
 				if (activityError) {
-					res.end('{"error": "' + activityError + '"}');
+					sendJson(res, 200, JSON.stringify({ error: activityError }));
 					return;
 				}
 				finishUpdate(payload.id, payload.rooms, activity);
 			});
 			req.on("error", function () {
-				res.end('{"error": "Could not read update body."}');
+				sendJson(res, 200, '{"error": "Could not read update body."}');
 			});
 			return;
 		}
 
 		if (req.method !== "GET") {
-			res.end('{"error": "Update only supports GET or POST."}');
+			sendJson(res, 200, '{"error": "Update only supports GET or POST."}');
 			return;
 		}
 
@@ -224,12 +272,12 @@ var server = https.createServer(options, function (req, res) {
 		try {
 			rooms = JSON.parse(parsedUrl.query.rooms);
 		} catch (e) {
-			res.end('{"error": "Rooms was not valid JSON!"}');
+			sendJson(res, 200, '{"error": "Rooms was not valid JSON!"}');
 			return;
 		}
 		var roomsError = UpdatePayload.validateRooms(rooms);
 		if (roomsError) {
-			res.end('{"error": "' + roomsError + '"}');
+			sendJson(res, 200, JSON.stringify({ error: roomsError }));
 			return;
 		}
 
@@ -238,12 +286,12 @@ var server = https.createServer(options, function (req, res) {
 			try {
 				activity = JSON.parse(parsedUrl.query.activity);
 			} catch (e) {
-				res.end('{"error": "Activity was not valid JSON!"}');
+				sendJson(res, 200, '{"error": "Activity was not valid JSON!"}');
 				return;
 			}
 			var activityError = UpdatePayload.validateActivity(activity);
 			if (activityError) {
-				res.end('{"error": "' + activityError + '"}');
+				sendJson(res, 200, JSON.stringify({ error: activityError }));
 				return;
 			}
 		}
@@ -254,14 +302,14 @@ var server = https.createServer(options, function (req, res) {
 	if (parsedUrl.pathname == "/status") {
 		var pass = parsedUrl.query.pass;
 		if (pass !== statuscode) {
-			res.end('{"error": "No pass provided or wrong!"}');
+			sendJson(res, 200, errorPayload("unauthorized", "No pass provided or wrong!"));
 			return;
 		}
 
-		res.end('{"servers": ' + JSON.stringify(servers.servers) + '}');
+		sendJson(res, 200, { servers: servers.servers });
 		return;
 	}
 
 	console.log("[URL REQUEST UNKOWN] ", req.connection.remoteAddress, parsedUrl);
-	res.end('{"error": "Unknown command"}');
+	sendJson(res, 200, errorPayload("unknown_command", "Unknown command"));
 }).listen(config.service.loadbalancer.port);

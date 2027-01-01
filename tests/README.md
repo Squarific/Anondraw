@@ -44,6 +44,9 @@ checks:
 - `network.test.js`: protected-region fast paths, cached spawn SAT checks,
   bounding-box brush rejection before SAT allocation, room drawing-activity
   session tracking, shared-IP ink calculation and idle room cleanup.
+- `load-balancer.test.js`: load-balancer override rejection, structured error
+  codes/statuses, public rate limiting and `getrooms` caching, client
+  `Retry-After` parsing, room fallback bounds, and jittered retry backoff.
 - `background.test.js`: chunked/backpressured streaming JSON serialization.
 - `load-balancer-update.test.js`: POST/GET `/update` payload validation,
   legacy GET compatibility and coalesced real-time registration updates.

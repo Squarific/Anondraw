@@ -5,25 +5,43 @@ authoritative implementation is `switch.js` and `scripts/Servers.js`. All
 endpoints are HTTPS under the load balancer's configured port; `/update` accepts
 POST JSON (preferred) or legacy GET query parameters.
 
+Public client responses include `Access-Control-Allow-Origin: *` and JSON error
+objects with a stable `code` plus a human-readable `error`. Public placement
+endpoints are rate-limited per direct client IP (the load balancer does not
+trust `X-Forwarded-For`); throttled requests receive HTTP `429` with a
+`Retry-After` header and `{error, code: "rate_limited", retryAfterMs}`. When no
+real-time server is available, placement endpoints return HTTP `503` with
+`Retry-After` and `{error, code: "server_unavailable", retryAfterMs}`.
+
 ## Query to find a server
 
-`GET /getserver?room=ROOM[&specificoverride=true][&maxoverride=true]`
+`GET /getserver?room=ROOM`
 
 Returns a server that has the room or reserves the room on the least-loaded
-server.
+server. Legacy `specificoverride` and `maxoverride` query flags are ignored:
+clients cannot bypass capacity, and existing clients remain compatible because
+capacity errors keep HTTP 200 and the `"Too many users"` error text.
 
 Success: `{"server": "host:port"}`
 
 Errors:
 
-- `{"error": "No server available!"}` if no server is registered
-- `{"error": "You did not provide the required room query"}` if `room` is absent
-- `{"error": "Room names should only contain lowercase letters, numbers and _"}`
+- HTTP `400` `{"error": "You did not provide the required room query", "code": "missing_room"}`
+  if `room` is absent
+- HTTP `400` `{"error": "Room names should only contain lowercase letters, numbers and _", "code": "invalid_room"}`
   if the room does not match `/^[a-z0-9_]+$/i`
-- capacity errors when the room is full unless an override is supplied
+- HTTP `503` `{"error": "No server available!", "code": "server_unavailable", "retryAfterMs": 2000}`
+  if no server is registered
+- HTTP `200` `{"error": "Too many users", "code": "room_full"}` when the room
+  has reached the soft capacity limit of 25 users
+- HTTP `429` `{"error": "Too many requests. Please wait before trying again.", "code": "rate_limited", "retryAfterMs": ...}`
+  when the per-IP rate limit (30 requests per 10 seconds) is exceeded
 
 The returned `server` is a `host:port` value; clients connect using HTTPS and
-Socket.IO websocket transport.
+Socket.IO websocket transport. Clients retry transient (`server_unavailable`,
+`rate_limited`, network, handoff/auth verification) errors on the same room
+with jittered exponential backoff honoring `retryAfterMs`/`Retry-After`, while
+`room_full` advances through a bounded numbered-room fallback chain.
 
 ## Register a server
 
@@ -34,7 +52,8 @@ resets its room map/load and returns the existing id.
 
 Success: `{"success": "Registered", "id": "SOMEID"}`
 
-Failure: `{"error": "..."}` (for example a wrong key or missing `url`).
+Failure: `{"error": "...", "code": "..."}` (for example `invalid_key` for a
+wrong key or `missing_url` for a missing `url`).
 
 Remember `id` for updates. Keep the exact registered `url`; the load balancer
 returns it to clients.
@@ -68,8 +87,9 @@ The POST body is limited to 1 MiB.
 
 Success: `{"success": "Player count updated"}`
 
-Failure: `{"error": "No server with this id"}`, or a rooms/activity JSON
-parsing or validation error.
+Failure: `{"error": "..."}` (legacy body shape preserved for real-time server
+compatibility, e.g. `"No server with this id"` or a rooms/activity validation
+message). Successful updates invalidate the short `/getrooms` cache.
 
 Update every time the room counts change, while drawing activity is changing
 (at most every 15 seconds) and at least once every 120 seconds; registrations
@@ -78,11 +98,20 @@ while one request is in flight and send the latest snapshot afterward.
 
 ## Other endpoints
 
-- `GET /getgameroom[?maxoverride=true]` -> `{"room":"game_xxxxxx","server":"host:port"}` or an error. Reserves an open public game room or creates one.
-- `GET /isourroom?room=ROOM&id=SERVERID` -> `{"isours": true|false}`. Used by real-time servers before allowing a socket into a room.
-- `GET /getrooms` -> `{"rooms": {"room": count, ...}, "activity": {"room": {"drawingSince": ms, "lastDrawingAt": ms}, ...}}`. Aggregated counts and recent drawing activity with `private_` rooms omitted.
-- `GET /status?pass=STATUSPASSWORD` -> `{"servers": [...]}`. Operator-only internal status.
-- `GET /closeroom?room=ROOM&code=JOINKEY` -> sent by the load balancer to a real-time server to disconnect a room and clear its in-memory caches.
+- `GET /getgameroom` -> `{"room":"game_xxxxxx","server":"host:port"}` or an
+  error (`503` `server_unavailable` if no server is available). Rate-limited to
+  20 requests per 10 seconds per IP; the legacy `maxoverride` flag is ignored.
+- `GET /isourroom?room=ROOM&id=SERVERID` -> `{"isours": true|false}`. Used by
+  real-time servers before allowing a socket into a room. Internal control
+  endpoint, not rate-limited as a public client route.
+- `GET /getrooms` -> `{"rooms": {"room": count, ...}, "activity": {"room": {"drawingSince": ms, "lastDrawingAt": ms}, ...}}`.
+  Aggregated counts and recent drawing activity with `private_` rooms omitted.
+  Responses are cached for 1 second (`Cache-Control: public, max-age=1`) and
+  rate-limited to 60 requests per 10 seconds per IP.
+- `GET /status?pass=STATUSPASSWORD` -> `{"servers": [...]}`. Operator-only
+  internal status.
+- `GET /closeroom?room=ROOM&code=JOINKEY` -> sent by the load balancer to a
+  real-time server to disconnect a room and clear its in-memory caches.
 
 See [docs/protocols.md](../../../docs/protocols.md) for the full service topology
 and the caller flows.

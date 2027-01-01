@@ -29,9 +29,9 @@ lowercase).
 
 | Endpoint | Parameters | Response | Notes |
 | --- | --- | --- | --- |
-| `GET /getserver` | `room`, optional `specificoverride=true`, optional `maxoverride=true` | `{"server":"host:port"}` | Returns a server that has the room, or reserves the room on the least-loaded server. Fails if no server is available or the room is full. |
-| `GET /getgameroom` | optional `maxoverride=true` | `{"room":"game_xxxxxx","server":"host:port"}` | Picks an open `game_` room or creates a new room name and reserves it on a server. |
-| `GET /getrooms` | none | `{"rooms":{"room":count},"activity":{"room":{"drawingSince":ms,"lastDrawingAt":ms}}}` | Aggregates room player counts and recent drawing activity; rooms beginning with `private_` are omitted. |
+| `GET /getserver` | `room` (legacy `specificoverride`/`maxoverride` flags are ignored) | `{"server":"host:port"}` | Returns a server that has the room, or reserves the room on the least-loaded server. Fails with coded errors if the room is full (`room_full`, HTTP 200), invalid (`invalid_room`/`missing_room`, HTTP 400), unavailable (`server_unavailable`, HTTP 503), or rate-limited (`rate_limited`, HTTP 429). |
+| `GET /getgameroom` | none (legacy `maxoverride` ignored) | `{"room":"game_xxxxxx","server":"host:port"}` | Picks an open `game_` room or creates a new room name and reserves it on a server. Rate-limited; returns `server_unavailable` (HTTP 503) when no server is available. |
+| `GET /getrooms` | none | `{"rooms":{"room":count},"activity":{"room":{"drawingSince":ms,"lastDrawingAt":ms}}}` | Aggregates room player counts and recent drawing activity; rooms beginning with `private_` are omitted. Cached for 1 second and rate-limited per IP. |
 | `GET /isourroom` | `room`, `id` | `{"isours":true}` or `{"isours":false}` | Used by the real-time server during `changeroom` to ask whether it owns the room. It returns an error if no server has the room. |
 | `GET /register` | `key=JOINKEY`, `url=host:port` | `{"success":"Registered","id":"..."}` | Internal registration; same URL re-registering resets its rooms/load and keeps the id. |
 | `POST /update` | JSON body `{"id":"...","rooms":{"main":12},"activity":{"main":{"drawingSince":1700000000000,"lastDrawingAt":1700000060000}}}` (legacy `GET /update?id=...&rooms=<JSON>&activity=<JSON>` is still accepted) | `{"success":"Player count updated"}` | Replaces the server's room map, drawing activity map and load. Real-time servers send this every 120 seconds, after room changes and while drawing activity is changing (at most every 15 seconds); overlapping updates are coalesced so only the latest queued snapshot is sent. |
@@ -45,6 +45,25 @@ Notes on load-balancer behavior:
 - Server load is `sum(50 + players_in_room^2)` over its rooms. Rebalancing
   checks every 40 seconds and moves a room when the highest load exceeds the
   least load by `REBALANCE_LOAD` (400) within the configured margin.
+- Public errors carry a stable `code` alongside `error`. Capacity failures keep
+  HTTP 200 and `"Too many users"` for backward compatibility with older clients;
+  missing/invalid rooms use HTTP 400, unavailable backends use HTTP 503 with
+  `Retry-After`, and per-IP rate limits use HTTP 429 with `Retry-After` and
+  `retryAfterMs`. Rate limiting uses the direct connection address (not
+  `X-Forwarded-For`); `/getserver` allows 30 requests/10s, `/getgameroom`
+  20/10s, and `/getrooms` 60/10s per IP. Internal control endpoints
+  (`/register`, `/update`, `/isourroom`, `/status`, `/closeroom`) are isolated
+  from public rate limits; `/update` keeps its legacy response bodies.
+- Room placement enforces a 25-user soft cap and ignores client-supplied
+  `maxoverride`/`specificoverride` flags. `/getrooms` responses are cached for
+  one second (`Cache-Control: public, max-age=1`) and invalidated by
+  `/register` and successful `/update` calls.
+- The client retries transient room-load errors on the same room using
+  jittered exponential backoff (1s base, 30s cap, honoring `retryAfterMs` /
+  `Retry-After`). Capacity errors advance through `room1`, `room2`, and so on
+  at most six fallback attempts with short jittered delays; non-retryable
+  invalid-room errors stop instead of looping. `Network.js` no longer sends the
+  deprecated override query flags.
 - The client treats `server` as an HTTPS origin. The load balancer must return
   the registered `host:port`, not a mutated `http://` URL (the server now keeps
   the registered URL unchanged when sending `/closeroom`).
