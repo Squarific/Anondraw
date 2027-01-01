@@ -29,7 +29,7 @@ lowercase).
 
 | Endpoint | Parameters | Response | Notes |
 | --- | --- | --- | --- |
-| `GET /getserver` | `room` (legacy `specificoverride`/`maxoverride` flags are ignored) | `{"server":"host:port"}` | Returns a server that has the room, or reserves the room on the least-loaded server. Fails with coded errors if the room is full (`room_full`, HTTP 200), invalid (`invalid_room`/`missing_room`, HTTP 400), unavailable (`server_unavailable`, HTTP 503), or rate-limited (`rate_limited`, HTTP 429). |
+| `GET /getserver` | `room`, optional `uKey` (legacy `specificoverride`/`maxoverride` flags are ignored) | `{"server":"host:port"}` | Returns a server that has the room, or reserves the room on the least-loaded server. Fails with coded errors if the room is full (`room_full`, HTTP 200), invalid (`invalid_room`/`missing_room`, HTTP 400), unavailable (`server_unavailable`, HTTP 503), account entitlement lookup failed (`entitlement_unavailable`, HTTP 503), or rate-limited (`rate_limited`, HTTP 429). |
 | `GET /getgameroom` | none (legacy `maxoverride` ignored) | `{"room":"game_xxxxxx","server":"host:port"}` | Picks an open `game_` room or creates a new room name and reserves it on a server. Rate-limited; returns `server_unavailable` (HTTP 503) when no server is available. |
 | `GET /getrooms` | none | `{"rooms":{"room":count},"activity":{"room":{"drawingSince":ms,"lastDrawingAt":ms}}}` | Aggregates room player counts and recent drawing activity; rooms beginning with `private_` are omitted. Cached for 1 second and rate-limited per IP. |
 | `GET /isourroom` | `room`, `id` | `{"isours":true}` or `{"isours":false}` | Used by the real-time server during `changeroom` to ask whether it owns the room. It returns an error if no server has the room. |
@@ -54,8 +54,18 @@ Notes on load-balancer behavior:
   20/10s, and `/getrooms` 60/10s per IP. Internal control endpoints
   (`/register`, `/update`, `/isourroom`, `/status`, `/closeroom`) are isolated
   from public rate limits; `/update` keeps its legacy response bodies.
-- Room placement enforces a 25-user soft cap and ignores client-supplied
-  `maxoverride`/`specificoverride` flags. `/getrooms` responses are cached for
+- Room placement enforces a soft cap of 25 users and a hard cap of 40 users for
+  regular accounts, ignoring client-supplied `maxoverride`/`specificoverride` and other
+  capacity flags. When a room is at or above 25 users and the request includes a
+  `uKey`, the load balancer checks the account through the player server's
+  `/getmemberlevel` endpoint using a short-TTL, bounded in-memory cache. Premium
+  accounts (`premium.level > 0`) may place up to the 40-user hard cap; accounts
+  with `users.capacityBypass = 1` bypass capacity limits entirely. Expired or
+  missing sessions are treated as regular accounts. If the player server cannot
+  be reached, `/getserver` returns HTTP 503 `entitlement_unavailable` with
+  `Retry-After` and `retryAfterMs`, which clients retry like a transient error
+  rather than advancing numbered rooms. These rules only change capacity, not
+  room permissions, region gates or bans. `/getrooms` responses are cached for
   one second (`Cache-Control: public, max-age=1`) and invalidated by
   `/register` and successful `/update` calls.
 - The client retries transient room-load errors on the same room using
@@ -142,6 +152,7 @@ inactivity.
 | `/getreputation` | `userid` or `uKey` | `{rep: <sum of reputations.weight>}`. |
 | `/givereputation` | `uKey` (giver), and `userid` or `uKeyTo` (receiver) | Applies the reputation rules in `PlayerDatabase.giveReputation` and may insert referral reputation. |
 | `/setname` | `uKey`, `name` | Updates `users.last_username` and `last_online`. The real-time server then broadcasts the name change. |
+| `/getmemberlevel` | `uKey` | Validates the session and returns `{memberlevel, premium, capacityBypass, userid, role, last_username}`. Used by the real-time server for auth/premium/capacity state and by the load balancer for placement entitlements. Missing/expired sessions return `{error: "User not logged in!"}`; database failures return an error object. |
 
 ### Room permissions and clickable areas
 
@@ -301,11 +312,31 @@ Event groups handled by `Network.js`:
 
 ### Premium feature gates
 
-The real-time server loads `premium.level` through the player server's
-`/getmemberlevel` endpoint after a socket sends `uKey`, stores it on
-`socket.memberlevel`, and emits `setmemberlevel` to the client. That endpoint
-also returns `last_username` so the realtime server can apply the saved account
-username when the client reports an automatic guest name.
+The real-time server loads `premium.level` and `capacityBypass` through the
+player server's `/getmemberlevel` endpoint after a socket sends `uKey`, stores
+them on `socket.memberlevel` and `socket.capacityBypass`, and emits
+`setmemberlevel` to the client. That endpoint also returns `last_username` so
+the realtime server can apply the saved account username when the client
+reports an automatic guest name.
+
+### Room capacity and entitlement checks
+
+- The real-time server enforces the hard 40-user room cap for guests, regular
+  accounts and premium accounts; accounts whose player-server lookup reports
+  `capacityBypass: true` are exempt. The old name-based `uberlord` bypass is
+  removed.
+- If a socket has a `uKey` and its `/getmemberlevel` lookup is still pending,
+  `changeroom` waits for that auth/entitlement result before making the capacity
+  decision. Failed, expired or superseded lookups fail closed (no bypass) and
+  release any queued room joins; a newer `uKey` invalidates stale in-flight
+  callbacks. The `uKey` clear event also releases waiters as a guest.
+- `/getserver` placement uses the same account data: the 25-user soft cap is
+  bypassed for premium accounts up to the 40-user hard cap, while
+  `capacityBypass` accounts are unlimited. Capacity entitlements never override
+  room permissions, protected regions, regions min-reputation rules or bans.
+- The real-time `Players.request` helper applies a 10-second timeout to
+  player-server requests so pending entitlement checks cannot hang room joins
+  indefinitely.
 
 - Client-only convenience gates (the affected action shows a message and opens
   the Premium window): jumping to a random drawing, opening the tile map,
@@ -562,8 +593,9 @@ The client calls the account server over HTTPS with query parameters and
 `/friendlist`, `/getfavorites`, `/createfavorite`, `/getregionhistory`,
 `/getdiscordlink`, `/unlinkdiscord`, `/discord/oauth/start`,
 `/discord/oauth/callback`, plus the custom emote endpoints below). `/login`, `/register` and `/checklogin` include the account
-`role` (`user` or `admin`), and `/getmemberlevel` includes role, premium level
-and `last_username` for the real-time server. Feed post/comment bodies are sent as the
+`role` (`user` or `admin`), and `/getmemberlevel` includes role, premium level,
+`premium`/`capacityBypass` capacity entitlements and `last_username` for the
+real-time server and load balancer. Feed post/comment bodies are sent as the
 request body for create/edit operations; the server
 enforces the length limits in `playerserver.js`.
 

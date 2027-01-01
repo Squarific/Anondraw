@@ -1,5 +1,6 @@
-function Network (mainServer) {
+function Network (mainServer, account) {
 	this.mainServer = mainServer;
+	this.account = account;
 	this.socket;
 
 	this.callbacks = {};
@@ -219,6 +220,8 @@ Network.prototype.getServerFromRoom = function getServerFromRoom (room, specific
 	});
 
 	var url = this.mainServer + "/getserver?room=" + encodeURIComponent(room);
+	var uKey = this.account && typeof this.account.uKey === "string" ? this.account.uKey : "";
+	if (uKey) url += "&uKey=" + encodeURIComponent(uKey);
 	req.open("GET", url);
 	req.send();
 };

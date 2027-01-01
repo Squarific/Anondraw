@@ -15,12 +15,28 @@ real-time server is available, placement endpoints return HTTP `503` with
 
 ## Query to find a server
 
-`GET /getserver?room=ROOM`
+`GET /getserver?room=ROOM[&uKey=SESSION]`
 
 Returns a server that has the room or reserves the room on the least-loaded
-server. Legacy `specificoverride` and `maxoverride` query flags are ignored:
-clients cannot bypass capacity, and existing clients remain compatible because
+server. `uKey` is optional and is the browser's authenticated session key.
+Legacy `specificoverride`, `maxoverride` and any client-supplied
+`premium`/`capacityBypass` flags are ignored: only the player server's account
+lookup can lift capacity limits, and existing clients remain compatible because
 capacity errors keep HTTP 200 and the `"Too many users"` error text.
+
+Capacity rules:
+
+- Rooms with fewer than 25 users are open to everyone.
+- At 25 or more users, the load balancer checks the player server's
+  `/getmemberlevel?uKey=SESSION` endpoint (bounded short-TTL cache) when a
+  `uKey` is supplied.
+- Regular/guest accounts are rejected at the 25-user soft cap.
+- Premium accounts (`memberlevel > 0` / `premium: true`) may enter up to the
+  hard cap of 40 users and are rejected at 40+.
+- Accounts with `capacityBypass: true` bypass all capacity limits.
+- Missing/expired sessions are treated as regular accounts. If the player server
+  is unavailable or returns an unexpected error, placement fails with a
+  retryable `entitlement_unavailable` error rather than reporting a full room.
 
 Success: `{"server": "host:port"}`
 
@@ -32,16 +48,21 @@ Errors:
   if the room does not match `/^[a-z0-9_]+$/i`
 - HTTP `503` `{"error": "No server available!", "code": "server_unavailable", "retryAfterMs": 2000}`
   if no server is registered
+- HTTP `503` `{"error": "Could not verify account capacity. Please try again.", "code": "entitlement_unavailable", "retryAfterMs": 2000}`
+  with `Retry-After: 2` if the player-server entitlement check failed
 - HTTP `200` `{"error": "Too many users", "code": "room_full"}` when the room
-  has reached the soft capacity limit of 25 users
+  has reached the caller's capacity limit (25 for regular accounts, 40 for
+  premium accounts, none for `capacityBypass` accounts)
 - HTTP `429` `{"error": "Too many requests. Please wait before trying again.", "code": "rate_limited", "retryAfterMs": ...}`
   when the per-IP rate limit (30 requests per 10 seconds) is exceeded
 
 The returned `server` is a `host:port` value; clients connect using HTTPS and
-Socket.IO websocket transport. Clients retry transient (`server_unavailable`,
-`rate_limited`, network, handoff/auth verification) errors on the same room
-with jittered exponential backoff honoring `retryAfterMs`/`Retry-After`, while
-`room_full` advances through numbered-room fallbacks with short jittered delays capped at about 2 seconds.
+Socket.IO websocket transport and send the logged-in account's `uKey` with
+`/getserver`. Clients retry transient (`server_unavailable`, `rate_limited`,
+`entitlement_unavailable`, network, handoff/auth verification) errors on the
+same room with jittered exponential backoff honoring
+`retryAfterMs`/`Retry-After`, while `room_full` advances through numbered-room
+fallbacks with short jittered delays capped at about 2 seconds.
 
 ## Register a server
 

@@ -143,6 +143,13 @@ Players.prototype.request = function request(method, urlArguments, callback) {
 	req.on("error", function (e) {
 		done(e.message);
 	});
+	if (typeof req.setTimeout === "function") {
+		req.setTimeout(10000, function () {
+			var timeoutError = new Error("Player server request timed out.");
+			if (typeof req.destroy === "function") req.destroy(timeoutError);
+			else done(timeoutError.message);
+		});
+	}
 
 	req.end();
 };

@@ -141,8 +141,8 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.selectionActionStatus = null;
 	this.selectionClipOverlay = null;
 
-	this.network = new Network(this.settings.loadbalancer);
 	this.account = account || new Account(this.settings.accountServer);
+	this.network = new Network(this.settings.loadbalancer, this.account);
 	this.bindSocketHandlers();
 	this.emotesHash = emotesHash;
 	this.isAfk = false;

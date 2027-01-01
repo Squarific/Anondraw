@@ -1983,7 +1983,7 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		playerDatabase.getMemberLevel(user.id, function (err, memberlevel) {
+		playerDatabase.getCapacityEntitlements(user.id, function (err, entitlements) {
 			if (err) {
 				res.end(JSON.stringify({ error: err }));
 				return;
@@ -1995,7 +1995,9 @@ var server = https.createServer(options, function (req, res) {
 				}
 				playerDatabase.getName(user.id, function (nameErr, lastUsername) {
 					res.end(JSON.stringify({
-						memberlevel: memberlevel,
+						memberlevel: entitlements.memberlevel,
+						premium: entitlements.premium,
+						capacityBypass: entitlements.capacityBypass,
 						userid: user.id,
 						role: role || "user",
 						last_username: nameErr ? null : (lastUsername || null)

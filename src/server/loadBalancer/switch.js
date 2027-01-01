@@ -18,11 +18,23 @@ var room_regex = /^[a-z0-9_]+$/i;
 var Servers = require("./scripts/Servers.js");
 var UpdatePayload = require("./scripts/UpdatePayload.js");
 var RateLimiter = require("./scripts/RateLimiter.js");
+var PlayerEntitlements = require("./scripts/PlayerEntitlements.js");
 var servers = new Servers(JOIN_CODE);
 var MAX_UPDATE_BODY_BYTES = 1024 * 1024;
 
-// This is the soft capacity limit for public room placement.
+// Soft capacity limit for public room placement; premium accounts may fill up
+// to the hard limit and server-flagged capacityBypass accounts are unlimited.
 var MAX_USERS_PER_ROOM = 25;
+var MAX_USERS_PER_ROOM_HARD = 40;
+
+var playerConfig = (config.service && config.service.player) || {};
+var playerEntitlements = new PlayerEntitlements({
+	host: playerConfig.host,
+	port: playerConfig.port,
+	rejectUnauthorized: config.insecure,
+	request: https && typeof https.request === "function" ? https.request.bind(https) : undefined,
+	now: function () { return Date.now(); }
+});
 
 var ROOMS_CACHE_MS = 1000;
 var roomsCache = { at: 0, body: null };
@@ -75,6 +87,14 @@ function enforceRateLimit (req, res, limiter) {
 
 function unavailable (res, message) {
 	sendJson(res, 503, errorPayload("server_unavailable", message, { retryAfterMs: 2000 }), { "Retry-After": "2" });
+}
+
+function entitlementUnavailable (res) {
+	sendJson(res, 503, errorPayload(
+		"entitlement_unavailable",
+		"Could not verify account capacity. Please try again.",
+		{ retryAfterMs: 2000 }
+	), { "Retry-After": "2" });
 }
 
 // Tor ip adresses
@@ -141,14 +161,35 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		// Client-supplied maxoverride/specificoverride flags are intentionally ignored.
+		// Client-supplied capacity flags are intentionally ignored; only the
+		// player server's account lookup can lift the public limits.
 		var roomUsers = server.rooms && typeof server.rooms[room] === "number" ? server.rooms[room] : 0;
-		if (roomUsers >= MAX_USERS_PER_ROOM) {
+		if (roomUsers < MAX_USERS_PER_ROOM) {
+			sendJson(res, 200, { server: server.url });
+			return;
+		}
+
+		var uKey = parsedUrl.query.uKey;
+		if (typeof uKey !== "string" || !uKey) {
 			sendJson(res, 200, errorPayload("room_full", "Too many users"));
 			return;
 		}
 
-		sendJson(res, 200, { server: server.url });
+		playerEntitlements.get(uKey, function (err, entitlements) {
+			if (err) {
+				entitlementUnavailable(res);
+				return;
+			}
+			if (entitlements && entitlements.capacityBypass) {
+				sendJson(res, 200, { server: server.url });
+				return;
+			}
+			if (entitlements && entitlements.premium && roomUsers < MAX_USERS_PER_ROOM_HARD) {
+				sendJson(res, 200, { server: server.url });
+				return;
+			}
+			sendJson(res, 200, errorPayload("room_full", "Too many users"));
+		});
 		return;
 	}
 

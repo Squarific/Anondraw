@@ -470,6 +470,277 @@ test("idle room cleanup flushes and releases room caches when empty", function (
 	assert.ok(protocol.protectedRegions.main, "occupied room cache must stay");
 });
 
+function createRealtimeJoinHarness(options) {
+	options = options || {};
+	const { Protocol } = loadNetwork();
+	const protocol = Object.create(Protocol.prototype);
+	protocol.protectedRegions = {};
+	protocol.clickableAreas = {};
+	protocol.gameRooms = {};
+	protocol.leftSocketIpAndId = {};
+	protocol.ppBatches = {};
+	protocol.ppBatchTimers = {};
+	protocol.drawingActivity = {};
+	protocol.roomCleanupTimers = {};
+	protocol.roomCleanupInProgress = {};
+	const rooms = new Map();
+	const roomCounts = options.roomCounts || {};
+	for (const roomName in roomCounts) {
+		const ids = new Set();
+		for (let i = 0; i < roomCounts[roomName]; i++) ids.add("existing-" + i);
+		rooms.set(roomName, ids);
+		protocol.protectedRegions[roomName] = { all: function () { return []; } };
+		protocol.clickableAreas[roomName] = [];
+	}
+	const playerRequests = [];
+	let connectionHandler = null;
+	const protocolEmits = [];
+	protocol.io = {
+		on: function (event, handler) {
+			if (event === "connection") connectionHandler = handler;
+		},
+		to: function (room) {
+			return {
+				emit: function (event, payload) {
+					protocolEmits.push({ room: room, event: event, payload: payload });
+				}
+			};
+		},
+		sockets: {
+			sockets: new Map(),
+			adapter: { rooms: rooms }
+		}
+	};
+	protocol.players = {
+		isBanned: function (ip, callback) { callback(null, { banned: false }); },
+		getReputationFromUKey: function (uKey, callback) { callback(null, { rep: 0 }); },
+		request: function (method, args, callback) {
+			playerRequests.push({ method: method, args: args });
+			if (method === "getmemberlevel") {
+				if (options.onMemberLevel) options.onMemberLevel(args, callback);
+				else callback(null, { memberlevel: 0, premium: false, capacityBypass: false });
+				return;
+			}
+			if (method === "getpermission") {
+				callback(null, { level: 7 });
+				return;
+			}
+			if (method === "getclickableareas") {
+				callback(null, { areas: [] });
+				return;
+			}
+			callback(null, {});
+		},
+		setName: function () {}
+	};
+	protocol.register = {
+		isOurs: function (room, callback) { callback(null, true); },
+		updatePlayerCount: function () {}
+	};
+	protocol.drawTogether = {
+		ensureLayers: function (room, callback) { callback(); },
+		getLayers: function () { return []; },
+		getDrawings: function (room, callback) { callback(null, []); },
+		getPaths: function (room, callback) { callback(null, []); },
+		finalizePath: function () {},
+		resolveLayerId: function () { return 0; }
+	};
+	Protocol.prototype.bindIO.call(protocol);
+
+	function connectSocket() {
+		const handlers = {};
+		const emitted = [];
+		const socket = {
+			id: "socket-1",
+			handshake: { address: "203.0.113.9" },
+			name: "Guest",
+			handlers: handlers,
+			emitted: emitted,
+			on: function (event, handler) {
+				handlers[event] = handler;
+			},
+			emit: function (event, payload) {
+				emitted.push({ event: event, payload: payload });
+			},
+			join: function (room) {
+				let set = rooms.get(room);
+				if (!set) {
+					set = new Set();
+					rooms.set(room, set);
+				}
+				set.add(socket.id);
+			},
+			leave: function (room) {
+				const set = rooms.get(room);
+				if (set) set.delete(socket.id);
+			},
+			disconnect: function () {},
+			broadcast: {
+				to: function () {
+					return { emit: function () {} };
+				}
+			}
+		};
+		protocol.io.sockets.sockets.set(socket.id, socket);
+		connectionHandler(socket);
+		return socket;
+	}
+
+	return {
+		Protocol: Protocol,
+		protocol: protocol,
+		connectSocket: connectSocket,
+		playerRequests: playerRequests,
+		protocolEmits: protocolEmits,
+		rooms: rooms
+	};
+}
+
+test("realtime waits for pending entitlements, enforces hard cap and honors capacityBypass", function () {
+	const pendingMemberLevels = [];
+	const harness = createRealtimeJoinHarness({
+		roomCounts: { full: 40, open: 1 },
+		onMemberLevel: function (args, callback) {
+			pendingMemberLevels.push({ args: args, callback: callback });
+		}
+	});
+	const socket = harness.connectSocket();
+	assert.equal(socket.capacityBypass, false);
+	assert.equal(socket.authPending, false);
+
+	// Authentication/entitlement lookup starts but has not completed yet.
+	socket.handlers.uKey("session-bypass", false);
+	assert.equal(socket.authPending, true);
+	assert.equal(pendingMemberLevels.length, 1);
+	assert.equal(pendingMemberLevels[0].args.uKey, "session-bypass");
+
+	let joinResult = "pending";
+	socket.handlers.changeroom("full", function (err) {
+		joinResult = err === null ? "joined" : err;
+	});
+	assert.equal(joinResult, "pending", "join must wait for pending entitlement decision");
+	assert.equal(socket.room, undefined);
+
+	// Complete the lookup with capacityBypass and the queued join proceeds.
+	pendingMemberLevels[0].callback(null, {
+		memberlevel: 0,
+		premium: false,
+		capacityBypass: true,
+		userid: 7,
+		role: "user"
+	});
+	assert.equal(socket.authPending, false);
+	assert.equal(socket.capacityBypass, true);
+	assert.equal(joinResult, "joined");
+	assert.equal(socket.room, "full");
+
+	// Regular and premium accounts still hit the hard 40-user room cap in realtime.
+	const regularHarness = createRealtimeJoinHarness({ roomCounts: { full: 40 } });
+	const regularSocket = regularHarness.connectSocket();
+	regularSocket.name = "uberlord";
+	let regularResult = "pending";
+	regularSocket.handlers.changeroom("full", function (err) {
+		regularResult = err === null ? "joined" : err;
+	});
+	assert.equal(regularResult, "Too many users", "name-based uberlord bypass must be gone");
+
+	const premiumPending = [];
+	const premiumHarness = createRealtimeJoinHarness({
+		roomCounts: { full: 40 },
+		onMemberLevel: function (args, callback) { premiumPending.push(callback); }
+	});
+	const premiumSocket = premiumHarness.connectSocket();
+	premiumSocket.handlers.uKey("session-premium", false);
+	let premiumResult = "pending";
+	premiumSocket.handlers.changeroom("full", function (err) {
+		premiumResult = err === null ? "joined" : err;
+	});
+	assert.equal(premiumResult, "pending");
+	premiumPending[0](null, {
+		memberlevel: 2,
+		premium: true,
+		capacityBypass: false,
+		userid: 8,
+		role: "user"
+	});
+	assert.equal(premiumResult, "Too many users");
+	assert.equal(premiumSocket.room, undefined);
+});
+
+test("realtime auth failures fail closed for capacity and settle queued joins", function () {
+	const pendingMemberLevels = [];
+	const harness = createRealtimeJoinHarness({
+		roomCounts: { full: 40, open: 1 },
+		onMemberLevel: function (args, callback) { pendingMemberLevels.push(callback); }
+	});
+	const socket = harness.connectSocket();
+	socket.handlers.uKey("expired-session", false);
+	let fullResult = "pending";
+	socket.handlers.changeroom("full", function (err) {
+		fullResult = err === null ? "joined" : err;
+	});
+	assert.equal(fullResult, "pending");
+	pendingMemberLevels[0]("User not logged in!", { error: "User not logged in!" });
+	assert.equal(socket.authPending, false);
+	assert.equal(socket.capacityBypass, false);
+	assert.equal(fullResult, "Too many users");
+	assert.ok(socket.emitted.some(function (entry) { return entry.event === "invalidsession"; }));
+
+	// Invalid sessions can still join rooms below the hard cap as regular users.
+	let openResult = "pending";
+	socket.handlers.changeroom("open", function (err) {
+		openResult = err === null ? "joined" : err;
+	});
+	assert.equal(openResult, "joined");
+	assert.equal(socket.room, "open");
+});
+
+test("realtime clearing or replacing uKey cancels stale entitlement bypass", function () {
+	const pending = [];
+	const harness = createRealtimeJoinHarness({
+		roomCounts: { full: 40 },
+		onMemberLevel: function (args, callback) { pending.push({ uKey: args.uKey, callback: callback }); }
+	});
+	const socket = harness.connectSocket();
+	socket.handlers.uKey("first-key", false);
+	socket.handlers.uKey("second-key", false);
+	assert.equal(pending.length, 2);
+	// Stale lookup response must not grant or settle the new auth state.
+	pending[0].callback(null, {
+		memberlevel: 0,
+		premium: false,
+		capacityBypass: true,
+		userid: 1,
+		role: "user"
+	});
+	assert.equal(socket.authPending, true);
+	assert.equal(socket.capacityBypass, false);
+	let result = "pending";
+	socket.handlers.changeroom("full", function (err) {
+		result = err === null ? "joined" : err;
+	});
+	assert.equal(result, "pending");
+	pending[1].callback(null, {
+		memberlevel: 0,
+		premium: false,
+		capacityBypass: false,
+		userid: 2,
+		role: "user"
+	});
+	assert.equal(result, "Too many users");
+
+	// Clearing uKey while auth is pending releases waiters as a guest.
+	socket.handlers.uKey("third-key", false);
+	let guestResult = "pending";
+	socket.handlers.changeroom("full", function (err) {
+		guestResult = err === null ? "joined" : err;
+	});
+	assert.equal(guestResult, "pending");
+	socket.handlers.uKey("", false);
+	assert.equal(guestResult, "Too many users");
+	assert.equal(socket.capacityBypass, false);
+});
+
 test("scheduleRoomCleanup can be cancelled when a socket joins", async function () {
 	const { Protocol } = loadNetwork();
 	const protocol = Object.create(Protocol.prototype);

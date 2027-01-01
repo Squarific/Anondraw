@@ -1734,6 +1734,31 @@ PlayerDatabase.prototype.getMemberLevel = function getMemberLevel(userid, callba
 		callback(err, rows && rows[0] && rows[0].level);
 	});
 };
+
+PlayerDatabase.prototype.getCapacityEntitlements = function getCapacityEntitlements(userid, callback) {
+	this.database.query(
+		"SELECT u.capacityBypass, (SELECT COALESCE(MAX(level), 0) FROM premium WHERE premium.userid = u.id) AS memberlevel " +
+		"FROM users u WHERE u.id = ? LIMIT 1",
+		[userid],
+		function (err, rows) {
+			if (err) {
+				callback(err);
+				return;
+			}
+			if (!rows || !rows.length) {
+				callback("User not found.");
+				return;
+			}
+			var row = rows[0];
+			var memberlevel = Number(row.memberlevel) || 0;
+			callback(null, {
+				memberlevel: memberlevel,
+				premium: memberlevel > 0,
+				capacityBypass: row.capacityBypass === true || Number(row.capacityBypass) === 1
+			});
+		}
+	);
+};
 PlayerDatabase.prototype.setCoordFavorite = function setCoordFavorite(userid, newX, newY, x, y, name, room, callback) {
 	this.database.query("UPDATE favorites SET x = ?, y = ? WHERE room = ? AND owner = ? AND x = ? AND y = ?",
 		[newX, newY, room, userid, x, y],

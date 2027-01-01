@@ -12,6 +12,7 @@ const vm = require("node:vm");
 const root = path.resolve(__dirname, "..");
 const UpdatePayload = require(path.join(root, "src", "server", "loadBalancer", "scripts", "UpdatePayload.js"));
 const RateLimiter = require(path.join(root, "src", "server", "loadBalancer", "scripts", "RateLimiter.js"));
+const PlayerEntitlements = require(path.join(root, "src", "server", "loadBalancer", "scripts", "PlayerEntitlements.js"));
 const registerPath = path.join(root, "src", "server", "realTime", "scripts", "Register.js");
 
 function loadRegister() {
@@ -97,6 +98,7 @@ function loadSwitch() {
 			if (id === "./scripts/Servers.js") return FakeServers;
 			if (id === "./scripts/UpdatePayload.js") return UpdatePayload;
 			if (id === "./scripts/RateLimiter.js") return RateLimiter;
+			if (id === "./scripts/PlayerEntitlements.js") return PlayerEntitlements;
 			if (id === "config") return fakeConfig;
 			if (id === "fs") return fakeFs;
 			if (id === "https") return fakeHttps;

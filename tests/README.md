@@ -44,11 +44,19 @@ checks:
 - `network.test.js`: protected-region fast paths, cached spawn SAT checks,
   bounding-box brush rejection before SAT allocation, `ppb` batching, runtime
   metrics, adaptive overload load-shedding and minimum-client-version
-  signalling, room drawing-activity session tracking, shared-IP ink calculation
-  and idle room cleanup.
-- `load-balancer.test.js`: load-balancer override rejection, structured error
-  codes/statuses, public rate limiting and `getrooms` caching, client
-  `Retry-After` parsing, room fallback bounds, and jittered retry backoff.
+  signalling, room drawing-activity session tracking, shared-IP ink calculation,
+  idle room cleanup, realtime pending-auth capacity waiting, hard 40-user room
+  cap for regular/premium accounts, removal of name-based bypass,
+  `capacityBypass` rooms, fail-closed auth errors and stale-uKey races.
+- `load-balancer.test.js`: load-balancer override and client-flag rejection,
+  server-side premium/capacityBypass placement limits and entitlement caching,
+  structured error codes/statuses, public rate limiting and `getrooms` caching,
+  client `uKey` forwarding, `Retry-After` parsing, room fallback bounds, and
+  jittered retry backoff.
+- `capacity-entitlements.test.js`: `users.capacityBypass` migration/schema and
+  docs wiring, player-server `/getmemberlevel` entitlement lookup, bounded
+  short-TTL caching, invalid-session handling, coalesced requests, and
+  retryable player-server failures.
 - `background.test.js`: chunked/backpressured streaming JSON serialization.
 - `load-balancer-update.test.js`: POST/GET `/update` payload validation,
   legacy GET compatibility and coalesced real-time registration updates.

@@ -145,6 +145,33 @@ function reportAuthFailure (socket, uKey, label, err, data) {
 	console.log(label, err, data);
 }
 
+function settleEntitlementWaiters (socket) {
+	socket.authPending = false;
+	var waiters = socket.entitlementWaiters;
+	socket.entitlementWaiters = [];
+	if (!waiters || !waiters.length) return;
+	for (var k = 0; k < waiters.length; k++) {
+		try {
+			waiters[k]();
+		} catch (e) {
+			console.log("[ENTITLEMENTS][WAITER ERROR]", e && e.message ? e.message : e);
+		}
+	}
+}
+
+function whenEntitlementsReady (socket, callback) {
+	if (!socket.uKey || !socket.authPending) {
+		callback();
+		return;
+	}
+	if (!socket.entitlementWaiters) socket.entitlementWaiters = [];
+	socket.entitlementWaiters.push(callback);
+}
+
+function socketCanBypassRoomCapacity (socket) {
+	return !!(socket && socket.capacityBypass === true);
+}
+
 var CHAT_PUBLIC_COMMANDS = [
 	"/help - Show this help",
 	"/me [text] - Emote",
@@ -1636,6 +1663,9 @@ Protocol.prototype.bindIO = function bindIO () {
 
 		socket.permissions = {}; //{someid: true/false}
 		socket.messages = {};
+		socket.capacityBypass = false;
+		socket.authPending = false;
+		socket.entitlementWaiters = [];
 		socket.ip = socket.handshake.address;
 
 		if (!socket.ip) {
@@ -1903,10 +1933,12 @@ Protocol.prototype.bindIO = function bindIO () {
 
 		socket.on("uKey", function (uKey, nameIsAutomatic) {
 			var previousUKey = socket.uKey;
-			if (uKey && previousUKey === uKey && socket.userid) return;
+			if (uKey && previousUKey === uKey && (socket.userid || socket.authPending)) return;
 
 			delete socket.userid;
 			delete socket.memberlevel;
+			socket.capacityBypass = false;
+			socket.authPending = false;
 			socket.uKey = undefined;
 			socket.invalidSessionNotifiedFor = undefined;
 			socket.reputation = 0;
@@ -1915,6 +1947,7 @@ Protocol.prototype.bindIO = function bindIO () {
 
 			if (!uKey) {
 				delete socket.uKey;
+				settleEntitlementWaiters(socket);
 				socket.emit("setreputation", 0);
 				socket.emit("setmemberlevel", 0);
 				if (socket.room) protocol.io.to(socket.room).emit("playerlist", protocol.getUserList(socket.room));
@@ -1922,6 +1955,7 @@ Protocol.prototype.bindIO = function bindIO () {
 			}
 
 			socket.uKey = uKey;
+			socket.authPending = true;
 
 			protocol.players.getReputationFromUKey(uKey, function (err, data) {
 				if (socket.uKey !== uKey) return;
@@ -1948,6 +1982,9 @@ Protocol.prototype.bindIO = function bindIO () {
 				if (socket.uKey !== uKey) return;
 				if (err || !data || data.err || data.error) {
 					reportAuthFailure(socket, uKey, "Error getting member level", err, data);
+					delete socket.memberlevel;
+					socket.capacityBypass = false;
+					settleEntitlementWaiters(socket);
 					return;
 				}
 
@@ -1973,6 +2010,8 @@ Protocol.prototype.bindIO = function bindIO () {
 				socket.memberlevel = data.memberlevel;
 				socket.userid = data.userid;
 				socket.role = data.role || "user";
+				socket.capacityBypass = data.capacityBypass === true || Number(data.capacityBypass) === 1;
+				settleEntitlementWaiters(socket);
 				socket.emit("setmemberlevel", socket.memberlevel);
 				if (socket.room) protocol.io.to(socket.room).emit("playerlist", protocol.getUserList(socket.room));
 
@@ -2740,48 +2779,57 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 
-			var roomUserCount = protocol.getUserCount(room);
-			var overloaded = protocol.isOverloaded();
-			var roomUserLimit = protocol.getEffectiveMaxUsersInRoom();
-			if (roomUserCount >= roomUserLimit && socket.name.toLowerCase() !== "uberlord") {
-				if (overloaded && roomUserLimit < MAX_USERS_IN_ROOM) {
-					protocol.metrics.overloadRejectedJoins = (protocol.metrics.overloadRejectedJoins || 0) + 1;
-					if (protocol.overload) protocol.overload.rejectedJoins = (protocol.overload.rejectedJoins || 0) + 1;
-					callback({
-						message: "The server is busy right now. Please try again shortly.",
-						code: "server_unavailable",
-						retryAfterMs: SERVER_BUSY_RETRY_AFTER_MS
-					});
-				} else {
-					callback("Too many users");
-				}
-				return;
-			}
-
-			if (room.indexOf("user_") == 0) {
-				var roomOwnerId = parseInt(room.slice(5), 10);
-				if (socket.userid && parseInt(socket.userid, 10) === roomOwnerId) {
-					socket.permissions[roomOwnerId] = Number.MAX_SAFE_INTEGER;
-					handleRoom();
+			whenEntitlementsReady(socket, function () {
+				if (socket._roomChangeToken !== changeToken) {
+					callback("Room change was cancelled.");
 					return;
 				}
 
-				protocol.players.request("getpermission", {
-					roomid: parseInt(room.slice(5)),
-					uKey: socket.uKey
-				}, function (err, data) {
-					if (err || (data && data.err)) {
-						console.log("Get permission error", err || (data && data.err));
+				var roomUserCount = protocol.getUserCount(room);
+				var overloaded = protocol.isOverloaded();
+				var roomUserLimit = protocol.getEffectiveMaxUsersInRoom();
+				if (!socketCanBypassRoomCapacity(socket) && roomUserCount >= roomUserLimit) {
+					if (overloaded && roomUserLimit < MAX_USERS_IN_ROOM) {
+						if (protocol.metrics) {
+							protocol.metrics.overloadRejectedJoins = (protocol.metrics.overloadRejectedJoins || 0) + 1;
+						}
+						if (protocol.overload) protocol.overload.rejectedJoins = (protocol.overload.rejectedJoins || 0) + 1;
+						callback({
+							message: "The server is busy right now. Please try again shortly.",
+							code: "server_unavailable",
+							retryAfterMs: SERVER_BUSY_RETRY_AFTER_MS
+						});
+					} else {
+						callback("Too many users");
+					}
+					return;
+				}
+
+				if (room.indexOf("user_") == 0) {
+					var roomOwnerId = parseInt(room.slice(5), 10);
+					if (socket.userid && parseInt(socket.userid, 10) === roomOwnerId) {
+						socket.permissions[roomOwnerId] = Number.MAX_SAFE_INTEGER;
+						handleRoom();
+						return;
 					}
 
-					socket.permissions[parseInt(room.slice(5), 10)] =
-						parseInt((data && data.level) || 0, 10) || 0;
+					protocol.players.request("getpermission", {
+						roomid: parseInt(room.slice(5)),
+						uKey: socket.uKey
+					}, function (err, data) {
+						if (err || (data && data.err)) {
+							console.log("Get permission error", err || (data && data.err));
+						}
 
+						socket.permissions[parseInt(room.slice(5), 10)] =
+							parseInt((data && data.level) || 0, 10) || 0;
+
+						handleRoom();
+					});
+				} else {
 					handleRoom();
-				});
-			} else {
-				handleRoom();
-			}
+				}
+			});
 
 			function handleRoom () {
 				// Check if this room should be on this server

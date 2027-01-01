@@ -12,6 +12,7 @@ const networkPath = path.join(root, "src", "client", "src", "scripts", "Network.
 const drawTogetherPath = path.join(root, "src", "client", "src", "scripts", "DrawTogether.js");
 const RateLimiter = require("../src/server/loadBalancer/scripts/RateLimiter.js");
 const UpdatePayload = require("../src/server/loadBalancer/scripts/UpdatePayload.js");
+const PlayerEntitlements = require("../src/server/loadBalancer/scripts/PlayerEntitlements.js");
 
 function loadSwitch(options) {
 	options = options || {};
@@ -97,7 +98,11 @@ function loadSwitch(options) {
 							listen: function (port) { state.port = port; }
 						};
 					},
-					request: function () {
+					request: function (requestOptions, callback) {
+						if (typeof options.playerRequest === "function" &&
+							String(requestOptions.path || "").indexOf("/getmemberlevel") === 0) {
+							return options.playerRequest(requestOptions, callback);
+						}
 						return { on: function () {}, end: function () {} };
 					}
 				};
@@ -106,6 +111,7 @@ function loadSwitch(options) {
 			if (id === "./scripts/Servers.js") return FakeServers;
 			if (id === "./scripts/RateLimiter.js") return RateLimiter;
 			if (id === "./scripts/UpdatePayload.js") return UpdatePayload;
+			if (id === "./scripts/PlayerEntitlements.js") return PlayerEntitlements;
 			throw new Error("Unexpected require: " + id);
 		}
 	};
@@ -230,6 +236,157 @@ test("load balancer caches getrooms briefly and invalidates on updates", functio
 	assert.equal(harness.state.setLoads.length, 1);
 });
 
+function createPlayerLookup(playerResponses, requests) {
+	return function (options, callback) {
+		const requestUrl = new URL(options.path, "https://lb.test");
+		const uKey = requestUrl.searchParams.get("uKey");
+		requests.push({ uKey: uKey, path: options.path });
+		const entry = playerResponses[uKey];
+		const req = {
+			handlers: {},
+			on: function (event, handler) {
+				this.handlers[event] = handler;
+				return this;
+			},
+			setTimeout: function () {},
+			destroy: function (err) {
+				if (this.handlers.error) this.handlers.error(err || new Error("destroyed"));
+			},
+			end: function () {
+				if (entry && entry.networkError) {
+					if (req.handlers.error) req.handlers.error(new Error(entry.networkError));
+					return;
+				}
+				const resHandlers = {};
+				const res = {
+					statusCode: (entry && entry.statusCode) || 200,
+					on: function (event, handler) {
+						resHandlers[event] = handler;
+						return res;
+					}
+				};
+				callback(res);
+				const body = entry && entry.raw !== undefined
+					? entry.raw
+					: JSON.stringify(entry && entry.body !== undefined ? entry.body : { error: "User not logged in!" });
+				if (resHandlers.data) resHandlers.data(Buffer.from(body));
+				if (resHandlers.end) resHandlers.end();
+			}
+		};
+		return req;
+	};
+}
+
+test("load balancer grants capacity entitlements from the player server and enforces hard limits", function () {
+	const fullServer = { id: "srv1", url: "rt1.test:2556", rooms: { main: 24 }, activity: {}, load: 0 };
+	const playerRequests = [];
+	const playerResponses = {
+		premium: { body: { memberlevel: 1, premium: true, capacityBypass: false } },
+		bypass: { body: { memberlevel: 0, premium: false, capacityBypass: true } },
+		guest: { body: { error: "User not logged in!" } },
+		broken: { body: { error: "Database down" } }
+	};
+	const harness = loadSwitch({
+		now: 1000,
+		servers: [fullServer],
+		playerRequest: createPlayerLookup(playerResponses, playerRequests)
+	});
+
+	// Nobody needs an entitlement lookup below the 25-user soft cap.
+	const belowSoft = request(harness, "/getserver?room=main&uKey=premium", "203.0.113.40");
+	assert.equal(belowSoft.json.server, "rt1.test:2556");
+	assert.equal(playerRequests.length, 0);
+
+	// Client-supplied entitlement flags are ignored.
+	fullServer.rooms.main = 25;
+	const spoofed = request(
+		harness,
+		"/getserver?room=main&capacityBypass=true&premium=true&maxoverride=true&specificoverride=true",
+		"203.0.113.41"
+	);
+	assert.equal(spoofed.json.code, "room_full");
+	assert.equal(playerRequests.length, 0);
+
+	// Without a uKey a full soft-cap room is rejected.
+	const noKey = request(harness, "/getserver?room=main", "203.0.113.42");
+	assert.equal(noKey.json.error, "Too many users");
+	assert.equal(noKey.json.code, "room_full");
+
+	// Unknown/expired sessions are treated as regular accounts.
+	const guest = request(harness, "/getserver?room=main&uKey=guest", "203.0.113.43");
+	assert.equal(guest.json.code, "room_full");
+
+	// Premium accounts bypass the soft cap up to the hard cap of 40.
+	const premium = request(harness, "/getserver?room=main&uKey=premium", "203.0.113.44");
+	assert.equal(premium.status, 200);
+	assert.equal(premium.json.server, "rt1.test:2556");
+
+	fullServer.rooms.main = 39;
+	const premiumAt39 = request(harness, "/getserver?room=main&uKey=premium", "203.0.113.45");
+	assert.equal(premiumAt39.json.server, "rt1.test:2556");
+
+	fullServer.rooms.main = 40;
+	const premiumAt40 = request(harness, "/getserver?room=main&uKey=premium", "203.0.113.46");
+	assert.equal(premiumAt40.json.code, "room_full");
+
+	// capacityBypass accounts bypass all capacity limits.
+	const bypassAt40 = request(harness, "/getserver?room=main&uKey=bypass", "203.0.113.47");
+	assert.equal(bypassAt40.json.server, "rt1.test:2556");
+	fullServer.rooms.main = 200;
+	const bypassAt200 = request(harness, "/getserver?room=main&uKey=bypass", "203.0.113.48");
+	assert.equal(bypassAt200.json.server, "rt1.test:2556");
+
+	// Player-server failures are retryable non-capacity errors.
+	fullServer.rooms.main = 25;
+	const broken = request(harness, "/getserver?room=main&uKey=broken", "203.0.113.49");
+	assert.equal(broken.status, 503);
+	assert.equal(broken.json.code, "entitlement_unavailable");
+	assert.equal(broken.json.retryAfterMs, 2000);
+	assert.equal(broken.headers["Retry-After"], "2");
+	assert.equal(broken.json.server, undefined);
+
+	// The fresh premium lookup at room 25 was cached, so only one lookup occurred.
+	const premiumLookups = playerRequests.filter(function (entry) { return entry.uKey === "premium"; });
+	assert.equal(premiumLookups.length, 1);
+});
+
+test("load balancer caches entitlement replies briefly and retries transient failures", function () {
+	const fullServer = { id: "srv1", url: "rt1.test:2556", rooms: { main: 25 }, activity: {}, load: 0 };
+	const playerRequests = [];
+	const playerResponses = {
+		premium: { body: { memberlevel: 1, premium: true, capacityBypass: false } },
+		flaky: { body: { error: "Database down" } }
+	};
+	const harness = loadSwitch({
+		now: 1000,
+		servers: [fullServer],
+		playerRequest: createPlayerLookup(playerResponses, playerRequests)
+	});
+
+	const first = request(harness, "/getserver?room=main&uKey=premium", "203.0.113.50");
+	assert.equal(first.json.server, "rt1.test:2556");
+	assert.equal(playerRequests.length, 1);
+
+	harness.state.now = 6000;
+	const cached = request(harness, "/getserver?room=main&uKey=premium", "203.0.113.51");
+	assert.equal(cached.json.server, "rt1.test:2556");
+	assert.equal(playerRequests.length, 1);
+
+	harness.state.now = 17000;
+	playerResponses.premium = { body: { memberlevel: 0, premium: false, capacityBypass: false } };
+	const refreshed = request(harness, "/getserver?room=main&uKey=premium", "203.0.113.52");
+	assert.equal(refreshed.json.code, "room_full");
+	assert.equal(playerRequests.length, 2);
+
+	// Transient failures are not cached and can recover immediately.
+	const failed = request(harness, "/getserver?room=main&uKey=flaky", "203.0.113.53");
+	assert.equal(failed.status, 503);
+	playerResponses.flaky = { body: { memberlevel: 0, premium: false, capacityBypass: true } };
+	const recovered = request(harness, "/getserver?room=main&uKey=flaky", "203.0.113.54");
+	assert.equal(recovered.json.server, "rt1.test:2556");
+	assert.equal(playerRequests.filter(function (entry) { return entry.uKey === "flaky"; }).length, 2);
+});
+
 test("RateLimiter resets windows and reports retry delays", function () {
 	const limiter = new RateLimiter({ windowMs: 1000, max: 2 });
 	assert.equal(limiter.check("a", 0).allowed, true);
@@ -321,6 +478,27 @@ test("Network client drops override flags and preserves structured retry metadat
 	headerNetwork.getServerFromRoom("main", false, false, function (err) { headerError = err; });
 	assert.equal(headerError.code, "server_unavailable");
 	assert.equal(headerError.retryAfterMs, 4000);
+});
+
+test("Network sends the account uKey with getserver placement requests", function () {
+	const loaded = loadNetwork(200, JSON.stringify({ server: "rt1.test:2556" }), {});
+	const network = new loaded.Network("https://lb.test", { uKey: "abc def/123" });
+	let server = null;
+	network.getServerFromRoom("main", false, false, function (err, value) {
+		assert.equal(err, null);
+		server = value;
+	});
+	assert.equal(server, "rt1.test:2556");
+	assert.equal(loaded.requests.length, 1);
+	assert.equal(
+		loaded.requests[0].url,
+		"https://lb.test/getserver?room=main&uKey=abc%20def%2F123"
+	);
+
+	const guest = loadNetwork(200, JSON.stringify({ server: "rt1.test:2556" }), {});
+	const guestNetwork = new guest.Network("https://lb.test", {});
+	guestNetwork.getServerFromRoom("main", false, false, function () {});
+	assert.equal(guest.requests[0].url, "https://lb.test/getserver?room=main");
 });
 
 test("Network gameroom requests omit maxoverride and expose retryable errors", function () {
