@@ -27,13 +27,25 @@ function Register(server, key, io, port, listenServer) {
 
 	this.listenServer.addListener("request", function (req, res) {
 		var parsedUrl = urlParse.parse(req.url, true);
-		// Socket.IO owns /socket.io requests; only handle the internal closeroom endpoint here.
-		if (parsedUrl.pathname !== "/closeroom" || res.headersSent || res.writableEnded) return;
+		// Socket.IO owns /socket.io requests; only handle our internal control endpoints here.
+		if ((parsedUrl.pathname !== "/closeroom" && parsedUrl.pathname !== "/status") || res.headersSent || res.writableEnded) return;
 
 		res.writeHead(200, {
 			"Access-Control-Allow-Origin": "*",
 			"Content-Type": "application/json"
 		});
+
+		if (parsedUrl.pathname === "/status") {
+			if (parsedUrl.query.pass !== config.service.loadbalancer.password.status) {
+				res.end('{"error": "No pass provided or wrong!"}');
+				return;
+			}
+			var metrics = (this.protocol && typeof this.protocol.getRuntimeMetrics === "function")
+				? this.protocol.getRuntimeMetrics()
+				: {};
+			res.end(JSON.stringify({ metrics: metrics }));
+			return;
+		}
 
 		if (parsedUrl.pathname == "/closeroom") {
 			var code = parsedUrl.query.code;

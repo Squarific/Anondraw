@@ -479,9 +479,120 @@ function Protocol (io, drawtogether, imgur, players, register, saveAndShutdown) 
 	this.ppBatchTimers = {};
 	this.activityReportTimer = null;
 	this.lastActivityReportAt = 0;
+	this.metrics = {
+		startedAt: Date.now(),
+		connectionsTotal: 0,
+		disconnectionsTotal: 0,
+		outdatedClientsCurrent: 0,
+		outdatedClientReports: 0,
+		pathPointsAccepted: 0,
+		ppBatchFlushes: 0,
+		ppBatchPoints: 0,
+		ppBatchLastPoints: 0,
+		ppBatchMaxPoints: 0,
+		ppBatchLastEntries: 0,
+		ppBatchMaxEntries: 0,
+		roomCleanups: 0,
+		roomCleanupErrors: 0,
+		eventLoopLagLastMs: 0,
+		eventLoopLagMaxMs: 0,
+		eventLoopLagTotalMs: 0,
+		eventLoopLagSamples: 0
+	};
 	setInterval(this.inkTick.bind(this), 5 * 1000);
 	setInterval(this.clearLeftTick.bind(this, 180 * 1000));
+	this.startEventLoopMonitor();
 }
+
+Protocol.prototype.startEventLoopMonitor = function startEventLoopMonitor () {
+	var self = this;
+	var expected = Date.now() + 1000;
+	var timer = setInterval(function () {
+		var now = Date.now();
+		var lag = Math.max(0, now - expected);
+		expected += 1000;
+		if (lag > 1000) expected = now + 1000;
+		if (!self.metrics) return;
+		self.metrics.eventLoopLagLastMs = lag;
+		if (lag > self.metrics.eventLoopLagMaxMs) self.metrics.eventLoopLagMaxMs = lag;
+		self.metrics.eventLoopLagTotalMs += lag;
+		self.metrics.eventLoopLagSamples++;
+	}, 1000);
+	if (timer && typeof timer.unref === "function") timer.unref();
+	this.eventLoopMonitor = timer;
+};
+
+Protocol.prototype.getRuntimeMetrics = function getRuntimeMetrics () {
+	var metrics = this.metrics || {};
+	var pendingRooms = 0;
+	var pendingPoints = 0;
+	if (this.ppBatches) {
+		for (var room in this.ppBatches) {
+			pendingRooms++;
+			var roomBatch = this.ppBatches[room];
+			for (var socketId in roomBatch) {
+				if (roomBatch[socketId]) pendingPoints += roomBatch[socketId].length;
+			}
+		}
+	}
+
+	var activeSockets = 0;
+	var activeRoomSet = Object.create(null);
+	if (this.io && this.io.sockets && this.io.sockets.sockets) {
+		this.io.sockets.sockets.forEach(function (socket) {
+			activeSockets++;
+			if (socket.room) activeRoomSet[socket.room] = true;
+		});
+	}
+
+	var memory = { rss: 0, heapUsed: 0, heapTotal: 0, external: 0, arrayBuffers: 0 };
+	if (typeof process !== "undefined" && typeof process.memoryUsage === "function") {
+		memory = process.memoryUsage();
+	}
+	var lagSamples = metrics.eventLoopLagSamples || 0;
+	var toMB = function (bytes) { return Number((bytes / 1024 / 1024).toFixed(2)); };
+
+	return {
+		at: Date.now(),
+		uptimeMs: Date.now() - (metrics.startedAt || Date.now()),
+		minClientVersion: MIN_CLIENT_VERSION,
+		activeSockets: activeSockets,
+		activeRooms: Object.keys(activeRoomSet).length,
+		connectionsTotal: metrics.connectionsTotal || 0,
+		disconnectionsTotal: metrics.disconnectionsTotal || 0,
+		outdatedClients: {
+			current: metrics.outdatedClientsCurrent || 0,
+			reports: metrics.outdatedClientReports || 0
+		},
+		pathPointsAccepted: metrics.pathPointsAccepted || 0,
+		ppb: {
+			flushes: metrics.ppBatchFlushes || 0,
+			pointsBatched: metrics.ppBatchPoints || 0,
+			lastBatchPoints: metrics.ppBatchLastPoints || 0,
+			maxBatchPoints: metrics.ppBatchMaxPoints || 0,
+			lastBatchEntries: metrics.ppBatchLastEntries || 0,
+			maxBatchEntries: metrics.ppBatchMaxEntries || 0,
+			pendingRooms: pendingRooms,
+			pendingPoints: pendingPoints
+		},
+		roomCleanup: {
+			unloaded: metrics.roomCleanups || 0,
+			errors: metrics.roomCleanupErrors || 0
+		},
+		eventLoopLagMs: {
+			last: metrics.eventLoopLagLastMs || 0,
+			avg: lagSamples ? Number(((metrics.eventLoopLagTotalMs || 0) / lagSamples).toFixed(2)) : 0,
+			max: metrics.eventLoopLagMaxMs || 0
+		},
+		memoryMB: {
+			rss: toMB(memory.rss),
+			heapUsed: toMB(memory.heapUsed),
+			heapTotal: toMB(memory.heapTotal),
+			external: toMB(memory.external),
+			arrayBuffers: toMB(memory.arrayBuffers || 0)
+		}
+	};
+};
 
 // Record accepted drawing input for coarse "someone is actually drawing"
 // telemetry. The load balancer reports these timestamps to the player server,
@@ -576,7 +687,21 @@ Protocol.prototype.flushPpBatch = function flushPpBatch (room) {
 	for (var socketId in roomBatch) {
 		if (roomBatch[socketId] && roomBatch[socketId].length) payload.push([socketId, roomBatch[socketId]]);
 	}
-	if (payload.length) this.io.to(room).emit("ppb", payload);
+	if (payload.length) {
+		var pointCount = 0;
+		for (var entryIndex = 0; entryIndex < payload.length; entryIndex++) {
+			pointCount += payload[entryIndex][1].length;
+		}
+		if (this.metrics) {
+			this.metrics.ppBatchFlushes++;
+			this.metrics.ppBatchPoints += pointCount;
+			this.metrics.ppBatchLastPoints = pointCount;
+			if (pointCount > this.metrics.ppBatchMaxPoints) this.metrics.ppBatchMaxPoints = pointCount;
+			this.metrics.ppBatchLastEntries = payload.length;
+			if (payload.length > this.metrics.ppBatchMaxEntries) this.metrics.ppBatchMaxEntries = payload.length;
+		}
+		this.io.to(room).emit("ppb", payload);
+	}
 };
 
 Protocol.prototype.clearPpBatch = function clearPpBatch (room) {
@@ -623,12 +748,14 @@ Protocol.prototype.cleanupIdleRoom = function cleanupIdleRoom (room) {
 	function finish(err) {
 		delete self.roomCleanupInProgress[room];
 		if (err) {
+			if (self.metrics) self.metrics.roomCleanupErrors++;
 			console.log("[ROOMCLEANUP][ERROR]", room, err);
 			if (!self.roomCleanupTimers[room]) self.scheduleRoomCleanup(room, ROOM_IDLE_CLEANUP_RETRY_MS);
 			return;
 		}
 		// A client may have joined while the final flush was in progress.
 		if (self.getUserCount(room) > 0) return;
+		if (self.metrics) self.metrics.roomCleanups++;
 		delete self.protectedRegions[room];
 		delete self.clickableAreas[room];
 		delete self.gameRooms[room];
@@ -1427,6 +1554,7 @@ Protocol.prototype.bindIO = function bindIO () {
 	this.io.on("connection", function (socket) {
 		socket.ink = 50;
 		socket.emit("setink", socket.ink);
+		if (protocol.metrics) protocol.metrics.connectionsTotal++;
 		socket.isDrawing = false;
 		socket.afk = false;
 		
@@ -1965,6 +2093,18 @@ Protocol.prototype.bindIO = function bindIO () {
 			socket.emit("minclientversion", MIN_CLIENT_VERSION);
 			var version = normalizeClientVersion(data);
 			if (!version) return;
+			var numericVersion = parseInt(version.clientVersion, 10);
+			var outdated = isFinite(numericVersion) && numericVersion > 0 && numericVersion < MIN_CLIENT_VERSION;
+			if (protocol.metrics) {
+				if (outdated) protocol.metrics.outdatedClientReports++;
+				if (outdated && !socket.outdatedClientVersion) {
+					socket.outdatedClientVersion = true;
+					protocol.metrics.outdatedClientsCurrent++;
+				} else if (!outdated && socket.outdatedClientVersion) {
+					socket.outdatedClientVersion = false;
+					protocol.metrics.outdatedClientsCurrent = Math.max(0, protocol.metrics.outdatedClientsCurrent - 1);
+				}
+			}
 			if (JSON.stringify(socket.clientversion || null) === JSON.stringify(version)) return;
 			socket.clientversion = version;
 			if (socket.room) {
@@ -2456,6 +2596,7 @@ Protocol.prototype.bindIO = function bindIO () {
 			callback(addedPoint);
 			if (addedPoint) {
 				protocol.noteRoomDrawingActivity(socket.room);
+				if (protocol.metrics) protocol.metrics.pathPointsAccepted++;
 				protocol.queuePpBroadcast(socket.room, socket.id, cleanPoint);
 			}
 		});
@@ -3205,6 +3346,13 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 
 		socket.on("disconnect", function () {
+			if (protocol.metrics) {
+				protocol.metrics.disconnectionsTotal++;
+				if (socket.outdatedClientVersion) {
+					socket.outdatedClientVersion = false;
+					protocol.metrics.outdatedClientsCurrent = Math.max(0, protocol.metrics.outdatedClientsCurrent - 1);
+				}
+			}
 			if (socket.room)
 				socket.broadcast.to(socket.room).emit("leave", { id: socket.id });
 

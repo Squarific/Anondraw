@@ -142,6 +142,14 @@ test("queuePpBroadcast batches multiple senders and flushes one ppb event", func
 	};
 	protocol.ppBatches = {};
 	protocol.ppBatchTimers = {};
+	protocol.metrics = {
+		ppBatchFlushes: 0,
+		ppBatchPoints: 0,
+		ppBatchLastPoints: 0,
+		ppBatchMaxPoints: 0,
+		ppBatchLastEntries: 0,
+		ppBatchMaxEntries: 0
+	};
 
 	protocol.queuePpBroadcast("main", "a", [1, 2]);
 	protocol.queuePpBroadcast("main", "a", [2, 3]);
@@ -153,6 +161,67 @@ test("queuePpBroadcast batches multiple senders and flushes one ppb event", func
 	assert.deepEqual(JSON.parse(JSON.stringify(emitted)), [
 		["main", "ppb", [["a", [[1, 2], [2, 3]]], ["b", [[4, 5]]]]]
 	]);
+	assert.equal(protocol.metrics.ppBatchFlushes, 1);
+	assert.equal(protocol.metrics.ppBatchPoints, 3);
+	assert.equal(protocol.metrics.ppBatchLastPoints, 3);
+	assert.equal(protocol.metrics.ppBatchMaxPoints, 3);
+	assert.equal(protocol.metrics.ppBatchLastEntries, 2);
+	assert.equal(protocol.metrics.ppBatchMaxEntries, 2);
+});
+
+test("getRuntimeMetrics reports connections, ppb queue and event-loop data", function () {
+	const { Protocol } = loadNetwork();
+	const protocol = Object.create(Protocol.prototype);
+	protocol.metrics = {
+		startedAt: Date.now() - 1000,
+		connectionsTotal: 3,
+		disconnectionsTotal: 1,
+		outdatedClientsCurrent: 1,
+		outdatedClientReports: 2,
+		pathPointsAccepted: 5,
+		ppBatchFlushes: 2,
+		ppBatchPoints: 9,
+		ppBatchLastPoints: 4,
+		ppBatchMaxPoints: 4,
+		ppBatchLastEntries: 2,
+		ppBatchMaxEntries: 2,
+		roomCleanups: 1,
+		roomCleanupErrors: 0,
+		eventLoopLagLastMs: 3,
+		eventLoopLagMaxMs: 8,
+		eventLoopLagTotalMs: 12,
+		eventLoopLagSamples: 4
+	};
+	protocol.ppBatches = {
+		main: {
+			a: [[1, 2], [2, 3]],
+			b: [[3, 4]]
+		}
+	};
+	protocol.io = {
+		sockets: {
+			sockets: new Map([
+				["s1", { room: "main" }],
+				["s2", { room: "main" }],
+				["s3", {}]
+			])
+		}
+	};
+	const metrics = protocol.getRuntimeMetrics();
+	assert.equal(metrics.minClientVersion, 15);
+	assert.equal(metrics.activeSockets, 3);
+	assert.equal(metrics.activeRooms, 1);
+	assert.equal(metrics.connectionsTotal, 3);
+	assert.equal(metrics.disconnectionsTotal, 1);
+	assert.deepEqual(JSON.parse(JSON.stringify(metrics.outdatedClients)), { current: 1, reports: 2 });
+	assert.equal(metrics.pathPointsAccepted, 5);
+	assert.equal(metrics.ppb.flushes, 2);
+	assert.equal(metrics.ppb.pointsBatched, 9);
+	assert.equal(metrics.ppb.pendingRooms, 1);
+	assert.equal(metrics.ppb.pendingPoints, 3);
+	assert.equal(metrics.roomCleanup.unloaded, 1);
+	assert.deepEqual(JSON.parse(JSON.stringify(metrics.eventLoopLagMs)), { last: 3, avg: 3, max: 8 });
+	assert.equal(typeof metrics.memoryMB.rss, "number");
 });
 
 test("isBrushInsideProtectedRegion fast-rejects far brushes without SAT allocations", function () {

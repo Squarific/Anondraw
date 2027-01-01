@@ -90,6 +90,13 @@ The real-time server keeps a persistent registration and makes these calls:
 | Player counts and drawing activity | `POST /update` with JSON `{id, rooms, activity}` (legacy `GET /update?id=...&rooms=<JSON>&activity=<JSON>` remains accepted) | Reports every non-empty room, its connected socket count and coarse per-room drawing session timestamps (`drawingSince`, `lastDrawingAt`). Overlapping updates are coalesced while a request is in flight. |
 | Close room | Inbound `GET /closeroom?room=<room>&code=<join>` from the load balancer | Disconnects room sockets and clears protected-region/clickable-area/game-room caches. Missing rooms are now a safe no-op. |
 
+The real-time HTTPS server also exposes an internal operator endpoint
+`GET /status?pass=<load-balancer status password>` on its Socket.IO port. It
+returns runtime metrics under `metrics`: active sockets/rooms, connection and
+disconnection totals, outdated-client counts, accepted path points, `ppb`
+batch/flush/pending statistics, idle room cleanup counts, event-loop lag, and
+heap/RSS memory. Do not expose this endpoint publicly without network filtering.
+
 ## 3. Real-time server -> player/account server
 
 The real-time server calls the player server's HTTPS port with the helper
