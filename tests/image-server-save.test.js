@@ -48,7 +48,8 @@ function loadServerTiledCanvas() {
 			if (id === "../../../common/CanvasChunkBounds.js") {
 				return require(path.join(root, "src", "common", "CanvasChunkBounds.js"));
 			}
-			throw new Error("Unexpected require: " + id);
+			if (id === "../../../common/CanvasChunkBounds.js" || id === "../../common/CanvasChunkBounds.js") return require(path.join(root, "src", "common", "CanvasChunkBounds.js"));
+		throw new Error("Unexpected require: " + id);
 		}
 	};
 	vm.createContext(sandbox);

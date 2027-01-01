@@ -15,6 +15,9 @@ checks:
   fallback.
 - `paint-bundle.test.js`: verifies `src/client/src/scripts/libraries/Paint.min.js`
   is regenerated from `src/client/vendor/paintjs/Paint.js` and its depends.
+- `symmetry-guides.test.js`: vertical/horizontal/quad/radial symmetry matrices,
+  drawing/path copy generation, live path symmetry attachment, image-server
+  mirrored rendering and protocol/validation wiring.
 - `gradient-fill.test.js`: bucket-fill tolerance/non-contiguous behavior, fill
   and gradient controls, linear/radial gradient rendering with stops and
   clipping, gradient tool commits, image-server gradient rendering and ink.

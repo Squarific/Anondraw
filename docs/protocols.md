@@ -598,6 +598,35 @@ accounting, protected-region checks, undo/redo and image-server rendering stay
 unchanged. Tool/control names are `gradient`, `gradient-kind`,
 `gradient-style`, `fill-tolerance` and `fill-contiguous`.
 
+### Symmetry guides and mirrored drawings
+
+Paint exposes `symmetry-mode` (`off`/`vertical`/`horizontal`/`quad`/`radial`),
+`symmetry-folds` (`2..12`, default `6`), and `symmetry-center` (recenter at the
+current view) controls plus an overlay canvas showing dashed guide axes/rays
+and center marker. The editable center is stored in world coordinates
+(initially the current view center when symmetry is enabled).
+
+While a mode is active, Paint attaches a compact `symmetry` object to
+supported `drawing` payloads (`line`, `shape`, `gradient`, `text`, `path`) and
+local/path live paths:
+
+```
+{"mode":"vertical"|"horizontal"|"quad"|"radial","folds":6,"x":0,"y":0}
+```
+
+`sp` accepts the same object as an optional sixth argument after `clip`; the
+real-time server validates it (finite center coordinates, folds `2..12`),
+stores it on the path and broadcasts it to peers. The final persisted drawing
+keeps only the original geometry plus this compact symmetry descriptor; the
+client Paint renderer and image server apply the corresponding reflection /
+quad / radial rotation matrices around `(x,y)` when drawing (including live
+path previews and final tiles). Selection `clip` is applied before symmetry
+copies, each copy respects layer visibility/undo/redo, and size/iteration
+limits apply to the original compact representation. New clients can draw
+mirrored copies for all supported tools; older clients ignore unknown
+`symmetry` fields (drawing the original only). Deploy realtime/image servers
+before clients that emit symmetry metadata.
+
 ### Blend, spray, stamp and formatted text drawings
 
 Vendored Paint.js adds three drawing types plus optional text rotation and

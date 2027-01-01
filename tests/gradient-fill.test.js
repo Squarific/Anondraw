@@ -96,6 +96,7 @@ function loadImageTiledCanvas() {
 				createCanvas: function () { return { getContext: function () { return {}; } }; },
 				loadImage: function () { return Promise.resolve({}); }
 			};
+			if (id === "../../../common/CanvasChunkBounds.js" || id === "../../common/CanvasChunkBounds.js") return require(path.join(root, "src", "common", "CanvasChunkBounds.js"));
 			throw new Error("Unexpected require " + id);
 		},
 		Math: Math,

@@ -351,6 +351,9 @@ DrawTogether.prototype.paintToolbarOrder = [
 	"zoom-out",
 	"zoom",
 	"grab",
+	"symmetry-mode",
+	"symmetry-folds",
+	"symmetry-center",
 	"toggle-grid"
 ];
 DrawTogether.prototype.paintToolRailOrder = [
@@ -4450,7 +4453,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	this.paint.addEventListener("startuserpath", function (event) {
 		this.trackFirstDrawing();
 		// start path
-		this.network.socket.emit("sp", event.props.color.toHex8(), event.props.size, event.props.captype, !!event.props.erase, event.props.clip || null);
+		this.network.socket.emit("sp", event.props.color.toHex8(), event.props.size, event.props.captype, !!event.props.erase, event.props.clip || null, event.props.symmetry || null);
 		this.lastPathSize = event.props.size;
 		this.lastPathPoint = undefined;
 		this.noteOwnPathStarted();

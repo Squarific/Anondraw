@@ -333,6 +333,22 @@ function getDabDrawingInfo (drawing, mode) {
 	return { error: null, minX: minX, minY: minY, maxX: maxX, maxY: maxY };
 }
 
+function getSymmetryInfo (drawing) {
+	if (!drawing || drawing.symmetry === undefined || drawing.symmetry === null) return { error: null, symmetry: null };
+	var symmetry = drawing.symmetry;
+	if (typeof symmetry !== "object" || Array.isArray(symmetry)) return { error: "invalid" };
+	if (symmetry.mode !== "vertical" && symmetry.mode !== "horizontal" && symmetry.mode !== "quad" && symmetry.mode !== "radial") {
+		return { error: "invalid" };
+	}
+	if (!isFiniteCoordinate(symmetry.x) || !isFiniteCoordinate(symmetry.y)) return { error: "invalid" };
+	var folds = symmetry.folds === undefined ? 6 : parseInt(symmetry.folds, 10);
+	if (!isIntegerNumber(folds) || folds < 2 || folds > 12) return { error: "invalid" };
+	return {
+		error: null,
+		symmetry: { mode: symmetry.mode, folds: folds, x: symmetry.x, y: symmetry.y }
+	};
+}
+
 function getGradientInfo (drawing) {
 	if (!drawing || drawing.type !== "gradient") return { error: "invalid" };
 	if (drawing.gradient !== "linear" && drawing.gradient !== "radial") return { error: "invalid" };
@@ -2626,6 +2642,14 @@ Protocol.prototype.bindIO = function bindIO () {
 			if (clipInfo.clip) drawing.clip = clipInfo.clip;
 			else delete drawing.clip;
 
+			var symmetryInfo = getSymmetryInfo(drawing);
+			if (symmetryInfo.error) {
+				callback();
+				return;
+			}
+			if (symmetryInfo.symmetry) drawing.symmetry = symmetryInfo.symmetry;
+			else delete drawing.symmetry;
+
 			if (drawing.type === 'fill') {
 				var fillInfo = getFillInfo(drawing.rects);
 				if (fillInfo.error) {
@@ -2886,7 +2910,7 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 	
 		// Startpath, endpath and pathpoint handlers
-        socket.on("sp", function (color, size, captype, erase, clip) {
+        socket.on("sp", function (color, size, captype, erase, clip, symmetry) {
             if (typeof size !== "number" || !isFinite(size) || size <= 0 || size > MAX_SIZE) return;
             if (!isColorString(color)) return;
             if (!socket.room) return;
@@ -2922,6 +2946,12 @@ Protocol.prototype.bindIO = function bindIO () {
             if (clipInfo.clip) {
                 pathProps.clip = clipInfo.clip;
                 broadcastProps.clip = clipInfo.clip;
+            }
+            var pathSymmetryInfo = getSymmetryInfo({ symmetry: symmetry });
+            if (pathSymmetryInfo.error) return;
+            if (pathSymmetryInfo.symmetry) {
+                pathProps.symmetry = pathSymmetryInfo.symmetry;
+                broadcastProps.symmetry = pathSymmetryInfo.symmetry;
             }
             protocol.noteRoomDrawingActivity(socket.room);
             protocol.drawTogether.addPath(socket.room, socket.id, pathProps);

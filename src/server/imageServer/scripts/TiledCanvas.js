@@ -75,6 +75,71 @@ function applyClip (context, clip) {
     context.clip();
 }
 
+function getSymmetryMatrices (symmetry) {
+    if (!symmetry || typeof symmetry !== "object") return [[1, 0, 0, 1, 0, 0]];
+    var mode = symmetry.mode, cx = Number(symmetry.x), cy = Number(symmetry.y);
+    if (!isFinite(cx) || !isFinite(cy) || mode === "off") return [[1, 0, 0, 1, 0, 0]];
+    if (mode === "vertical") return [[1, 0, 0, 1, 0, 0], [-1, 0, 0, 1, 2 * cx, 0]];
+    if (mode === "horizontal") return [[1, 0, 0, 1, 0, 0], [1, 0, 0, -1, 0, 2 * cy]];
+    if (mode === "quad") return [[1, 0, 0, 1, 0, 0], [-1, 0, 0, 1, 2 * cx, 0], [1, 0, 0, -1, 0, 2 * cy], [-1, 0, 0, -1, 2 * cx, 2 * cy]];
+    if (mode === "radial") {
+        var folds = parseInt(symmetry.folds, 10);
+        if (!isFinite(folds)) folds = 6;
+        folds = Math.max(2, Math.min(12, folds));
+        var out = [];
+        for (var k = 0; k < folds; k++) {
+            if (k === 0) { out.push([1, 0, 0, 1, 0, 0]); continue; }
+            var angle = Math.PI * 2 * k / folds, cos = Math.cos(angle), sin = Math.sin(angle);
+            out.push([cos, sin, -sin, cos, cx - cos * cx + sin * cy, cy - sin * cx - cos * cy]);
+        }
+        return out;
+    }
+    return [[1, 0, 0, 1, 0, 0]];
+}
+
+function transformSymmetryPoint (m, x, y) {
+    return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+}
+
+function getSymmetryDrawingCopies (drawing) {
+    if (!drawing || !drawing.symmetry) return [drawing];
+    var matrices = getSymmetryMatrices(drawing.symmetry);
+    if (matrices.length <= 1) return [drawing];
+    var copies = [];
+    for (var k = 0; k < matrices.length; k++) {
+        var m = matrices[k], copy = {};
+        for (var key in drawing) {
+            if (Object.prototype.hasOwnProperty.call(drawing, key)) copy[key] = drawing[key];
+        }
+        copy.symmetry = null;
+        if (k === 0) { copies.push(copy); continue; }
+        if (drawing.type === "line") {
+            var p1 = transformSymmetryPoint(m, drawing.x, drawing.y), p2 = transformSymmetryPoint(m, drawing.x1, drawing.y1);
+            copy.x = p1[0]; copy.y = p1[1]; copy.x1 = p2[0]; copy.y1 = p2[1];
+        } else if (drawing.type === "shape" && Array.isArray(drawing.points)) {
+            copy.points = drawing.points.map(function (point) { return transformSymmetryPoint(m, point[0], point[1]); });
+        } else if (drawing.type === "gradient" && drawing.bounds) {
+            var g1 = transformSymmetryPoint(m, drawing.x1, drawing.y1), g2 = transformSymmetryPoint(m, drawing.x2, drawing.y2);
+            copy.x1 = g1[0]; copy.y1 = g1[1]; copy.x2 = g2[0]; copy.y2 = g2[1];
+            var c1 = transformSymmetryPoint(m, drawing.bounds.x, drawing.bounds.y);
+            var c2 = transformSymmetryPoint(m, drawing.bounds.x + drawing.bounds.width, drawing.bounds.y + drawing.bounds.height);
+            copy.bounds = { x: Math.min(c1[0], c2[0]), y: Math.min(c1[1], c2[1]), width: Math.abs(c2[0] - c1[0]), height: Math.abs(c2[1] - c1[1]) };
+        } else if (drawing.type === "text") {
+            var tp = transformSymmetryPoint(m, drawing.x, drawing.y); copy.x = tp[0]; copy.y = tp[1];
+        } else if (drawing.type === "path" && Array.isArray(drawing.points)) {
+            copy.points = drawing.points.map(function (point) {
+                var transformed = transformSymmetryPoint(m, point[0], point[1]);
+                if (point.length > 2) transformed.push(point[2]);
+                return transformed;
+            });
+        } else {
+            continue;
+        }
+        copies.push(copy);
+    }
+    return copies;
+}
+
 function getShapeBounds (shape, points) {
     if (!Array.isArray(points) || points.length < 2) return null;
     if (shape === "polygon") {
@@ -306,6 +371,19 @@ TiledCanvas.prototype.drawDrawing = function drawDrawing (decodedDrawing, callba
     if (!decodedDrawing || typeof decodedDrawing !== "object") {
         callback();
         return;
+    }
+    if (decodedDrawing.symmetry) {
+        var copies = getSymmetryDrawingCopies(decodedDrawing);
+        if (copies.length > 1) {
+            var remaining = copies.length, doneCalled = false;
+            for (var sc = 0; sc < copies.length; sc++) {
+                this.drawDrawing(copies[sc], function () {
+                    remaining--;
+                    if (remaining <= 0 && !doneCalled) { doneCalled = true; callback(); }
+                });
+            }
+            return;
+        }
     }
 
     var drawFunction = this.drawFunctions[decodedDrawing.type];
