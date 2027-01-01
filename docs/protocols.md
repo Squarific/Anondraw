@@ -521,6 +521,38 @@ state and keyboard nudging are local to the client. Selection state is cleared
 by explicit Deselect, room or layer changes, layer removal, room clear and
 finalize; it intentionally persists across tool switches on the same layer.
 
+### Shape drawings
+
+The `shape` tool emits `type: "shape"` drawings with:
+
+- `shape`: `"rectangle"`, `"ellipse"` or `"polygon"`;
+- `mode`: `"fill"`, `"stroke"` or `"both"` (the client defaults to `"both"`);
+- `points`: world-space `[x, y]` pairs. Rectangle and ellipse use exactly two
+  diagonal corners (the bounds are normalized by the renderer); polygon uses
+  `3..2000` vertices and closes back to the first point;
+- `size`: stroke width (same positive `MAX_SIZE` limit as other tools), `color`
+  using the normal drawing color format, and optional `captype`
+  (`round`/`square`/`butt`, default round).
+
+The real-time server validates shape/mode/point counts/finite coordinates
+(`|coord| <= 1e9`), rejects zero-width or zero-height shapes, bounds the
+bounding box to `4,000,000` pixels, clones normalized points, and derives
+protected-region/spawn bounds with half-stroke padding. The client and image
+server render the same path semantics: rectangle via `rect`, ellipse via
+`ellipse` (with an arc/scale fallback), polygon via closed line segments, fill
+then stroke in the current color, and round line joins. Shift constrains
+rectangle/ellipse drags to a square/circle. Polygon is click/tap-to-add,
+double-click/double-tap/Enter/click-on-first-point to finish, Backspace to
+remove the last point and Escape/right-click to cancel. Rectangle/ellipse drag
+previews and committed drawings honor selection clips and `touchcancel`/pointer
+cancellation. The toolbar exposes `shape-kind` (Rectangle/Ellipse/Polygon) and
+`shape-mode` (Fill + stroke/Fill only/Stroke only) selects under the `shape`
+tool/cursor name; both desktop rail and mobile options bar keep them available.
+
+Deploy the image server and real-time server before client changes that emit
+`shape` drawings: older real-time servers reject unknown drawing types, and
+older image servers ignore unknown drawing types when saving tiles.
+
 ### Blend, spray, stamp and formatted text drawings
 
 Vendored Paint.js adds three drawing types plus optional text rotation and

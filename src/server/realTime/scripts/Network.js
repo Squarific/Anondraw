@@ -36,7 +36,7 @@ var SPAWN_MIN_REP = 25;
 var REGION_MIN_REP = 30;
 var MODERATE_REGION_MIN_REP = 100;
 
-var DRAWING_TYPES = ["brush", "line", "block", "path", "text", "fill", "move", "image", "blend", "spray", "stamp"];
+var DRAWING_TYPES = ["brush", "line", "block", "path", "text", "fill", "move", "image", "blend", "spray", "stamp", "shape"];
 
 // Ink settings
 var MAX_INK = 200000;
@@ -49,8 +49,10 @@ var MAX_MOVE_PIXELS = 500000;
 var MAX_MOVE_IMAGE_CHARS = 4000000;
 var MAX_BLEND_DABS = 500;
 var MAX_SPRAY_DABS = 800;
+var MAX_SHAPE_POINTS = 2000;
+var MAX_SHAPE_PIXELS = 4000000;
 var IMAGE_IMPORT_MIN_REP = 25;
-var CURSOR_TOOLS = ["brush", "pressure", "eraser", "blend", "spray", "fill", "line", "curve", "block", "text", "picker", "zoom", "grab", "select", "move", "copy", "importimage", "stamp_ok", "stamp_up", "stamp_down", "stamp_smile"];
+var CURSOR_TOOLS = ["brush", "pressure", "eraser", "blend", "spray", "fill", "line", "shape", "curve", "block", "text", "picker", "zoom", "grab", "select", "move", "copy", "importimage", "stamp_ok", "stamp_up", "stamp_down", "stamp_smile"];
 
 // Chat anti-spam settings
 var CHAT_MAX_LENGTH = 1024;
@@ -327,6 +329,50 @@ function getDabDrawingInfo (drawing, mode) {
 	return { error: null, minX: minX, minY: minY, maxX: maxX, maxY: maxY };
 }
 
+function getShapeInfo (drawing) {
+	if (!drawing || drawing.type !== "shape") return { error: "invalid" };
+	if (drawing.shape !== "rectangle" && drawing.shape !== "ellipse" && drawing.shape !== "polygon") return { error: "invalid" };
+	if (drawing.mode !== "fill" && drawing.mode !== "stroke" && drawing.mode !== "both") return { error: "invalid" };
+	if (!Array.isArray(drawing.points)) return { error: "invalid" };
+	if (drawing.shape === "polygon") {
+		if (drawing.points.length > MAX_SHAPE_POINTS) return { error: "too_complex" };
+		if (drawing.points.length < 3) return { error: "invalid" };
+	} else if (drawing.points.length !== 2) {
+		return { error: "invalid" };
+	}
+
+	var points = [];
+	var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+	for (var k = 0; k < drawing.points.length; k++) {
+		var point = drawing.points[k];
+		if (!Array.isArray(point) || point.length !== 2) return { error: "invalid" };
+		if (!isFiniteCoordinate(point[0]) || !isFiniteCoordinate(point[1])) return { error: "invalid" };
+		var cleanPoint = [point[0], point[1]];
+		points.push(cleanPoint);
+		minX = Math.min(minX, cleanPoint[0]);
+		minY = Math.min(minY, cleanPoint[1]);
+		maxX = Math.max(maxX, cleanPoint[0]);
+		maxY = Math.max(maxY, cleanPoint[1]);
+	}
+	var width = maxX - minX;
+	var height = maxY - minY;
+	if (!(width > 0) || !(height > 0)) return { error: "invalid" };
+	if (width > MAX_SHAPE_PIXELS || height > MAX_SHAPE_PIXELS || width * height > MAX_SHAPE_PIXELS) {
+		return { error: "too_large" };
+	}
+	var pad = (drawing.mode === "stroke" || drawing.mode === "both") ? (drawing.size / 2) : 0;
+	return {
+		error: null,
+		shape: drawing.shape,
+		mode: drawing.mode,
+		points: points,
+		minX: minX - pad,
+		minY: minY - pad,
+		maxX: maxX + pad,
+		maxY: maxY + pad
+	};
+}
+
 function getStampInfo (drawing) {
 	if (!drawing || ["ok", "up", "down", "smile"].indexOf(drawing.stamp) === -1) return { error: "invalid" };
 	if (!isIntegerNumber(drawing.x) || !isIntegerNumber(drawing.y)) return { error: "invalid" };
@@ -369,6 +415,9 @@ function getBasicDrawingInfo (drawing) {
 		if (typeof drawing.size !== "number" || !isFinite(drawing.size) || drawing.size <= 0 || drawing.size > MAX_SIZE) return { error: "invalid" };
 		if (!isColorString(drawing.color)) return { error: "invalid" };
 	} else if (drawing.type === "fill" || drawing.type === "text") {
+		if (!isColorString(drawing.color)) return { error: "invalid" };
+	} else if (drawing.type === "shape") {
+		if (typeof drawing.size !== "number" || !isFinite(drawing.size) || drawing.size <= 0 || drawing.size > MAX_SIZE) return { error: "invalid" };
 		if (!isColorString(drawing.color)) return { error: "invalid" };
 	} else if (drawing.type === "path") {
 		if (!isColorString(drawing.color)) return { error: "invalid" };
@@ -2560,6 +2609,20 @@ Protocol.prototype.bindIO = function bindIO () {
 					return;
 				}
 				drawingBounds = stampInfo;
+			}
+
+			if (drawing.type === 'shape') {
+				var shapeInfo = getShapeInfo(drawing);
+				if (shapeInfo.error) {
+					if (shapeInfo.error === "too_large") protocol.informClient(socket, "This shape is too large.");
+					else if (shapeInfo.error === "too_complex") protocol.informClient(socket, "This shape has too many points.");
+					callback();
+					return;
+				}
+				drawing.shape = shapeInfo.shape;
+				drawing.mode = shapeInfo.mode;
+				drawing.points = shapeInfo.points;
+				drawingBounds = shapeInfo;
 			}
 
 			if (drawing.type === 'text') { // TextTool

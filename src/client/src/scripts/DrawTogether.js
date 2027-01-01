@@ -317,6 +317,9 @@ DrawTogether.prototype.paintToolbarOrder = [
 	"eraser",
 	"fill",
 	"line",
+	"shape",
+	"shape-kind",
+	"shape-mode",
 	"curve",
 	"text",
 	"text-rotation",
@@ -349,6 +352,7 @@ DrawTogether.prototype.paintToolRailOrder = [
 	"eraser",
 	"fill",
 	"line",
+	"shape",
 	"curve",
 	"text",
 	"picker",
@@ -370,6 +374,7 @@ DrawTogether.prototype.paintToolDescriptions = {
 	eraser: "Eraser — remove paint",
 	fill: "Fill bucket — flood fill an area",
 	line: "Line — draw a straight line",
+	shape: "Shape — rectangle, ellipse or polygon (Shift for square/circle)",
 	curve: "Curve — click points to draw a curve",
 	text: "Text — add text to the canvas",
 	picker: "Color picker — pick a color from the canvas",
@@ -791,7 +796,7 @@ DrawTogether.prototype.shareCurrentLocation = function shareCurrentLocation() {
 DrawTogether.prototype.getDrawingCenter = function getDrawingCenter(drawing) {
 	if (!drawing) return null;
 
-	if (drawing.type === "path" && Array.isArray(drawing.points) && drawing.points.length > 0) {
+	if ((drawing.type === "path" || drawing.type === "shape") && Array.isArray(drawing.points) && drawing.points.length > 0) {
 		var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
 		for (var k = 0; k < drawing.points.length; k++) {
 			var point = drawing.points[k];
@@ -1074,6 +1079,7 @@ DrawTogether.prototype.getCursorToolLabel = function getCursorToolLabel(tool) {
 		spray: "Spray",
 		fill: "Fill",
 		line: "Line",
+		shape: "Shape",
 		curve: "Curve",
 		block: "Block",
 		text: "Text",
@@ -1101,6 +1107,7 @@ DrawTogether.prototype.getCursorIcon = function getCursorIcon(tool) {
 		spray: "images/icons/spray.svg",
 		fill: "images/icons/fill.png",
 		line: "images/icons/line.png",
+		shape: "images/icons/block.png",
 		curve: "images/icons/curve.png",
 		block: "images/icons/block.png",
 		text: "images/icons/text.png",
@@ -1150,7 +1157,7 @@ DrawTogether.prototype.drawPlayerCursor = function drawPlayerCursor(player, curs
 	var dirtyMaxY = y + 20;
 
 	ctx.save();
-	if (["brush", "eraser", "blend", "spray", "line", "curve", "block", "fill"].indexOf(tool) !== -1) {
+	if (["brush", "eraser", "blend", "spray", "line", "shape", "curve", "block", "fill"].indexOf(tool) !== -1) {
 		var radius = Math.max(1, size * zoom / 2);
 		dirtyMinX = Math.min(dirtyMinX, x - radius - 2);
 		dirtyMinY = Math.min(dirtyMinY, y - radius - 2);
@@ -4443,6 +4450,10 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 
 	this.paint.addEventListener("fillerror", function (event) {
 		this.displayMessage(event.message);
+	}.bind(this));
+
+	this.paint.addEventListener("shapeerror", function (event) {
+		this.displayMessage(event.message || "This shape is too large.");
 	}.bind(this));
 
 	this.paint.addEventListener("moveerror", function (event) {
@@ -8481,9 +8492,56 @@ DrawTogether.prototype.fillPixelCount = function fillPixelCount(drawing) {
 	return total;
 };
 
+DrawTogether.prototype.shapeInkUsage = function shapeInkUsage(drawing) {
+	if (!drawing || drawing.type !== "shape" || !Array.isArray(drawing.points) || drawing.points.length < 2) return 0;
+	var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+	for (var k = 0; k < drawing.points.length; k++) {
+		var point = drawing.points[k];
+		if (!Array.isArray(point) || point.length < 2 || typeof point[0] !== "number" || typeof point[1] !== "number" ||
+			!isFinite(point[0]) || !isFinite(point[1])) return 0;
+		minX = Math.min(minX, point[0]);
+		minY = Math.min(minY, point[1]);
+		maxX = Math.max(maxX, point[0]);
+		maxY = Math.max(maxY, point[1]);
+	}
+	var width = maxX - minX;
+	var height = maxY - minY;
+	if (!(width > 0) || !(height > 0)) return 0;
+	var perimeter = 0;
+	var fillArea = width * height;
+	if (drawing.shape === "rectangle") {
+		perimeter = 2 * (width + height);
+	} else if (drawing.shape === "ellipse") {
+		var a = width / 2;
+		var b = height / 2;
+		perimeter = Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)));
+		fillArea = Math.PI * a * b;
+	} else if (drawing.shape === "polygon") {
+		var areaSum = 0;
+		for (var p = 0; p < drawing.points.length; p++) {
+			var current = drawing.points[p];
+			var next = drawing.points[(p + 1) % drawing.points.length];
+			areaSum += current[0] * next[1] - next[0] * current[1];
+			perimeter += this.utils.distance(current[0], current[1], next[0], next[1]);
+		}
+		fillArea = Math.abs(areaSum) / 2;
+	} else {
+		return 0;
+	}
+	var mode = drawing.mode === "fill" || drawing.mode === "stroke" || drawing.mode === "both" ? drawing.mode : "both";
+	var size = typeof drawing.size === "number" && isFinite(drawing.size) && drawing.size > 0 ? drawing.size : 1;
+	var total = 0;
+	if (mode === "fill" || mode === "both") total += Math.ceil(fillArea);
+	if (mode === "stroke" || mode === "both") total += Math.ceil(size * perimeter / 25);
+	return Math.max(1, total);
+};
+
 DrawTogether.prototype.inkUsageFromDrawing = function inkUsageFromDrawing(drawing) {
 	if (drawing && drawing.type === "fill")
 		return this.fillPixelCount(drawing);
+
+	if (drawing && drawing.type === "shape")
+		return this.shapeInkUsage(drawing);
 
 	if (drawing && drawing.type === "move") {
 		var width = drawing.width, height = drawing.height;

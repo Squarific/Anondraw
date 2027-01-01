@@ -1173,6 +1173,85 @@ test("realtime cancels an active path without finalizing it", function () {
 	assert.deepEqual(removed, []);
 });
 
+test("realtime validates and normalizes shape drawings", function () {
+	const harness = createRealtimeJoinHarness();
+	const added = [];
+	const sent = [];
+	const messages = [];
+	harness.protocol.roomNeedsRegionCheck = function () { return false; };
+	harness.protocol.noteRoomDrawingActivity = function () {};
+	harness.protocol.sendDrawing = function (room, id, drawing) { sent.push([room, id, drawing]); };
+	harness.protocol.informClient = function (socket, message) { messages.push(message); };
+	harness.protocol.drawTogether.addDrawing = function (room, drawing, callback) {
+		added.push(drawing);
+		callback();
+	};
+	const socket = harness.connectSocket();
+	socket.room = "main";
+	socket.permissions = {};
+	socket.reputation = 100;
+	socket.ink = 1000;
+
+	let result = "pending";
+	socket.handlers.drawing({
+		type: "shape",
+		shape: "rectangle",
+		mode: "both",
+		points: [[10, 20], [110, 70]],
+		size: 4,
+		color: "#ff0000",
+		layer: 0
+	}, function () { result = "done"; });
+	assert.equal(result, "done");
+	assert.equal(added.length, 1);
+	assert.equal(added[0].type, "shape");
+	assert.equal(added[0].shape, "rectangle");
+	assert.equal(added[0].mode, "both");
+	assert.deepEqual(JSON.parse(JSON.stringify(added[0].points)), [[10, 20], [110, 70]]);
+	assert.equal(sent.length, 1);
+	assert.equal(sent[0][0], "main");
+
+	added.length = 0;
+	sent.length = 0;
+	result = "pending";
+	socket.handlers.drawing({
+		type: "shape",
+		shape: "ellipse",
+		mode: "stroke",
+		points: [[0, 0]],
+		size: 2,
+		color: "#ff0000"
+	}, function () { result = "done"; });
+	assert.equal(result, "done");
+	assert.equal(added.length, 0);
+
+	messages.length = 0;
+	socket.handlers.drawing({
+		type: "shape",
+		shape: "polygon",
+		mode: "fill",
+		points: [[0, 0], [5000, 0], [0, 5000]],
+		size: 2,
+		color: "#ff0000"
+	}, function () {});
+	assert.equal(added.length, 0);
+	assert.ok(messages.some(function (message) { return /too large/i.test(message); }));
+
+	messages.length = 0;
+	const tooManyPoints = [];
+	for (let i = 0; i < 2001; i++) tooManyPoints.push([i, i % 2]);
+	socket.handlers.drawing({
+		type: "shape",
+		shape: "polygon",
+		mode: "fill",
+		points: tooManyPoints,
+		size: 2,
+		color: "#ff0000"
+	}, function () {});
+	assert.equal(added.length, 0);
+	assert.ok(messages.some(function (message) { return /too many points/i.test(message); }));
+});
+
 test("scheduleRoomCleanup can be cancelled when a socket joins", async function () {
 	const { Protocol } = loadNetwork();
 	const protocol = Object.create(Protocol.prototype);

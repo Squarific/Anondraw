@@ -15,6 +15,9 @@ checks:
   fallback.
 - `paint-bundle.test.js`: verifies `src/client/src/scripts/libraries/Paint.min.js`
   is regenerated from `src/client/vendor/paintjs/Paint.js` and its depends.
+- `shape-tools.test.js`: shape tool controls, rectangle/ellipse/polygon path and
+  fill/stroke rendering, Shift-constrained drags, polygon keyboard/cancel flow,
+  size limits, client ink/center calculations, and image-server shape rendering.
 - `contest-teammate-search.test.js`: paged/ranked user search with numeric ID
   lookup, authenticated teammate suggestion groups, contest picker contextual
   suggestions, debounce/stale responses, keyboard selection, load more and
