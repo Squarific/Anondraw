@@ -58,6 +58,8 @@ These files are standalone mods for the `AnonMods` client runtime. Each file cal
 | Story Builder | `story-builder.js` | canvas | story, frames | Multi-frame story grid with automatic prev/next story buttons, playback, frame management and JSON export/import (requires Private Canvas Buttons). |
 | Layout Modes | `layout-modes.js` | ui | layout, chat | Moves/resizes chat, transparent and click-through chat modes, and vertical toolbar layout with live preview. |
 | Backup Center | `backup-center.js` | utility | backup, export | JSON export/import/clear for swatches, emotes, offline/overlay/story data, mod settings and installed mod list. |
+| Photoshop Dark Theme | `photoshop-dark-theme.js` | ui | photoshop, theme, dark | Photoshop-inspired charcoal panels, compact controls, blue selection highlights and dark dialogs/mod store, with selectable accent colors. |
+| Photoshop Workspace | `photoshop-workspace.js` | ui | photoshop, workspace, layout | Compact Photoshop-style menu/options bars, left vertical tool rail, right-side player/chat dock and bottom status strip with dock width settings. |
 
 ## Runtime API used
 

@@ -518,5 +518,27 @@
     "category": "utility",
     "tags": ["backup", "export", "import", "settings"],
     "dependencies": []
+  },
+  {
+    "key": "photoshop-dark-theme",
+    "uuid": "841ba35c-1b6a-4e9b-bd53-e964f3e7f7e1",
+    "name": "Photoshop Dark Theme",
+    "file": "photoshop-dark-theme.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "ui",
+    "tags": ["photoshop", "theme", "dark", "ui"],
+    "dependencies": []
+  },
+  {
+    "key": "photoshop-workspace",
+    "uuid": "82b15fee-2514-4e00-b70f-da6f730be9fe",
+    "name": "Photoshop Workspace",
+    "file": "photoshop-workspace.js",
+    "version": "1.0.0",
+    "kind": "mod",
+    "category": "ui",
+    "tags": ["photoshop", "workspace", "layout", "toolbar"],
+    "dependencies": []
   }
 ]

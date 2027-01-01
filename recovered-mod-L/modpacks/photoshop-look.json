@@ -1,0 +1,15 @@
+{
+  "key": "photoshop-look",
+  "uuid": "9cf6b32c-a51e-472c-954f-bdafb1e79e19",
+  "name": "Photoshop Look",
+  "version": "1.0.0",
+  "kind": "modpack",
+  "category": "ui",
+  "tags": ["photoshop", "theme", "workspace", "dark", "ui"],
+  "description": "Turns AnonDraw into a Photoshop-inspired dark workspace: charcoal panels and dialogs, compact menu and options bars, a left vertical tool rail, a right-side player/chat dock and blue selection accents.",
+  "releasenotes": "Initial release. Includes Photoshop Dark Theme and Photoshop Workspace.",
+  "dependencies": [
+    { "uuid": "841ba35c-1b6a-4e9b-bd53-e964f3e7f7e1", "version": "1.0.0" },
+    { "uuid": "82b15fee-2514-4e00-b70f-da6f730be9fe", "version": "1.0.0" }
+  ]
+}
