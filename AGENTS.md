@@ -161,6 +161,10 @@ changes are in `data/migrations/`.
   artifacts or local submodule state unless the task requires them.
 - Check `git status` before committing; use relative links in docs and keep
   commands copy-pasteable.
+- When a commit completes a GitHub issue, include a closing keyword such as
+  `Fixes #N`, `Closes #N` or `Resolves #N` in the commit subject or body so
+  GitHub closes the issue automatically. A bare `(#N)` reference links the
+  issue but does not close it.
 
 ## Shell and PowerShell quoting
 
