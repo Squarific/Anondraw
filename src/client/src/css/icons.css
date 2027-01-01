@@ -1,0 +1,9 @@
+/*
+ * Button font resets (font: inherit) must not strip the Font Awesome font
+ * from icon buttons such as the player-list upvote, profile, message,
+ * recent-drawings and moderation actions.
+ */
+button.fa,
+button.fa::before {
+	font-family: FontAwesome;
+}
