@@ -23,7 +23,9 @@ var options = {
 
 var currentlyDrawing = Object.create(null);
 var ChunkFile = require("./scripts/ChunkFile.js");
+var OverviewTiles = require("./scripts/OverviewTiles.js");
 var sendEmptyChunk = ChunkFile.sendEmptyChunk;
+var overviewTiles = OverviewTiles.create({ Canvas: Canvas });
 var socialCardLimiters = SocialCardLimiter.createSocialCardLimiters();
 var randomDrawingLimiters = SocialCardLimiter.createRandomDrawingLimiters();
 var MAX_IMAGE_DRAWINGS_PER_REQUEST = 100;
@@ -292,6 +294,7 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 			}
 			res.end(JSON.stringify({
 				chunkCache: ChunkFile.getChunkCacheStats(),
+				overviewTiles: overviewTiles.getStats(),
 				uptimeMs: Math.round(process.uptime() * 1000)
 			}));
 			return;
@@ -338,9 +341,40 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 			var room = parsedUrl.query.room;
 			var layer = parseInt(parsedUrl.query.layer, 10);
 			if (isNaN(layer) || layer < 0) layer = 0;
+			var level = parseInt(parsedUrl.query.level, 10);
+			if (isNaN(level) || level < 0) level = 0;
 
 			if (!isValidRoom(room) || !isFinite(x) || !isFinite(y)) {
 				sendEmptyChunk(req, res);
+				return;
+			}
+
+			if (level > 0) {
+				overviewTiles.requestTile(room, layer, level, x, y, function (err, result) {
+					if (err) {
+						console.log("Overview tile error:", err && err.message ? err.message : err, room, layer, level, x, y);
+						res.writeHead(500, {
+							"Content-Type": "application/json",
+							"Cache-Control": "no-store"
+						});
+						res.end(JSON.stringify({ error: "Could not load overview tile." }));
+						return;
+					}
+					if (result && result.state === "ready") {
+						ChunkFile.serveChunkFile(fs, req, res, result.path, sendEmptyChunk);
+						return;
+					}
+					if (result && result.state === "empty") {
+						sendEmptyChunk(req, res);
+						return;
+					}
+					res.writeHead(503, {
+						"Content-Type": "image/png",
+						"Cache-Control": "no-store",
+						"Retry-After": "2"
+					});
+					res.end();
+				});
 				return;
 			}
 
@@ -678,8 +712,14 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 											return;
 										}
 										var batchIndex = 0;
+										var changedChunks = [];
 										function processNextBatch() {
 											if (batchIndex >= batches.length) {
+												if (changedChunks.length) {
+													overviewTiles.invalidateBaseChunks(room, layerId, changedChunks).catch(function (err) {
+														console.log("[OVERVIEW] Could not invalidate base chunks", room, layerId, err && err.message ? err.message : err);
+													});
+												}
 												layerDone();
 												return;
 											}
@@ -702,6 +742,11 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 															console.log("[DRAW][ERROR] Save image error", err);
 															callback();
 															return;
+														}
+														var chunkX = parseInt(x, 10);
+														var chunkY = parseInt(y, 10);
+														if (isFinite(chunkX) && isFinite(chunkY)) {
+															changedChunks.push({ x: chunkX, y: chunkY });
 														}
 
 														callback();

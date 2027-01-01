@@ -57,6 +57,7 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.deepZoomNotice = null;
 	this.deepZoomNoticeText = null;
 	this.deepZoomNoticeButton = null;
+	this.overviewMap = null;
 	this.lastDeepZoomDrawingWarning = 0;
 	this.lastViewDeduction = 0;     // Time since we last deducted someones viewscore
 	this.lastTimeoutError = 0;      // Last time since a socket timed out
@@ -2639,6 +2640,7 @@ DrawTogether.prototype.setRoom = function setRoom(room) {
 	location.hash = room + "," +
 		(this.paint.public.leftTopX + screenSize[0] / 2).toFixed() + "," +
 		(this.paint.public.leftTopY + screenSize[1] / 2).toFixed();
+	if (this.overviewMap) this.overviewMap.scheduleUpdate();
 };
 
 DrawTogether.prototype.openSettingsWindow = function openSettingsWindow() {
@@ -3297,8 +3299,8 @@ DrawTogether.prototype.handleDeepZoomOutRequest = function handleDeepZoomOutRequ
 		? "At " + percent + "% zoom this view would load about " + this.formatChunkCount(chunkCount) + " canvas chunks across visible layers"
 		: "At " + percent + "% zoom the canvas covers a very large area";
 	var question = "Zoom out below " + Math.round(threshold * 100) + "%? " + chunkText +
-		", which can use a lot of memory and make your browser slow or unresponsive. Drawing is disabled below " +
-		Math.round(threshold * 100) + "%, and very wide views stop loading new chunks automatically. You can zoom back in or reset zoom at any time.";
+		". The server will render lower-resolution overview tiles, but zooming out still loads a lot of area. Drawing is disabled below " +
+		Math.round(threshold * 100) + "%. You can zoom back in or reset zoom at any time.";
 
 	this.deepZoomPromptOpen = true;
 	this.gui.prompt(question, ["Cancel", "Zoom out anyway"], function (answer) {
@@ -3361,10 +3363,12 @@ DrawTogether.prototype.updateDeepZoomNotice = function updateDeepZoomNotice(even
 		? this.paint.getVisibleChunkCount(zoom)
 		: 0;
 	var percent = Math.max(1, Math.round(zoom * 100));
-	var isPaused = !!this.paint.chunkLoadingPaused;
+	var overviewActive = typeof this.paint.getOverviewLevel === "function"
+		? this.paint.getOverviewLevel(zoom) > 0
+		: !!this.paint.chunkLoadingPaused;
 	var noticeText;
-	if (isPaused) {
-		noticeText = "Zoomed out to " + percent + "% — too far out to load all drawings automatically. Zoom in to load artwork. Drawing is disabled.";
+	if (overviewActive) {
+		noticeText = "Zoomed out to " + percent + "% — showing low-resolution overview tiles. Drawing is disabled.";
 	} else {
 		var chunkText = chunks > 0 ? "about " + this.formatChunkCount(chunks) + " canvas chunks visible; " : "";
 		noticeText = "Zoomed out to " + percent + "% — " + chunkText + "this may use a lot of memory. Drawing is disabled.";
@@ -4306,6 +4310,38 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	});
 	this.paint.onDeepZoomOut = this.handleDeepZoomOutRequest.bind(this);
 	this.paint.addEventListener("zoomchange", this.updateDeepZoomNotice.bind(this));
+	if (typeof OverviewMap === "function") {
+		this.overviewMap = new OverviewMap(drawContainer, {
+			insertBefore: this.paint.gridCanvas,
+			imageServer: this.settings.imageServer,
+			getRoom: function () { return this.current_room; }.bind(this),
+			getView: function () {
+				var view = this.paint && this.paint.public;
+				if (!view || !view.canvas) return null;
+				return {
+					leftTopX: view.leftTopX,
+					leftTopY: view.leftTopY,
+					zoom: view.zoom,
+					width: view.canvas.width,
+					height: view.canvas.height
+				};
+			}.bind(this),
+			getLayers: function () {
+				if (!this.paint) return [];
+				return this.paint.layerOrder.filter(function (id) {
+					return !this.paint.hiddenLayers[id];
+				}.bind(this));
+			}.bind(this),
+			getLevel: function (zoom) {
+				if (!this.paint || typeof this.paint.getOverviewLevel !== "function") return 0;
+				return this.paint.getOverviewLevel(zoom);
+			}.bind(this)
+		});
+		this.paint.addEventListener("move", this.overviewMap.scheduleUpdate.bind(this.overviewMap));
+		this.paint.addEventListener("zoomchange", this.overviewMap.scheduleUpdate.bind(this.overviewMap));
+		this.paint.addEventListener("layerchange", this.overviewMap.scheduleUpdate.bind(this.overviewMap));
+		window.addEventListener("resize", this.overviewMap.scheduleUpdate.bind(this.overviewMap));
+	}
 	this.setupPaintToolbarOrder();
 	this.paint.addEventListener("randomdrawing", this.gotoRandomDrawing.bind(this));
 	this.paint.addEventListener("randomlocation", function (event) {

@@ -49,7 +49,8 @@ lessons learned.
 - **Image server filesystem** owns binary drawing data:
   - `images/<room>/<x>_<y>.png` for the historical layer (layer 0)
   - `images/<room>/layer_<id>/<x>_<y>.png` for additional layers
-  - `images/<room>/layers.json` for layer metadata
+  - `images/<room>/layer_<id>/layers.json` for layer metadata
+  - `images/<room>/overview_<level>/layer_<id>/<x>_<y>.png` for lazily generated 256×256 overview tiles at zoom levels 1–8 (derived from base chunks; invalidated when base chunks change)
   - `images/<id>.png` for profile/header/feed images served by the player server
 - **Real-time memory** owns active room state (connected sockets, undo/redo
   stacks, in-memory drawings, game rooms). Active rooms are periodically saved

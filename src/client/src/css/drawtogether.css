@@ -584,6 +584,25 @@ input.paint-texttool {
   background:#ffe9c2;
 }
 
+.drawtogether-overview-map {
+  position:absolute;
+  inset:0;
+  overflow:hidden;
+  pointer-events:none;
+  display:none;
+}
+
+.drawtogether-overview-map img.drawtogether-overview-tile {
+  position:absolute;
+  display:block;
+  max-width:none;
+  max-height:none;
+  pointer-events:none;
+  user-select:none;
+  -webkit-user-drag:none;
+  background:transparent;
+}
+
 @media (max-width: 750px) {
   .drawtogether-deep-zoom-notice {
     bottom:7.75em;

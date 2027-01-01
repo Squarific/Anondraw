@@ -15,6 +15,7 @@ const EDITOR_SCRIPTS = Object.freeze([
 	"RecentDrawings.js",
 	"PrivateChats.js",
 	"RoomTileCanvas.js",
+	"OverviewMap.js",
 	"DrawTogether.js",
 	"StatusWindow.js",
 	"UndoHistory.js"

@@ -245,26 +245,41 @@ test("Paint emits zoomchange after applying a view transform", function () {
 	assert.equal(zoomEvents[0].leftTopY, 34);
 });
 
-test("Paint pauses automatic chunk loading when too many chunks would be visible", function () {
+test("Paint pauses base chunk loading whenever overview tiles are active", function () {
 	const Paint = loadPaint();
 	const paint = makePaint(Paint);
-	assert.equal(paint.updateChunkLoadingState(0.1, 0, 0), false);
+	assert.equal(paint.getOverviewLevel(1), 0);
+	assert.equal(paint.getOverviewLevel(0.25), 0);
+	assert.equal(paint.getOverviewLevel(0.15), 1);
+	assert.equal(paint.getOverviewLevel(0.1), 1);
+	assert.equal(paint.getOverviewLevel(0.05), 2);
+	assert.equal(paint.getOverviewLevel(0.02), 4);
+	assert.equal(paint.getOverviewLevel(0.001), 8);
+
+	assert.equal(paint.updateChunkLoadingState(0.3, 0, 0), false);
+	assert.equal(paint.overviewLevel, 0);
 	assert.equal(paint.chunkLoadingPaused, false);
 	assert.equal(paint.layerStates[0].background.chunkLoadingPaused, false);
 	assert.equal(paint.layerStates[1].public.chunkLoadingPaused, false);
 
-	assert.equal(paint.updateChunkLoadingState(0.02, 0, 0), true);
+	assert.equal(paint.updateChunkLoadingState(0.1, 0, 0), true);
+	assert.equal(paint.overviewLevel, 1);
 	assert.equal(paint.chunkLoadingPaused, true);
 	assert.equal(paint.layerStates[0].background.chunkLoadingPaused, true);
 	assert.equal(paint.layerStates[0].public.chunkLoadingPaused, true);
 	assert.equal(paint.layerStates[0].local.chunkLoadingPaused, true);
 	assert.equal(paint.layerStates[1].background.chunkLoadingPaused, true);
 
-	assert.equal(paint.updateChunkLoadingState(0.1, 0, 0), false);
+	assert.equal(paint.updateChunkLoadingState(0.001, 0, 0), true);
+	assert.equal(paint.overviewLevel, 8);
+
+	assert.equal(paint.updateChunkLoadingState(0.3, 0, 0), false);
+	assert.equal(paint.overviewLevel, 0);
 	assert.equal(paint.layerStates[0].background.chunkLoadingPaused, false);
 
-	paint.MAX_VISIBLE_CHUNKS_TO_LOAD = 50;
-	assert.equal(paint.updateChunkLoadingState(0.1, 0, 0), true);
+	// Non-overview views still keep the visible-chunk safety cap.
+	paint.MAX_VISIBLE_CHUNKS_TO_LOAD = 1;
+	assert.equal(paint.updateChunkLoadingState(1, 0, 0), true);
 });
 
 test("Paint blocks drawing tools below the minimum drawing zoom", function () {
@@ -299,17 +314,19 @@ test("DrawTogether wires the deep zoom warning prompt and persistent notice", fu
 	assert.match(source, /addEventListener\("zoomchange", this\.updateDeepZoomNotice\.bind\(this\)\)/);
 	assert.match(source, /"Zoom out below " \+[\s\S]*canvas chunks/);
 	assert.match(source, /canvas chunks across visible layers/);
-	assert.match(source, /slow or unresponsive/);
+	assert.match(source, /still loads a lot of area/);
 	assert.match(source, /Drawing is disabled below/);
-	assert.match(source, /stop loading new chunks automatically/);
+	assert.match(source, /lower-resolution overview tiles/);
 	assert.match(source, /"Cancel", "Zoom out anyway"/);
 	assert.match(source, /drawtogether-deep-zoom-notice/);
-	assert.match(source, /too far out to load all drawings automatically/);
+	assert.match(source, /showing low-resolution overview tiles/);
 	assert.match(source, /Back to .*% zoom/);
 	assert.match(source, /getVisibleChunkCount/);
 	assert.match(source, /warnDeepZoomDrawingDisabled/);
 	assert.match(source, /isDeepZoomDrawingDisabled/);
 	assert.match(source, /addEventListener\("drawingdisabled"/);
+	assert.match(source, /new OverviewMap\(/);
+	assert.match(source, /overviewMap\.scheduleUpdate/);
 
 	const css = fs.readFileSync(path.join(root, "src", "client", "src", "css", "drawtogether.css"), "utf8");
 	assert.match(css, /\.drawtogether-deep-zoom-notice\s*\{[^}]*position:fixed/);
