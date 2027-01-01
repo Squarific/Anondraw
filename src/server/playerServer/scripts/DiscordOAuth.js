@@ -1,0 +1,147 @@
+"use strict";
+
+var crypto = require("crypto");
+var DiscordWebhook = require("./DiscordWebhook.js");
+
+var DEFAULTS = {
+	apiBase: "https://discord.com/api",
+	authorizeUrl: "https://discord.com/oauth2/authorize",
+	redirectUri: "https://direct.anondraw.com:4552/discord/oauth/callback",
+	siteUrl: "https://www.anondraw.com/",
+	stateTtlMs: 10 * 60 * 1000,
+	maxPendingStates: 1000
+};
+
+function DiscordOAuth(options) {
+	options = options || {};
+	this.clientId = typeof options.clientId === "string" ? options.clientId : "";
+	this.clientSecret = typeof options.clientSecret === "string" ? options.clientSecret : "";
+	this.redirectUri = options.redirectUri || DEFAULTS.redirectUri;
+	this.siteUrl = options.siteUrl || DEFAULTS.siteUrl;
+	this.apiBase = (options.apiBase || DEFAULTS.apiBase).replace(/\/+$/, "");
+	this.authorizeUrl = options.authorizeUrl || DEFAULTS.authorizeUrl;
+	this.stateTtlMs = options.stateTtlMs || DEFAULTS.stateTtlMs;
+	this.maxPendingStates = options.maxPendingStates || DEFAULTS.maxPendingStates;
+	this.now = options.now || function () { return Date.now(); };
+	this.request = options.request || DiscordWebhook.requestJson;
+	this.states = new Map();
+}
+
+DiscordOAuth.DEFAULTS = DEFAULTS;
+
+DiscordOAuth.prototype.canLink = function canLink() {
+	return !!(this.clientId && this.clientSecret && this.redirectUri);
+};
+
+DiscordOAuth.prototype.pruneStates = function pruneStates() {
+	var now = this.now();
+	var self = this;
+	for (var entry of this.states) {
+		if (!entry[1] || entry[1].expiresAt <= now) this.states.delete(entry[0]);
+	}
+	while (this.states.size >= this.maxPendingStates) {
+		var first = this.states.keys().next();
+		if (first.done) break;
+		this.states.delete(first.value);
+	}
+};
+
+DiscordOAuth.prototype.createState = function createState(uKey) {
+	this.pruneStates();
+	var state = crypto.randomBytes(24).toString("hex");
+	this.states.set(state, {
+		uKey: String(uKey || ""),
+		expiresAt: this.now() + this.stateTtlMs
+	});
+	return state;
+};
+
+DiscordOAuth.prototype.consumeState = function consumeState(state) {
+	if (typeof state !== "string" || !state) return null;
+	var entry = this.states.get(state);
+	if (!entry) return null;
+	this.states.delete(state);
+	if (entry.expiresAt <= this.now()) return null;
+	return entry;
+};
+
+DiscordOAuth.prototype.buildAuthorizeUrl = function buildAuthorizeUrl(state) {
+	var parsed;
+	try {
+		parsed = new URL(this.authorizeUrl);
+	} catch (e) {
+		throw new Error("Invalid Discord authorize URL");
+	}
+	parsed.searchParams.set("client_id", this.clientId);
+	parsed.searchParams.set("response_type", "code");
+	parsed.searchParams.set("redirect_uri", this.redirectUri);
+	parsed.searchParams.set("scope", "identify");
+	parsed.searchParams.set("state", state);
+	return parsed.toString();
+};
+
+DiscordOAuth.prototype.startLink = function startLink(uKey) {
+	if (!this.canLink()) throw new Error("Discord account linking is not configured");
+	var state = this.createState(uKey);
+	return this.buildAuthorizeUrl(state);
+};
+
+DiscordOAuth.prototype.exchangeCode = async function exchangeCode(code) {
+	if (!this.canLink()) throw new Error("Discord account linking is not configured");
+	if (typeof code !== "string" || !code) throw new Error("Missing authorization code");
+	var body = new URLSearchParams();
+	body.set("client_id", this.clientId);
+	body.set("client_secret", this.clientSecret);
+	body.set("grant_type", "authorization_code");
+	body.set("code", code);
+	body.set("redirect_uri", this.redirectUri);
+	var response = await this.request(this.apiBase + "/oauth2/token", {
+		method: "POST",
+		headers: { "Content-Type": "application/x-www-form-urlencoded" },
+		body: body.toString()
+	});
+	var token = response && response.data && response.data.access_token;
+	if (typeof token !== "string" || !token) throw new Error("Discord did not return an access token");
+	return token;
+};
+
+DiscordOAuth.prototype.fetchUser = async function fetchUser(accessToken) {
+	var response = await this.request(this.apiBase + "/users/@me", {
+		headers: { Authorization: "Bearer " + accessToken }
+	});
+	var user = response && response.data;
+	if (!user || typeof user !== "object" || typeof user.id !== "string" || !/^\d+$/.test(user.id)) {
+		throw new Error("Discord did not return a valid user");
+	}
+	var username = String(user.global_name || user.username || ("Discord user " + user.id)).trim().slice(0, 128);
+	return {
+		id: user.id,
+		username: username || ("Discord user " + user.id),
+		avatar: typeof user.avatar === "string" ? user.avatar.slice(0, 256) : null
+	};
+};
+
+DiscordOAuth.prototype.completeLink = async function completeLink(state, code) {
+	var stateEntry = this.consumeState(state);
+	if (!stateEntry) throw new Error("Invalid or expired Discord link state");
+	var accessToken = await this.exchangeCode(code);
+	var discordUser = await this.fetchUser(accessToken);
+	return {
+		uKey: stateEntry.uKey,
+		discordUser: discordUser
+	};
+};
+
+DiscordOAuth.prototype.buildResultRedirect = function buildResultRedirect(result) {
+	var base = String(this.siteUrl || DEFAULTS.siteUrl).replace(/\/+$/, "");
+	var target = base + "/collab";
+	try {
+		var url = new URL(target);
+		url.searchParams.set("discord", result === "linked" ? "linked" : "error");
+		return url.toString();
+	} catch (e) {
+		return target + "?discord=" + encodeURIComponent(result === "linked" ? "linked" : "error");
+	}
+};
+
+module.exports = DiscordOAuth;

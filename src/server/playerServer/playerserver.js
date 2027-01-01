@@ -73,6 +73,9 @@ var MessageDatabase = require("./scripts/MessageDatabase.js");
 var ContestManager = require("./scripts/ContestManager.js");
 var Sessions = require("./scripts/Sessions.js");
 var DiscordActivity = require("./scripts/DiscordActivity.js");
+var DiscordArtwork = require("./scripts/DiscordArtwork.js");
+var DiscordBot = require("./scripts/DiscordBot.js");
+var DiscordOAuth = require("./scripts/DiscordOAuth.js");
 var SpamGuard = require("../../common/spamGuard.js");
 var emoteValidation = require("../../common/customEmote.js");
 var SeoPages = require("./scripts/SeoPages.js");
@@ -101,6 +104,7 @@ if (discordActivityConfig && discordActivityConfig.enabled) {
 			pollIntervalMs: discordActivityConfig.pollIntervalMs,
 			confirmPolls: discordActivityConfig.confirmPolls,
 			minCooldownMs: discordActivityConfig.minCooldownMs,
+			deleteWhenInactive: discordActivityConfig.deleteWhenInactive,
 			loadBalancer: {
 				host: config.service.loadbalancer.host,
 				port: config.service.loadbalancer.port,
@@ -109,6 +113,93 @@ if (discordActivityConfig && discordActivityConfig.enabled) {
 		});
 		discordActivity.start();
 	}
+}
+
+var discordArtwork = null;
+var discordArtworkConfig = config.discord && config.discord.artwork;
+if (discordArtworkConfig && discordArtworkConfig.enabled) {
+	if (!discordArtworkConfig.webhookUrl) {
+		console.log("[DISCORD ARTWORK] Enabled but webhookUrl is missing; skipping.");
+	} else {
+		discordArtwork = new DiscordArtwork({
+			webhookUrl: discordArtworkConfig.webhookUrl,
+			siteUrl: discordArtworkConfig.siteUrl
+		});
+	}
+}
+
+var discordBot = null;
+var discordBotConfig = config.discord && config.discord.bot;
+if (discordBotConfig && discordBotConfig.enabled) {
+	if (!discordBotConfig.publicKey) {
+		console.log("[DISCORD BOT] Enabled but publicKey is missing; skipping.");
+	} else {
+		discordBot = new DiscordBot({
+			publicKey: discordBotConfig.publicKey,
+			siteUrl: discordBotConfig.siteUrl,
+			inviteUrl: discordBotConfig.inviteUrl,
+			loadBalancer: {
+				host: config.service.loadbalancer.host,
+				port: config.service.loadbalancer.port,
+				rejectUnauthorized: config.insecure
+			},
+			getLatestDrawings: playerDatabase.getLatestPublicDrawings.bind(playerDatabase)
+		});
+	}
+}
+
+var discordOAuth = null;
+var discordOAuthConfig = config.discord && config.discord.oauth;
+if (discordOAuthConfig && discordOAuthConfig.enabled) {
+	if (!discordOAuthConfig.clientId || !discordOAuthConfig.clientSecret) {
+		console.log("[DISCORD OAUTH] Enabled but clientId/clientSecret is missing; skipping.");
+	} else {
+		discordOAuth = new DiscordOAuth({
+			clientId: discordOAuthConfig.clientId,
+			clientSecret: discordOAuthConfig.clientSecret,
+			redirectUri: discordOAuthConfig.redirectUri,
+			siteUrl: discordOAuthConfig.siteUrl
+		});
+	}
+}
+
+function announceDiscordArtwork(postId) {
+	if (!discordArtwork || !postId) return;
+	playerDatabase.getImagePost(postId, function (err, post) {
+		if (err || !post) return;
+		discordArtwork.announcePost(post);
+	});
+}
+
+function readRawBody(req, maxBytes, callback) {
+	var chunks = [];
+	var size = 0;
+	var finished = false;
+	function finish(err, body) {
+		if (finished) return;
+		finished = true;
+		callback(err, body);
+	}
+	req.on("data", function (chunk) {
+		size += chunk.length;
+		if (size > maxBytes) {
+			finish(new Error("Request is too large."));
+			return;
+		}
+		chunks.push(chunk);
+	});
+	req.on("end", function () {
+		if (!finished) finish(null, Buffer.concat(chunks));
+	});
+	req.on("error", function (err) {
+		if (!finished) finish(err);
+	});
+}
+
+function redirectResponse(res, location) {
+	res.statusCode = 302;
+	res.setHeader("Location", location);
+	res.end();
 }
 
 function flushSessionsOnExit() {
@@ -432,6 +523,121 @@ var server = https.createServer(options, function (req, res) {
 
 	if (parsedUrl.pathname.indexOf("/seo/") === 0) {
 		handleSeoRequest(parsedUrl, res);
+		return;
+	}
+
+	if (parsedUrl.pathname == "/discord/interactions") {
+		if (!discordBot) {
+			res.statusCode = 503;
+			res.end(JSON.stringify({ error: "Discord bot is not configured." }));
+			return;
+		}
+		readRawBody(req, MAX_SMALL_BODY, function (err, rawBody) {
+			if (err) {
+				res.statusCode = 400;
+				res.end(JSON.stringify({ error: "Could not read Discord interaction body." }));
+				return;
+			}
+			discordBot.handleInteraction(req.headers, rawBody).then(function (result) {
+				res.statusCode = result.statusCode || 200;
+				res.end(JSON.stringify(result.body || {}));
+			}).catch(function (e) {
+				console.log("[DISCORD BOT]", e && e.message ? e.message : e);
+				res.statusCode = 500;
+				res.end(JSON.stringify({ error: "Could not handle Discord interaction." }));
+			});
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/discord/oauth/start") {
+		if (!discordOAuth || !discordOAuth.canLink()) {
+			res.statusCode = 503;
+			res.end(JSON.stringify({ error: "Discord account linking is not configured." }));
+			return;
+		}
+		var oauthUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		if (!oauthUser) {
+			redirectResponse(res, discordOAuth.buildResultRedirect("error"));
+			return;
+		}
+		try {
+			redirectResponse(res, discordOAuth.startLink(oauthUser.uKey || parsedUrl.query.uKey));
+		} catch (e) {
+			console.log("[DISCORD OAUTH] could not start link:", e && e.message ? e.message : e);
+			redirectResponse(res, discordOAuth.buildResultRedirect("error"));
+		}
+		return;
+	}
+
+	if (parsedUrl.pathname == "/discord/oauth/callback") {
+		if (!discordOAuth || !discordOAuth.canLink()) {
+			res.statusCode = 503;
+			res.end(JSON.stringify({ error: "Discord account linking is not configured." }));
+			return;
+		}
+		var oauthCode = parsedUrl.query.code;
+		var oauthState = parsedUrl.query.state;
+		if (parsedUrl.query.error || !oauthCode || !oauthState) {
+			redirectResponse(res, discordOAuth.buildResultRedirect("error"));
+			return;
+		}
+		discordOAuth.completeLink(oauthState, oauthCode).then(function (result) {
+			var sessionUser = sessions.getUser("uKey", result.uKey);
+			if (!sessionUser) {
+				redirectResponse(res, discordOAuth.buildResultRedirect("error"));
+				return;
+			}
+			playerDatabase.linkDiscordAccount(sessionUser.id, result.discordUser, function (err) {
+				if (err) {
+					console.log("[DISCORD OAUTH] link failed:", err);
+					redirectResponse(res, discordOAuth.buildResultRedirect("error"));
+					return;
+				}
+				redirectResponse(res, discordOAuth.buildResultRedirect("linked"));
+			});
+		}).catch(function (e) {
+			console.log("[DISCORD OAUTH] callback failed:", e && e.message ? e.message : e);
+			redirectResponse(res, discordOAuth.buildResultRedirect("error"));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/getdiscordlink") {
+		var discordLinkUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		if (!discordLinkUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		var oauthEnabled = !!(discordOAuth && discordOAuth.canLink());
+		if (!oauthEnabled) {
+			res.end(JSON.stringify({ error: null, oauthEnabled: false, linked: false, link: null }));
+			return;
+		}
+		playerDatabase.getDiscordLink(discordLinkUser.id, function (err, link) {
+			if (err) {
+				res.end(JSON.stringify({ error: err }));
+				return;
+			}
+			res.end(JSON.stringify({
+				error: null,
+				oauthEnabled: true,
+				linked: !!link,
+				link: link || null
+			}));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/unlinkdiscord") {
+		var discordUnlinkUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		if (!discordUnlinkUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		playerDatabase.unlinkDiscordAccount(discordUnlinkUser.id, function (err) {
+			res.end(JSON.stringify({ error: err || null }));
+		});
 		return;
 	}
 
@@ -821,6 +1027,7 @@ var server = https.createServer(options, function (req, res) {
 
 			playerDatabase.createPost(createPostUser.id, story, function (err, postId) {
 				res.end(JSON.stringify({ error: err, id: postId }));
+				if (!err && postId) announceDiscordArtwork(postId);
 			});
 		});
 		return;
@@ -1307,11 +1514,14 @@ var server = https.createServer(options, function (req, res) {
 					return;
 				}
 
-				playerDatabase.sharePicture(user.id, id, story, type, function (err) {
+				playerDatabase.sharePicture(user.id, id, story, type, function (err, postId) {
 					if (err) {
 						fs.unlink("images/" + id + ".png", function () {});
 					}
 					res.end(JSON.stringify({ error: err, id: id }));
+					if (!err && postId && type !== "header" && type !== "profile") {
+						announceDiscordArtwork(postId);
+					}
 				});
 			});
 

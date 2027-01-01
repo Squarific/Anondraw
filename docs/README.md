@@ -82,6 +82,14 @@ lessons learned.
     gitignored config; the tracked example leaves it empty and disables the
     feature. The player server posts to it without logging the URL (see
     [protocols.md](protocols.md)).
+  - `discord.artwork.webhookUrl`: optional outbound Discord webhook credential
+    for new public artwork/post announcements. Disabled by default and never
+    logged.
+  - `discord.bot.publicKey`: Discord application public key used to verify
+    `/discord/interactions` requests.
+  - `discord.oauth.clientSecret`: optional Discord OAuth client secret for
+    account linking. Keep it only in non-default, gitignored config; the
+    tracked example disables linking and leaves credentials empty.
 - These endpoints are internal control-plane APIs. They should not be exposed
   publicly without network filtering or a reverse proxy.
 - `config.js` searches upward from `src/common` for

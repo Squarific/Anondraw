@@ -53,8 +53,12 @@ checks:
   server-side room saves.
 - `discord-activity.test.js`: Discord activity announcement filtering (two
   players in one public room or sustained solo drawing), room/count message
-  details, active-message edits, hysteresis, cooldown deferral,
-  retry/persistence, and webhook payload/error handling.
+  details, rich embeds/room links, active/inactive message edits and deletion,
+  hysteresis, cooldown deferral, retry/persistence, and webhook payload/error
+  handling.
+- `discord-integration.test.js`: Discord artwork announcement embeds, bot
+  interaction signature verification and status/latest/invite commands, OAuth
+  authorize/state/callback exchange, and player-server route wiring.
 - `social-card.test.js`: dynamic social-card query normalization, truncation,
   caching and rendering with a mocked canvas, plus profile card URL wiring.
 - `seo-guides.test.js`: guide and About page metadata/copy, internal/external

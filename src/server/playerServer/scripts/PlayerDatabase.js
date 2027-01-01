@@ -423,14 +423,14 @@ PlayerDatabase.prototype.sharePicture = function sharePicture(userid, postid, st
 		return;
 	}
 
-	this.database.query("INSERT INTO imageposts (userid, image, story, posttype, created) VALUES (?, ?, ?, 'story', ?);", [userid, postid, story, new Date()], function (err) {
+	this.database.query("INSERT INTO imageposts (userid, image, story, posttype, created) VALUES (?, ?, ?, 'story', ?);", [userid, postid, story, new Date()], function (err, result) {
 		if (err) {
 			callback("Couldn't share picture, a database error occured.");
 			console.log("SHAREPICTURE DB ERROR", err, userid, postid, story);
 			return;
 		}
 
-		callback(null);
+		callback(null, result && result.insertId);
 	});
 };
 
@@ -2813,6 +2813,93 @@ PlayerDatabase.prototype.getPublicProfilesForSitemap = function getPublicProfile
 			callback(null, rows || []);
 		}
 	);
+};
+
+PlayerDatabase.prototype.getLatestPublicDrawings = function getLatestPublicDrawings(limit, callback) {
+	limit = parseInt(limit, 10);
+	if (!isFinite(limit) || limit < 1) limit = 5;
+	if (limit > 10) limit = 10;
+	this.database.query(
+		"SELECT p.id, p.userid, u.last_username, p.image, p.story, p.created " +
+		"FROM imageposts p JOIN users u ON p.userid = u.id " +
+		"WHERE p.posttype = 'story' AND p.deleted_at IS NULL AND p.nsfw = 0 AND p.search_indexable = 1 " +
+		"AND ((p.image IS NOT NULL AND p.image <> '') OR (p.story IS NOT NULL AND p.story <> '')) " +
+		"ORDER BY p.created DESC, p.id DESC LIMIT ?",
+		[limit],
+		function (err, rows) {
+			if (err) {
+				console.log("GET LATEST PUBLIC DRAWINGS DB ERROR", err);
+				callback("Could not load latest drawings.");
+				return;
+			}
+			callback(null, rows || []);
+		}
+	);
+};
+
+PlayerDatabase.prototype.getDiscordLink = function getDiscordLink(userid, callback) {
+	this.database.query(
+		"SELECT discord_user_id, discord_username, discord_avatar, linked_at FROM discord_account_links WHERE userid = ? LIMIT 1",
+		[userid],
+		function (err, rows) {
+			if (err) {
+				console.log("GET DISCORD LINK DB ERROR", err, userid);
+				callback("Could not load Discord link.");
+				return;
+			}
+			if (!rows || !rows[0]) {
+				callback(null, null);
+				return;
+			}
+			var row = rows[0];
+			callback(null, {
+				discordUserId: String(row.discord_user_id),
+				username: row.discord_username || "",
+				avatar: row.discord_avatar || null,
+				linkedAt: row.linked_at
+			});
+		}
+	);
+};
+
+PlayerDatabase.prototype.linkDiscordAccount = function linkDiscordAccount(userid, discordUser, callback) {
+	var discordId = discordUser && discordUser.id ? String(discordUser.id) : "";
+	if (!discordId || !/^\d+$/.test(discordId) || discordId.length > 64) {
+		callback("Invalid Discord account.");
+		return;
+	}
+	var username = discordUser && discordUser.username ? String(discordUser.username).slice(0, 128) : "";
+	var avatar = discordUser && typeof discordUser.avatar === "string" ? discordUser.avatar.slice(0, 256) : null;
+	this.database.query(
+		"INSERT INTO discord_account_links (userid, discord_user_id, discord_username, discord_avatar, linked_at) " +
+		"VALUES (?, ?, ?, ?, ?) " +
+		"ON DUPLICATE KEY UPDATE discord_user_id = VALUES(discord_user_id), discord_username = VALUES(discord_username), " +
+		"discord_avatar = VALUES(discord_avatar), updated_at = CURRENT_TIMESTAMP",
+		[userid, discordId, username, avatar, new Date()],
+		function (err) {
+			if (err) {
+				if (err.code === "ER_DUP_ENTRY" || err.errno === 1062) {
+					callback("That Discord account is already linked to another AnonDraw account.");
+					return;
+				}
+				console.log("LINK DISCORD ACCOUNT DB ERROR", err, userid);
+				callback("Could not link Discord account.");
+				return;
+			}
+			callback(null);
+		}
+	);
+};
+
+PlayerDatabase.prototype.unlinkDiscordAccount = function unlinkDiscordAccount(userid, callback) {
+	this.database.query("DELETE FROM discord_account_links WHERE userid = ?", [userid], function (err) {
+		if (err) {
+			console.log("UNLINK DISCORD ACCOUNT DB ERROR", err, userid);
+			callback("Could not unlink Discord account.");
+			return;
+		}
+		callback(null);
+	});
 };
 
 module.exports = PlayerDatabase;

@@ -10,7 +10,8 @@ var DEFAULTS = {
 	drawingActiveTimeoutMs: 45 * 1000,
 	pollIntervalMs: 60 * 1000,
 	confirmPolls: 2,
-	minCooldownMs: 6 * 60 * 60 * 1000
+	minCooldownMs: 6 * 60 * 60 * 1000,
+	deleteWhenInactive: false
 };
 
 var STATE_ID = 1;
@@ -156,6 +157,73 @@ function buildMessage(siteUrl, rooms) {
 	return lead + "Open the shared canvas, pick a brush and add a stroke (no account needed): " + buildCanvasUrl(siteUrl);
 }
 
+function buildSiteBase(siteUrl) {
+	var base = (typeof siteUrl === "string" && siteUrl) ? siteUrl : DEFAULTS.siteUrl;
+	return base.replace(/\/+$/, "");
+}
+
+function buildRoomUrl(siteUrl, room) {
+	return buildSiteBase(siteUrl) + "/collab#" + encodeURIComponent(String(room || "main"));
+}
+
+function buildActivityPayload(siteUrl, rooms, now) {
+	var canvasUrl = buildCanvasUrl(siteUrl);
+	var content = buildMessage(siteUrl, rooms);
+	var fields = [];
+	if (Array.isArray(rooms)) {
+		for (var k = 0; k < rooms.length && k < 5; k++) {
+			var entry = rooms[k];
+			var players = Math.max(1, Math.floor(Number(entry.players) || 1));
+			var value = players + (players === 1 ? " person" : " people");
+			if (entry.drawing) value += entry.players === 1 ? " drawing" : " · drawing";
+			value += " · [Open room](" + buildRoomUrl(siteUrl, entry.room) + ")";
+			fields.push({
+				name: "Room " + String(entry.room).slice(0, 200),
+				value: value,
+				inline: true
+			});
+		}
+	}
+	var embed = {
+		title: "Drawing is active on AnonDraw",
+		description: content,
+		url: canvasUrl,
+		color: 0x4f8cff,
+		fields: fields,
+		footer: { text: "Live room counts update automatically" }
+	};
+	var imageUrl = buildSiteBase(siteUrl) + "/images/promotional/og-card.png";
+	if (/^https?:\/\//i.test(imageUrl)) embed.image = { url: imageUrl };
+	if (typeof now === "number" && isFinite(now)) embed.timestamp = new Date(now).toISOString();
+	return {
+		content: content,
+		allowed_mentions: { parse: [] },
+		embeds: [embed]
+	};
+}
+
+function buildInactiveMessage(siteUrl) {
+	return "Drawing activity on AnonDraw has ended for now - open the canvas anytime: " + buildCanvasUrl(siteUrl);
+}
+
+function buildInactivePayload(siteUrl, now) {
+	var canvasUrl = buildCanvasUrl(siteUrl);
+	var content = buildInactiveMessage(siteUrl);
+	var embed = {
+		title: "Drawing activity ended on AnonDraw",
+		description: "The shared canvas is quiet right now. Open it and start a drawing anytime.",
+		url: canvasUrl,
+		color: 0x64748b,
+		footer: { text: "AnonDraw" }
+	};
+	if (typeof now === "number" && isFinite(now)) embed.timestamp = new Date(now).toISOString();
+	return {
+		content: content,
+		allowed_mentions: { parse: [] },
+		embeds: [embed]
+	};
+}
+
 function readResponse(res, options) {
 	return new Promise(function (resolve, reject) {
 		var limit = options.maxBytes;
@@ -187,6 +255,7 @@ function DiscordActivity(options) {
 	this.pollIntervalMs = toPositiveNumber(options.pollIntervalMs, DEFAULTS.pollIntervalMs);
 	this.confirmPolls = toPositiveInteger(options.confirmPolls, DEFAULTS.confirmPolls);
 	this.minCooldownMs = toNonNegativeNumber(options.minCooldownMs, DEFAULTS.minCooldownMs);
+	this.deleteWhenInactive = !!options.deleteWhenInactive;
 	this.database = options.database || null;
 	this.loadBalancer = options.loadBalancer || {};
 	this.now = options.now || function () { return Date.now(); };
@@ -209,6 +278,7 @@ function DiscordActivity(options) {
 	}
 	this.sendWebhook = options.sendWebhook || this.postDiscordWebhook.bind(this);
 	this.editWebhook = options.editWebhook || this.editDiscordWebhook.bind(this);
+	this.deleteWebhook = options.deleteWebhook || this.deleteDiscordWebhook.bind(this);
 	this.loadState = options.loadState || this.loadStateFromDatabase.bind(this);
 	this.saveState = options.saveState || this.saveStateToDatabase.bind(this);
 
@@ -227,6 +297,10 @@ DiscordActivity.getQualifyingRooms = getQualifyingRooms;
 DiscordActivity.hasQualifyingActivity = hasQualifyingActivity;
 DiscordActivity.isPublicDrawingRoom = isPublicDrawingRoom;
 DiscordActivity.buildMessage = buildMessage;
+DiscordActivity.buildRoomUrl = buildRoomUrl;
+DiscordActivity.buildActivityPayload = buildActivityPayload;
+DiscordActivity.buildInactiveMessage = buildInactiveMessage;
+DiscordActivity.buildInactivePayload = buildInactivePayload;
 
 DiscordActivity.prototype.start = function start() {
 	if (this.timer) return;
@@ -365,7 +439,7 @@ DiscordActivity.prototype.fetchStatusFromLoadBalancer = function fetchStatusFrom
 	});
 };
 
-DiscordActivity.prototype.requestDiscordWebhook = function requestDiscordWebhook(method, content, messageId) {
+DiscordActivity.prototype.requestDiscordWebhook = function requestDiscordWebhook(method, content, messageId, payload) {
 	var self = this;
 	return new Promise(function (resolve, reject) {
 		var parsed;
@@ -384,15 +458,30 @@ DiscordActivity.prototype.requestDiscordWebhook = function requestDiscordWebhook
 		var search = parsed.search || "";
 		if (messageId) {
 			requestPath += "/messages/" + encodeURIComponent(messageId);
-		} else if (!parsed.searchParams.has("wait")) {
+		} else if (method === "POST" && !parsed.searchParams.has("wait")) {
 			parsed.searchParams.set("wait", "true");
 			search = "?" + parsed.searchParams.toString();
 		}
 
-		var body = JSON.stringify({
-			content: content,
-			allowed_mentions: { parse: [] }
-		});
+		var body = null;
+		var headers = {
+			"User-Agent": "AnonDraw"
+		};
+		if (method !== "DELETE") {
+			var payloadObject;
+			if (payload && typeof payload === "object" && !Array.isArray(payload)) {
+				payloadObject = Object.assign({}, payload);
+			} else {
+				payloadObject = {};
+			}
+			if (content !== undefined && content !== null && payloadObject.content === undefined) {
+				payloadObject.content = content;
+			}
+			payloadObject.allowed_mentions = { parse: [] };
+			body = JSON.stringify(payloadObject);
+			headers["Content-Type"] = "application/json";
+			headers["Content-Length"] = Buffer.byteLength(body);
+		}
 		var transport = parsed.protocol === "https:" ? https : http;
 		var req = transport.request({
 			protocol: parsed.protocol,
@@ -400,11 +489,7 @@ DiscordActivity.prototype.requestDiscordWebhook = function requestDiscordWebhook
 			port: parsed.port || undefined,
 			path: requestPath + search,
 			method: method,
-			headers: {
-				"Content-Type": "application/json",
-				"Content-Length": Buffer.byteLength(body),
-				"User-Agent": "AnonDraw"
-			}
+			headers: headers
 		}, function (res) {
 			readResponse(res, { maxBytes: MAX_RESPONSE_BYTES }).then(function (responseBody) {
 				if (res.statusCode >= 200 && res.statusCode < 300) {
@@ -429,17 +514,23 @@ DiscordActivity.prototype.requestDiscordWebhook = function requestDiscordWebhook
 			req.destroy(new Error("Discord webhook request timed out"));
 		});
 		req.on("error", reject);
-		req.end(body);
+		if (body !== null) req.write(body);
+		req.end();
 	});
 };
 
-DiscordActivity.prototype.postDiscordWebhook = function postDiscordWebhook(content) {
-	return this.requestDiscordWebhook("POST", content, null);
+DiscordActivity.prototype.postDiscordWebhook = function postDiscordWebhook(content, payload) {
+	return this.requestDiscordWebhook("POST", content, null, payload);
 };
 
-DiscordActivity.prototype.editDiscordWebhook = function editDiscordWebhook(messageId, content) {
+DiscordActivity.prototype.editDiscordWebhook = function editDiscordWebhook(messageId, content, payload) {
 	if (!messageId) return Promise.reject(new Error("Discord message id is required"));
-	return this.requestDiscordWebhook("PATCH", content, String(messageId));
+	return this.requestDiscordWebhook("PATCH", content, String(messageId), payload);
+};
+
+DiscordActivity.prototype.deleteDiscordWebhook = function deleteDiscordWebhook(messageId) {
+	if (!messageId) return Promise.reject(new Error("Discord message id is required"));
+	return this.requestDiscordWebhook("DELETE", null, String(messageId), null);
 };
 
 DiscordActivity.prototype.persistState = async function persistState() {
@@ -525,6 +616,7 @@ DiscordActivity.prototype.poll = async function poll() {
 	var qualifyingRooms = this.getQualifyingRooms(status, now);
 	var qualifying = qualifyingRooms.length > 0;
 	var changed = false;
+	var inactiveMessageId = null;
 
 	if (qualifying) {
 		this.activeStreak++;
@@ -538,6 +630,7 @@ DiscordActivity.prototype.poll = async function poll() {
 		this.inactiveStreak++;
 		this.activeStreak = 0;
 		if (this.state.active && this.inactiveStreak >= this.confirmPolls) {
+			if (this.state.messageId) inactiveMessageId = this.state.messageId;
 			this.state.active = false;
 			this.state.pending = false;
 			this.state.messageId = null;
@@ -548,13 +641,26 @@ DiscordActivity.prototype.poll = async function poll() {
 
 	if (changed) this.dirty = true;
 
+	if (inactiveMessageId) {
+		try {
+			if (this.deleteWhenInactive) {
+				await this.deleteWebhook(inactiveMessageId);
+			} else {
+				await this.editWebhook(inactiveMessageId, buildInactiveMessage(this.siteUrl), buildInactivePayload(this.siteUrl, now));
+			}
+		} catch (e) {
+			this.logger.log("[DISCORD ACTIVITY] Could not update inactive message:", e && e.message ? e.message : e);
+		}
+	}
+
 	if (this.state.active && this.state.pending && qualifying) {
 		var last = this.state.lastAnnouncedAt;
 		var cooldownElapsed = last === null || last === undefined || (now - Number(last)) >= this.minCooldownMs;
 		if (cooldownElapsed) {
 			var content = buildMessage(this.siteUrl, qualifyingRooms);
+			var payload = buildActivityPayload(this.siteUrl, qualifyingRooms, now);
 			try {
-				var sent = await this.sendWebhook(content);
+				var sent = await this.sendWebhook(content, payload);
 				this.state.pending = false;
 				this.state.lastAnnouncedAt = now;
 				this.state.messageId = extractMessageId(sent);
@@ -567,8 +673,9 @@ DiscordActivity.prototype.poll = async function poll() {
 	} else if (this.state.active && !this.state.pending && qualifying && this.state.messageId) {
 		var nextContent = buildMessage(this.siteUrl, qualifyingRooms);
 		if (nextContent !== this.state.messageContent) {
+			var nextPayload = buildActivityPayload(this.siteUrl, qualifyingRooms, now);
 			try {
-				await this.editWebhook(this.state.messageId, nextContent);
+				await this.editWebhook(this.state.messageId, nextContent, nextPayload);
 				this.state.messageContent = nextContent;
 				this.dirty = true;
 			} catch (e) {

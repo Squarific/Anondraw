@@ -39,7 +39,9 @@ function createActivity(options) {
 	let activityData = options.activity || {};
 	let clock = options.now || 0;
 	const sent = [];
+	const sentPayloads = [];
 	const edits = [];
+	const deletes = [];
 	const logs = [];
 	const attempts = options.attempts || { count: 0 };
 	const activity = new DiscordActivity({
@@ -51,24 +53,29 @@ function createActivity(options) {
 		pollIntervalMs: 60000,
 		confirmPolls: 2,
 		minCooldownMs: SIX_HOURS,
+		deleteWhenInactive: !!options.deleteWhenInactive,
 		now: function () { return clock; },
 		logger: { log: function () { logs.push(Array.from(arguments).join(" ")); } },
 		fetchStatus: options.fetchStatus || async function () {
 			return { rooms: rooms, activity: activityData };
 		},
-		sendWebhook: async function (content) {
+		sendWebhook: async function (content, payload) {
 			attempts.count++;
 			if (options.failWebhook && options.failWebhook(attempts.count)) {
 				throw new Error("webhook down");
 			}
 			sent.push(content);
+			sentPayloads.push(payload);
 			return { id: "message-" + attempts.count };
 		},
-		editWebhook: async function (messageId, content) {
+		editWebhook: async function (messageId, content, payload) {
 			if (options.failEdit && options.failEdit(messageId, content)) {
 				throw new Error("edit down");
 			}
-			edits.push({ messageId: messageId, content: content });
+			edits.push({ messageId: messageId, content: content, payload: payload });
+		},
+		deleteWebhook: async function (messageId) {
+			deletes.push(messageId);
 		},
 		loadState: store.loadState,
 		saveState: store.saveState
@@ -77,7 +84,9 @@ function createActivity(options) {
 		activity: activity,
 		attempts: attempts,
 		sent: sent,
+		sentPayloads: sentPayloads,
 		edits: edits,
+		deletes: deletes,
 		logs: logs,
 		store: store,
 		setRooms: function (next) { rooms = next; },
@@ -225,6 +234,33 @@ test("sustained drawing by one player qualifies but a brief stroke does not", as
 	await pollMany(env, { main: 1 }, 3, 200000);
 	assert.equal(env.sent.length, 1);
 	assert.equal(env.store.state.active, false);
+});
+
+test("activity payload includes rich embed room links and inactive edit", async function () {
+	const env = createActivity({ now: 1000 });
+
+	await pollMany(env, { main: 2 }, 2, 1000);
+	assert.equal(env.sent.length, 1);
+	const payload = env.sentPayloads[0];
+	assert.equal(payload.embeds[0].title, "Drawing is active on AnonDraw");
+	assert.match(payload.embeds[0].fields[0].value, /https:\/\/www\.anondraw\.com\/collab#main/);
+
+	await pollMany(env, { main: 0 }, 2, 2000);
+	assert.equal(env.edits.length, 1);
+	assert.match(env.edits[0].content, /has ended/);
+	assert.match(env.edits[0].payload.embeds[0].title, /ended/);
+	assert.equal(env.store.state.messageId, null);
+});
+
+test("deleteWhenInactive deletes the active message instead of editing it", async function () {
+	const env = createActivity({ now: 1000, deleteWhenInactive: true });
+	await pollMany(env, { main: 2 }, 2, 1000);
+	assert.equal(env.sent.length, 1);
+
+	await pollMany(env, { main: 0 }, 2, 2000);
+	assert.deepEqual(env.deletes, ["message-1"]);
+	assert.equal(env.edits.length, 0);
+	assert.equal(env.store.state.messageId, null);
 });
 
 test("cooldown defers a new active wave and drops it if activity ends first", async function () {

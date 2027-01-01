@@ -196,6 +196,7 @@ function renderShareRow(url, text) {
 		'<a class="share-link share-link-reddit" href="https://www.reddit.com/submit?title=' + encodedText + '&amp;url=' + encodedUrl + '" target="_blank" rel="noopener noreferrer" aria-label="Share on Reddit">Reddit</a>',
 		'<a class="share-link share-link-facebook" href="https://www.facebook.com/sharer/sharer.php?u=' + encodedUrl + '" target="_blank" rel="noopener noreferrer" aria-label="Share on Facebook">Facebook</a>',
 		'<a class="share-link share-link-whatsapp" href="https://wa.me/?text=' + encodeURIComponent(text + " " + url) + '" target="_blank" rel="noopener noreferrer" aria-label="Share on WhatsApp">WhatsApp</a>',
+		'<a class="share-link share-link-discord" href="https://discord.com/channels/@me" target="_blank" rel="noopener noreferrer" aria-label="Share on Discord">Discord</a>',
 		"</div>",
 		"</div>"
 	].join("");
