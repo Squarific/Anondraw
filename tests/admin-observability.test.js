@@ -194,6 +194,7 @@ test("admin observability aggregates sanitized service status and redacts secret
 						pendingPoints: 2
 					},
 					roomCleanup: { unloaded: 3, errors: 1 },
+					roomProtection: { loads: 2, successes: 1, failures: 1, retries: 1, pendingRetries: 0, secret: "x" },
 					entitlements: {
 						checks: 5,
 						successes: 4,
@@ -308,6 +309,9 @@ test("admin observability aggregates sanitized service status and redacts secret
 	assert.equal(rtMetrics.memoryMB.rss, 120.5);
 	assert.equal(rtMetrics.entitlements.capacityBypassGrants, 1);
 	assert.equal(rtMetrics.roomCleanup.errors, 1);
+	assert.equal(rtMetrics.roomProtection.loads, 2);
+	assert.equal(rtMetrics.roomProtection.failures, 1);
+	assert.equal(rtMetrics.roomProtection.retries, 1);
 
 	const image = snapshot.services.imageServer;
 	assert.equal(image.ok, true);

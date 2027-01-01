@@ -528,6 +528,10 @@ function Protocol (io, drawtogether, imgur, players, register, saveAndShutdown) 
 		ppBatchMaxEntries: 0,
 		roomCleanups: 0,
 		roomCleanupErrors: 0,
+		protectedRegionLoads: 0,
+		protectedRegionSuccesses: 0,
+		protectedRegionFailures: 0,
+		protectedRegionRetries: 0,
 		entitlementChecks: 0,
 		entitlementSuccesses: 0,
 		entitlementFailures: 0,
@@ -697,6 +701,13 @@ Protocol.prototype.getRuntimeMetrics = function getRuntimeMetrics () {
 		roomCleanup: {
 			unloaded: metrics.roomCleanups || 0,
 			errors: metrics.roomCleanupErrors || 0
+		},
+		roomProtection: {
+			loads: metrics.protectedRegionLoads || 0,
+			successes: metrics.protectedRegionSuccesses || 0,
+			failures: metrics.protectedRegionFailures || 0,
+			retries: metrics.protectedRegionRetries || 0,
+			pendingRetries: Object.keys(this.protectedRegionRetryTimers || {}).length
 		},
 		entitlements: {
 			checks: metrics.entitlementChecks || 0,
@@ -898,6 +909,7 @@ Protocol.prototype.cleanupIdleRoom = function cleanupIdleRoom (room) {
 		// A client may have joined while the final flush was in progress.
 		if (self.getUserCount(room) > 0) return;
 		if (self.metrics) self.metrics.roomCleanups++;
+		if (typeof self.clearProtectedRegionRetry === "function") self.clearProtectedRegionRetry(room);
 		delete self.protectedRegions[room];
 		delete self.clickableAreas[room];
 		delete self.gameRooms[room];
@@ -955,56 +967,104 @@ Protocol.prototype.getPublicProtectedRegions = function getPublicProtectedRegion
 	return publicRegions;
 };
 
-Protocol.prototype.updateProtectedRegions = function updateProtectedRegions (room) {
+Protocol.prototype.clearProtectedRegionRetry = function clearProtectedRegionRetry (room) {
+	if (!room) return;
+	if (this.protectedRegionRetryTimers && this.protectedRegionRetryTimers[room]) {
+		clearTimeout(this.protectedRegionRetryTimers[room]);
+		delete this.protectedRegionRetryTimers[room];
+	}
+	if (this.protectedRegionRetryDelays) delete this.protectedRegionRetryDelays[room];
+};
+
+Protocol.prototype.scheduleProtectedRegionRetry = function scheduleProtectedRegionRetry (room) {
+	if (!room) return;
+	if (!this.protectedRegionRetryTimers) this.protectedRegionRetryTimers = {};
+	if (!this.protectedRegionRetryDelays) this.protectedRegionRetryDelays = {};
+	if (this.protectedRegionRetryTimers[room]) return;
+	var delay = this.protectedRegionRetryDelays[room] || 2000;
+	this.protectedRegionRetryDelays[room] = Math.min(30000, delay * 2);
+	if (this.metrics) this.metrics.protectedRegionRetries = (this.metrics.protectedRegionRetries || 0) + 1;
+	var self = this;
+	var timer = setTimeout(function () {
+		delete self.protectedRegionRetryTimers[room];
+		self.updateProtectedRegions(room);
+	}, delay);
+	if (timer && typeof timer.unref === "function") timer.unref();
+	this.protectedRegionRetryTimers[room] = timer;
+};
+
+Protocol.prototype.updateProtectedRegions = function updateProtectedRegions (room, callback) {
+	var hasCallback = typeof callback === "function";
+	callback = hasCallback ? callback : function () {};
+	var self = this;
+	if (this.metrics) this.metrics.protectedRegionLoads = (this.metrics.protectedRegionLoads || 0) + 1;
+	function fail(message, err) {
+		if (self.metrics) self.metrics.protectedRegionFailures = (self.metrics.protectedRegionFailures || 0) + 1;
+		var detail = err && err.message ? err.message : (err ? String(err) : "");
+		console.log("[PROTECTED REGIONS][ERROR]", room, message + (detail ? ": " + detail : ""));
+		if (!hasCallback) self.scheduleProtectedRegionRetry(room);
+		callback(message);
+	}
 	return RBushPromise.then(function (RBush) {
-		this.players.request('getProtectedRegionsAndPermissions', {
+		self.players.request('getProtectedRegionsAndPermissions', {
 			room: room
 		}, function (err, data) {
 			if (err) {
-				// We throw because this is a severe error, we don't want to compromise the drawings
-				throw "Can't get protected regions for room " + room + " Err:" + JSON.stringify(err);
+				fail("Could not load protected regions", err);
+				return;
 			}
-			var permissions = data.permissions;
-
-			data = data.regions;
-
-			if (typeof data.length !== "number") {
-				throw "Data was not an array";
+			if (!data || typeof data !== "object" || !Array.isArray(data.permissions) || !Array.isArray(data.regions)) {
+				fail("Invalid protected region data");
+				return;
 			}
+			try {
+				var permissions = data.permissions;
+				var regions = data.regions;
+				var tree = new RBush();
+				var maxRegionId = 0;
+				if (permissions.length > 0)
+					maxRegionId = permissions[permissions.length - 1];
+				var minRegionId = 0;
 
-			this.protectedRegions[room] = new RBush();
-			var maxRegionId = 0;
-			if (permissions.length > 0)
-				maxRegionId = permissions[permissions.length - 1];
-			var minRegionId = 0;
-
-			this.protectedRegions[room].isEmpty = data.length === 0;
-			for (var k = 0; k < data.length; k++) {
-				var base = new SAT.Vector(data[k].minX, data[k].minY);
-
-				var width = data[k].maxX - data[k].minX;
-				var height = data[k].maxY - data[k].minY;
-
-				data[k].satBox = new SAT.Polygon(new SAT.Vector(), [
-					new SAT.Vector(data[k].minX, data[k].minY),
-					new SAT.Vector(data[k].maxX, data[k].minY),
-					new SAT.Vector(data[k].maxX, data[k].maxY),
-					new SAT.Vector(data[k].minX, data[k].maxY),
-				]);
-				for(var f = minRegionId; f < permissions.length; f++){
-					if(permissions[f].regionId == data[k].id){
-						data[k].permissions = data[k].permissions || [];
-						data[k].permissions.push({ id:permissions[f].userId, oldName:permissions[f].last_username});
-						minRegionId = f;
+				tree.isEmpty = regions.length === 0;
+				for (var k = 0; k < regions.length; k++) {
+					var region = regions[k];
+					if (!region || typeof region !== "object" ||
+						!isFinite(region.minX) || !isFinite(region.minY) ||
+						!isFinite(region.maxX) || !isFinite(region.maxY)) {
+						fail("Invalid protected region data");
+						return;
 					}
+					region.satBox = new SAT.Polygon(new SAT.Vector(), [
+						new SAT.Vector(region.minX, region.minY),
+						new SAT.Vector(region.maxX, region.minY),
+						new SAT.Vector(region.maxX, region.maxY),
+						new SAT.Vector(region.minX, region.maxY),
+					]);
+					for (var f = minRegionId; f < permissions.length; f++) {
+						if (permissions[f].regionId == region.id) {
+							region.permissions = region.permissions || [];
+							region.permissions.push({ id: permissions[f].userId, oldName: permissions[f].last_username });
+							minRegionId = f;
+						}
+					}
+					tree.insert(region);
 				}
 
-				this.protectedRegions[room].insert(data[k]);
+				self.protectedRegions[room] = tree;
+				self.clearProtectedRegionRetry(room);
+				if (self.metrics) self.metrics.protectedRegionSuccesses = (self.metrics.protectedRegionSuccesses || 0) + 1;
+				if (self.io && typeof self.io.to === "function") {
+					self.io.to(room).emit("protectedregions", self.getPublicProtectedRegions(room));
+				}
+				callback(null);
+			} catch (buildError) {
+				fail("Could not build protected regions", buildError);
 			}
-
-			this.io.to(room).emit("protectedregions", this.getPublicProtectedRegions(room));
-		}.bind(this));
-	}.bind(this));
+		});
+	}, function (err) {
+		fail("Could not load region module", err);
+	});
 };
 
 Protocol.prototype.satObjectsFromBrush = function satObjectsFromBrush (point1, point2, size) {
@@ -2921,6 +2981,7 @@ Protocol.prototype.bindIO = function bindIO () {
 						return;
 					}
 
+					function finishJoin () {
 					// Leave our current room
 					socket.redoStack = [];
 					socket.isDrawing = false;
@@ -2946,11 +3007,6 @@ Protocol.prototype.bindIO = function bindIO () {
 						}
 					}
 
-					// Update the rooms protected regions
-					if (!protocol.protectedRegions[room]) {
-						protocol.updateProtectedRegions(room);
-					}
-					
 					// Update the rooms clickable areas
 					if (!protocol.clickableAreas[room])
 						protocol.updateClickableAreas(room);
@@ -3000,6 +3056,27 @@ Protocol.prototype.bindIO = function bindIO () {
 							socket.emit("paths", paths);
 						});
 					});
+					}
+
+					if (!protocol.protectedRegions[room]) {
+						protocol.updateProtectedRegions(room, function (regionErr) {
+							if (socket._roomChangeToken !== changeToken) {
+								callback("Room change was cancelled.");
+								return;
+							}
+							if (regionErr) {
+								callback({
+									message: "Room is temporarily unavailable. Please try again shortly.",
+									code: "server_unavailable",
+									retryAfterMs: 2000
+								});
+								return;
+							}
+							finishJoin();
+						});
+						return;
+					}
+					finishJoin();
 					});
 				});
 			}

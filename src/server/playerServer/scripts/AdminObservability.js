@@ -32,6 +32,7 @@ var REALTIME_PPB_KEYS = [
 	"lastBatchEntries", "maxBatchEntries", "pendingRooms", "pendingPoints"
 ];
 var REALTIME_CLEANUP_KEYS = ["unloaded", "errors"];
+var REALTIME_ROOM_PROTECTION_KEYS = ["loads", "successes", "failures", "retries", "pendingRetries"];
 var REALTIME_ENTITLEMENT_KEYS = [
 	"checks", "successes", "failures", "invalidSessions", "stale", "waits",
 	"capacityBypassGrants", "capacityBypassJoinAllows", "capacityBypassCurrent"
@@ -162,6 +163,7 @@ function sanitizeRealtimeMetrics(raw) {
 	result.outdatedClients = pickNumbers(metrics.outdatedClients, REALTIME_OUTDATED_KEYS);
 	result.ppb = pickNumbers(metrics.ppb, REALTIME_PPB_KEYS);
 	result.roomCleanup = pickNumbers(metrics.roomCleanup, REALTIME_CLEANUP_KEYS);
+	result.roomProtection = pickNumbers(metrics.roomProtection, REALTIME_ROOM_PROTECTION_KEYS);
 	result.entitlements = pickNumbers(metrics.entitlements, REALTIME_ENTITLEMENT_KEYS);
 	result.overload = pickNumbers(overload, REALTIME_OVERLOAD_NUMBER_KEYS);
 	result.overload.active = booleanValue(overload.active);

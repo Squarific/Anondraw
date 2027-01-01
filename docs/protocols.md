@@ -125,11 +125,13 @@ The real-time HTTPS server also exposes an internal operator endpoint
 `GET /status?pass=<load-balancer status password>` on its Socket.IO port. It
 returns runtime metrics under `metrics`: active sockets/rooms, connection and
 disconnection totals, outdated-client counts, accepted path points, `ppb`
-batch/flush/pending statistics, idle room cleanup counts, entitlement lookup
-counters (`checks`, `successes`, `failures`, `invalidSessions`, `stale`,
-`waits`, `capacityBypassGrants`, `capacityBypassJoinAllows`,
-`capacityBypassCurrent`), load-shedding state, event-loop lag, and heap/RSS
-memory. Do not expose this endpoint publicly without network filtering.
+batch/flush/pending statistics, idle room cleanup counts, protected-region load
+counters (`roomProtection`: `loads`, `successes`, `failures`, `retries`,
+`pendingRetries`), entitlement lookup counters (`checks`, `successes`,
+`failures`, `invalidSessions`, `stale`, `waits`, `capacityBypassGrants`,
+`capacityBypassJoinAllows`, `capacityBypassCurrent`), load-shedding state,
+event-loop lag, and heap/RSS memory. Do not expose this endpoint publicly
+without network filtering.
 
 ### Adaptive overload protection
 
@@ -224,7 +226,7 @@ moderator (reputation >= 100, or configured moderator ids).
 
 | Method | Parameters | Response / effect |
 | --- | --- | --- |
-| `/getProtectedRegionsAndPermissions` | `room` | `{regions:[...], permissions:[...]}` used to build the real-time protected-region index. |
+| `/getProtectedRegionsAndPermissions` | `room` | `{regions:[...], permissions:[...]}` used to build the real-time protected-region index. Transient failures leave the previous index intact, retry with backoff for region edits, and make room joins return a retryable error instead of crashing or joining without region checks. |
 | `/createprotectedregion` | `uKey`, `room`, `from=x,y`, `to=x,y` | Checks overlap/ownership/limits and inserts a `regions` row plus a `region_history` `created` entry. |
 | `/resetprotectedregions` | `uKey`, `room` | Deletes all of the user's regions in that room and records `deleted` history entries. |
 | `/removeprotectedregion` | `uKey`, `room`, `regionId`, optional `overrideOwner=true` | Deletes a region and its permission rows; owner can delete own regions, moderators can override. |
@@ -305,12 +307,16 @@ Important connection flow:
    Account `change` events also re-emit `uKey` on the current realtime socket.
 3. Client sends `changeroom(room, callback)`. The server validates the room
    name, capacity, permissions for `user_<ownerId>` rooms, asks the load
-   balancer `/isourroom`, loads room state, and replies through the callback
-   with saved drawings; it also emits room events such as `layers`, `paths`,
-   `protectedregions`, `playerlist` and `clickableareas`. The client shows a
-   "You joined here" marker and loads earlier room chat lazily through
-   `getchathistory` when the user scrolls back or clicks "Load earlier
-   messages".
+   balancer `/isourroom`, loads layer metadata and protected regions, and
+   replies through the callback with saved drawings; it also emits room events
+   such as `layers`, `paths`, `protectedregions`, `playerlist` and
+   `clickableareas`. Protected-region loading failures no longer crash the
+   real-time process: a join waits for the region index and returns a retryable
+   `server_unavailable` (`retryAfterMs: 2000`) while keeping the socket in its
+   previous room; non-join refreshes keep the last known region index and retry
+   with bounded backoff. The client shows a "You joined here" marker and loads
+   earlier room chat lazily through `getchathistory` when the user scrolls back
+   or clicks "Load earlier messages".
 4. Room-scoped events are emitted through `io.to(room)` or
    `socket.broadcast.to(room)`, so a client only receives broadcasts for its
    current room.

@@ -10056,6 +10056,7 @@ DrawTogether.prototype.openObservabilityWindow = function openObservabilityWindo
 				var memory = metrics.memoryMB || {};
 				var entitlements = metrics.entitlements || {};
 				var cleanup = metrics.roomCleanup || {};
+				var roomProtection = metrics.roomProtection || {};
 				createStats(card, [
 					["Active sockets", metrics.activeSockets],
 					["Active rooms", metrics.activeRooms],
@@ -10078,6 +10079,9 @@ DrawTogether.prototype.openObservabilityWindow = function openObservabilityWindo
 					["Bypass grants", entitlements.capacityBypassGrants],
 					["Bypass join allows", entitlements.capacityBypassJoinAllows],
 					["Bypass current", entitlements.capacityBypassCurrent],
+					["Protected-region failures", roomProtection.failures],
+					["Protected-region retries", roomProtection.retries],
+					["Pending protected-region retries", roomProtection.pendingRetries],
 					["Room cleanup errors", cleanup.errors],
 					["Connections total", metrics.connectionsTotal],
 					["Disconnections total", metrics.disconnectionsTotal]

@@ -87,7 +87,23 @@ function loadNetwork() {
 				};
 			}
 			if (id === "../../../common/spamGuard.js") return function SpamGuard() {};
-			if (id === "rbush") return function RBush() {};
+			if (id === "rbush") {
+				const RBush = class RBush {
+					constructor() {
+						this.items = [];
+					}
+					insert(item) {
+						this.items.push(item);
+					}
+					all() {
+						return this.items.slice();
+					}
+					search() {
+						return [];
+					}
+				};
+				return { default: RBush };
+			}
 			if (id === "sat") return SAT;
 			throw new Error("Unexpected require: " + id);
 		}
@@ -585,6 +601,10 @@ function createRealtimeJoinHarness(options) {
 		ppBatchMaxEntries: 0,
 		roomCleanups: 0,
 		roomCleanupErrors: 0,
+		protectedRegionLoads: 0,
+		protectedRegionSuccesses: 0,
+		protectedRegionFailures: 0,
+		protectedRegionRetries: 0,
 		entitlementChecks: 0,
 		entitlementSuccesses: 0,
 		entitlementFailures: 0,
@@ -645,6 +665,11 @@ function createRealtimeJoinHarness(options) {
 			}
 			if (method === "getclickableareas") {
 				callback(null, { areas: [] });
+				return;
+			}
+			if (method === "getProtectedRegionsAndPermissions") {
+				if (options.onProtectedRegions) options.onProtectedRegions(args, callback);
+				else callback(null, { permissions: [], regions: [] });
 				return;
 			}
 			callback(null, {});
@@ -875,6 +900,97 @@ test("realtime enforces capacity and capacityBypass consistently across all room
 		assert.equal(harness.protocol.metrics.capacityBypassJoinAllows, 1, room + " bypass counter");
 		assert.equal(harness.rooms.get(room).size, 41, room + " bypass placed over hard cap");
 	}
+});
+
+test("realtime joins wait for protected regions and fail retryably without crashing", async function () {
+	const regionRequests = [];
+	const harness = createRealtimeJoinHarness({
+		onProtectedRegions: function (args, callback) {
+			regionRequests.push({ room: args.room, callback: callback });
+		}
+	});
+	const socket = harness.connectSocket();
+	let joinResult = "pending";
+	socket.handlers.changeroom("fresh", function (err, drawings) {
+		joinResult = err || { joined: true, drawings: drawings };
+	});
+	for (let i = 0; i < 5 && !regionRequests.length; i++) await Promise.resolve();
+	assert.equal(regionRequests.length, 1);
+	assert.equal(regionRequests[0].room, "fresh");
+	assert.equal(joinResult, "pending", "join must wait for protected regions");
+	assert.equal(socket.room, undefined);
+	assert.equal(harness.rooms.has("fresh"), false);
+
+	// A transient player-server failure returns a retryable error and does not
+	// cache a room without protected-region checks.
+	regionRequests[0].callback("connect ECONNREFUSED 127.0.0.1:4552");
+	assert.equal(joinResult.code, "server_unavailable");
+	assert.equal(joinResult.retryAfterMs, 2000);
+	assert.equal(socket.room, undefined);
+	assert.equal(harness.rooms.has("fresh"), false);
+	assert.equal(harness.protocol.metrics.protectedRegionLoads, 1);
+	assert.equal(harness.protocol.metrics.protectedRegionFailures, 1);
+	assert.equal(harness.protocol.metrics.protectedRegionSuccesses, 0);
+
+	// Retrying after the player server returns succeeds and builds the index.
+	let retryResult = "pending";
+	socket.handlers.changeroom("fresh", function (err) {
+		retryResult = err === null ? "joined" : err;
+	});
+	for (let i = 0; i < 5 && regionRequests.length < 2; i++) await Promise.resolve();
+	assert.equal(regionRequests.length, 2);
+	regionRequests[1].callback(null, {
+		permissions: [{ regionId: 7, userId: 5, last_username: "Friend" }],
+		regions: [{ id: 7, owner: 1, minRepAllowed: 10, minX: 1, minY: 2, maxX: 3, maxY: 4 }]
+	});
+	assert.equal(retryResult, "joined");
+	assert.equal(socket.room, "fresh");
+	assert.equal(harness.protocol.protectedRegions.fresh.isEmpty, false);
+	assert.equal(harness.protocol.protectedRegions.fresh.all().length, 1);
+	const regionPermissions = harness.protocol.protectedRegions.fresh.all()[0].permissions;
+	assert.equal(regionPermissions.length, 1);
+	assert.equal(regionPermissions[0].id, 5);
+	assert.equal(regionPermissions[0].oldName, "Friend");
+	assert.equal(harness.protocol.metrics.protectedRegionLoads, 2);
+	assert.equal(harness.protocol.metrics.protectedRegionSuccesses, 1);
+	assert.equal(harness.protocol.metrics.protectedRegionFailures, 1);
+
+	// Malformed data is rejected safely instead of throwing.
+	const malformedRequests = [];
+	const malformedHarness = createRealtimeJoinHarness({
+		onProtectedRegions: function (args, callback) { malformedRequests.push(callback); }
+	});
+	const malformedSocket = malformedHarness.connectSocket();
+	let malformedResult = "pending";
+	malformedSocket.handlers.changeroom("guarded", function (err) {
+		malformedResult = err === null ? "joined" : err;
+	});
+	for (let i = 0; i < 5 && !malformedRequests.length; i++) await Promise.resolve();
+	malformedRequests[0](null, { permissions: null, regions: [] });
+	assert.equal(malformedResult.code, "server_unavailable");
+	assert.equal(malformedSocket.room, undefined);
+	assert.equal(malformedHarness.protocol.metrics.protectedRegionFailures, 1);
+});
+
+test("protected-region refresh failures keep old data and schedule bounded retries", async function () {
+	const regionRequests = [];
+	const harness = createRealtimeJoinHarness({
+		onProtectedRegions: function (args, callback) { regionRequests.push(callback); }
+	});
+	const protocol = harness.protocol;
+	protocol.protectedRegions.main = { existing: true };
+
+	protocol.updateProtectedRegions("main");
+	for (let i = 0; i < 5 && !regionRequests.length; i++) await Promise.resolve();
+	regionRequests[0]("socket hang up");
+	assert.equal(protocol.protectedRegions.main.existing, true, "existing region cache must survive refresh failure");
+	assert.equal(protocol.metrics.protectedRegionFailures, 1);
+	assert.equal(protocol.metrics.protectedRegionRetries, 1);
+	assert.ok(protocol.protectedRegionRetryTimers.main);
+	assert.equal(protocol.getRuntimeMetrics().roomProtection.pendingRetries, 1);
+	protocol.clearProtectedRegionRetry("main");
+	assert.equal(protocol.protectedRegionRetryTimers.main, undefined);
+	assert.equal(protocol.getRuntimeMetrics().roomProtection.pendingRetries, 0);
 });
 
 test("realtime auth failures fail closed for capacity and settle queued joins", function () {

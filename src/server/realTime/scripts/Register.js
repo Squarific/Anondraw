@@ -75,6 +75,9 @@ function Register(server, key, io, port, listenServer) {
 				if (typeof this.protocol.clearPpBatch === "function") {
 					this.protocol.clearPpBatch(room);
 				}
+				if (typeof this.protocol.clearProtectedRegionRetry === "function") {
+					this.protocol.clearProtectedRegionRetry(room);
+				}
 				delete this.protocol.protectedRegions[room];
 				delete this.protocol.clickableAreas[room];
 				delete this.protocol.gameRooms[room];
