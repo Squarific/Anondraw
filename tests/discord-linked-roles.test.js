@@ -162,6 +162,25 @@ test("PlayerDatabase stores Discord badge opt-in and reads Linked Roles stats", 
 	assert.match(calls[calls.length - 1].sql, /FROM premium p WHERE p.userid = u\.id/);
 });
 
+test("linkDiscordAccount rejects a Discord account already linked to another AnonDraw user", function () {
+	const PlayerDatabase = loadPlayerDatabase();
+	const db = createFakeDatabase(function (sql, args, callback) {
+		if (sql.indexOf("SELECT userid FROM discord_account_links WHERE discord_user_id") === 0) {
+			callback(null, [{ userid: 1 }]);
+		} else {
+			throw new Error("Unexpected SQL: " + sql);
+		}
+	});
+	const pd = new PlayerDatabase(db);
+	let result = "unset";
+	pd.linkDiscordAccount(99, { id: "42", username: "Alice", avatar: null }, function (err) {
+		result = err;
+	});
+	assert.equal(result, "That Discord account is already linked to another AnonDraw account.");
+	assert.equal(db.calls.length, 1);
+	assert.deepEqual(db.calls[0].args, ["42", 99]);
+});
+
 test("Linked Roles route, profile badge UI and migration wiring exist", function () {
 	const playerserver = fs.readFileSync(path.join(root, "src", "server", "playerServer", "playerserver.js"), "utf8");
 	assert.match(playerserver, /parsedUrl\.pathname == "\/discord\/linked-roles"/);

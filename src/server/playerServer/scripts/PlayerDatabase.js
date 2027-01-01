@@ -3508,23 +3508,39 @@ PlayerDatabase.prototype.linkDiscordAccount = function linkDiscordAccount(userid
 	}
 	var username = discordUser && discordUser.username ? String(discordUser.username).slice(0, 128) : "";
 	var avatar = discordUser && typeof discordUser.avatar === "string" ? discordUser.avatar.slice(0, 256) : null;
+	var self = this;
 	this.database.query(
-		"INSERT INTO discord_account_links (userid, discord_user_id, discord_username, discord_avatar, linked_at) " +
-		"VALUES (?, ?, ?, ?, ?) " +
-		"ON DUPLICATE KEY UPDATE discord_user_id = VALUES(discord_user_id), discord_username = VALUES(discord_username), " +
-		"discord_avatar = VALUES(discord_avatar), updated_at = CURRENT_TIMESTAMP",
-		[userid, discordId, username, avatar, new Date()],
-		function (err) {
-			if (err) {
-				if (err.code === "ER_DUP_ENTRY" || err.errno === 1062) {
-					callback("That Discord account is already linked to another AnonDraw account.");
-					return;
-				}
-				console.log("LINK DISCORD ACCOUNT DB ERROR", err, userid);
+		"SELECT userid FROM discord_account_links WHERE discord_user_id = ? AND userid <> ? LIMIT 1",
+		[discordId, userid],
+		function (lookupErr, rows) {
+			if (lookupErr) {
+				console.log("LINK DISCORD ACCOUNT LOOKUP DB ERROR", lookupErr, userid);
 				callback("Could not link Discord account.");
 				return;
 			}
-			callback(null);
+			if (rows && rows.length) {
+				callback("That Discord account is already linked to another AnonDraw account.");
+				return;
+			}
+			self.database.query(
+				"INSERT INTO discord_account_links (userid, discord_user_id, discord_username, discord_avatar, linked_at) " +
+				"VALUES (?, ?, ?, ?, ?) " +
+				"ON DUPLICATE KEY UPDATE discord_user_id = VALUES(discord_user_id), discord_username = VALUES(discord_username), " +
+				"discord_avatar = VALUES(discord_avatar), updated_at = CURRENT_TIMESTAMP",
+				[userid, discordId, username, avatar, new Date()],
+				function (err) {
+					if (err) {
+						if (err.code === "ER_DUP_ENTRY" || err.errno === 1062) {
+							callback("That Discord account is already linked to another AnonDraw account.");
+							return;
+						}
+						console.log("LINK DISCORD ACCOUNT DB ERROR", err, userid);
+						callback("Could not link Discord account.");
+						return;
+					}
+					callback(null);
+				}
+			);
 		}
 	);
 };
