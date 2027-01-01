@@ -701,6 +701,7 @@ PlayerDatabase.prototype.getFeed = function getFeed(options, callback) {
 	if (limit > 50) limit = 50;
 	var offset = parseInt(options.offset, 10);
 	if (isNaN(offset) || offset < 0) offset = 0;
+	if (offset > 10000) offset = 10000;
 
 	var where = ["p.posttype = 'story'", "p.deleted_at IS NULL"];
 	var args = [];
@@ -796,6 +797,7 @@ PlayerDatabase.prototype.getFeedbackList = function getFeedbackList(options, cal
 	if (limit > 50) limit = 50;
 	var offset = parseInt(options.offset, 10);
 	if (isNaN(offset) || offset < 0) offset = 0;
+	if (offset > 10000) offset = 10000;
 
 	this.database.query(
 		"SELECT f.id, f.userid, u.last_username AS username, f.title, f.body, f.category, f.created, " +
@@ -1216,6 +1218,7 @@ PlayerDatabase.prototype.getPostComments = function getPostComments(postid, view
 	if (limit > 50) limit = 50;
 	offset = parseInt(offset, 10);
 	if (isNaN(offset) || offset < 0) offset = 0;
+	if (offset > 10000) offset = 10000;
 
 	this.database.query("SELECT id FROM imageposts WHERE id = ? AND posttype = 'story' AND deleted_at IS NULL", [postid], function (err, rows) {
 		if (err) {

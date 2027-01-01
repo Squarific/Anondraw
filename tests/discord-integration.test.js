@@ -67,7 +67,7 @@ test("Discord bot verifies interaction signatures and answers commands", async f
 	});
 
 	function signed(payload, timestamp) {
-		timestamp = timestamp || "1700000000";
+		timestamp = timestamp || String(Math.floor(Date.now() / 1000));
 		const rawBody = typeof payload === "string" ? payload : JSON.stringify(payload);
 		const signature = crypto.sign(null, Buffer.from(timestamp + rawBody), keyPair.privateKey).toString("hex");
 		return bot.handleInteraction({
@@ -79,9 +79,12 @@ test("Discord bot verifies interaction signatures and answers commands", async f
 	const ping = await signed({ type: 1 });
 	assert.deepEqual(ping.body, { type: 1 });
 
+	const stale = await signed({ type: 1 }, "1700000000");
+	assert.equal(stale.statusCode, 401, "stale signed interactions must be rejected");
+
 	const invalid = await bot.handleInteraction({
 		"x-signature-ed25519": "00".repeat(64),
-		"x-signature-timestamp": "1700000000"
+		"x-signature-timestamp": String(Math.floor(Date.now() / 1000))
 	}, "{\"type\":1}");
 	assert.equal(invalid.statusCode, 401);
 
@@ -201,7 +204,7 @@ test("Discord bot supports room, random, profile, contest, help, autocomplete an
 	});
 
 	function signed(payload, timestamp) {
-		timestamp = timestamp || "1700000000";
+		timestamp = timestamp || String(Math.floor(bot.now() / 1000));
 		const rawBody = typeof payload === "string" ? payload : JSON.stringify(payload);
 		const signature = crypto.sign(null, Buffer.from(timestamp + rawBody), keyPair.privateKey).toString("hex");
 		return bot.handleInteraction({

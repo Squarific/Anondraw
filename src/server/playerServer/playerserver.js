@@ -12,6 +12,7 @@ var crypto = require('crypto');
 var RateLimiter = require("../../common/RateLimiter.js");
 var InternalTls = require("../../common/InternalTls.js");
 var RoomValidation = require("../../common/RoomValidation.js");
+var SafeUrl = require("../../common/SafeUrl.js");
 
 var options = {
 	key: fs.readFileSync(config.permfolder + '/privkey.pem'),
@@ -353,7 +354,18 @@ var feedbackLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 20 });
 var reportLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 30 });
 var adminSettingsLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 120 });
 var userSearchLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 120 });
+var uploadIpLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 120 });
+var uploadAccountLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 30 });
+var contestUploadLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 10 });
+var emoteUploadLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 20 });
+var socialPostLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 60 });
+var commentWriteLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 120 });
+var likeWriteLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 300 });
+var friendWriteLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 120 });
+var clickableAreaLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 30 });
+var discordOAuthLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 30 });
 var MAX_STORY_LENGTH = 4096;
+var MAX_SITEMAP_CHUNK_INDEX = 1000;
 var MAX_COMMENT_LENGTH = 2000;
 var MAX_ROOM_CHAT_MESSAGE_LENGTH = 4096;
 var MAX_SMALL_BODY = 64 * 1024;
@@ -473,9 +485,16 @@ function readSmallBody(req, maxBytes, callback) {
 }
 
 function getClientIp(req) {
-	if (req.connection && req.connection.remoteAddress) return req.connection.remoteAddress;
-	if (req.socket && req.socket.remoteAddress) return req.socket.remoteAddress;
-	return "unknown";
+	var remote = (req.connection && req.connection.remoteAddress) ||
+		(req.socket && req.socket.remoteAddress) || "unknown";
+	var isLoopback = remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1";
+	if (isLoopback && req.headers && typeof req.headers["x-real-ip"] === "string") {
+		var forwarded = req.headers["x-real-ip"].split(",")[0].trim();
+		if (forwarded && forwarded.length <= 64 && !/[\u0000-\u001f\u007f]/.test(forwarded)) {
+			return forwarded;
+		}
+	}
+	return remote;
 }
 
 function allowedCorsOrigin(req) {
@@ -504,14 +523,23 @@ function isPreflight(req, res) {
 	return true;
 }
 
-function enforceRateLimit(req, res, limiter, message) {
-	var result = limiter.check(getClientIp(req), Date.now());
+function enforceKeyedRateLimit(res, limiter, key, message) {
+	var result = limiter.check(String(key), Date.now());
 	if (result.allowed) return false;
 	var retryAfterSeconds = Math.max(1, Math.ceil(result.retryAfterMs / 1000));
 	res.statusCode = 429;
 	res.setHeader("Retry-After", String(retryAfterSeconds));
 	res.end(JSON.stringify({ error: message || "Too many requests. Please wait before trying again." }));
 	return true;
+}
+
+function enforceAccountRateLimit(res, limiter, user, message) {
+	if (!user || user.id === undefined || user.id === null) return false;
+	return enforceKeyedRateLimit(res, limiter, "account:" + user.id, message);
+}
+
+function enforceRateLimit(req, res, limiter, message) {
+	return enforceKeyedRateLimit(res, limiter, "ip:" + getClientIp(req), message);
 }
 
 function safeEqual(a, b) {
@@ -709,7 +737,7 @@ function handleSeoRequest(parsedUrl, res) {
 	var sitemapProfilesMatch = pathname.match(/^\/seo\/sitemap-profiles-(\d+)\.xml$/);
 	if (sitemapProfilesMatch) {
 		var chunk = parseInt(sitemapProfilesMatch[1], 10);
-		if (!isFinite(chunk) || chunk < 1) {
+		if (!isFinite(chunk) || chunk < 1 || chunk > MAX_SITEMAP_CHUNK_INDEX) {
 			sendSeoResponse(res, 404, "text/plain; charset=utf-8", "Not found", "public, max-age=60");
 			return;
 		}
@@ -727,7 +755,7 @@ function handleSeoRequest(parsedUrl, res) {
 	var sitemapPostsMatch = pathname.match(/^\/seo\/sitemap-posts-(\d+)\.xml$/);
 	if (sitemapPostsMatch) {
 		var postChunk = parseInt(sitemapPostsMatch[1], 10);
-		if (!isFinite(postChunk) || postChunk < 1) {
+		if (!isFinite(postChunk) || postChunk < 1 || postChunk > MAX_SITEMAP_CHUNK_INDEX) {
 			sendSeoResponse(res, 404, "text/plain; charset=utf-8", "Not found", "public, max-age=60");
 			return;
 		}
@@ -790,6 +818,7 @@ var server = https.createServer(options, function (req, res) {
 			sendDiscordHtmlResponse(res, 503, "Discord Linked Roles unavailable", "Discord Linked Roles are not configured on AnonDraw right now.");
 			return;
 		}
+		if (enforceRateLimit(req, res, discordOAuthLimiter, "Too many Discord authorization requests. Please wait before trying again.")) return;
 		var linkedRolesCode = parsedUrl.query.code;
 		if (parsedUrl.query.error || !linkedRolesCode) {
 			sendDiscordHtmlResponse(res, 400, "Discord Linked Roles authorization failed", "Discord did not return an authorization code. Please try connecting again from Discord.");
@@ -850,6 +879,7 @@ var server = https.createServer(options, function (req, res) {
 			res.end(JSON.stringify({ error: "Discord account linking is not configured." }));
 			return;
 		}
+		if (enforceRateLimit(req, res, discordOAuthLimiter, "Too many Discord authorization requests. Please wait before trying again.")) return;
 		var oauthUser = sessions.getUser("uKey", parsedUrl.query.uKey);
 		if (!oauthUser) {
 			redirectResponse(res, discordOAuth.buildResultRedirect("error"));
@@ -870,6 +900,7 @@ var server = https.createServer(options, function (req, res) {
 			res.end(JSON.stringify({ error: "Discord account linking is not configured." }));
 			return;
 		}
+		if (enforceRateLimit(req, res, discordOAuthLimiter, "Too many Discord authorization requests. Please wait before trying again.")) return;
 		var oauthCode = parsedUrl.query.code;
 		var oauthState = parsedUrl.query.state;
 		if (parsedUrl.query.error || !oauthCode || !oauthState) {
@@ -1397,10 +1428,10 @@ var server = https.createServer(options, function (req, res) {
 		var user = sessions.getUser("uKey", uKey);
 
 		if (!user) {
-			console.log(user)
 			res.end(JSON.stringify({ error: "You need to be logged in to delete a clickable area" }));
 			return;
 		}
+		if (enforceAccountRateLimit(res, clickableAreaLimiter, user, "Too many clickable area changes. Please wait before trying again.")) return;
 		playerDatabase.deleteClickableArea(room, areaId, user.id, function (err) {
 			res.end(JSON.stringify({
 				error: err
@@ -1424,8 +1455,9 @@ var server = https.createServer(options, function (req, res) {
 			res.end(JSON.stringify({ error: "You need to be logged in to create a clickable area" }));
 			return;
 		}
+		if (enforceAccountRateLimit(res, clickableAreaLimiter, user, "Too many clickable area changes. Please wait before trying again.")) return;
 
-		if (typeof room !== "string" || !room || !isFinite(x) || !isFinite(y) ||
+		if (typeof room !== "string" || !RoomValidation.isValidRoomName(room) || !isFinite(x) || !isFinite(y) ||
 			!isFinite(width) || !isFinite(height) || width <= 0 || height <= 0) {
 			res.end(JSON.stringify({ error: "Invalid clickable area position or size." }));
 			return;
@@ -1440,11 +1472,11 @@ var server = https.createServer(options, function (req, res) {
 			return;
 		}
 
-		if (typeof url !== "string" || !url.trim() || url.length > 255) {
+		url = SafeUrl.normalizeClickableTarget(parsedUrl.query.url);
+		if (!url) {
 			res.end(JSON.stringify({ error: "Invalid clickable area target." }));
 			return;
 		}
-		url = url.trim();
 
 		playerDatabase.createClickableArea(user.id, room, x, y, width, height, url, function (err) {
 			res.end(JSON.stringify({
@@ -1686,6 +1718,7 @@ var server = https.createServer(options, function (req, res) {
 			res.end(JSON.stringify({ error: "User not logged in!" }));
 			return;
 		}
+		if (enforceAccountRateLimit(res, socialPostLimiter, createPostUser, "You are posting too quickly. Please wait before trying again.")) return;
 
 		readSmallBody(req, MAX_SMALL_BODY, function (err, body) {
 			if (err) {
@@ -1722,6 +1755,7 @@ var server = https.createServer(options, function (req, res) {
 			res.end(JSON.stringify({ error: "Post not found." }));
 			return;
 		}
+		if (enforceAccountRateLimit(res, socialPostLimiter, editPostUser, "You are editing too quickly. Please wait before trying again.")) return;
 
 		readSmallBody(req, MAX_SMALL_BODY, function (err, body) {
 			if (err) {
@@ -1771,6 +1805,7 @@ var server = https.createServer(options, function (req, res) {
 			res.end(JSON.stringify({ error: "Post not found." }));
 			return;
 		}
+		if (enforceAccountRateLimit(res, likeWriteLimiter, likeUser, "You are liking posts too quickly. Please wait before trying again.")) return;
 
 		playerDatabase.togglePostLike(likePostId, likeUser.id, function (err, data) {
 			res.end(JSON.stringify({
@@ -1811,6 +1846,7 @@ var server = https.createServer(options, function (req, res) {
 			res.end(JSON.stringify({ error: "Post not found." }));
 			return;
 		}
+		if (enforceAccountRateLimit(res, commentWriteLimiter, addCommentUser, "You are commenting too quickly. Please wait before trying again.")) return;
 
 		readSmallBody(req, MAX_SMALL_BODY, function (err, body) {
 			if (err) {
@@ -1846,6 +1882,7 @@ var server = https.createServer(options, function (req, res) {
 			res.end(JSON.stringify({ error: "Comment not found." }));
 			return;
 		}
+		if (enforceAccountRateLimit(res, commentWriteLimiter, editCommentUser, "You are editing comments too quickly. Please wait before trying again.")) return;
 
 		readSmallBody(req, MAX_SMALL_BODY, function (err, body) {
 			if (err) {
@@ -1899,6 +1936,7 @@ var server = https.createServer(options, function (req, res) {
 			res.end(JSON.stringify({ error: "User not found." }));
 			return;
 		}
+		if (enforceAccountRateLimit(res, friendWriteLimiter, addFriendUser, "Too many friend requests. Please wait before trying again.")) return;
 
 		playerDatabase.addFriend(addFriendUser.id, friendId, function (err, result) {
 			res.end(JSON.stringify({ error: err, status: result && result.status }));
@@ -1917,6 +1955,7 @@ var server = https.createServer(options, function (req, res) {
 			res.end(JSON.stringify({ error: "User not found." }));
 			return;
 		}
+		if (enforceAccountRateLimit(res, friendWriteLimiter, removeFriendUser, "Too many friend changes. Please wait before trying again.")) return;
 
 		playerDatabase.removeFriend(removeFriendUser.id, removeFriendId, function (err, result) {
 			res.end(JSON.stringify({ error: err, status: result && result.status }));
@@ -1935,6 +1974,7 @@ var server = https.createServer(options, function (req, res) {
 			res.end(JSON.stringify({ error: "Friend request not found." }));
 			return;
 		}
+		if (enforceAccountRateLimit(res, friendWriteLimiter, acceptFriendUser, "Too many friend changes. Please wait before trying again.")) return;
 
 		playerDatabase.acceptFriendRequest(acceptFriendUser.id, acceptFriendId, function (err, result) {
 			res.end(JSON.stringify({ error: err, status: result && result.status }));
@@ -1953,6 +1993,7 @@ var server = https.createServer(options, function (req, res) {
 			res.end(JSON.stringify({ error: "Friend request not found." }));
 			return;
 		}
+		if (enforceAccountRateLimit(res, friendWriteLimiter, declineFriendUser, "Too many friend changes. Please wait before trying again.")) return;
 
 		playerDatabase.declineFriendRequest(declineFriendUser.id, declineFriendId, function (err, result) {
 			res.end(JSON.stringify({ error: err, status: result && result.status }));
@@ -1971,6 +2012,7 @@ var server = https.createServer(options, function (req, res) {
 			res.end(JSON.stringify({ error: "Friend request not found." }));
 			return;
 		}
+		if (enforceAccountRateLimit(res, friendWriteLimiter, cancelFriendUser, "Too many friend changes. Please wait before trying again.")) return;
 
 		playerDatabase.cancelFriendRequest(cancelFriendUser.id, cancelFriendId, function (err, result) {
 			res.end(JSON.stringify({ error: err, status: result && result.status }));
@@ -2012,6 +2054,8 @@ var server = https.createServer(options, function (req, res) {
 			res.end(JSON.stringify({ error: "User not logged in!" }));
 			return;
 		}
+		if (enforceAccountRateLimit(res, contestUploadLimiter, user, "Too many contest entries. Please wait before trying again.")) return;
+		if (enforceRateLimit(req, res, uploadIpLimiter, "Too many image uploads. Please wait before trying again.")) return;
 
 		if (ownerSocial.length > 128) {
 			res.end(JSON.stringify({ error: "Profile url is too long (max 128 chars)." }));
@@ -2166,6 +2210,8 @@ var server = https.createServer(options, function (req, res) {
 			res.end(JSON.stringify({ error: "User not logged in!" }));
 			return;
 		}
+		if (enforceAccountRateLimit(res, uploadAccountLimiter, user, "Too many image uploads. Please wait before trying again.")) return;
+		if (enforceRateLimit(req, res, uploadIpLimiter, "Too many image uploads. Please wait before trying again.")) return;
 
 		if (story.length > MAX_STORY_LENGTH) {
 			res.end(JSON.stringify({ error: "Your story is too long. Max " + MAX_STORY_LENGTH + " chars. Yours is: " + story.length }));
@@ -2268,6 +2314,7 @@ var server = https.createServer(options, function (req, res) {
 			res.end(JSON.stringify({ error: "User not logged in!" }));
 			return;
 		}
+		if (enforceAccountRateLimit(res, emoteUploadLimiter, saveEmoteUser, "Too many emote uploads. Please wait before trying again.")) return;
 
 		var emoteNameError = emoteValidation.validateEmoteName(emoteName);
 		if (emoteNameError) {
@@ -2285,6 +2332,7 @@ var server = https.createServer(options, function (req, res) {
 				res.end(JSON.stringify({ error: "Custom emotes are a Premium feature." }));
 				return;
 			}
+			if (enforceRateLimit(req, res, uploadIpLimiter, "Too many image uploads. Please wait before trying again.")) return;
 
 			readSmallBody(req, MAX_EMOTE_BODY, function (err, body) {
 				if (err) {
@@ -2837,7 +2885,7 @@ var server = https.createServer(options, function (req, res) {
 	}
 
 	if (parsedUrl.pathname == "/savechatmessage") {
-		if (parsedUrl.query.kickbancode !== kickbancode) {
+		if (!safeEqual(parsedUrl.query.kickbancode, kickbancode)) {
 			res.end(JSON.stringify({ error: "Unauthorized room chat request." }));
 			return;
 		}
@@ -2897,7 +2945,7 @@ var server = https.createServer(options, function (req, res) {
 	}
 
 	if (parsedUrl.pathname == "/getroomchathistory") {
-		if (parsedUrl.query.kickbancode !== kickbancode) {
+		if (!safeEqual(parsedUrl.query.kickbancode, kickbancode)) {
 			res.end(JSON.stringify({ error: "Unauthorized room chat request." }));
 			return;
 		}
@@ -3235,7 +3283,7 @@ var server = https.createServer(options, function (req, res) {
 
 	// Query params: target, by, minutes, reason, kickbancode, room, targetname
 	if (parsedUrl.pathname == "/kickban") {
-		if (parsedUrl.query.kickbancode !== kickbancode) {
+		if (!safeEqual(parsedUrl.query.kickbancode, kickbancode)) {
 			console.log("Unauthorized kickban request.", req.connection.remoteAddress);
 			res.end('{"error": "Your kickbancode was wrong!"}');
 			return;
@@ -3405,14 +3453,14 @@ var server = https.createServer(options, function (req, res) {
 	}
 
 	if (parsedUrl.pathname == "/isbanned") {
-		if (enforceRateLimit(req, res, isBannedLimiter, "Too many ban checks.")) return;
+		var includeInternalBanInfo = typeof parsedUrl.query.kickbancode === "string" &&
+			kickbancode && safeEqual(parsedUrl.query.kickbancode, kickbancode);
+		if (!includeInternalBanInfo && enforceRateLimit(req, res, isBannedLimiter, "Too many ban checks.")) return;
 		var ip = parsedUrl.query.ip;
 		if (typeof ip !== "string" || !ip || ip.length > 64) {
 			res.end(JSON.stringify({ error: "Invalid IP.", banned: false }));
 			return;
 		}
-		var includeInternalBanInfo = typeof parsedUrl.query.kickbancode === "string" &&
-			kickbancode && safeEqual(parsedUrl.query.kickbancode, kickbancode);
 
 		playerDatabase.isIpBanned(ip, function (err, banned, info) {
 			var response = {

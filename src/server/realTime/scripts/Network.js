@@ -4,6 +4,7 @@ var Canvas = require("canvas");
 var SpamGuard = require("../../../common/spamGuard.js");
 var PngValidation = require("../../../common/PngValidation.js");
 var RoomValidation = require("../../../common/RoomValidation.js");
+var SafeUrl = require("../../../common/SafeUrl.js");
 var runtimeSettings = require("../../../common/runtimeSettings.js");
 var DEFAULT_RUNTIME_SETTINGS = runtimeSettings.toRuntime(runtimeSettings.normalize({}));
 
@@ -358,6 +359,30 @@ function isFiniteCoordinate (value) {
 	return typeof value === "number" && isFinite(value) && Math.abs(value) <= 1000000000;
 }
 
+function consumeDrawingBudget (socket, cost, now) {
+	if (!socket || typeof socket !== "object") return true;
+	now = (typeof now === "number" && isFinite(now)) ? now : Date.now();
+	cost = Math.max(1, Math.floor(Number(cost) || 1));
+	var state = socket.drawingBudget;
+	if (!state) state = socket.drawingBudget = { windowStart: now, used: 0 };
+	if (now < state.windowStart || now - state.windowStart >= DRAWING_EVENT_WINDOW_MS) {
+		state.windowStart = now;
+		state.used = 0;
+	}
+	if (state.used + cost > DRAWING_EVENT_BUDGET) return false;
+	state.used += cost;
+	return true;
+}
+
+function drawingEventCost (drawing) {
+	if (!drawing) return 1;
+	if (drawing.type === "fill" && Array.isArray(drawing.rects)) {
+		return 1 + Math.min(100, Math.ceil(drawing.rects.length / 200));
+	}
+	if (drawing.type === "move" || drawing.type === "image") return 3;
+	return 1;
+}
+
 function getBasicDrawingInfo (drawing) {
 	if (drawing.type === "brush" || drawing.type === "block") {
 		if (!isFiniteCoordinate(drawing.x) || !isFiniteCoordinate(drawing.y)) return { error: "invalid" };
@@ -447,6 +472,8 @@ var FORGET_SOCKET_AFTER = 18 * 60 * 1000;
 var DRAWING_SESSION_GAP_MS = 30 * 1000;
 var DRAWING_ACTIVITY_REPORT_INTERVAL_MS = 15 * 1000;
 var PP_BATCH_INTERVAL_MS = 33;
+var DRAWING_EVENT_WINDOW_MS = 10 * 1000;
+var DRAWING_EVENT_BUDGET = 900;
 var MIN_CLIENT_VERSION = 15;
 var OVERLOAD_LAG_THRESHOLD_MS = 150;
 var OVERLOAD_LAG_CONSECUTIVE_SAMPLES = 2;
@@ -1792,6 +1819,7 @@ Protocol.prototype.bindIO = function bindIO () {
 		socket.authPending = false;
 		socket.entitlementWaiters = [];
 		socket.ip = socket.handshake.address;
+		socket.drawingBudget = { windowStart: Date.now(), used: 0 };
 
 		if (!socket.ip) {
 			socket.emit("chatmessage", {
@@ -1862,9 +1890,11 @@ Protocol.prototype.bindIO = function bindIO () {
 		console.log("[CONNECTION] " + socket.ip + " id: " + socket.id);
 
 		socket.on("isMyOldIpBanned", function (oldIp, callback) {
-			if(oldIp === socket.ip){ 
-				return;
-			}
+			if (typeof oldIp !== "string" || oldIp.length > 64 || !/^[0-9a-fA-F:.]+$/.test(oldIp)) return;
+			if (oldIp === socket.ip) return;
+			var now = Date.now();
+			if (socket.lastOldIpBanCheck && now - socket.lastOldIpBanCheck < 10000) return;
+			socket.lastOldIpBanCheck = now;
 			protocol.players.isBanned(oldIp, function (err, data) {
 				if (err) {
 					console.error("Error checking if banned on isMyOldIpBanned", err);
@@ -2091,9 +2121,11 @@ Protocol.prototype.bindIO = function bindIO () {
 				album: album
 			})
 			.then(function (json) {
-				console.log("[" + (banAlbum ? "BAN " : "") + "IMAGE UPLOAD] id:" + socket.userid + " ip:" + socket.ip + " " + json.data.link);
+				var link = json && json.data && json.data.link;
+				if (!SafeUrl.isSafeHttpUrl(link)) throw new Error("Imgur returned an invalid image URL");
+				console.log("[" + (banAlbum ? "BAN " : "") + "IMAGE UPLOAD] id:" + socket.userid + " ip:" + socket.ip + " " + link);
 				callback({
-					url: json.data.link
+					url: link
 				});
 			})
 			.catch(function (err) {
@@ -2449,8 +2481,14 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 
-			if (DRAWING_TYPES.indexOf(drawing.type) == -1) {
+			if (DRAWING_TYPES.indexOf(drawing.type) == -1 || drawing.type === "path") {
 				callback();
+				return;
+			}
+
+			if (!consumeDrawingBudget(socket, drawingEventCost(drawing))) {
+				protocol.informClient(socket, "You are drawing too quickly. Please slow down.", undefined, 5000);
+				callback(false);
 				return;
 			}
 
@@ -2690,7 +2728,12 @@ Protocol.prototype.bindIO = function bindIO () {
 
 			protocol.noteRoomDrawingActivity(socket.room);
 			drawing.socketid = socket.id;
-			protocol.drawTogether.addDrawing(socket.room, drawing, function () {
+			protocol.drawTogether.addDrawing(socket.room, drawing, function (accepted) {
+				if (accepted === false) {
+					protocol.informClient(socket, "This room has too many pending changes. Please wait a moment and try again.", undefined, 5000);
+					callback(false);
+					return;
+				}
 				socket.redoStack = [];
 				protocol.sendDrawing(socket.room, socket.id, drawing);
 				callback();
@@ -2716,6 +2759,10 @@ Protocol.prototype.bindIO = function bindIO () {
             }
             if (protocol.gameRooms[socket.room] && protocol.gameRooms[socket.room].currentPlayer !== socket) {
                 protocol.informClient(socket, "Not your turn!");
+                return;
+            }
+            if (!consumeDrawingBudget(socket, 1)) {
+                protocol.informClient(socket, "You are drawing too quickly. Please slow down.", undefined, 5000);
                 return;
             }
 
@@ -2778,6 +2825,12 @@ Protocol.prototype.bindIO = function bindIO () {
 			// Shadow bans
 			if (shadowbanned.indexOf(socket.ip) != -1) {
 				callback(true);
+				return;
+			}
+
+			if (!consumeDrawingBudget(socket, 1)) {
+				protocol.informClient(socket, "You are drawing too quickly. Please slow down.", undefined, 5000);
+				callback(false);
 				return;
 			}
 
@@ -3687,11 +3740,15 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 
-			if (typeof url !== "string" || !url.trim() || url.length > 255) {
+			if (typeof url !== "string") {
 				callback("Invalid button target.");
 				return;
 			}
-			url = url.trim();
+			url = SafeUrl.normalizeClickableTarget(url);
+			if (!url) {
+				callback("Invalid button target.");
+				return;
+			}
 
 			var areaObjects = [protocol.satObjectFromRect(pos[0], pos[1], size[0], size[1])];
 			var regionData = protocol.isInsideProtectedRegion(socket.reputation, socket.userid, areaObjects, socket.room);

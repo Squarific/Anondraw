@@ -24,6 +24,7 @@ var currentlyDrawing = Object.create(null);
 var ChunkFile = require("./scripts/ChunkFile.js");
 var sendEmptyChunk = ChunkFile.sendEmptyChunk;
 var socialCardLimiters = SocialCardLimiter.createSocialCardLimiters();
+var randomDrawingLimiters = SocialCardLimiter.createRandomDrawingLimiters();
 var MAX_IMAGE_DRAWINGS_PER_REQUEST = 100;
 var MAX_TOTAL_IMAGE_PIXELS_PER_REQUEST = 20 * 1000 * 1000;
 var MAX_MOVE_IMAGE_PIXELS = 500000;
@@ -365,6 +366,16 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 		}
 
 		if (parsedUrl.pathname == "/randomdrawing") {
+			var randomDrawingRate = randomDrawingLimiters.check(req, Date.now());
+			if (!randomDrawingRate.allowed) {
+				res.writeHead(429, {
+					"Content-Type": "application/json",
+					"Retry-After": String(Math.max(1, Math.ceil(randomDrawingRate.retryAfterMs / 1000))),
+					"Cache-Control": "no-store"
+				});
+				res.end(JSON.stringify({ error: "Too many random drawing requests. Please wait before trying again." }));
+				return;
+			}
 			res.writeHead(200, {
 				"Content-Type": "application/json"
 			});

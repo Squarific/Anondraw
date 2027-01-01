@@ -4,6 +4,8 @@ var CACHE_IGNORE = 200; // How many drawings we ignore in the cache count
 var WAIT_BEFORE_SYNC_RETRY = 20000;
 var DEFAULT_LAYER_COUNT = 3;
 var MAX_LAYERS = 20;
+var MAX_PENDING_PARTS_PER_ROOM = 50000;
+var MAX_PATH_POINTS_PER_STROKE = 4096;
 
 function DrawTogether (background) {
 	this.drawings = Object.create(null);
@@ -20,6 +22,8 @@ DrawTogether.prototype.CACHE_LENGTH = CACHE_LENGTH;
 DrawTogether.prototype.PARTS_PER_DRAWING = PARTS_PER_DRAWING;
 DrawTogether.prototype.CACHE_IGNORE = CACHE_IGNORE;
 DrawTogether.prototype.WAIT_BEFORE_SYNC_RETRY = WAIT_BEFORE_SYNC_RETRY;
+DrawTogether.prototype.MAX_PENDING_PARTS_PER_ROOM = MAX_PENDING_PARTS_PER_ROOM;
+DrawTogether.prototype.MAX_PATH_POINTS_PER_STROKE = MAX_PATH_POINTS_PER_STROKE;
 
 DrawTogether.prototype.defaultLayers = function defaultLayers () {
 	var layers = [];
@@ -222,10 +226,15 @@ DrawTogether.prototype.addDrawing = function addDrawing (room, drawing, callback
 	// Put the given drawing in the database for the given room
 	this.drawings[room] = this.drawings[room] || [];
 	this.drawings[room].currentParts = this.drawings[room].currentParts || 0;
+	var incomingParts = drawing.points ? drawing.points.length : PARTS_PER_DRAWING;
+	if (this.drawings[room].currentParts + incomingParts > MAX_PENDING_PARTS_PER_ROOM) {
+		if (typeof callback === "function") callback(false);
+		return;
+	}
 	this.drawings[room].push(drawing);
 
 	// If it is a path, add how many points there are, otherwise add the value for drawings
-	this.drawings[room].currentParts += drawing.points ? drawing.points.length : PARTS_PER_DRAWING;
+	this.drawings[room].currentParts += incomingParts;
 	
 	// If we have enough drawings and they are long enough
 	// and if we are not yet sending anything and this is not a gameroom
@@ -281,7 +290,7 @@ DrawTogether.prototype.addDrawing = function addDrawing (room, drawing, callback
 		}.bind(this));
 	}
 
-	callback(true);
+	if (typeof callback === "function") callback(true);
 };
 
 // Force all pending drawings for a room to be persisted. This is used when a
@@ -432,9 +441,11 @@ DrawTogether.prototype.addPath = function addPath (room, id, props) {
 };
 
 DrawTogether.prototype.addPathPoint = function addPathPoint (room, id, point) {
-	if (!this.paths[room] || !this.paths[room][id]) return false;
-	this.paths[room][id].points = this.paths[room][id].points || [];
-	this.paths[room][id].points.push(point);
+	var path = this.paths[room] && this.paths[room][id];
+	if (!path) return false;
+	path.points = path.points || [];
+	if (path.points.length >= MAX_PATH_POINTS_PER_STROKE) return false;
+	path.points.push(point);
 	return true;
 };
 

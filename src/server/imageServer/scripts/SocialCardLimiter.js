@@ -16,7 +16,7 @@ function getClientIp(req) {
 	return remote;
 }
 
-function createSocialCardLimiters(options) {
+function createEndpointLimiters(options) {
 	options = options || {};
 	var windowMs = options.windowMs > 0 ? options.windowMs : 60 * 1000;
 	var perIp = new RateLimiter({
@@ -43,7 +43,29 @@ function createSocialCardLimiters(options) {
 	};
 }
 
+function createSocialCardLimiters(options) {
+	options = options || {};
+	return createEndpointLimiters({
+		windowMs: options.windowMs,
+		perIpMax: options.perIpMax > 0 ? options.perIpMax : 20,
+		globalMax: options.globalMax > 0 ? options.globalMax : 120,
+		maxBuckets: options.maxBuckets
+	});
+}
+
+function createRandomDrawingLimiters(options) {
+	options = options || {};
+	return createEndpointLimiters({
+		windowMs: options.windowMs,
+		perIpMax: options.perIpMax > 0 ? options.perIpMax : 30,
+		globalMax: options.globalMax > 0 ? options.globalMax : 180,
+		maxBuckets: options.maxBuckets
+	});
+}
+
 module.exports = {
 	getClientIp: getClientIp,
-	createSocialCardLimiters: createSocialCardLimiters
+	createEndpointLimiters: createEndpointLimiters,
+	createSocialCardLimiters: createSocialCardLimiters,
+	createRandomDrawingLimiters: createRandomDrawingLimiters
 };

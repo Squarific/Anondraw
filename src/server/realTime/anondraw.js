@@ -5,6 +5,7 @@ const config = require(environment.config);
 var https = require('https');
 var fs = require('fs');
 var InternalTls = require("../../common/InternalTls.js");
+var RateLimiter = require("../../common/RateLimiter.js");
 
 var options = {
 	key: fs.readFileSync(config.permfolder + '/privkey.pem'),
@@ -18,9 +19,20 @@ if (!port) throw "No port provided!";
 var server = https.createServer(options);
 server.listen(port);
 
+// Bound unauthenticated Socket.IO handshake floods per client IP. Legitimate
+// canvases open one connection and only reconnect occasionally.
+var handshakeLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 120, maxBuckets: 20000 });
+
 // Socket library
 var io = require('socket.io')(server, {
-	transports: ['websocket']
+	transports: ['websocket'],
+	allowRequest: function (req, callback) {
+		var ip = (req && req.socket && req.socket.remoteAddress) ||
+			(req && req.connection && req.connection.remoteAddress) || "unknown";
+		var result = handshakeLimiter.check(String(ip), Date.now());
+		if (result.allowed) callback(null, true);
+		else callback("Too many connection attempts.", false);
+	}
 });
 
 // Library to register to the main server

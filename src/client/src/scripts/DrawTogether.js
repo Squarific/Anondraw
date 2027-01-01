@@ -627,8 +627,21 @@ DrawTogether.prototype.clickClickableArea = function clickClickableArea(index, e
 	if (coords.length == 2 && isFinite(targetX) && isFinite(targetY)) {
 		this.handleGotoAndCenter(targetX, targetY);
 	} else {
+		var safeTargetUrl = null;
+		if (url && !/[\u0000-\u001f\u007f]/.test(url)) {
+			try {
+				var parsedTarget = new URL(url, window.location.href);
+				if (parsedTarget.protocol === "http:" || parsedTarget.protocol === "https:") safeTargetUrl = parsedTarget.toString();
+			} catch (e) {
+				safeTargetUrl = null;
+			}
+		}
+		if (!safeTargetUrl) {
+			this.warnUser("This button does not point to a valid http(s) website or canvas location.");
+			return;
+		}
 		this.gui.prompt("You are about to go to " + url + ". Are you sure you want to do that?", ["Yeah I'm brave", "Nah that sounds dangerous"], function (answer) {
-			if (answer == "Yeah I'm brave" && !/^\s*(javascript|data|vbscript):/i.test(url)) window.open(url, "_blank", "noopener,noreferrer");
+			if (answer == "Yeah I'm brave") window.open(safeTargetUrl, "_blank", "noopener,noreferrer");
 		}.bind(this));
 	}
 };
@@ -11760,12 +11773,34 @@ DrawTogether.prototype.showImgurUrl = function showImgurUrl(url) {
 		this.imgurUrl.removeChild(this.imgurUrl.firstChild);
 	}
 
+	var safeUrl = null;
+	if (typeof url === "string" && !/[\u0000-\u001f\u007f]/.test(url)) {
+		try {
+			var parsedUrl = new URL(url);
+			if (parsedUrl.protocol === "http:" || parsedUrl.protocol === "https:") safeUrl = parsedUrl.toString();
+		} catch (e) {
+			safeUrl = null;
+		}
+	}
+
 	var urlMessage = this.imgurUrl.appendChild(document.createElement("div"));
-	urlMessage.innerHTML = 'Uploaded on imgur: <a href="' + url + '">' + url + '</a>';
+	urlMessage.appendChild(document.createTextNode("Uploaded on imgur: "));
+	if (safeUrl) {
+		var urlLink = urlMessage.appendChild(document.createElement("a"));
+		urlLink.href = safeUrl;
+		urlLink.target = "_blank";
+		urlLink.rel = "noopener noreferrer";
+		urlLink.appendChild(document.createTextNode(safeUrl));
+	} else {
+		urlMessage.appendChild(document.createTextNode(String(url || "")));
+	}
 	urlMessage.className = "drawtogether-share-url";
 
-	this.shareToRedditButton.target = "_blank";
-	this.shareToRedditButton.href = "http://www.reddit.com/r/anondraw/submit?url=" + encodeURIComponent(url);
+	if (safeUrl) {
+		this.shareToRedditButton.target = "_blank";
+		this.shareToRedditButton.rel = "noopener noreferrer";
+		this.shareToRedditButton.href = "https://www.reddit.com/r/anondraw/submit?url=" + encodeURIComponent(safeUrl);
+	}
 };
 
 DrawTogether.prototype.toggleFollow = function toggleFollow() {

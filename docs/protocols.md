@@ -217,7 +217,7 @@ created by the request through `/setbanevidence`. Ban messages include an
 | `/setpermission` | `roomid` (owner user id), `userid` (target user id), `uKey` (owner), `level` 0–7 | Owner-only permission upsert; validates target user and bitmask level. |
 | `/getpermissionlist` | `roomid` | Returns permission rows joined with user names. |
 | `/getclickableareas` | `room` | `{error, areas}` from `clickableareas`. |
-| `/createclickablearea` | `uKey`, `room`, `x`, `y`, `width`, `height`, `url` | Enforces the free-account area limit and inserts a row. |
+| `/createclickablearea` | `uKey`, `room`, `x`, `y`, `width`, `height`, `url` | Enforces room-name validation, the free-account area limit and a per-account change limit; only bounded canvas coordinates (`x,y`) or `http(s)` URLs are accepted, and inserts a row. |
 | `/deleteClickableArea` | `uKey`, `room`, `areaId` | Deletes only an area owned by the logged-in user. |
 
 ### Room chat history
@@ -264,7 +264,7 @@ The image server persists room layers, saved drawings and tile images. Its
 | `POST /drawings` | `?room=<room>&drawcode=<draw>` with JSON array of drawing objects | Groups drawings by layer, renders tiles under `images/<room>/...`, returns `{success:"done"}`. Rejects concurrent saves for the same room with `{"error":"This room is busy"}`. Body limit is about 10 MB. `move`/`image` drawings are validated against the PNG header: each source image must be at most 500,000 pixels, at most 100 image drawings are accepted per request, and decoded image pixels are capped per request; invalid or over-budget images are skipped. Images are loaded sequentially and released after rendering. |
 | `GET /chunk` | `?room=<room>&layer=<id>&x=<x>&y=<y>` | Returns a PNG tile, or a 1×1 transparent PNG placeholder when the tile is absent/empty/invalid. Responses include `ETag` and `Cache-Control: no-cache`; a matching `If-None-Match` returns `304` without re-reading the file. CORS uses the same origin allowlist as the rest of the image server (no wildcard `*`). |
 | `GET /tiles` | `?room=<room>` | Lists legacy layer-0 (`*.png`) tile names for a room. |
-| `GET /randomdrawing` | `?room=<room>` | Picks a random opaque pixel from a tile and returns `{error, drawing:{x,y,layer}}` (or `null` if none). |
+| `GET /randomdrawing` | `?room=<room>` | Picks a random opaque pixel from a tile and returns `{error, drawing:{x,y,layer}}` (or `null` if none). Rate-limited per client IP and globally (HTTP 429 with `Retry-After`). |
 | `GET /status` | `?drawcode=<draw>` | Internal operator status endpoint authenticated with the image-server `drawcode`. Returns `{chunkCache:{bytes,entries,maxBytes,maxEntryBytes,hits,misses,evictions,invalidations},uptimeMs}` with `Cache-Control: no-store`; wrong/missing drawcode returns `{error:"Wrong drawcode"}`. Do not expose publicly without network filtering. |
 
 ### Public social cards
@@ -1485,6 +1485,24 @@ this change.
   - Internal HTTPS clients verify certificates using `chain.pem` and the
     configured service `clienthost` unless `config.insecure` is explicitly
     `true`.
+- Security sweep 3 hardening:
+  - Real-time drawing input is bounded: paths stop at 4096 points, each room
+    caps pending unsaved parts at 50000, client-sent `drawing` payloads cannot
+    use the internal path type, and each socket has a rolling drawing-event
+    budget. Path accumulation and closed/private game rooms can no longer grow
+    memory without bound. Socket.IO handshakes are limited to 120 per minute
+    per client IP.
+  - Clickable canvas targets only allow bounded coordinate pairs or `http(s)`
+    URLs on both the real-time and player servers and in the client; the Imgur
+    share result is rendered with DOM APIs instead of `innerHTML`.
+  - `/randomdrawing` on the image server has per-IP/global rate limits, player
+    image uploads and social writes have per-account/IP limits, list offsets
+    are capped, and sitemap chunk indexes are bounded.
+  - Discord OAuth/linked-role endpoints are rate-limited, Discord interaction
+    timestamps must be fresh within five minutes, and Brightfox upvotes use
+    the shared per-account write policy.
+  - `isMyOldIpBanned` validates IP-like input and is throttled per socket;
+    internal kickban/chat-history comparisons use constant-time comparison.
 - There is no protocol version negotiation between services. Deploy schema
   migrations and server changes in compatible order; see
   [database.md](database.md).

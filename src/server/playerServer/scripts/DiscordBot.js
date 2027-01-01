@@ -183,11 +183,21 @@ function findFocusedOption(options) {
 	return null;
 }
 
-function verifyInteractionSignature(publicKeyHex, signatureHex, timestamp, rawBody) {
+var MAX_INTERACTION_TIMESTAMP_SKEW_MS = 5 * 60 * 1000;
+
+function isFreshInteractionTimestamp(timestamp, now) {
+	if (typeof timestamp !== "string" || !/^\d{1,15}$/.test(timestamp)) return false;
+	var timestampMs = Number(timestamp) * 1000;
+	var currentMs = typeof now === "number" && isFinite(now) ? now : Date.now();
+	if (!isFinite(timestampMs)) return false;
+	return Math.abs(currentMs - timestampMs) <= MAX_INTERACTION_TIMESTAMP_SKEW_MS;
+}
+
+function verifyInteractionSignature(publicKeyHex, signatureHex, timestamp, rawBody, now) {
 	try {
 		if (typeof publicKeyHex !== "string" || !/^[0-9a-f]{64}$/i.test(publicKeyHex)) return false;
 		if (typeof signatureHex !== "string" || !/^[0-9a-f]{128}$/i.test(signatureHex)) return false;
-		if (!timestamp) return false;
+		if (!isFreshInteractionTimestamp(timestamp, now)) return false;
 		var spkiPrefix = Buffer.from("302a300506032b6570032100", "hex");
 		var key = crypto.createPublicKey({
 			key: Buffer.concat([spkiPrefix, Buffer.from(publicKeyHex, "hex")]),
@@ -294,6 +304,8 @@ function DiscordBot(options) {
 DiscordBot.DEFAULTS = DEFAULTS;
 DiscordBot.summarizeRooms = summarizeRooms;
 DiscordBot.verifyInteractionSignature = verifyInteractionSignature;
+DiscordBot.isFreshInteractionTimestamp = isFreshInteractionTimestamp;
+DiscordBot.MAX_INTERACTION_TIMESTAMP_SKEW_MS = MAX_INTERACTION_TIMESTAMP_SKEW_MS;
 DiscordBot.buildRoomUrl = buildRoomUrl;
 DiscordBot.buildPostUrl = buildPostUrl;
 DiscordBot.buildProfileUrl = buildProfileUrl;
@@ -839,7 +851,7 @@ DiscordBot.prototype.handleInteraction = async function handleInteraction(header
 	headers = headers || {};
 	var signature = headers["x-signature-ed25519"];
 	var timestamp = headers["x-signature-timestamp"];
-	if (!verifyInteractionSignature(this.publicKey, signature, timestamp, rawBody)) {
+	if (!verifyInteractionSignature(this.publicKey, signature, timestamp, rawBody, this.now())) {
 		return { statusCode: 401, body: { error: "Invalid request signature" } };
 	}
 	var payload;

@@ -10,6 +10,7 @@ const vm = require("node:vm");
 const root = path.resolve(__dirname, "..");
 const brightfoxClientPath = path.join(root, "src", "client", "src", "scripts", "libraries", "Brightfox.min.js");
 const upvoteRoutePath = path.join(root, "src", "server", "brightfoxServer", "libs", "Brightfox-server", "routes", "plugins", "upvote.js");
+const writePolicy = require(path.join(root, "src", "server", "brightfoxServer", "libs", "Brightfox-server", "routes", "writePolicy.js"));
 
 class FakeClassList {
 	constructor() {
@@ -212,6 +213,7 @@ function loadUpvoteRoute() {
 				};
 			}
 			if (id === "crypto") return crypto;
+			if (id === "../writePolicy") return writePolicy;
 			throw new Error("Unexpected require: " + id);
 		}
 	};
