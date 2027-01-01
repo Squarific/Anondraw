@@ -51,8 +51,11 @@ checks:
 - `load-balancer.test.js`: load-balancer override and client-flag rejection,
   server-side premium/capacityBypass placement limits and entitlement caching,
   structured error codes/statuses, public rate limiting and `getrooms` caching,
-  client `uKey` forwarding, `Retry-After` parsing, room fallback bounds, and
-  jittered retry backoff.
+  client `uKey` forwarding, `Retry-After` parsing, room fallback bounds,
+  room-full picker pause/resume/stop behavior, and jittered retry backoff.
+- `room-full-picker.test.js`: room-full picker room sorting/availability labels,
+  dialog accessibility/actions (`Keep looking`, `Stop looking`, browse, private,
+  Escape/backdrop close), refresh cleanup and client copy/style wiring.
 - `capacity-entitlements.test.js`: `users.capacityBypass` migration/schema and
   docs wiring, player-server `/getmemberlevel` entitlement lookup, bounded
   short-TTL caching, invalid-session handling, coalesced requests, and

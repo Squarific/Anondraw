@@ -640,6 +640,89 @@ test("capacity failures keep advancing through numbered rooms with short jittere
 	assert.equal(harness.warnings.some(function (warning) { return /Please choose another room/.test(warning); }), false);
 });
 
+test("room-full picker pauses after repeated full public rooms and resumes or stops on demand", function () {
+	const harness = createChangeRoomHarness(function (room, callback) {
+		callback({ message: "Too many users", code: "room_full" });
+	}, 0);
+	let dialogOptions = null;
+	let progressCalls = 0;
+	const loadings = [];
+	let loadingsRemoved = 0;
+	harness.dt.openRoomFullDialog = function (options) {
+		dialogOptions = options;
+		return true;
+	};
+	harness.dt.noteRoomFullDialogProgress = function () {
+		progressCalls++;
+	};
+	harness.dt.setLoading = function (room) { loadings.push(room); };
+	harness.dt.removeLoading = function () { loadingsRemoved++; };
+
+	harness.dt.changeRoom("main", undefined, 0, 0, true, false);
+	for (let i = 0; i < 6; i++) {
+		const timer = harness.loaded.timers.shift();
+		assert.ok(timer, "expected fallback timer " + i);
+		timer.fn();
+	}
+	assert.equal(harness.calls.length, 7);
+	assert.deepEqual(
+		harness.calls.map(function (call) { return call.room; }),
+		["main", "main1", "main2", "main3", "main4", "main5", "main6"]
+	);
+	assert.ok(dialogOptions, "dialog should open after trying main through main6");
+	assert.deepEqual(Array.from(dialogOptions.attemptedRooms), [
+		"main", "main1", "main2", "main3", "main4", "main5", "main6"
+	]);
+	assert.equal(dialogOptions.retryState.waitingForUser, true);
+	assert.equal(harness.loaded.timers.length, 0, "auto-fallback pauses while the picker is open");
+
+	dialogOptions.onKeepLooking();
+	assert.equal(loadings[loadings.length - 1], "main7");
+	assert.equal(dialogOptions.retryState.searching, true);
+	assert.equal(harness.loaded.timers.length, 1);
+	harness.loaded.timers.shift().fn();
+	assert.equal(harness.calls[harness.calls.length - 1].room, "main7");
+	assert.equal(progressCalls, 1);
+	assert.equal(harness.loaded.timers.length, 1, "searching keeps scheduling numbered rooms");
+
+	dialogOptions.onStopLooking();
+	assert.equal(dialogOptions.retryState.stopped, true);
+	assert.equal(dialogOptions.retryState.searching, false);
+	assert.equal(harness.loaded.timers.length, 0, "stop looking cancels the pending search");
+	assert.ok(loadingsRemoved > 0);
+
+	dialogOptions.onKeepLooking();
+	assert.equal(harness.loaded.timers.length, 1, "keep looking can resume after stopping");
+	harness.loaded.timers.shift().fn();
+	assert.equal(harness.calls[harness.calls.length - 1].room, "main8");
+});
+
+test("room-full picker actions route to room browser and private room creation", function () {
+	const harness = createChangeRoomHarness(function (room, callback) {
+		callback({ message: "Too many users", code: "room_full" });
+	}, 0);
+	let dialogOptions = null;
+	let browsed = 0;
+	const privateRooms = [];
+	harness.dt.openRoomFullDialog = function (options) {
+		dialogOptions = options;
+		return true;
+	};
+	harness.dt.openRoomWindow = function () { browsed++; };
+	harness.dt.changeRoom("main", undefined, 0, 0, true, false);
+	for (let i = 0; i < 6; i++) harness.loaded.timers.shift().fn();
+	assert.ok(dialogOptions);
+
+	dialogOptions.onBrowseRooms();
+	assert.equal(browsed, 1);
+	assert.equal(dialogOptions.retryState.stopped, true);
+
+	harness.dt.changeRoom = function (room) { privateRooms.push(room); };
+	dialogOptions.onCreatePrivate();
+	assert.equal(privateRooms.length, 1);
+	assert.match(privateRooms[0], /^private_[a-z0-9]+$/);
+});
+
 test("structured transient errors retry the same room even if message text mentions capacity", function () {
 	const harness = createChangeRoomHarness(function (room, callback) {
 		callback({ message: "Too many users (handoff)", code: "room_unavailable", retryAfterMs: 500 });

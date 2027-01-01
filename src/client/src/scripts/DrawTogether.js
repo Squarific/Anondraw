@@ -143,6 +143,7 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 
 	this.account = account || new Account(this.settings.accountServer);
 	this.network = new Network(this.settings.loadbalancer, this.account);
+	this.roomFullDialog = null;
 	this.bindSocketHandlers();
 	this.emotesHash = emotesHash;
 	this.isAfk = false;
@@ -364,6 +365,9 @@ DrawTogether.prototype.ROOM_LOAD_FALLBACK_BASE_MS = 250;
 DrawTogether.prototype.ROOM_LOAD_FALLBACK_MAX_MS = 2000;
 DrawTogether.prototype.ROOM_LOAD_RETRY_MAX_MS = 30000;
 DrawTogether.prototype.ROOM_LOAD_RETRY_MAX_SERVER_MS = 120000;
+DrawTogether.prototype.ROOM_FULL_PICKER_AFTER = 7;
+DrawTogether.prototype.ROOM_FULL_PICKER_REFRESH_MS = 5000;
+DrawTogether.prototype.ROOM_SOFT_CAP = 25;
 
 DrawTogether.prototype.defaultSettings = {
 	mode: "ask",                           // Mode: public, private, oneonone, join, game, main, ask, defaults to public
@@ -1801,6 +1805,47 @@ DrawTogether.prototype.getSpawn = function getSpawn(room) {
 	return [base[0] + weeks * width, base[1]];
 };
 
+function getMainRoomSortNumber (room) {
+	if (room === "main") return 0;
+	var match = /^main(\d+)$/.exec(room);
+	return match ? parseInt(match[1], 10) : NaN;
+}
+
+function getRoomFullPickerRooms (attemptedRooms, roomCounts) {
+	var seen = {};
+	var names = [];
+	function addRoom(name) {
+		if (typeof name !== "string" || !name || seen[name]) return;
+		seen[name] = true;
+		names.push(name);
+	}
+	attemptedRooms = Array.isArray(attemptedRooms) ? attemptedRooms : [];
+	roomCounts = roomCounts && typeof roomCounts === "object" ? roomCounts : {};
+	for (var a = 0; a < attemptedRooms.length; a++) addRoom(attemptedRooms[a]);
+	for (var key in roomCounts) {
+		if (Object.prototype.hasOwnProperty.call(roomCounts, key) && !isNaN(getMainRoomSortNumber(key))) addRoom(key);
+	}
+	names.sort(function (left, right) {
+		var leftNumber = getMainRoomSortNumber(left);
+		var rightNumber = getMainRoomSortNumber(right);
+		var leftKnown = typeof leftNumber === "number" && isFinite(leftNumber);
+		var rightKnown = typeof rightNumber === "number" && isFinite(rightNumber);
+		if (leftKnown && rightKnown && leftNumber !== rightNumber) return leftNumber - rightNumber;
+		if (leftKnown !== rightKnown) return leftKnown ? -1 : 1;
+		return left < right ? -1 : (left > right ? 1 : 0);
+	});
+	var rooms = [];
+	for (var k = 0; k < names.length; k++) {
+		var name = names[k];
+		var count = Number(roomCounts[name]);
+		rooms.push({
+			name: name,
+			count: isFinite(count) && roomCounts[name] !== undefined && roomCounts[name] !== null ? count : null
+		});
+	}
+	return rooms;
+}
+
 function getRoomLoadErrorInfo (err) {
 	if (!err) {
 		return { message: "", code: "", retryAfterMs: 0, capacity: false, retryable: false };
@@ -1872,11 +1917,17 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 			clearTimeout(this.roomChangeRetryTimer);
 			this.roomChangeRetryTimer = null;
 		}
+		if (typeof this.closeRoomFullDialog === "function") this.closeRoomFullDialog(true);
 		this.roomChangeToken = (this.roomChangeToken || 0) + 1;
 		retryState = {
 			token: this.roomChangeToken,
 			transientAttempts: 0,
-			fallbackAttempts: 0
+			fallbackAttempts: 0,
+			fullRooms: [],
+			pickerShown: false,
+			searching: false,
+			waitingForUser: false,
+			stopped: false
 		};
 	} else if (retryState.token !== this.roomChangeToken) {
 		return;
@@ -1896,9 +1947,11 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 		if (retryState.token !== this.roomChangeToken) return;
 		clearTimeout(changingRoomTimeout);
 		this.changingRoom = false;
+		if (retryState.stopped) return;
 		if (err) {
 			var errorInfo = getRoomLoadErrorInfo(err);
 			if (errorInfo.capacity) {
+				var currentRoomName = room + number;
 				var nextNumber = (number || 0) + 1;
 				var fallbackDelay = Math.min(
 					this.ROOM_LOAD_FALLBACK_MAX_MS,
@@ -1910,15 +1963,102 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 					)
 				);
 				retryState.fallbackAttempts++;
-				this.warnUser("Room '" + room + number + "' is full! Trying " + room + nextNumber + " shortly.");
-				this.roomChangeRetryTimer = setTimeout(function () {
-					this.roomChangeRetryTimer = null;
-					this.changeRoom(room, nextNumber, x, y, specific, override, retryState);
-				}.bind(this), fallbackDelay);
+				if (!retryState.fullRooms) retryState.fullRooms = [];
+				if (retryState.fullRooms.indexOf(currentRoomName) === -1) retryState.fullRooms.push(currentRoomName);
+				var scheduleFallback = function () {
+					retryState.stopped = false;
+					retryState.searching = true;
+					retryState.waitingForUser = false;
+					this.roomChangeRetryTimer = setTimeout(function () {
+						this.roomChangeRetryTimer = null;
+						this.changeRoom(room, nextNumber, x, y, specific, override, retryState);
+					}.bind(this), fallbackDelay);
+				}.bind(this);
+				retryState.scheduleNext = scheduleFallback;
+				retryState.nextNumber = nextNumber;
+
+				if (!retryState.pickerShown && room === "main" &&
+					retryState.fullRooms.length >= this.ROOM_FULL_PICKER_AFTER &&
+					typeof this.openRoomFullDialog === "function") {
+					var dialogOptions = {
+						retryState: retryState,
+						baseRoom: room,
+						nextNumber: nextNumber,
+						attemptedRooms: retryState.fullRooms.slice(),
+						lastRoom: currentRoomName,
+						onKeepLooking: function () {
+							if (retryState.token !== this.roomChangeToken) return;
+							retryState.stopped = false;
+							var resumeNumber = typeof retryState.nextNumber === "number" ? retryState.nextNumber : nextNumber;
+							if (typeof this.setLoading === "function") this.setLoading(room + resumeNumber);
+							if (typeof retryState.scheduleNext === "function") retryState.scheduleNext();
+							else scheduleFallback();
+						}.bind(this),
+						onStopLooking: function () {
+							if (this.roomChangeRetryTimer) {
+								clearTimeout(this.roomChangeRetryTimer);
+								this.roomChangeRetryTimer = null;
+							}
+							retryState.stopped = true;
+							retryState.searching = false;
+							retryState.waitingForUser = true;
+							if (typeof this.removeLoading === "function") this.removeLoading();
+						}.bind(this),
+						onBrowseRooms: function () {
+							if (this.roomChangeRetryTimer) {
+								clearTimeout(this.roomChangeRetryTimer);
+								this.roomChangeRetryTimer = null;
+							}
+							retryState.stopped = true;
+							retryState.searching = false;
+							retryState.waitingForUser = true;
+							if (typeof this.removeLoading === "function") this.removeLoading();
+							if (typeof this.openRoomWindow === "function") this.openRoomWindow();
+						}.bind(this),
+						onCreatePrivate: function () {
+							if (this.roomChangeRetryTimer) {
+								clearTimeout(this.roomChangeRetryTimer);
+								this.roomChangeRetryTimer = null;
+							}
+							retryState.stopped = true;
+							retryState.searching = false;
+							retryState.waitingForUser = true;
+							if (typeof this.removeLoading === "function") this.removeLoading();
+							this.changeRoom("private_" + Math.random().toString(36).substr(2, 5), undefined, 0, 0, true);
+						}.bind(this),
+						onClose: function () {
+							if (this.roomChangeRetryTimer) {
+								clearTimeout(this.roomChangeRetryTimer);
+								this.roomChangeRetryTimer = null;
+							}
+							retryState.stopped = true;
+							retryState.searching = false;
+							retryState.waitingForUser = true;
+							if (typeof this.removeLoading === "function") this.removeLoading();
+							this.warnUser("Stopped looking for an open public room. Use Rooms to browse or create a private room.");
+						}.bind(this)
+					};
+					if (this.openRoomFullDialog(dialogOptions)) {
+						retryState.pickerShown = true;
+						retryState.searching = false;
+						retryState.waitingForUser = true;
+						return;
+					}
+				}
+
+				if (!retryState.pickerShown) {
+					this.warnUser("Room '" + currentRoomName + "' is full! Trying " + room + nextNumber + " shortly.");
+				}
+				if (retryState.pickerShown && retryState.searching &&
+					typeof this.noteRoomFullDialogProgress === "function") {
+					this.noteRoomFullDialogProgress(retryState);
+				}
+				scheduleFallback();
 				return;
 			}
 
 			if (!errorInfo.retryable) {
+				if (typeof this.closeRoomFullDialog === "function") this.closeRoomFullDialog(true);
 				this.warnUser("Failed to load room '" + room + number + "'. " + errorInfo.message);
 				this.removeLoading();
 				return;
@@ -1937,6 +2077,7 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 		}
 
 		{
+			if (typeof this.closeRoomFullDialog === "function") this.closeRoomFullDialog(true);
 			this.setRoom(room + number);
 
 			this.paint.clear();
@@ -1974,6 +2115,258 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 	}.bind(this));
 
 	this.setLoading(room);
+};
+
+DrawTogether.prototype.setRoomFullDialogStatus = function setRoomFullDialogStatus(state, message, isError) {
+	if (!state || !state.status) return;
+	state.status.textContent = message || "";
+	state.status.className = "room-full-status" + (isError ? " error" : "");
+};
+
+DrawTogether.prototype.setRoomFullDialogSearching = function setRoomFullDialogSearching(state, searching) {
+	if (!state) return;
+	state.searching = !!searching;
+	if (state.primaryButton) {
+		state.primaryButton.disabled = !!searching;
+		state.primaryButton.textContent = searching ? "Looking for an open room..." : "Keep looking for an open room";
+	}
+	if (state.stopButton) state.stopButton.hidden = !searching;
+};
+
+DrawTogether.prototype.updateRoomFullDialogDescription = function updateRoomFullDialogDescription(state) {
+	if (!state || !state.description) return;
+	var attempted = state.attemptedRooms || [];
+	var roomText = "";
+	if (attempted.length === 0) roomText = "We couldn't find an open public room.";
+	else if (attempted.length === 1) roomText = "We tried " + attempted[0] + ", but it is currently full.";
+	else roomText = "We tried " + attempted[0] + " through " + attempted[attempted.length - 1] + ", but they are currently full.";
+	state.description.textContent = roomText + " You can keep looking, browse rooms, or start a private canvas.";
+};
+
+DrawTogether.prototype.renderRoomFullDialogRooms = function renderRoomFullDialogRooms(state) {
+	if (!state || !state.roomGrid || typeof document === "undefined" || typeof document.createElement !== "function") return;
+	while (state.roomGrid.firstChild) state.roomGrid.removeChild(state.roomGrid.firstChild);
+	var rooms = getRoomFullPickerRooms(state.attemptedRooms, state.rooms);
+	if (rooms.length > 16) rooms = rooms.slice(rooms.length - 16);
+	var softCap = this.ROOM_SOFT_CAP || 25;
+	for (var k = 0; k < rooms.length; k++) {
+		var room = rooms[k];
+		var isKnown = room.count !== null;
+		var isFull = isKnown && room.count >= softCap;
+		var chip = document.createElement("div");
+		chip.className = "room-full-chip" + (isKnown ? (isFull ? " full" : " open") : "");
+		var name = document.createElement("strong");
+		name.textContent = room.name;
+		chip.appendChild(name);
+		var count = document.createElement("span");
+		if (!isKnown) count.textContent = "checking...";
+		else if (isFull) count.textContent = room.count + "/" + softCap + " \u00b7 full";
+		else count.textContent = room.count + "/" + softCap + " open";
+		chip.appendChild(count);
+		state.roomGrid.appendChild(chip);
+	}
+};
+
+DrawTogether.prototype.refreshRoomFullDialogRooms = function refreshRoomFullDialogRooms(state) {
+	if (!state || this.roomFullDialog !== state || !this.network || typeof this.network.getRooms !== "function") return;
+	var self = this;
+	this.network.getRooms(function (err, rooms) {
+		if (self.roomFullDialog !== state) return;
+		if (!err && rooms && typeof rooms === "object") {
+			state.rooms = rooms;
+			self.renderRoomFullDialogRooms(state);
+		}
+		if (!state.refreshTimer) {
+			state.refreshTimer = setTimeout(function () {
+				state.refreshTimer = null;
+				if (self.roomFullDialog === state) self.refreshRoomFullDialogRooms(state);
+			}, self.ROOM_FULL_PICKER_REFRESH_MS || 5000);
+		}
+	});
+};
+
+DrawTogether.prototype.noteRoomFullDialogProgress = function noteRoomFullDialogProgress(retryState) {
+	var state = this.roomFullDialog;
+	if (!state || !retryState) return;
+	state.attemptedRooms = (retryState.fullRooms || []).slice();
+	this.updateRoomFullDialogDescription(state);
+	this.renderRoomFullDialogRooms(state);
+	if (state.searching) {
+		this.setRoomFullDialogStatus(
+			state,
+			"Still full (tried " + state.attemptedRooms.length + " rooms). We'll keep checking...",
+			false
+		);
+	}
+};
+
+DrawTogether.prototype.closeRoomFullDialog = function closeRoomFullDialog(silent) {
+	var state = this.roomFullDialog;
+	if (!state) return;
+	this.roomFullDialog = null;
+	if (state.refreshTimer) {
+		clearTimeout(state.refreshTimer);
+		state.refreshTimer = null;
+	}
+	if (state.keyHandler && typeof document.removeEventListener === "function") {
+		document.removeEventListener("keydown", state.keyHandler);
+	}
+	if (state.backdrop && state.backdrop.parentNode) {
+		state.backdrop.parentNode.removeChild(state.backdrop);
+	}
+	if (!silent && state.options && typeof state.options.onClose === "function") {
+		state.options.onClose();
+	}
+};
+
+DrawTogether.prototype.openRoomFullDialog = function openRoomFullDialog(options) {
+	if (!this.container || !this.gui || typeof document === "undefined" || typeof document.createElement !== "function") {
+		return false;
+	}
+	options = options || {};
+	if (this.roomFullDialog) this.closeRoomFullDialog(true);
+	var self = this;
+	var state = {
+		options: options,
+		attemptedRooms: Array.isArray(options.attemptedRooms) ? options.attemptedRooms.slice() : [],
+		rooms: {},
+		searching: false,
+		refreshTimer: null,
+		keyHandler: null
+	};
+
+	var backdrop = this.container.appendChild(document.createElement("div"));
+	backdrop.className = "room-full-backdrop";
+	state.backdrop = backdrop;
+	var dialog = backdrop.appendChild(document.createElement("section"));
+	dialog.className = "room-full-dialog";
+	dialog.setAttribute("role", "dialog");
+	dialog.setAttribute("aria-modal", "true");
+	dialog.setAttribute("aria-labelledby", "roomFullDialogTitle");
+	dialog.setAttribute("aria-describedby", "roomFullDialogDescription");
+	dialog.tabIndex = -1;
+	state.dialog = dialog;
+
+	var header = dialog.appendChild(document.createElement("div"));
+	header.className = "room-full-header";
+	var title = header.appendChild(document.createElement("strong"));
+	title.id = "roomFullDialogTitle";
+	title.textContent = "All public rooms are full";
+	var closeButton = header.appendChild(document.createElement("button"));
+	closeButton.type = "button";
+	closeButton.className = "room-full-close";
+	closeButton.setAttribute("aria-label", "Close and stop looking for an open room");
+	closeButton.title = "Close";
+	closeButton.appendChild(document.createTextNode("\u00d7"));
+	state.closeButton = closeButton;
+
+	var body = dialog.appendChild(document.createElement("div"));
+	body.className = "room-full-body";
+	var intro = body.appendChild(document.createElement("div"));
+	intro.className = "room-full-intro";
+	var icon = intro.appendChild(document.createElement("div"));
+	icon.className = "room-full-icon";
+	icon.setAttribute("aria-hidden", "true");
+	icon.textContent = "!";
+	var introText = intro.appendChild(document.createElement("div"));
+	var heading = introText.appendChild(document.createElement("h2"));
+	heading.textContent = "Couldn't find an open room";
+	var description = introText.appendChild(document.createElement("p"));
+	description.id = "roomFullDialogDescription";
+	state.description = description;
+
+	var roomGrid = body.appendChild(document.createElement("div"));
+	roomGrid.className = "room-full-grid";
+	roomGrid.setAttribute("aria-label", "Room availability");
+	state.roomGrid = roomGrid;
+
+	var hint = body.appendChild(document.createElement("p"));
+	hint.className = "room-full-hint";
+	hint.textContent = "Someone may leave a room in a moment, or you can start a private canvas with an invite link.";
+
+	var primaryActions = body.appendChild(document.createElement("div"));
+	primaryActions.className = "room-full-actions";
+	var primaryButton = primaryActions.appendChild(document.createElement("button"));
+	primaryButton.type = "button";
+	primaryButton.className = "room-full-button room-full-button-primary";
+	primaryButton.textContent = "Keep looking for an open room";
+	state.primaryButton = primaryButton;
+
+	var secondaryActions = body.appendChild(document.createElement("div"));
+	secondaryActions.className = "room-full-actions room-full-actions-secondary";
+	var stopButton = secondaryActions.appendChild(document.createElement("button"));
+	stopButton.type = "button";
+	stopButton.className = "room-full-button room-full-button-secondary";
+	stopButton.textContent = "Stop looking";
+	stopButton.hidden = true;
+	state.stopButton = stopButton;
+	var browseButton = secondaryActions.appendChild(document.createElement("button"));
+	browseButton.type = "button";
+	browseButton.className = "room-full-button room-full-button-secondary";
+	browseButton.textContent = "Browse public rooms";
+	state.browseButton = browseButton;
+	var privateButton = secondaryActions.appendChild(document.createElement("button"));
+	privateButton.type = "button";
+	privateButton.className = "room-full-button room-full-button-secondary";
+	privateButton.textContent = "Create private room";
+	state.privateButton = privateButton;
+
+	var status = body.appendChild(document.createElement("div"));
+	status.className = "room-full-status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
+	state.status = status;
+
+	this.roomFullDialog = state;
+	this.updateRoomFullDialogDescription(state);
+	this.renderRoomFullDialogRooms(state);
+	this.refreshRoomFullDialogRooms(state);
+
+	primaryButton.addEventListener("click", function () {
+		if (state.searching) return;
+		self.setRoomFullDialogSearching(state, true);
+		self.setRoomFullDialogStatus(state, "Checking public rooms every few seconds...", false);
+		self.refreshRoomFullDialogRooms(state);
+		if (typeof options.onKeepLooking === "function") options.onKeepLooking();
+	});
+	stopButton.addEventListener("click", function () {
+		if (!state.searching) return;
+		self.setRoomFullDialogSearching(state, false);
+		self.setRoomFullDialogStatus(state, "Stopped looking. You can keep waiting or choose another option.", false);
+		if (typeof options.onStopLooking === "function") options.onStopLooking();
+	});
+	browseButton.addEventListener("click", function () {
+		self.closeRoomFullDialog(true);
+		if (typeof options.onBrowseRooms === "function") options.onBrowseRooms();
+	});
+	privateButton.addEventListener("click", function () {
+		self.closeRoomFullDialog(true);
+		if (typeof options.onCreatePrivate === "function") options.onCreatePrivate();
+	});
+	closeButton.addEventListener("click", function () {
+		self.closeRoomFullDialog(false);
+	});
+	backdrop.addEventListener("click", function (event) {
+		if (event.target === backdrop) self.closeRoomFullDialog(false);
+	});
+	state.keyHandler = function (event) {
+		if (self.roomFullDialog !== state) return;
+		if (event.key === "Escape" || event.keyCode === 27) {
+			event.preventDefault();
+			event.stopPropagation();
+			self.closeRoomFullDialog(false);
+		}
+	};
+	if (typeof document.addEventListener === "function") {
+		document.addEventListener("keydown", state.keyHandler);
+	}
+	if (typeof primaryButton.focus === "function") {
+		setTimeout(function () {
+			if (self.roomFullDialog !== state) return;
+			try { primaryButton.focus(); } catch (e) {}
+		}, 0);
+	}
+	return true;
 };
 
 DrawTogether.prototype.joinGame = function joinGame(retryState) {
