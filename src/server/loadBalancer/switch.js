@@ -16,7 +16,9 @@ var statuscode = config.service.loadbalancer.password.status;
 var room_regex = /^[a-z0-9_]+$/i;
 
 var Servers = require("./scripts/Servers.js");
+var UpdatePayload = require("./scripts/UpdatePayload.js");
 var servers = new Servers(JOIN_CODE);
+var MAX_UPDATE_BODY_BYTES = 1024 * 1024;
 
 // This is the amount of people the autobalancer uses
 // for the first joined room
@@ -158,26 +160,77 @@ var server = https.createServer(options, function (req, res) {
 	}
 
 	if (parsedUrl.pathname == "/update") {
-		var id = parsedUrl.query.id;
+		function finishUpdate (id, rooms, activity) {
+			if (!servers.setLoad(id, rooms, activity)) {
+				res.end('{"error": "No server with this id"}');
+				return;
+			}
+			res.end('{"success": "Player count updated"}');
+		}
 
+		if (req.method === "POST") {
+			var body = "";
+			var bodyTooLarge = false;
+			req.on("data", function (chunk) {
+				if (bodyTooLarge) return;
+				body += chunk;
+				if (body.length > MAX_UPDATE_BODY_BYTES) {
+					bodyTooLarge = true;
+					body = "";
+				}
+			});
+			req.on("end", function () {
+				if (bodyTooLarge) {
+					res.end('{"error": "Update body is too large."}');
+					return;
+				}
+				var payload;
+				try {
+					payload = JSON.parse(body);
+				} catch (e) {
+					res.end('{"error": "Update body was not valid JSON!"}');
+					return;
+				}
+				if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+					res.end('{"error": "Update body must be an object."}');
+					return;
+				}
+				var roomsError = UpdatePayload.validateRooms(payload.rooms);
+				if (roomsError) {
+					res.end('{"error": "' + roomsError + '"}');
+					return;
+				}
+				var activity = (payload.activity === undefined || payload.activity === null) ? {} : payload.activity;
+				var activityError = UpdatePayload.validateActivity(activity);
+				if (activityError) {
+					res.end('{"error": "' + activityError + '"}');
+					return;
+				}
+				finishUpdate(payload.id, payload.rooms, activity);
+			});
+			req.on("error", function () {
+				res.end('{"error": "Could not read update body."}');
+			});
+			return;
+		}
+
+		if (req.method !== "GET") {
+			res.end('{"error": "Update only supports GET or POST."}');
+			return;
+		}
+
+		var id = parsedUrl.query.id;
+		var rooms;
 		try {
-			var rooms = JSON.parse(parsedUrl.query.rooms);
+			rooms = JSON.parse(parsedUrl.query.rooms);
 		} catch (e) {
 			res.end('{"error": "Rooms was not valid JSON!"}');
 			return;
 		}
-
-		if (!rooms || typeof rooms !== "object" || Array.isArray(rooms)) {
-			res.end('{"error": "Rooms must be an object mapping room names to player counts."}');
+		var roomsError = UpdatePayload.validateRooms(rooms);
+		if (roomsError) {
+			res.end('{"error": "' + roomsError + '"}');
 			return;
-		}
-
-		for (var roomName in rooms) {
-			if (!room_regex.test(roomName) || typeof rooms[roomName] !== "number" ||
-				!isFinite(rooms[roomName]) || rooms[roomName] < 0) {
-				res.end('{"error": "Rooms contained an invalid room name or player count."}');
-				return;
-			}
 		}
 
 		var activity = {};
@@ -188,28 +241,13 @@ var server = https.createServer(options, function (req, res) {
 				res.end('{"error": "Activity was not valid JSON!"}');
 				return;
 			}
-			if (!activity || typeof activity !== "object" || Array.isArray(activity)) {
-				res.end('{"error": "Activity must be an object mapping room names to drawing activity."}');
+			var activityError = UpdatePayload.validateActivity(activity);
+			if (activityError) {
+				res.end('{"error": "' + activityError + '"}');
 				return;
 			}
-			for (var activityRoom in activity) {
-				var entry = activity[activityRoom];
-				if (!room_regex.test(activityRoom) || !entry || typeof entry !== "object" || Array.isArray(entry) ||
-				    typeof entry.drawingSince !== "number" || !isFinite(entry.drawingSince) ||
-				    typeof entry.lastDrawingAt !== "number" || !isFinite(entry.lastDrawingAt) ||
-				    entry.drawingSince < 0 || entry.lastDrawingAt < entry.drawingSince) {
-					res.end('{"error": "Activity contained an invalid room or drawing timestamps."}');
-					return;
-				}
-			}
 		}
-
-		if (!servers.setLoad(id, rooms, activity)) {
-			res.end('{"error": "No server with this id"}');
-			return;
-		}
-
-		res.end('{"success": "Player count updated"}');
+		finishUpdate(id, rooms, activity);
 		return;
 	}
 

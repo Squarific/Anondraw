@@ -34,7 +34,7 @@ lowercase).
 | `GET /getrooms` | none | `{"rooms":{"room":count},"activity":{"room":{"drawingSince":ms,"lastDrawingAt":ms}}}` | Aggregates room player counts and recent drawing activity; rooms beginning with `private_` are omitted. |
 | `GET /isourroom` | `room`, `id` | `{"isours":true}` or `{"isours":false}` | Used by the real-time server during `changeroom` to ask whether it owns the room. It returns an error if no server has the room. |
 | `GET /register` | `key=JOINKEY`, `url=host:port` | `{"success":"Registered","id":"..."}` | Internal registration; same URL re-registering resets its rooms/load and keeps the id. |
-| `GET /update` | `id`, `rooms` (JSON object such as `{"main":12}`; raw JSON or URL-encoded JSON is accepted), optional `activity` (JSON object such as `{"main":{"drawingSince":1700000000000,"lastDrawingAt":1700000060000}}`) | `{"success":"Player count updated"}` | Replaces the server's room map, drawing activity map and load. Real-time servers send this every 120 seconds, after room changes and while drawing activity is changing (at most every 15 seconds). |
+| `POST /update` | JSON body `{"id":"...","rooms":{"main":12},"activity":{"main":{"drawingSince":1700000000000,"lastDrawingAt":1700000060000}}}` (legacy `GET /update?id=...&rooms=<JSON>&activity=<JSON>` is still accepted) | `{"success":"Player count updated"}` | Replaces the server's room map, drawing activity map and load. Real-time servers send this every 120 seconds, after room changes and while drawing activity is changing (at most every 15 seconds); overlapping updates are coalesced so only the latest queued snapshot is sent. |
 | `GET /status` | `pass=STATUSPASSWORD` | `{"servers":[...]}` | Operator status dump. |
 | `GET /closeroom` | `room`, `code=JOINKEY` | `{"success":"..."}` | Sent by the load balancer to a real-time server to evict everyone from a room and discard its room caches. |
 
@@ -54,6 +54,9 @@ Notes on load-balancer behavior:
   The load balancer owns room assignment; keeping an unregistered server alive
   could split clients for the same room across different servers after the
   load balancer expires its entry.
+- Deploy the load balancer with POST `/update` support before updating
+  real-time servers; the load balancer accepts both POST JSON and legacy GET
+  during rolling deployments.
 - `src/server/loadBalancer/SwitchApi.md` is the short operator-facing reference
   for this API.
 
@@ -65,7 +68,7 @@ The real-time server keeps a persistent registration and makes these calls:
 | --- | --- | --- |
 | Register | `GET /register?key=<join>&url=<host:port>` | Obtains the server id and starts periodic room-count updates. |
 | Ownership check | `GET /isourroom?room=<room>&id=<serverId>` | Performed inside `changeroom` before accepting a socket into a room. If the load balancer reports no server, the real-time server re-registers. |
-| Player counts and drawing activity | `GET /update?id=<serverId>&rooms=<JSON rooms>&activity=<JSON activity>` | Reports every non-empty room, its connected socket count and coarse per-room drawing session timestamps (`drawingSince`, `lastDrawingAt`). |
+| Player counts and drawing activity | `POST /update` with JSON `{id, rooms, activity}` (legacy `GET /update?id=...&rooms=<JSON>&activity=<JSON>` remains accepted) | Reports every non-empty room, its connected socket count and coarse per-room drawing session timestamps (`drawingSince`, `lastDrawingAt`). Overlapping updates are coalesced while a request is in flight. |
 | Close room | Inbound `GET /closeroom?room=<room>&code=<join>` from the load balancer | Disconnects room sockets and clears protected-region/clickable-area/game-room caches. Missing rooms are now a safe no-op. |
 
 ## 3. Real-time server -> player/account server

@@ -2,7 +2,8 @@
 
 This is the load-balancer API used by real-time servers and clients. The
 authoritative implementation is `switch.js` and `scripts/Servers.js`. All
-endpoints are HTTPS GET requests under the load balancer's configured port.
+endpoints are HTTPS under the load balancer's configured port; `/update` accepts
+POST JSON (preferred) or legacy GET query parameters.
 
 ## Query to find a server
 
@@ -40,18 +41,30 @@ returns it to clients.
 
 ## Update
 
+Preferred:
+
+`POST /update` with `Content-Type: application/json` and body:
+
+```json
+{
+  "id": "YOURID",
+  "rooms": {"main": 12, "user_42": 1},
+  "activity": {
+    "main": {"drawingSince": 1700000000000, "lastDrawingAt": 1700000060000}
+  }
+}
+```
+
+Legacy compatibility is still supported:
+
 `GET /update?id=YOURID&rooms=<JSON>[&activity=<JSON>]`
 
-`rooms` is a JSON object mapping room names to current connected player
-counts, for example `{"main": 12, "user_42": 1}`. Raw JSON (as sent by the
-real-time server) or URL-encoded JSON is accepted.
-
-`activity` is an optional URL-encoded JSON object mapping room names to coarse
-drawing session timestamps, for example
-`{"main":{"drawingSince":1700000000000,"lastDrawingAt":1700000060000}}`.
+`rooms` maps room names to current connected player counts. `activity` is an
+optional object mapping room names to coarse drawing session timestamps.
 `drawingSince` is when the current drawing session started and
 `lastDrawingAt` is the latest accepted drawing input. Both are epoch
 milliseconds and `lastDrawingAt` cannot be earlier than `drawingSince`.
+The POST body is limited to 1 MiB.
 
 Success: `{"success": "Player count updated"}`
 
@@ -60,7 +73,8 @@ parsing or validation error.
 
 Update every time the room counts change, while drawing activity is changing
 (at most every 15 seconds) and at least once every 120 seconds; registrations
-expire after 140 seconds without an update.
+expire after 140 seconds without an update. Real-time servers coalesce updates
+while one request is in flight and send the latest snapshot afterward.
 
 ## Other endpoints
 

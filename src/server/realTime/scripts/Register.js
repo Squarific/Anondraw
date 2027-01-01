@@ -19,6 +19,8 @@ function Register(server, key, io, port, listenServer) {
 	this.io = io;
 
 	this.updateInterval;
+	this.updateInFlight = false;
+	this.updatePending = false;
 
 	this.ip = config.service.realtime.host;
 	this.register();
@@ -169,8 +171,31 @@ Register.prototype.getUserListCount = function getUserListCount(room) {
 
 Register.prototype.updatePlayerCount = function updatePlayerCount() {
 	if (!this.id) return;
-	var rooms = {};
+	if (this.updateInFlight) {
+		this.updatePending = true;
+		return;
+	}
+	this.sendPlayerCountUpdate();
+};
 
+Register.prototype.sendPlayerCountUpdate = function sendPlayerCountUpdate() {
+	if (!this.id || this.updateInFlight) return;
+	this.updateInFlight = true;
+	this.updatePending = false;
+
+	var self = this;
+	var finished = false;
+	function finish() {
+		if (finished) return;
+		finished = true;
+		self.updateInFlight = false;
+		if (self.updatePending && self.id) {
+			self.updatePending = false;
+			self.updatePlayerCount();
+		}
+	}
+
+	var rooms = {};
 	this.io.sockets.sockets.forEach(function (socket) {
 		if (!socket.room || rooms[socket.room]) return;
 		rooms[socket.room] = this.getUserListCount(socket.room);
@@ -184,12 +209,21 @@ Register.prototype.updatePlayerCount = function updatePlayerCount() {
 		}
 	}
 
+	var payload = Buffer.from(JSON.stringify({
+		id: this.id,
+		rooms: rooms,
+		activity: activity
+	}));
+
 	var req = https.request({
 		hostname: this.server,
 		port: config.service.loadbalancer.port,
-		method: "GET",
-		path: "/update?id=" + encodeURIComponent(this.id) + "&rooms=" + JSON.stringify(rooms) +
-			"&activity=" + encodeURIComponent(JSON.stringify(activity)),
+		method: "POST",
+		path: "/update",
+		headers: {
+			"Content-Type": "application/json",
+			"Content-Length": payload.length
+		},
 		rejectUnauthorized: config.insecure
 	}, function (res) {
 		var body = "";
@@ -202,6 +236,7 @@ Register.prototype.updatePlayerCount = function updatePlayerCount() {
 				data = JSON.parse(body);
 			} catch (e) {
 				console.log("[PLAYERUPDATECOUNT][ERROR] Invalid response from load balancer");
+				finish();
 				return;
 			}
 
@@ -210,14 +245,24 @@ Register.prototype.updatePlayerCount = function updatePlayerCount() {
 				console.log("Registering again...");
 				this.register();
 			}
+			finish();
 		}.bind(this));
+		res.on("error", function () {
+			finish();
+		});
 	}.bind(this));
 
 	req.on("error", function (e) {
 		console.log("Couldn't update player count " + e.message);
+		finish();
 	});
+	if (typeof req.setTimeout === "function") {
+		req.setTimeout(30 * 1000, function () {
+			req.destroy(new Error("update request timed out"));
+		});
+	}
 
-	req.end();
+	req.end(payload);
 };
 
 module.exports = Register;

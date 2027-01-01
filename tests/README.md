@@ -45,6 +45,8 @@ checks:
   bounding-box brush rejection before SAT allocation, room drawing-activity
   session tracking, shared-IP ink calculation and idle room cleanup.
 - `background.test.js`: chunked/backpressured streaming JSON serialization.
+- `load-balancer-update.test.js`: POST/GET `/update` payload validation,
+  legacy GET compatibility and coalesced real-time registration updates.
 - `real-time-draw-together.test.js`: forced room flushes, in-flight save
   waiting and failed-save retry state.
 - `image-server-chunks.test.js`: cached chunk responses, ETag/304 handling,
