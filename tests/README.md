@@ -179,6 +179,10 @@ checks:
   realtime caches, PNG decompression-bomb rejection, Brightfox image-ending
   and write quota/rate-limit policy, internal TLS verification options, social
   card limiter behavior and CI/security wiring checks.
+- `mcp-server.test.js`: read-only MCP tools, legacy `initialize` and modern
+  `2026-07-28` discovery/header validation, Streamable HTTP request handling,
+  CORS and JSON-RPC error behavior, public data mapping/privacy filters, room
+  caching, player-server `/mcp` wiring and Docker image FAQ asset copy.
 
 These unit tests complement, rather than replace, the local verification steps
 in `AGENTS.md` (`docker compose config`, client builds, and targeted runtime/API

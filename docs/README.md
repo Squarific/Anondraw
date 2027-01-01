@@ -15,7 +15,7 @@ tiles live on the image server's filesystem instead of in MySQL.
 | Service | Compose service | Source | Default local address | Responsibility |
 | --- | --- | --- | --- | --- |
 | Client | `client-nginx-only` | `src/client` | `http://localhost:4300` | Browser UI, canvas, Socket.IO client, account/feed views |
-| Player/account server | `playerserver` | `src/server/playerServer` | `https://localhost:4552` (API), `https://localhost:2552` (private-message Socket.IO) | Accounts, sessions, profiles, feed, friends, regions metadata, favorites, clickable areas, private messages, optional Discord activity announcements |
+| Player/account server | `playerserver` | `src/server/playerServer` | `https://localhost:4552` (API), `https://localhost:2552` (private-message Socket.IO) | Accounts, sessions, profiles, feed, friends, regions metadata, favorites, clickable areas, private messages, optional Discord activity announcements, public read-only `/mcp` endpoint |
 | Real-time server | `realtime` | `src/server/realTime` | `https://localhost:2556` | Collaborative drawing rooms, live chat, Socket.IO protocol, room authorization |
 | Image server | `imageserver` | `src/server/imageServer` | `https://localhost:5552` | PNG tiles/chunks, saved drawings, room layers, random drawing lookups |
 | Load balancer | `loadbalancer` | `src/server/loadBalancer` | `https://localhost:3552` | Tracks real-time servers/rooms and routes clients to a server |
@@ -119,6 +119,12 @@ lessons learned.
     configured.
 - These endpoints are internal control-plane APIs. They should not be exposed
   publicly without network filtering or a reverse proxy.
+- The player server's exact `/mcp` path is intentionally public (proxied by the
+  production nginx site). It is stateless and read-only, uses no secrets,
+  cookies or account sessions, and only reads public rooms, SAFE/search-indexable
+  artwork, public profiles, contests, guides and FAQ content. It never exposes
+  emails, tokens, private rooms, private messages, moderation data or NSFW
+  content. See [protocols.md](protocols.md#public-read-only-mcp-endpoint).
 - `config.js` searches upward from `src/common` for
   `configs/<NODE_ENV>.config.json` (trimmed and lowercased; or
   `configs/config.json` when `NODE_ENV` is unset/empty). Do not ship non-default

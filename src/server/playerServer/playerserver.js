@@ -88,6 +88,7 @@ var Analytics = require("./scripts/Analytics.js");
 var Feedback = require("./scripts/Feedback.js");
 var AdminObservability = require("./scripts/AdminObservability.js");
 var AdminSettings = require("./scripts/AdminSettings.js");
+var McpServer = require("./scripts/McpServer.js");
 
 var playerDatabase = new PlayerDatabase(database);
 var messageDatabase = new MessageDatabase(database);
@@ -99,6 +100,15 @@ var adminObservability = new AdminObservability({
 	getSessions: function () { return sessions.loggedInUsers; }
 });
 var adminSettings = new AdminSettings({ database: database });
+var mcpServer = new McpServer({
+	siteUrl: "https://www.anondraw.com",
+	playerDatabase: playerDatabase,
+	contestManager: contestManager,
+	loadBalancerOptions: InternalTls.internalTlsOptions(config, "loadbalancer", {
+		hostname: config.service.loadbalancer.host,
+		port: Number(config.service.loadbalancer.port)
+	})
+});
 
 var feedbackGitHubConfig = (config.feedback && config.feedback.github) || {};
 var feedbackGitHubToken = process.env.ANONDRAW_FEEDBACK_GITHUB_TOKEN || feedbackGitHubConfig.token || "";
@@ -353,6 +363,8 @@ var feedbackLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 20 });
 var reportLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 30 });
 var adminSettingsLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 120 });
 var userSearchLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 120 });
+var mcpLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 120 });
+var mcpGlobalLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 600 });
 var MAX_STORY_LENGTH = 4096;
 var MAX_COMMENT_LENGTH = 2000;
 var MAX_ROOM_CHAT_MESSAGE_LENGTH = 4096;
@@ -476,6 +488,41 @@ function getClientIp(req) {
 	if (req.connection && req.connection.remoteAddress) return req.connection.remoteAddress;
 	if (req.socket && req.socket.remoteAddress) return req.socket.remoteAddress;
 	return "unknown";
+}
+
+function isLoopbackAddress(address) {
+	return address === "127.0.0.1" || address === "::1" || address === "::ffff:127.0.0.1";
+}
+
+function getMcpClientIp(req) {
+	var remote = getClientIp(req);
+	if (!isLoopbackAddress(remote)) return remote;
+	var realIp = req.headers && req.headers["x-real-ip"];
+	if (typeof realIp === "string" && realIp.trim()) return realIp.trim().slice(0, 128);
+	var forwarded = req.headers && req.headers["x-forwarded-for"];
+	if (typeof forwarded === "string" && forwarded.trim()) {
+		return forwarded.split(",")[0].trim().slice(0, 128);
+	}
+	return remote;
+}
+
+function enforceMcpRateLimit(res, limiter, key, message) {
+	var result = limiter.check(key, Date.now());
+	if (result.allowed) return false;
+	var retryAfterSeconds = Math.max(1, Math.ceil(result.retryAfterMs / 1000));
+	res.statusCode = 429;
+	res.setHeader("Retry-After", String(retryAfterSeconds));
+	res.end(JSON.stringify({ error: message }));
+	return true;
+}
+
+function handleMcpRequest(req, res) {
+	res.setHeader("Content-Type", "application/json; charset=utf-8");
+	res.setHeader("Cache-Control", "no-store");
+	var clientIp = getMcpClientIp(req);
+	if (enforceMcpRateLimit(res, mcpLimiter, clientIp, "Too many MCP requests. Please wait before trying again.")) return;
+	if (enforceMcpRateLimit(res, mcpGlobalLimiter, "mcp-global", "The MCP endpoint is temporarily busy. Please wait before trying again.")) return;
+	mcpServer.handleRequest(req, res);
 }
 
 function allowedCorsOrigin(req) {
@@ -4059,6 +4106,10 @@ var server = https.createServer(options, function (req, res) {
 
 	applyCors(req, res);
 	res.setHeader("X-Content-Type-Options", "nosniff");
+	if (parsedUrl.pathname == "/mcp") {
+		handleMcpRequest(req, res);
+		return;
+	}
 	if (isPreflight(req, res)) return;
 	res.setHeader("Content-Type", "application/json");
 

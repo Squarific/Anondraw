@@ -878,6 +878,62 @@ handlers set `Cache-Control: public, max-age=300` for profile HTML and `3600`
 for sitemaps. Errors are logged server-side and return `500` without leaking
 database details.
 
+### Public read-only MCP endpoint
+
+The production nginx site proxies exact `/mcp` to the player server on
+`https://127.0.0.1:4552` (POST and CORS preflight OPTIONS only). It is a
+public, unauthenticated, stateless Streamable HTTP JSON-RPC endpoint intended
+for MCP clients such as Claude, ChatGPT, Cursor and other assistants. It does
+not support OAuth, login, sessions, writes or private data. The implementation
+is in `src/server/playerServer/scripts/McpServer.js` and is mounted from
+`playerserver.js` before the normal browser routes.
+
+Supported protocol versions are both MCP eras:
+
+- Legacy handshake versions `2025-11-25`, `2025-06-18`, `2025-03-26` and
+  `2024-11-05` via `initialize`, `notifications/initialized`, `ping`,
+  `tools/list` and `tools/call`.
+- Modern `2026-07-28` per-request metadata via `server/discover` and requests
+  carrying `params._meta["io.modelcontextprotocol/protocolVersion"]`,
+  `clientCapabilities` and the mirrored `MCP-Protocol-Version`, `Mcp-Method`
+  and (for `tools/call`) `Mcp-Name` headers. Header/body mismatches return HTTP
+  400 with JSON-RPC error `-32020`; unsupported versions return HTTP 400 with
+  `-32022` listing supported versions; modern unknown RPC methods return HTTP
+  404 with `-32601`. Responses include `resultType: "complete"` and
+  `_meta["io.modelcontextprotocol/serverInfo"]`; `server/discover` and
+  `tools/list` include public cache hints.
+- Notifications return HTTP `202` with an empty body. GET/DELETE return HTTP
+  `405` with `Allow: POST, OPTIONS`. Request bodies are capped at 64 KB and
+  batches are rejected.
+
+The tools are all read-only (`readOnlyHint: true`, `destructiveHint: false`,
+`idempotentHint: true`):
+
+| Tool | Data source and limits |
+| --- | --- |
+| `get_public_rooms` | Load balancer `/getrooms` via internal TLS (2 second in-memory cache); excludes `private_*`, reports player counts, room kind and recent drawing activity; optional `include_empty` and `limit` (1-50). |
+| `get_public_gallery` | `PlayerDatabase.getLatestPublicDrawings` (deleted, NSFW and non-indexable posts excluded); `limit` 1-10. |
+| `search_public_artwork` | `PlayerDatabase.searchPublicDrawings` filtered to non-deleted, non-NSFW, search-indexable public posts; query 1-64 characters, `limit` 1-10. |
+| `search_players` | `PlayerDatabase.searchUsersPage`; empty query lists top players by reputation, `limit` 1-20; returns public id, username, reputation and profile URL. |
+| `get_player_profile` | Numeric id or username (`searchUsers` then `getProfileData(id, null, ...)`); returns only public profile fields (username, bio, reputation, friend count, Discord badge flag, registration date, public images and profile URL). Never returns emails, passwords, sessions, tokens or friend lists. |
+| `get_contest_info` | `ContestManager.getContestOverview`; current contest theme/phase/schedule plus up to three recent finalized winner contests with top teams and public member names. |
+| `get_faq` | Read-only FAQ content from `src/client/src/scripts/SeoContent.js` (copied into the player-server image at build time); keyword filter and `limit` 1-25. |
+| `get_guides` | Public guide pages from `SeoContent.PAGES` with summaries, highlights, section text and links. |
+| `get_canvas_links` | Static links to the shared canvas, private friend rooms, drawing game, gallery, feed, contest, guides and FAQ. |
+
+The endpoint enforces two in-memory rate limits: 120 requests/minute per client
+IP and 600 requests/minute globally, both returning HTTP `429` with
+`Retry-After`. Because production nginx connects over loopback, the player
+server trusts `X-Real-IP` (or the first `X-Forwarded-For` entry) only when the
+direct socket peer is loopback. Nginx should also set `X-Real-IP` and can add
+its own `limit_req` defense in depth. CORS preflight is answered for any
+non-`null` origin scheme/host (no credentials or cookies are used), and invalid
+`Origin` values return HTTP `403`.
+
+Internal requests still use `InternalTls.internalTlsOptions`; tool failures are
+reported as MCP tool results with `isError: true` and generic client-facing
+messages while details stay server-side. No MCP SDK dependency is added.
+
 ### Premium custom emotes
 
 Custom emote tokens are plain space-delimited `[A-Za-z0-9_]{2,24}` names,
