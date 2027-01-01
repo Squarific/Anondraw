@@ -171,6 +171,37 @@ test("TiledCanvas draws a static loading placeholder for missing chunks in all m
 	assert.equal(tc.ctx.fillStyle, "#456789");
 });
 
+test("TiledCanvas skips missing-chunk requests and placeholders while chunk loading is paused", function () {
+	const TiledCanvas = loadTiledCanvas();
+	const tc = makeTiledCanvas(TiledCanvas, 10);
+	const calls = [];
+	let requests = 0;
+	tc.ctx = {
+		drawImage: function () { calls.push(["drawImage"]); },
+		fillRect: function () { calls.push(["fillRect"]); }
+	};
+	tc.loadingImage = { id: "loading-placeholder" };
+	tc.requestUserChunk = function () { requests++; };
+	tc.redrawOnce = function () {};
+	tc.chunkLoadingPaused = true;
+	tc.chunks = {};
+
+	tc.drawChunk(0, 0);
+	assert.equal(requests, 0);
+	assert.equal(calls.length, 0);
+
+	tc.chunks = { 0: { 0: { canvas: { id: "loaded" }, lastDrawn: 0 } } };
+	tc.drawChunk(0, 0);
+	assert.equal(calls.length, 1);
+
+	calls.length = 0;
+	tc.chunkLoadingPaused = false;
+	tc.chunks = {};
+	tc.drawChunk(0, 0);
+	assert.equal(requests, 1);
+	assert.equal(calls.length, 1);
+});
+
 test("TiledCanvas does not tag loaded chunks with animation timestamps", function () {
 	const TiledCanvas = loadTiledCanvas();
 	const tc = makeTiledCanvas(TiledCanvas, 10);

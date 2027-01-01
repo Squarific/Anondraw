@@ -57,6 +57,7 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	this.deepZoomNotice = null;
 	this.deepZoomNoticeText = null;
 	this.deepZoomNoticeButton = null;
+	this.lastDeepZoomDrawingWarning = 0;
 	this.lastViewDeduction = 0;     // Time since we last deducted someones viewscore
 	this.lastTimeoutError = 0;      // Last time since a socket timed out
 
@@ -3271,7 +3272,8 @@ DrawTogether.prototype.handleDeepZoomOutRequest = function handleDeepZoomOutRequ
 		? "At " + percent + "% zoom this view would load about " + this.formatChunkCount(chunkCount) + " canvas chunks across visible layers"
 		: "At " + percent + "% zoom the canvas covers a very large area";
 	var question = "Zoom out below " + Math.round(threshold * 100) + "%? " + chunkText +
-		", which can use a lot of memory and make your browser slow or unresponsive. You can zoom back in or reset zoom at any time.";
+		", which can use a lot of memory and make your browser slow or unresponsive. Drawing is disabled below " +
+		Math.round(threshold * 100) + "%, and very wide views stop loading new chunks automatically. You can zoom back in or reset zoom at any time.";
 
 	this.deepZoomPromptOpen = true;
 	this.gui.prompt(question, ["Cancel", "Zoom out anyway"], function (answer) {
@@ -3280,6 +3282,17 @@ DrawTogether.prototype.handleDeepZoomOutRequest = function handleDeepZoomOutRequ
 		this.pendingDeepZoomAllow = null;
 		if (typeof allow === "function") allow(answer === "Zoom out anyway");
 	}.bind(this));
+};
+
+DrawTogether.prototype.warnDeepZoomDrawingDisabled = function warnDeepZoomDrawingDisabled() {
+	if (Date.now() - this.lastDeepZoomDrawingWarning < 3000) return;
+	this.lastDeepZoomDrawingWarning = Date.now();
+	var threshold = Math.round(this.getDeepZoomThreshold() * 100);
+	this.displayMessage("Drawing is disabled while zoomed out below " + threshold + "%. Zoom in to draw.", 4000);
+};
+
+DrawTogether.prototype.isDeepZoomDrawingDisabled = function isDeepZoomDrawingDisabled() {
+	return !!(this.paint && typeof this.paint.isDeepZoomDrawingDisabled === "function" && this.paint.isDeepZoomDrawingDisabled());
 };
 
 DrawTogether.prototype.createDeepZoomNotice = function createDeepZoomNotice() {
@@ -3323,10 +3336,16 @@ DrawTogether.prototype.updateDeepZoomNotice = function updateDeepZoomNotice(even
 		? this.paint.getVisibleChunkCount(zoom)
 		: 0;
 	var percent = Math.max(1, Math.round(zoom * 100));
-	var chunkText = chunks > 0 ? "about " + this.formatChunkCount(chunks) + " canvas chunks visible; " : "";
+	var isPaused = !!this.paint.chunkLoadingPaused;
+	var noticeText;
+	if (isPaused) {
+		noticeText = "Zoomed out to " + percent + "% — too far out to load all drawings automatically. Zoom in to load artwork. Drawing is disabled.";
+	} else {
+		var chunkText = chunks > 0 ? "about " + this.formatChunkCount(chunks) + " canvas chunks visible; " : "";
+		noticeText = "Zoomed out to " + percent + "% — " + chunkText + "this may use a lot of memory. Drawing is disabled.";
+	}
 	if (this.deepZoomNoticeText) {
-		this.deepZoomNoticeText.textContent = "Zoomed out to " + percent + "% — " + chunkText +
-			"this may use a lot of memory.";
+		this.deepZoomNoticeText.textContent = noticeText;
 	}
 	if (this.deepZoomNoticeButton) {
 		this.deepZoomNoticeButton.textContent = "Back to " + Math.round(threshold * 100) + "% zoom";
@@ -4333,6 +4352,12 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 			return;
 		}
 
+		if (this.isDeepZoomDrawingDisabled()) {
+			this.warnDeepZoomDrawingDisabled();
+			event.removeDrawing();
+			return;
+		}
+
 		// Lower our ink with how much it takes to draw this
 		// Only do that if we are connected and in a room that does not start with private_ or game_
 		if (this.current_room.indexOf("private_") !== 0 && this.current_room.indexOf("game_") !== 0
@@ -4436,6 +4461,10 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 			this.displayMessage("This layer is hidden. Show it or choose another layer to draw on.");
 			this.lastHiddenLayerWarning = Date.now();
 		}
+	}.bind(this));
+
+	this.paint.addEventListener("drawingdisabled", function (event) {
+		if (event && event.reason === "zoom") this.warnDeepZoomDrawingDisabled();
 	}.bind(this));
 
 	this.paint.addEventListener("fillwarning", function (event) {
@@ -5785,6 +5814,12 @@ DrawTogether.prototype.handlePaintUserPathPoint = function handlePaintUserPathPo
 		this.current_room.indexOf("private_game_") === 0) &&
 		!this.weAreCurrentPlayer) {
 		this.displayMessage("Not your turn!");
+		event.removePathPoint();
+		return;
+	}
+
+	if (this.isDeepZoomDrawingDisabled()) {
+		this.warnDeepZoomDrawingDisabled();
 		event.removePathPoint();
 		return;
 	}

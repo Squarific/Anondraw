@@ -26,8 +26,9 @@ checks:
   active touch stroke without finalizing it, leftover-finger suppression,
   canvas `touch-action` and path-cancellation wiring.
 - `deep-zoom.test.js`: deeper zoom floor, confirmation hook across wheel/buttons/
-  pinch zoom paths, visible-chunk estimation, `zoomchange` events and the
-  DrawTogether deep-zoom warning/notice wiring.
+  pinch zoom paths, visible-chunk estimation, chunk-loading pause at extreme
+  zoom, drawing disabled at deep zoom, `zoomchange` events and the DrawTogether
+  warning/notice wiring.
 - `draw-together.test.js`: client version formatting, cursor text/dirty-rect
   tracking, cursor overlay clearing, and player-list update coalescing.
 - `recent-drawings.test.js`: recent-drawing bounds/clustering/store tracking,
