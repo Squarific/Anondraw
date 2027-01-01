@@ -122,6 +122,19 @@ function loadNetwork() {
 	return { Protocol: sandbox.module.exports, SAT: SAT, stats: stats, sandbox: sandbox };
 }
 
+function createRegionTree(regions) {
+	return {
+		isEmpty: regions.length === 0,
+		all: function () { return regions.slice(); },
+		search: function (bounds) {
+			return regions.filter(function (region) {
+				return !(bounds.maxX < region.minX || bounds.minX > region.maxX ||
+					bounds.maxY < region.minY || bounds.minY > region.maxY);
+			});
+		}
+	};
+}
+
 test("roomNeedsRegionCheck skips unrestricted non-main rooms", function () {
 	const { Protocol } = loadNetwork();
 	const protocol = Object.create(Protocol.prototype);
@@ -424,6 +437,233 @@ test("isBrushInsideProtectedRegion falls back when a region overlaps the brush b
 	assert.equal(result.regionid, 7);
 	assert.ok(stats.circles >= 2);
 	assert.ok(stats.polygons >= 1);
+});
+
+test("isBrushInsideProtectedRegion checks symmetry copies for spawn and protected regions", function () {
+	const { Protocol } = loadNetwork();
+	const protocol = Object.create(Protocol.prototype);
+	protocol.protectedRegions = {
+		main: createRegionTree([]),
+		room1: createRegionTree([{
+			id: 7,
+			owner: 2,
+			minRepAllowed: 100,
+			last_username: "Owner",
+			minX: 900,
+			minY: 900,
+			maxX: 1100,
+			maxY: 1100,
+			satBox: {}
+		}])
+	};
+
+	const originalOnly = protocol.isBrushInsideProtectedRegion(0, 1, [0, 338360], [10, 338360], 5, "main");
+	assert.equal(originalOnly.isAllowed, true);
+
+	const spawnCopy = protocol.isBrushInsideProtectedRegion(
+		0, 1, [0, 338360], [10, 338360], 5, "main",
+		{ mode: "vertical", folds: 6, x: 155555.5, y: 338360 }
+	);
+	assert.equal(spawnCopy.inSpawnArea, true);
+
+	const regionCopy = protocol.isBrushInsideProtectedRegion(
+		0, 1, [0, 1000], [10, 1000], 5, "room1",
+		{ mode: "vertical", folds: 6, x: 500, y: 1000 }
+	);
+	assert.equal(regionCopy.isAllowed, false);
+	assert.equal(regionCopy.regionid, 7);
+
+	const allowedCopy = protocol.isBrushInsideProtectedRegion(
+		0, 1, [0, 1000], [10, 1000], 5, "room1",
+		{ mode: "vertical", folds: 6, x: 2000, y: 1000 }
+	);
+	assert.equal(allowedCopy.isAllowed, true);
+});
+
+test("realtime drawings check protected regions and spawn areas for symmetry copies", function () {
+	const harness = createRealtimeJoinHarness();
+	const added = [];
+	const messages = [];
+	const sent = [];
+	harness.protocol.protectedRegions.room1 = createRegionTree([{
+		id: 7,
+		owner: 2,
+		minRepAllowed: 100,
+		last_username: "Owner",
+		minX: 900,
+		minY: 900,
+		maxX: 1100,
+		maxY: 1100,
+		satBox: {}
+	}]);
+	harness.protocol.protectedRegions.main = createRegionTree([]);
+	harness.protocol.noteRoomDrawingActivity = function () {};
+	harness.protocol.informClient = function (socket, message) { messages.push(message); };
+	harness.protocol.sendDrawing = function (room, id, drawing) { sent.push([room, id, drawing]); };
+	harness.protocol.drawTogether.addDrawing = function (room, drawing, callback) {
+		added.push(drawing);
+		callback();
+	};
+	harness.protocol.drawTogether.inkUsageFromDrawing = function () { return 0; };
+	const socket = harness.connectSocket();
+	socket.permissions = {};
+	socket.reputation = 0;
+	socket.ink = 1000;
+	socket.userid = 1;
+
+	let result = "pending";
+	socket.room = "room1";
+	socket.handlers.drawing({
+		type: "line",
+		x: 0, y: 1000, x1: 10, y1: 1000,
+		size: 5,
+		color: "#ff0000",
+		symmetry: { mode: "vertical", folds: 6, x: 500, y: 1000 }
+	}, function (value) { result = value; });
+	assert.equal(added.length, 0);
+	assert.equal(result && result.isAllowed, false);
+	assert.ok(messages.some(function (message) { return /protected/i.test(message); }));
+
+	messages.length = 0;
+	result = "pending";
+	socket.room = "main";
+	socket.handlers.drawing({
+		type: "line",
+		x: 0, y: 338360, x1: 10, y1: 338360,
+		size: 5,
+		color: "#ff0000",
+		symmetry: { mode: "vertical", folds: 6, x: 155555.5, y: 338360 }
+	}, function (value) { result = value; });
+	assert.equal(added.length, 0);
+	assert.ok(messages.some(function (message) { return /spawn/i.test(message); }));
+
+	result = "pending";
+	socket.handlers.drawing({
+		type: "line",
+		x: 0, y: 338360, x1: 10, y1: 338360,
+		size: 5,
+		color: "#ff0000"
+	}, function (value) { result = value; });
+	assert.equal(added.length, 1);
+	assert.equal(sent.length, 1);
+});
+
+test("realtime symmetry region checks cover shape, gradient and text copies", function () {
+	const cases = [
+		{
+			name: "shape",
+			drawing: {
+				type: "shape", shape: "rectangle", mode: "both",
+				points: [[0, 1000], [10, 1010]], size: 4, color: "#ff0000"
+			}
+		},
+		{
+			name: "gradient",
+			drawing: {
+				type: "gradient", gradient: "linear",
+				x1: 0, y1: 1000, x2: 10, y2: 1000,
+				bounds: { x: 0, y: 1000, width: 10, height: 10 },
+				stops: [[0, "#ff0000"], [1, "#0000ff"]]
+			}
+		},
+		{
+			name: "text",
+			drawing: {
+				type: "text", text: "hello", x: 0, y: 1000, size: 5, color: "#ff0000"
+			}
+		}
+	];
+
+	for (const testCase of cases) {
+		const harness = createRealtimeJoinHarness();
+		const added = [];
+		const messages = [];
+		harness.protocol.protectedRegions.room1 = createRegionTree([{
+			id: 7,
+			owner: 2,
+			minRepAllowed: 100,
+			last_username: "Owner",
+			minX: 900,
+			minY: 900,
+			maxX: 1100,
+			maxY: 1200,
+			satBox: {}
+		}]);
+		harness.protocol.noteRoomDrawingActivity = function () {};
+		harness.protocol.informClient = function (socket, message) { messages.push(message); };
+		harness.protocol.sendDrawing = function () {};
+		harness.protocol.drawTogether.addDrawing = function (room, drawing, callback) {
+			added.push(drawing);
+			callback();
+		};
+		const socket = harness.connectSocket();
+		socket.room = "room1";
+		socket.permissions = {};
+		socket.reputation = 0;
+		socket.ink = 1000;
+		socket.userid = 1;
+		socket.handlers.drawing(Object.assign({}, testCase.drawing, {
+			symmetry: { mode: "vertical", folds: 6, x: 500, y: 1000 }
+		}), function () {});
+		assert.equal(added.length, 0, testCase.name + " symmetry copy should be blocked");
+		assert.ok(messages.some(function (message) { return /protected/i.test(message); }),
+			testCase.name + " symmetry copy should report the protected region");
+	}
+});
+
+test("realtime path points apply stored symmetry to protected-region checks", function () {
+	const harness = createRealtimeJoinHarness();
+	const addedPoints = [];
+	const messages = [];
+	harness.protocol.protectedRegions.room1 = createRegionTree([{
+		id: 7,
+		owner: 2,
+		minRepAllowed: 100,
+		last_username: "Owner",
+		minX: 900,
+		minY: 900,
+		maxX: 1100,
+		maxY: 1100,
+		satBox: {}
+	}]);
+	harness.protocol.noteRoomDrawingActivity = function () {};
+	harness.protocol.queuePpBroadcast = function () {};
+	harness.protocol.informClient = function (socket, message) { messages.push(message); };
+	harness.protocol.drawTogether.paths = {
+		room1: {
+			"socket-1": {
+				symmetry: { mode: "vertical", folds: 6, x: 500, y: 1000 },
+				color: "#ff0000",
+				size: 5,
+				layer: 0,
+				points: []
+			}
+		}
+	};
+	harness.protocol.drawTogether.addPathPoint = function (room, id, point) {
+		addedPoints.push(point);
+		return true;
+	};
+	harness.protocol.drawTogether.inkUsageFromPath = function () { return 0; };
+	const socket = harness.connectSocket();
+	socket.room = "room1";
+	socket.permissions = {};
+	socket.reputation = 0;
+	socket.ink = 1000;
+	socket.lastPathSize = 5;
+
+	let result = "pending";
+	socket.handlers.pp([10, 1000], function (value) { result = value; });
+	assert.equal(addedPoints.length, 0);
+	assert.equal(result && result.isAllowed, false);
+	assert.ok(messages.some(function (message) { return /protected/i.test(message); }));
+	assert.equal(socket.lastPathPoint, undefined);
+
+	harness.protocol.drawTogether.paths.room1["socket-1"].symmetry = null;
+	result = "pending";
+	socket.handlers.pp([10, 1000], function (value) { result = value; });
+	assert.equal(result, true);
+	assert.equal(addedPoints.length, 1);
 });
 
 test("room drawing activity tracks sessions, resets after gaps and expires stale entries", function () {

@@ -374,5 +374,7 @@ module.exports = {
 	addRect: addRect,
 	addSegment: addSegment,
 	addCircle: addCircle,
-	collectDrawingChunks: collectDrawingChunks
+	collectDrawingChunks: collectDrawingChunks,
+	getSymmetryMatrices: getSymmetryMatrices,
+	transformSymmetryPoint: transformSymmetryPoint
 };

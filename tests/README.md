@@ -70,6 +70,7 @@ checks:
   accessibility controls, player-list/layer buttons, plugin card fallbacks and
   in-app destructive confirmations.
 - `network.test.js`: protected-region fast paths, cached spawn SAT checks,
+  symmetry-copy region/spawn enforcement for drawings and live paths,
   bounding-box brush rejection before SAT allocation, `ppb` batching, runtime
   metrics, adaptive overload load-shedding (including join rejection retry
   metadata, existing-client preservation, load-balancer notifications and

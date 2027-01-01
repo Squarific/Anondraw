@@ -381,6 +381,87 @@ function getSymmetryInfo (drawing) {
 	};
 }
 
+function getSymmetryCopyRegionObjects (protocol, drawing) {
+	if (!drawing || !drawing.symmetry) return [];
+	if (drawing.type !== "line" && drawing.type !== "shape" && drawing.type !== "gradient" && drawing.type !== "text") return [];
+	var matrices = CanvasChunkBounds.getSymmetryMatrices(drawing.symmetry);
+	if (!matrices || matrices.length <= 1) return [];
+	var objects = [];
+	for (var m = 1; m < matrices.length; m++) {
+		var matrix = matrices[m];
+		if (drawing.type === "line") {
+			var p1 = CanvasChunkBounds.transformSymmetryPoint(matrix, drawing.x, drawing.y);
+			var p2 = CanvasChunkBounds.transformSymmetryPoint(matrix, drawing.x1, drawing.y1);
+			objects = objects.concat(protocol.satObjectsFromBrush(p1, p2, drawing.size));
+		} else if (drawing.type === "shape" && Array.isArray(drawing.points) && drawing.points.length) {
+			var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+			for (var p = 0; p < drawing.points.length; p++) {
+				var shapePoint = CanvasChunkBounds.transformSymmetryPoint(matrix, drawing.points[p][0], drawing.points[p][1]);
+				minX = Math.min(minX, shapePoint[0]);
+				minY = Math.min(minY, shapePoint[1]);
+				maxX = Math.max(maxX, shapePoint[0]);
+				maxY = Math.max(maxY, shapePoint[1]);
+			}
+			var pad = (drawing.mode === "stroke" || drawing.mode === "both") ? drawing.size / 2 : 0;
+			objects.push(protocol.satObjectFromRect(
+				minX - pad, minY - pad,
+				Math.max(1, maxX - minX + pad * 2 + 1),
+				Math.max(1, maxY - minY + pad * 2 + 1)
+			));
+		} else if (drawing.type === "gradient" && drawing.bounds) {
+			var bounds = drawing.bounds;
+			var corners = [
+				[bounds.x, bounds.y],
+				[bounds.x + bounds.width, bounds.y],
+				[bounds.x + bounds.width, bounds.y + bounds.height],
+				[bounds.x, bounds.y + bounds.height]
+			];
+			var gMinX = Infinity, gMinY = Infinity, gMaxX = -Infinity, gMaxY = -Infinity;
+			for (var c = 0; c < corners.length; c++) {
+				var gradientCorner = CanvasChunkBounds.transformSymmetryPoint(matrix, corners[c][0], corners[c][1]);
+				gMinX = Math.min(gMinX, gradientCorner[0]);
+				gMinY = Math.min(gMinY, gradientCorner[1]);
+				gMaxX = Math.max(gMaxX, gradientCorner[0]);
+				gMaxY = Math.max(gMaxY, gradientCorner[1]);
+			}
+			objects.push(protocol.satObjectFromRect(
+				gMinX, gMinY,
+				Math.max(1, gMaxX - gMinX + 1),
+				Math.max(1, gMaxY - gMinY + 1)
+			));
+		} else if (drawing.type === "text") {
+			var textWidth = (typeof drawing.x1 === "number" && isFinite(drawing.x1)) ? drawing.x1 - drawing.x : 0;
+			if (!(textWidth > 0) && typeof drawing.text === "string") {
+				textWidth = Math.max(1, drawing.text.length) * drawing.size * 0.6;
+			}
+			var anchor = CanvasChunkBounds.transformSymmetryPoint(matrix, drawing.x, drawing.y);
+			var textCorners = [
+				[0, -drawing.size],
+				[textWidth, -drawing.size],
+				[textWidth, drawing.size * 0.4],
+				[0, drawing.size * 0.4]
+			];
+			var angle = normalizeTextRotation(drawing.rotation) * Math.PI / 180;
+			var cos = Math.cos(angle), sin = Math.sin(angle);
+			var tMinX = Infinity, tMinY = Infinity, tMaxX = -Infinity, tMaxY = -Infinity;
+			for (var t = 0; t < textCorners.length; t++) {
+				var cornerX = anchor[0] + textCorners[t][0] * cos - textCorners[t][1] * sin;
+				var cornerY = anchor[1] + textCorners[t][0] * sin + textCorners[t][1] * cos;
+				tMinX = Math.min(tMinX, cornerX);
+				tMinY = Math.min(tMinY, cornerY);
+				tMaxX = Math.max(tMaxX, cornerX);
+				tMaxY = Math.max(tMaxY, cornerY);
+			}
+			objects.push(protocol.satObjectFromRect(
+				tMinX, tMinY,
+				Math.max(1, tMaxX - tMinX),
+				Math.max(1, tMaxY - tMinY)
+			));
+		}
+	}
+	return objects;
+}
+
 function getGradientInfo (drawing) {
 	if (!drawing || drawing.type !== "gradient") return { error: "invalid" };
 	if (drawing.gradient !== "linear" && drawing.gradient !== "radial") return { error: "invalid" };
@@ -1520,7 +1601,7 @@ Protocol.prototype.roomNeedsRegionCheck = function roomNeedsRegionCheck (room) {
 // areas and protected-region bounds using cheap bounding boxes before
 // allocating SAT circles/polygons. Overlapping/nearby brushes still run the
 // exact existing SAT checks.
-Protocol.prototype.isBrushInsideProtectedRegion = function isBrushInsideProtectedRegion (reputation, user, point1, point2, size, room) {
+Protocol.prototype.isBrushInsideProtectedRegion = function isBrushInsideProtectedRegion (reputation, user, point1, point2, size, room, symmetry) {
 	var regionTree = this.protectedRegions[room];
 	if (!regionTree) return {isAllowed: true};
 
@@ -1529,32 +1610,87 @@ Protocol.prototype.isBrushInsideProtectedRegion = function isBrushInsideProtecte
 	var x2 = (point2 && typeof point2[0] === "number") ? point2[0] : x1;
 	var y2 = (point2 && typeof point2[1] === "number") ? point2[1] : y1;
 	var radius = (typeof size === "number" && isFinite(size)) ? size : 0;
-	var minX = Math.min(x1, x2) - radius;
-	var maxX = Math.max(x1, x2) + radius;
-	var minY = Math.min(y1, y2) - radius;
-	var maxY = Math.max(y1, y2) + radius;
+
+	var symmetrySegments = null;
+	if (symmetry) {
+		var matrices = CanvasChunkBounds.getSymmetryMatrices(symmetry);
+		if (matrices && matrices.length > 1) {
+			symmetrySegments = [];
+			for (var m = 0; m < matrices.length; m++) {
+				symmetrySegments.push({
+					point1: CanvasChunkBounds.transformSymmetryPoint(matrices[m], x1, y1),
+					point2: CanvasChunkBounds.transformSymmetryPoint(matrices[m], x2, y2)
+				});
+			}
+		}
+	}
+
+	function getSegmentBounds (segment) {
+		return {
+			minX: Math.min(segment.point1[0], segment.point2[0]) - radius,
+			maxX: Math.max(segment.point1[0], segment.point2[0]) + radius,
+			minY: Math.min(segment.point1[1], segment.point2[1]) - radius,
+			maxY: Math.max(segment.point1[1], segment.point2[1]) + radius
+		};
+	}
+
+	var unionBounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+	if (symmetrySegments) {
+		for (var s = 0; s < symmetrySegments.length; s++) {
+			var segmentBounds = getSegmentBounds(symmetrySegments[s]);
+			unionBounds.minX = Math.min(unionBounds.minX, segmentBounds.minX);
+			unionBounds.minY = Math.min(unionBounds.minY, segmentBounds.minY);
+			unionBounds.maxX = Math.max(unionBounds.maxX, segmentBounds.maxX);
+			unionBounds.maxY = Math.max(unionBounds.maxY, segmentBounds.maxY);
+		}
+	} else {
+		unionBounds = {
+			minX: Math.min(x1, x2) - radius,
+			maxX: Math.max(x1, x2) + radius,
+			minY: Math.min(y1, y2) - radius,
+			maxY: Math.max(y1, y2) + radius
+		};
+	}
+
+	var self = this;
+	function buildBrushObjects () {
+		if (!symmetrySegments) return self.satObjectsFromBrush(point1, point2 || point1, size);
+		var brushObjects = [];
+		for (var k = 0; k < symmetrySegments.length; k++) {
+			brushObjects = brushObjects.concat(self.satObjectsFromBrush(
+				symmetrySegments[k].point1,
+				symmetrySegments[k].point2,
+				size
+			));
+		}
+		return brushObjects;
+	}
 
 	if (room.indexOf("main") === 0) {
 		// This box covers the spawn area and every old/current/next spawn.
-		var intersectsSpawnArea = maxX >= 299191 && minX <= 1321431 &&
-			maxY >= 327280 && minY <= 349440;
+		var intersectsSpawnArea = unionBounds.maxX >= 299191 && unionBounds.minX <= 1321431 &&
+			unionBounds.maxY >= 327280 && unionBounds.minY <= 349440;
 		if (intersectsSpawnArea) {
-			var spawnObjects = this.satObjectsFromBrush(point1, point2 || point1, size);
-			return this.isInsideProtectedRegion(reputation, user, spawnObjects, room);
+			return this.isInsideProtectedRegion(reputation, user, buildBrushObjects(), room);
 		}
 	}
 
 	if (regionTree.isEmpty === true) return {isAllowed: true};
-	var relevantRegions = regionTree.search({
-		minX: minX,
-		minY: minY,
-		maxX: maxX,
-		maxY: maxY
-	});
+	var relevantRegions = [];
+	if (symmetrySegments) {
+		for (var b = 0; b < symmetrySegments.length; b++) {
+			var nearbyRegions = regionTree.search(getSegmentBounds(symmetrySegments[b]));
+			if (nearbyRegions && nearbyRegions.length) {
+				relevantRegions = nearbyRegions;
+				break;
+			}
+		}
+	} else {
+		relevantRegions = regionTree.search(unionBounds);
+	}
 	if (!relevantRegions || relevantRegions.length === 0) return {isAllowed: true};
 
-	var objects = this.satObjectsFromBrush(point1, point2 || point1, size);
-	return this.isInsideProtectedRegion(reputation, user, objects, room);
+	return this.isInsideProtectedRegion(reputation, user, buildBrushObjects(), room);
 };
 
 Protocol.prototype.isInsideProtectedRegion = function isInsideProtectedRegion (reputation, user, satObjects, room) {
@@ -2884,6 +3020,10 @@ Protocol.prototype.bindIO = function bindIO () {
 						drawing.size
 					);
 				}
+				if (drawing.symmetry) {
+					var symmetryObjects = getSymmetryCopyRegionObjects(protocol, drawing);
+					if (symmetryObjects.length) objects = objects.concat(symmetryObjects);
+				}
 			}
 
 			var regionData = needsRegionCheck
@@ -3114,13 +3254,16 @@ Protocol.prototype.bindIO = function bindIO () {
 
 			var regionData = {isAllowed: true};
 			if (protocol.roomNeedsRegionCheck(socket.room)) {
+				var livePath = protocol.drawTogether.paths && protocol.drawTogether.paths[socket.room] &&
+					protocol.drawTogether.paths[socket.room][socket.id];
 				regionData = protocol.isBrushInsideProtectedRegion(
 					socket.reputation,
 					socket.userid,
 					cleanPoint,
 					socket.lastPathPoint || cleanPoint,
 					socket.lastPathSize,
-					socket.room
+					socket.room,
+					livePath && livePath.symmetry
 				);
 			}
 

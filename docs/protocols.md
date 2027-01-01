@@ -631,8 +631,10 @@ client Paint renderer and image server apply the corresponding reflection /
 quad / radial rotation matrices around `(x,y)` when drawing (including live
 path previews and final tiles). Selection `clip` is applied before symmetry
 copies, each copy respects layer visibility/undo/redo, and size/iteration
-limits apply to the original compact representation. New clients can draw
-mirrored copies for all supported tools; older clients ignore unknown
+limits apply to the original compact representation. Protected-region and
+spawn-area validation applies to every generated symmetry copy, including each
+live path segment during `pp`, not only the original geometry. New clients can
+draw mirrored copies for all supported tools; older clients ignore unknown
 `symmetry` fields (drawing the original only). Deploy realtime/image servers
 before clients that emit symmetry metadata.
 
