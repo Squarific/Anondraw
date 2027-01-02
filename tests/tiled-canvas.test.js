@@ -91,6 +91,33 @@ test("TiledCanvas can skip redraws while hidden", function () {
 	assert.equal(redraws, 2);
 });
 
+test("TiledCanvas suspends scheduled and active redraws while render is paused", function () {
+	const TiledCanvas = loadTiledCanvas();
+	const tc = makeTiledCanvas(TiledCanvas, 10);
+	tc._redrawTimeout = 7;
+	tc.breakDrawingRequest = 8;
+	tc.breakDrawing = true;
+	tc.setRenderPaused(true);
+	assert.equal(tc.renderPaused, true);
+	assert.equal(tc._redrawTimeout, undefined);
+	assert.equal(tc.breakDrawingRequest, undefined);
+	assert.equal(tc.breakDrawing, false);
+
+	// redrawOnce should not schedule while paused.
+	tc.redrawOnce();
+	assert.equal(tc._redrawTimeout, undefined);
+
+	// breakDraw should ignore work while paused.
+	let draws = 0;
+	tc.drawChunk = function () { draws++; };
+	tc.breakDraw(0, 0, 0, 1, 1);
+	assert.equal(draws, 0);
+
+	tc.setRenderPaused(false);
+	tc.breakDraw(0, 0, 0, 1, 1);
+	assert.equal(draws, 1);
+});
+
 test("TiledCanvas canBeUnloaded accepts an optional age override", function () {
 	const TiledCanvas = loadTiledCanvas();
 	const tc = makeTiledCanvas(TiledCanvas, 10);

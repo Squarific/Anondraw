@@ -46,18 +46,29 @@ function makePaint(Paint) {
 			redrawOnce: function () {},
 			clearAll: function () {},
 			absoluteZoom: function () {},
-			goto: function () {}
+			goto: function () {},
+			setRenderPaused: function (paused) { this.renderPaused = paused; }
 		};
+		const background = {
+			leftTopX: 0,
+			leftTopY: 0,
+			zoom: 1,
+			settings: { chunkSize: chunkSize || 1024 },
+			setRenderPaused: function (paused) { this.renderPaused = paused; }
+		};
+		const local = {
+			leftTopX: 0,
+			leftTopY: 0,
+			zoom: 1,
+			setRenderPaused: function (paused) { this.renderPaused = paused; }
+		};
+		const canvases = [{ style: {} }, { style: {} }, { style: {} }];
 		return {
 			id: id,
 			public: publicLayer,
-			background: {
-				leftTopX: 0,
-				leftTopY: 0,
-				zoom: 1,
-				settings: { chunkSize: chunkSize || 1024 }
-			},
-			local: { leftTopX: 0, leftTopY: 0, zoom: 1 }
+			background: background,
+			local: local,
+			canvases: canvases
 		};
 	}
 	paint.layerOrder = [0, 1];
@@ -222,6 +233,11 @@ test("Paint pauses base chunk loading whenever overview tiles are active", funct
 	assert.equal(paint.layerStates[0].public.chunkLoadingPaused, true);
 	assert.equal(paint.layerStates[0].local.chunkLoadingPaused, true);
 	assert.equal(paint.layerStates[1].background.chunkLoadingPaused, true);
+	// Base canvases are hidden and their chunk redraw loops are suspended.
+	assert.equal(paint.layerStates[0].background.renderPaused, true);
+	assert.equal(paint.layerStates[0].public.renderPaused, true);
+	assert.equal(paint.layerStates[0].local.renderPaused, true);
+	for (const canvas of paint.layerStates[0].canvases) assert.equal(canvas.style.visibility, "hidden");
 
 	assert.equal(paint.updateChunkLoadingState(0.001, 0, 0), true);
 	assert.equal(paint.overviewLevel, 8);
@@ -231,6 +247,15 @@ test("Paint pauses base chunk loading whenever overview tiles are active", funct
 	assert.equal(paint.updateChunkLoadingState(0.3, 0, 0), false);
 	assert.equal(paint.overviewLevel, 0);
 	assert.equal(paint.layerStates[0].background.chunkLoadingPaused, false);
+	assert.equal(paint.layerStates[0].background.renderPaused, false);
+	assert.equal(paint.layerStates[0].public.renderPaused, false);
+	for (const canvas of paint.layerStates[0].canvases) assert.equal(canvas.style.visibility, "");
+	paint.hiddenLayers[1] = true;
+	paint.setLayerCanvasVisibility(paint.layerStates[1], true);
+	for (const canvas of paint.layerStates[1].canvases) assert.equal(canvas.style.visibility, "hidden");
+	delete paint.hiddenLayers[1];
+	paint.setLayerCanvasVisibility(paint.layerStates[1], true);
+	for (const canvas of paint.layerStates[1].canvases) assert.equal(canvas.style.visibility, "");
 
 	// Non-overview views still keep the visible-chunk safety cap.
 	paint.MAX_VISIBLE_CHUNKS_TO_LOAD = 1;
