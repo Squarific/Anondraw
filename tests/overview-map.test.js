@@ -58,6 +58,7 @@ test("OverviewMap positions overview tiles for the active view and clears them w
 		getLevel: function (zoom) { return zoom < 0.25 ? 1 : 0; }
 	});
 
+	assert.equal(OverviewMap.MAX_LEVEL, 11);
 	map.update();
 	assert.equal(map.active, true);
 	assert.equal(map.root.style.display, "block");
@@ -65,28 +66,76 @@ test("OverviewMap positions overview tiles for the active view and clears them w
 	assert.equal(container.childNodes.indexOf(map.root) + 1, container.childNodes.indexOf(grid));
 	// 800x600 viewport at 0.1 zoom with 2048 world-unit tiles = 4x3 tiles per layer.
 	assert.equal(map.tiles.size, 24);
+	assert.equal(map.layer.childNodes.length, 24);
 	const first = map.tiles.values().next().value;
 	assert.match(first.img.src, /\/chunk\?room=main&layer=0&level=1&x=0&y=0/);
-	assert.equal(first.img.style.width, "204.8px");
 	assert.equal(first.img.style.left, "0px");
+	assert.equal(first.img.style.top, "0px");
+	assert.equal(first.img.style.display, "block");
+	assert.equal(first.img.classList.contains("is-loading"), true);
+	assert.equal(map.layer.style.transform, "translate(0px, 0px) scale(0.8)");
 
 	first.img.naturalWidth = 256;
 	first.img.naturalHeight = 256;
 	first.img.dispatchEvent("load", {});
 	assert.equal(first.img.style.display, "block");
+	assert.equal(first.img.classList.contains("is-loading"), false);
+
+	// Panning moves the tile layer with one transform instead of rewriting tiles.
+	map.getView = function () { return { leftTopX: 100, leftTopY: 50, zoom: 0.1, width: 800, height: 600 }; };
+	map.update();
+	assert.equal(map.layer.style.transform, "translate(-10px, -5px) scale(0.8)");
+	assert.equal(first.img.style.left, "0px");
 
 	layers = [0];
 	map.update();
-	assert.equal(map.tiles.size, 12);
+	assert.equal(map.layer.childNodes.length, 12);
+	assert.ok(map.tiles.size >= 12);
 
 	map.getView = function () { return { leftTopX: 0, leftTopY: 0, zoom: 1, width: 800, height: 600 }; };
 	map.update();
 	assert.equal(map.active, false);
 	assert.equal(map.tiles.size, 0);
+	assert.equal(map.layer.childNodes.length, 0);
 	assert.equal(map.root.style.display, "none");
 });
 
-test("OverviewMap retries pending tiles and hides genuinely empty tiles", function () {
+test("OverviewMap caches detached tiles across pans and reuses the same image", function () {
+	const { OverviewMap, document } = loadOverviewMap();
+	const container = document.createElement("div");
+	let view = { leftTopX: 0, leftTopY: 0, zoom: 0.1, width: 100, height: 100 };
+	const map = new OverviewMap(container, {
+		imageServer: "https://images.example",
+		getRoom: function () { return "main"; },
+		getView: function () { return view; },
+		getLayers: function () { return [0]; },
+		getLevel: function () { return 1; }
+	});
+	map.update();
+	const key = "main|0|1|0|0";
+	const original = map.tiles.get(key);
+	assert.ok(original);
+	original.img.naturalWidth = 256;
+	original.img.naturalHeight = 256;
+	original.img.dispatchEvent("load", {});
+
+	// Move far enough to a different tile; the old tile stays in the cache detached.
+	view = { leftTopX: 2048 * 10, leftTopY: 0, zoom: 0.1, width: 100, height: 100 };
+	map.update();
+	assert.equal(original.img.parentNode, null);
+	assert.equal(map.tiles.size, 2);
+	assert.equal(map.layer.childNodes.length, 1);
+
+	// Panning back reattaches the same detached image node.
+	view = { leftTopX: 0, leftTopY: 0, zoom: 0.1, width: 100, height: 100 };
+	map.update();
+	assert.equal(map.tiles.get(key), original);
+	assert.equal(original.img.parentNode, map.layer);
+	assert.equal(original.loaded, true);
+	assert.equal(original.img.classList.contains("is-loading"), false);
+});
+
+test("OverviewMap keeps the loading background until tiles load and retries failures", function () {
 	const { OverviewMap, document, timers } = loadOverviewMap();
 	const container = document.createElement("div");
 	const map = new OverviewMap(container, {
@@ -98,17 +147,24 @@ test("OverviewMap retries pending tiles and hides genuinely empty tiles", functi
 	});
 	map.update();
 	const tile = map.tiles.values().next().value;
+	assert.equal(tile.img.style.display, "block");
+	assert.equal(tile.img.classList.contains("is-loading"), true);
+
 	tile.img.dispatchEvent("error", {});
 	assert.equal(timers.length, 1);
 	assert.equal(timers[0].cleared, false);
+	assert.equal(tile.img.style.display, "block");
+	assert.equal(tile.img.classList.contains("is-loading"), true);
 	timers[0].callback();
 	assert.match(tile.img.src, /&attempt=1$/);
+	assert.equal(tile.img.classList.contains("is-loading"), true);
 
 	tile.img.naturalWidth = 1;
 	tile.img.naturalHeight = 1;
 	tile.img.dispatchEvent("load", {});
 	assert.equal(tile.empty, true);
 	assert.equal(tile.img.style.display, "none");
+	assert.equal(tile.img.classList.contains("is-loading"), false);
 });
 
 test("OverviewMap source and CSS are wired into the editor bundle", function () {
@@ -117,7 +173,10 @@ test("OverviewMap source and CSS are wired into the editor bundle", function () 
 	const css = fs.readFileSync(path.join(root, "src", "client", "src", "css", "drawtogether.css"), "utf8");
 	assert.match(css, /\.drawtogether-overview-map\s*\{[^}]*pointer-events:none/);
 	assert.match(css, /\.drawtogether-overview-map\s*\{[^}]*z-index:0/);
+	assert.match(css, /\.drawtogether-overview-map-layer\s*\{[^}]*transform-origin:0 0/);
 	assert.match(css, /\.drawtogether-overview-map img\.drawtogether-overview-tile/);
+	assert.match(css, /\.drawtogether-overview-tile\.is-loading\s*\{[^}]*loadingChunk\.png/);
 	const protocolDoc = fs.readFileSync(path.join(root, "docs", "protocols.md"), "utf8");
 	assert.match(protocolDoc, /level=<L>/);
+	assert.match(protocolDoc, /level=1\.\.11/);
 });

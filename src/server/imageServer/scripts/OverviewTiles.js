@@ -13,7 +13,7 @@ var RoomValidation = require("../../../common/RoomValidation.js");
 var ChunkFile = require("./ChunkFile.js");
 
 var TILE_SIZE = 256;
-var MAX_LEVEL = 8;
+var MAX_LEVEL = 11;
 var MAX_OCCUPANCY_ENTRIES = 6;
 var DEFAULT_MAX_ACTIVE_SCANS = 2;
 var DEFAULT_MAX_ROOT_QUEUE = 128;

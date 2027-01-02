@@ -3328,6 +3328,14 @@ DrawTogether.prototype.createDeepZoomNotice = function createDeepZoomNotice() {
 	this.deepZoomNoticeButton = button;
 };
 
+DrawTogether.prototype.formatZoomPercent = function formatZoomPercent(zoom) {
+	var percent = zoom * 100;
+	if (!(percent > 0) || !isFinite(percent)) return "0";
+	if (percent >= 1) return String(Math.round(percent));
+	if (percent >= 0.1) return percent.toFixed(1).replace(/\.0$/, "");
+	return percent.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+};
+
 DrawTogether.prototype.updateDeepZoomNotice = function updateDeepZoomNotice(event) {
 	if (!this.paint || !this.paint.public) return;
 	var zoom = typeof event === "object" && event && typeof event.zoom === "number"
@@ -3343,7 +3351,7 @@ DrawTogether.prototype.updateDeepZoomNotice = function updateDeepZoomNotice(even
 	if (!this.deepZoomNotice) this.createDeepZoomNotice();
 	if (!this.deepZoomNotice) return;
 
-	var percent = Math.max(1, Math.round(zoom * 100));
+	var percent = this.formatZoomPercent(zoom);
 	var noticeText = "Zoomed out to " + percent + "% — showing low-resolution overview tiles. Drawing is disabled.";
 	if (this.deepZoomNoticeText) {
 		this.deepZoomNoticeText.textContent = noticeText;

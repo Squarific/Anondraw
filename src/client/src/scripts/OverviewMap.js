@@ -4,6 +4,10 @@
 // zoomed out. Tiles are plain <img> elements positioned over the paint
 // container instead of full-resolution TiledCanvas chunk canvases.
 
+var OVERVIEW_TILE_PIXELS = 256;
+var MAX_CACHED_TILES = 256;
+var REBASE_DISTANCE_TILES = 64;
+
 function OverviewMap(container, options) {
 	options = options || {};
 	this.container = container;
@@ -18,11 +22,19 @@ function OverviewMap(container, options) {
 	this.active = false;
 	this.frameId = 0;
 	this.updateFrame = null;
+	this.originTileX = null;
+	this.originTileY = null;
+	this.lastTransform = "";
 
 	this.root = document.createElement("div");
 	this.root.className = "drawtogether-overview-map";
 	this.root.setAttribute("aria-hidden", "true");
 	this.root.style.display = "none";
+
+	this.layer = document.createElement("div");
+	this.layer.className = "drawtogether-overview-map-layer";
+	this.root.appendChild(this.layer);
+
 	if (options.insertBefore && options.insertBefore.parentNode === container) {
 		container.insertBefore(this.root, options.insertBefore);
 	} else {
@@ -59,10 +71,16 @@ OverviewMap.prototype.update = function update() {
 		return;
 	}
 
-	if (level !== this.level || room !== this.room) {
+	if (room !== this.room) {
 		this.clear();
-		this.level = level;
 		this.room = room;
+		this.level = level;
+	} else if (level !== this.level) {
+		// Keep cached tiles from the previous level so zooming back and forth
+		// can reuse them; they are detached when they stop being visible.
+		this.level = level;
+		this.originTileX = null;
+		this.originTileY = null;
 	}
 	this.active = true;
 	this.root.style.display = "block";
@@ -88,6 +106,16 @@ OverviewMap.prototype.update = function update() {
 		return;
 	}
 
+	var viewTileX = Math.floor(view.leftTopX / tileWorldSize);
+	var viewTileY = Math.floor(view.leftTopY / tileWorldSize);
+	if (this.originTileX === null || this.originTileY === null ||
+		Math.abs(viewTileX - this.originTileX) > REBASE_DISTANCE_TILES ||
+		Math.abs(viewTileY - this.originTileY) > REBASE_DISTANCE_TILES) {
+		this.originTileX = viewTileX;
+		this.originTileY = viewTileY;
+	}
+
+	var self = this;
 	var frame = ++this.frameId;
 	for (var li = 0; li < layers.length; li++) {
 		var layerId = layers[li];
@@ -100,24 +128,60 @@ OverviewMap.prototype.update = function update() {
 					this.tiles.set(key, tile);
 				}
 				tile.seen = frame;
-				var img = tile.img;
-				img.style.left = Math.round((tx * tileWorldSize - view.leftTopX) * view.zoom) + "px";
-				img.style.top = Math.round((ty * tileWorldSize - view.leftTopY) * view.zoom) + "px";
-				img.style.width = tileScreenSize + "px";
-				img.style.height = tileScreenSize + "px";
-				img.style.zIndex = String(li + 1);
+				tile.active = true;
+				var zIndex = li + 1;
+				if (tile.zIndex !== zIndex) {
+					tile.img.style.zIndex = String(zIndex);
+					tile.zIndex = zIndex;
+				}
+				if (tile.img.parentNode !== this.layer) {
+					this.layer.appendChild(tile.img);
+				}
+				if (tile.localOriginX !== this.originTileX || tile.localOriginY !== this.originTileY) {
+					tile.img.style.left = ((tx - this.originTileX) * OVERVIEW_TILE_PIXELS) + "px";
+					tile.img.style.top = ((ty - this.originTileY) * OVERVIEW_TILE_PIXELS) + "px";
+					tile.localOriginX = this.originTileX;
+					tile.localOriginY = this.originTileY;
+				}
+				if (tile.failed && !tile.loaded && !tile.empty && !tile.retryTimer) {
+					this.scheduleTileRetry(tile);
+				}
 			}
 		}
 	}
 
-	var self = this;
 	var stale = [];
 	this.tiles.forEach(function (tile, key) {
-		if (tile.seen !== frame) stale.push(key);
+		if (tile.seen !== frame) {
+			tile.active = false;
+			if (tile.retryTimer) {
+				clearTimeout(tile.retryTimer);
+				tile.retryTimer = null;
+			}
+			if (tile.img.parentNode) tile.img.parentNode.removeChild(tile.img);
+			stale.push(key);
+		}
 	});
-	for (var s = 0; s < stale.length; s++) {
-		var staleKey = stale[s];
-		self.removeTile(staleKey, self.tiles.get(staleKey));
+	if (this.tiles.size > MAX_CACHED_TILES && stale.length) {
+		stale.sort(function (a, b) {
+			return self.tiles.get(a).seen - self.tiles.get(b).seen;
+		});
+		var removeCount = this.tiles.size - MAX_CACHED_TILES;
+		for (var s = 0; s < stale.length && removeCount > 0; s++) {
+			self.removeTile(stale[s], self.tiles.get(stale[s]));
+			removeCount--;
+		}
+	}
+
+	// Move the whole tile layer with one transform instead of rewriting every
+	// tile's left/top/width/height on each pan or zoom frame.
+	var screenOffsetX = (this.originTileX * tileWorldSize - view.leftTopX) * view.zoom;
+	var screenOffsetY = (this.originTileY * tileWorldSize - view.leftTopY) * view.zoom;
+	var scale = tileScreenSize / OVERVIEW_TILE_PIXELS;
+	var transform = "translate(" + screenOffsetX + "px, " + screenOffsetY + "px) scale(" + scale + ")";
+	if (this.lastTransform !== transform) {
+		this.layer.style.transform = transform;
+		this.lastTransform = transform;
 	}
 };
 
@@ -139,16 +203,20 @@ OverviewMap.prototype.clear = function clear() {
 	}
 	this.tiles.clear();
 	this.frameId = 0;
+	this.originTileX = null;
+	this.originTileY = null;
+	this.lastTransform = "";
+	this.layer.style.transform = "";
 };
 
 OverviewMap.prototype.createTile = function createTile(room, layerId, level, x, y) {
 	var img = document.createElement("img");
-	img.className = "drawtogether-overview-tile";
+	img.className = "drawtogether-overview-tile is-loading";
 	img.alt = "";
 	img.draggable = false;
 	img.decoding = "async";
-	img.style.display = "none";
-	this.root.appendChild(img);
+	img.style.display = "block";
+	this.layer.appendChild(img);
 
 	var url = this.imageServer +
 		"/chunk?room=" + encodeURIComponent(room) +
@@ -169,27 +237,40 @@ OverviewMap.prototype.createTile = function createTile(room, layerId, level, x, 
 		retryTimer: null,
 		loaded: false,
 		empty: false,
-		seen: 0
+		failed: false,
+		active: false,
+		seen: 0,
+		zIndex: 0,
+		localOriginX: null,
+		localOriginY: null
 	};
 	var self = this;
 	img.addEventListener("load", function () {
 		if (img.naturalWidth === 1 && img.naturalHeight === 1) {
 			tile.empty = true;
 			tile.loaded = false;
+			tile.failed = false;
+			img.classList.remove("is-loading");
 			img.style.display = "none";
 			return;
 		}
 		tile.empty = false;
 		tile.loaded = true;
+		tile.failed = false;
 		if (tile.retryTimer) {
 			clearTimeout(tile.retryTimer);
 			tile.retryTimer = null;
 		}
+		img.classList.remove("is-loading");
 		img.style.display = "block";
 	});
 	img.addEventListener("error", function () {
 		tile.loaded = false;
-		img.style.display = "none";
+		tile.failed = true;
+		if (!tile.empty) {
+			img.classList.add("is-loading");
+			img.style.display = "block";
+		}
 		self.scheduleTileRetry(tile);
 	});
 	img.src = url;
@@ -198,12 +279,12 @@ OverviewMap.prototype.createTile = function createTile(room, layerId, level, x, 
 
 OverviewMap.prototype.scheduleTileRetry = function scheduleTileRetry(tile) {
 	if (!tile || tile.loaded || tile.empty || tile.retryTimer || tile.attempt >= 120) return;
-	if (!this.active || !this.tiles.has(tile.key)) return;
+	if (!tile.active) return;
 	var self = this;
 	var delay = 1200 + Math.min(tile.attempt * 400, 2400);
 	tile.retryTimer = setTimeout(function () {
 		tile.retryTimer = null;
-		if (!self.active || !self.tiles.has(tile.key) || tile.loaded || tile.empty) return;
+		if (!tile.active || tile.loaded || tile.empty) return;
 		tile.attempt++;
 		tile.img.src = tile.url + "&attempt=" + tile.attempt;
 	}, delay);
@@ -225,4 +306,7 @@ OverviewMap.prototype.destroy = function destroy() {
 };
 
 OverviewMap.BASE_CHUNK_SIZE = 1024;
-OverviewMap.MAX_LEVEL = 8;
+OverviewMap.OVERVIEW_TILE_PIXELS = OVERVIEW_TILE_PIXELS;
+OverviewMap.MAX_CACHE_TILES = MAX_CACHED_TILES;
+OverviewMap.REBASE_DISTANCE_TILES = REBASE_DISTANCE_TILES;
+OverviewMap.MAX_LEVEL = 11;

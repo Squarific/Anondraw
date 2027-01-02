@@ -64,7 +64,9 @@ test("overview backfill parses CLI options and partitions tiles deterministicall
 	assert.equal(options.workerCount, 2);
 	assert.equal(options.workerIndex, 1);
 	assert.equal(options.batchSize, 2);
+	assert.equal(OverviewBackfill.parseArgs(["--levels", "1-11"]).levelMax, 11);
 	assert.throws(function () { OverviewBackfill.parseArgs(["--levels", "0-2"]); });
+	assert.throws(function () { OverviewBackfill.parseArgs(["--levels", "1-12"]); });
 	assert.throws(function () { OverviewBackfill.parseArgs(["--worker", "2", "--workers", "2"]); });
 
 	// All descendants of the same level-max ancestor stay on one worker.

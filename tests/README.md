@@ -39,7 +39,8 @@ checks:
 - `overview-tiles.test.js`: server-side overview tile pyramid building,
   caching, empty tiles, invalid request validation and ancestor invalidation.
 - `overview-map.test.js`: client overview tile positioning/layer/zoom
-  visibility, pending retries, empty tiles and bundle/CSS/docs wiring.
+  visibility with transform layer panning, detached-tile cache reuse, loading
+  background/retry states, empty tiles and bundle/CSS/docs wiring.
 - `overview-backfill.test.js`: background overview pyramid backfill worker
   option parsing, shard partitioning, resume/retry behavior and aggregated
   `/overview-backfill-status` progress/ETA/stale-worker reporting.

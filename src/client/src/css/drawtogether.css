@@ -509,15 +509,30 @@ input.paint-texttool {
   z-index:0;
 }
 
+.drawtogether-overview-map-layer {
+  position:absolute;
+  left:0;
+  top:0;
+  transform-origin:0 0;
+  pointer-events:none;
+  will-change:transform;
+}
+
 .drawtogether-overview-map img.drawtogether-overview-tile {
   position:absolute;
   display:block;
+  width:256px;
+  height:256px;
   max-width:none;
   max-height:none;
   pointer-events:none;
   user-select:none;
   -webkit-user-drag:none;
   background:transparent;
+}
+
+.drawtogether-overview-map img.drawtogether-overview-tile.is-loading {
+  background:#456789 url("images/loadingChunk.png") center/100% 100% no-repeat;
 }
 
 @media (max-width: 750px) {

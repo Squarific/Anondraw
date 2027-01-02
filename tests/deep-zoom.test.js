@@ -108,10 +108,12 @@ function makePaint(Paint) {
 test("Paint allows deeper zoom out while keeping a new minimum floor", function () {
 	const Paint = loadPaint();
 	const paint = makePaint(Paint);
-	assert.equal(paint.MIN_ZOOM, 0.001);
+	assert.equal(paint.MIN_ZOOM, 0.0001);
+	assert.equal(paint.MAX_OVERVIEW_LEVEL, 11);
 	assert.equal(paint.DEEP_ZOOM_THRESHOLD, 0.1);
 	assert.equal(paint.MIN_DRAW_ZOOM, 0.1);
-	assert.equal(paint.clampZoom(0.0001), 0.001);
+	assert.equal(paint.clampZoom(0.00001), 0.0001);
+	assert.equal(paint.clampZoom(0.0001), 0.0001);
 	assert.equal(paint.clampZoom(0.01), 0.01);
 	assert.equal(paint.clampZoom(0.05), 0.05);
 	assert.equal(paint.clampZoom(1000), 10);
@@ -204,6 +206,8 @@ test("Paint pauses base chunk loading whenever overview tiles are active", funct
 	assert.equal(paint.getOverviewLevel(0.05), 2);
 	assert.equal(paint.getOverviewLevel(0.02), 4);
 	assert.equal(paint.getOverviewLevel(0.001), 8);
+	assert.equal(paint.getOverviewLevel(0.0003), 10);
+	assert.equal(paint.getOverviewLevel(0.0001), 11);
 
 	assert.equal(paint.updateChunkLoadingState(0.3, 0, 0), false);
 	assert.equal(paint.overviewLevel, 0);
@@ -221,6 +225,8 @@ test("Paint pauses base chunk loading whenever overview tiles are active", funct
 
 	assert.equal(paint.updateChunkLoadingState(0.001, 0, 0), true);
 	assert.equal(paint.overviewLevel, 8);
+	assert.equal(paint.updateChunkLoadingState(0.0001, 0, 0), true);
+	assert.equal(paint.overviewLevel, 11);
 
 	assert.equal(paint.updateChunkLoadingState(0.3, 0, 0), false);
 	assert.equal(paint.overviewLevel, 0);
@@ -268,6 +274,7 @@ test("DrawTogether wires the deep zoom overview notice without a confirmation pr
 	assert.match(source, /showing low-resolution overview tiles/);
 	assert.match(source, /Drawing is disabled\./);
 	assert.match(source, /Back to .*% zoom/);
+	assert.match(source, /formatZoomPercent/);
 	assert.match(source, /warnDeepZoomDrawingDisabled/);
 	assert.match(source, /isDeepZoomDrawingDisabled/);
 	assert.match(source, /addEventListener\("drawingdisabled"/);

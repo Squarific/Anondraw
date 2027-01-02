@@ -76,6 +76,11 @@ test("OverviewTiles builds and caches level 1 and level 2 tiles from base chunks
 		const level2Body = fs.readFileSync(level2.path, "utf8");
 		assert.match(level2Body, /0,0:0_0\.png/);
 
+		assert.equal(OverviewTiles.MAX_LEVEL, 11);
+		const level11 = await waitForTile(manager, { room: "main", layer: 0, level: 11, x: 0, y: 0 });
+		assert.equal(level11.state, "ready");
+		assert.match(fs.readFileSync(level11.path, "utf8"), /0,0:0_0\.png/);
+
 		const stats = manager.getStats();
 		assert.ok(stats.occupancyEntries >= 1);
 		assert.ok(stats.activeRenders >= 0);
