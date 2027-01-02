@@ -1,0 +1,89 @@
+# Short-form content captions
+
+Generated media in this folder is ready for organic social posting.
+
+## Animation — `anondraw-short-promo.gif`
+
+- **Format:** 252x448 vertical loop, 10 seconds, 10 fps, infinite loop
+- **Best for:** Stories, Reels, TikTok, Shorts (convert GIF to MP4/WebM if the
+  platform prefers video), Discord embeds and landing-page demos
+- **Destination:** `https://www.anondraw.com/draw-online?utm_source=[channel]&utm_medium=social&utm_campaign=promo_gif`
+
+**Caption:**
+
+> Draw with strangers. Add one detail. See what happens.
+>
+> AnonDraw is a free multiplayer drawing canvas in your browser. No download,
+> and no account needed to start. Link in bio.
+
+**Alt text:** Animated vertical promo showing a smiling yellow doodle drawn by
+a blue cursor on a shared canvas, three friends joining with colorful cursors
+to add a party hat, heart and sparkles, a nine-petal blue symmetry mandala
+blooming with dashed guide lines, a confused three-eyed alien during a
+draw-and-guess round with chat bubbles, and a final blue end card reading
+"Draw Together — Free in your browser" with anondraw.com.
+
+## Static post 1 — `post-draw-with-strangers.png`
+
+- **Format:** 1080x1350 (4:5 feed post)
+- **Destination:** `https://www.anondraw.com/draw-online?utm_source=[channel]&utm_medium=social&utm_campaign=draw_with_strangers`
+
+**Caption:**
+
+> The public canvas is a little chaotic and that is the fun part. Draw
+> something, add to someone else's doodle, or just zoom around and see what
+> people made today. Free in your browser at anondraw.com.
+
+**Hashtags:** `#drawing #digitalart #browsergame #doodle #artcommunity`
+
+**Alt text:** Cream social graphic with bold text "Draw with strangers. One
+public canvas. Zero downloads." Below is a white canvas card showing a smiling
+yellow doodle wearing a party hat, surrounded by colorful cursors labelled
+you, sam, mila and ari.
+
+## Static post 2 — `post-draw-and-guess.png`
+
+- **Format:** 1080x1350 (4:5 feed post)
+- **Destination:** `https://www.anondraw.com/drawing-game?utm_source=[channel]&utm_medium=social&utm_campaign=confused_alien`
+
+**Caption:**
+
+> 30 seconds. One confused alien. Chat has already guessed everything else.
+> Play a free draw-and-guess game with friends or strangers in your browser.
+> Link in bio.
+
+**Hashtags:** `#drawandguess #pictionary #partygames #drawinggame #browsergame`
+
+**Alt text:** Cream social graphic with bold text "30 seconds. One confused
+alien. A free draw-and-guess game in your browser." The white canvas card
+shows a mint-green three-eyed alien with antennae, a 0:23 timer, and chat
+bubbles saying "alien?", "confused?" and a green correct answer "confused
+alien!" with a check mark.
+
+## Static post 3 — `post-symmetry-mandala.png`
+
+- **Format:** 1080x1350 (4:5 feed post)
+- **Destination:** `https://www.anondraw.com/draw-online?utm_source=[channel]&utm_medium=social&utm_campaign=symmetry_mandala`
+
+**Caption:**
+
+> One stroke. Nine copies. Pick radial symmetry, choose your folds and draw a
+> mandala without doing the math. Free drawing assistants in your browser at
+> anondraw.com.
+
+**Hashtags:** `#mandala #symmetry #digitalart #drawing #satisfying`
+
+**Alt text:** Cream social graphic with bold text "One stroke. Nine copies.
+Make mandalas and patterns with live symmetry." The white canvas card shows a
+blue nine-petal mandala with a smiling yellow center, dashed symmetry guide
+lines, a blue cursor and small yellow and coral sparkles.
+
+## Posting notes
+
+- Replace `[channel]` in each URL with the platform or community name
+  (`instagram`, `tiktok`, `reddit`, `discord`, etc.).
+- Keep 3-5 relevant hashtags; adapt the opening line slightly per platform.
+- Credit/blur real community art and usernames in future screenshots unless
+  you have permission.
+- Pair the GIF with a pinned comment or bio link; social platforms generally
+  do not support clickable links inside the image itself.

@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AnonDraw — Short-form content preview</title>
+<style>
+  :root {
+    --cream: #fff7e8;
+    --paper: #fffdf8;
+    --ink: #1b2733;
+    --muted: #5a6b7c;
+    --brand: #456789;
+    --coral: #f26b5e;
+    --yellow: #f6c453;
+    --mint: #73c2ae;
+    --line: #dfe8ef;
+  }
+  * { box-sizing: border-box; }
+  html { background: #eef4f8; }
+  body {
+    margin: 0;
+    color: var(--ink);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background:
+      radial-gradient(circle at 8% 8%, rgba(155, 211, 242, .45), transparent 24rem),
+      radial-gradient(circle at 92% 4%, rgba(246, 196, 83, .35), transparent 22rem),
+      #eef4f8;
+  }
+  header {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 2.4rem 1.25rem 1.2rem;
+  }
+  .eyebrow {
+    color: var(--brand);
+    font-size: .78rem;
+    font-weight: 800;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+  h1 {
+    margin: .35rem 0 .55rem;
+    font-size: clamp(2rem, 4vw, 3.25rem);
+    line-height: 1.02;
+    letter-spacing: -.03em;
+  }
+  .lead {
+    max-width: 46rem;
+    margin: 0;
+    color: var(--muted);
+    font-size: 1.02rem;
+    line-height: 1.55;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    margin-top: 1rem;
+  }
+  .pill {
+    padding: .35rem .7rem;
+    border: 1px solid #c7d6e3;
+    border-radius: 999px;
+    background: rgba(255,255,255,.75);
+    color: #334a5f;
+    font-size: .78rem;
+    font-weight: 700;
+  }
+  main {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 1rem 1.25rem 3rem;
+  }
+  section {
+    margin-top: 1.5rem;
+    padding: 1.25rem;
+    border: 1px solid var(--line);
+    border-radius: 1.4rem;
+    background: rgba(255,255,255,.64);
+    box-shadow: 0 18px 50px rgba(27, 39, 51, .08);
+  }
+  section h2 {
+    margin: 0 0 .2rem;
+    font-size: 1.35rem;
+    letter-spacing: -.02em;
+  }
+  section .hint {
+    margin: 0 0 1rem;
+    color: var(--muted);
+    font-size: .9rem;
+  }
+  .feature-grid {
+    display: grid;
+    grid-template-columns: minmax(240px, 360px) minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+  .phone {
+    width: min(100%, 320px);
+    margin: 0 auto;
+    padding: 10px;
+    border: 2px solid var(--ink);
+    border-radius: 2rem;
+    background: var(--ink);
+    box-shadow: 0 18px 38px rgba(27,39,51,.22);
+  }
+  .phone-screen {
+    overflow: hidden;
+    border-radius: 1.45rem;
+    background: var(--cream);
+    aspect-ratio: 9 / 16;
+  }
+  .phone-screen img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .copy-card {
+    padding: 1rem 1.1rem;
+    border: 1px solid #d5e0e9;
+    border-radius: 1rem;
+    background: var(--paper);
+  }
+  .copy-card h3 {
+    margin: 0 0 .4rem;
+    font-size: .95rem;
+  }
+  .copy-card p {
+    margin: .35rem 0;
+    color: #374b5d;
+    font-size: .92rem;
+    line-height: 1.5;
+  }
+  .copy-card .tag-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    margin-top: .7rem;
+  }
+  .tag {
+    padding: .2rem .5rem;
+    border-radius: 999px;
+    background: #e8f1f8;
+    color: #35556f;
+    font-size: .72rem;
+    font-weight: 700;
+  }
+  .posts-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  .post {
+    display: flex;
+    flex-direction: column;
+    gap: .7rem;
+  }
+  .post img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 5;
+    object-fit: cover;
+    border: 2px solid var(--ink);
+    border-radius: 1rem;
+    box-shadow: 0 12px 26px rgba(27,39,51,.16);
+    background: var(--cream);
+  }
+  .post-caption {
+    padding: .75rem .85rem;
+    border: 1px solid #d5e0e9;
+    border-radius: .85rem;
+    background: var(--paper);
+    color: #374b5d;
+    font-size: .82rem;
+    line-height: 1.45;
+  }
+  .post-caption strong {
+    display: block;
+    margin-bottom: .25rem;
+    color: var(--ink);
+    font-size: .76rem;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+  .note {
+    margin: 1.2rem 0 0;
+    padding: .85rem 1rem;
+    border-left: 4px solid var(--coral);
+    border-radius: .6rem;
+    background: #fff6f3;
+    color: #4f3b38;
+    font-size: .86rem;
+    line-height: 1.45;
+  }
+  @media (max-width: 900px) {
+    .feature-grid { grid-template-columns: 1fr; }
+    .posts-grid { grid-template-columns: 1fr; max-width: 440px; margin: 0 auto; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="eyebrow">AnonDraw · short-form content</div>
+  <h1>Ready to post.</h1>
+  <p class="lead">First batch of actual short-form assets: one looping vertical promo animation and three 4:5 feed posts, with captions and alt text in <code>captions.md</code>.</p>
+  <div class="meta">
+    <span class="pill">9:16 animated GIF · 10s loop</span>
+    <span class="pill">3 × 4:5 PNG posts</span>
+    <span class="pill">1080×1350 static / 252×448 animation</span>
+    <span class="pill">No paid tools or stock assets</span>
+  </div>
+</header>
+<main>
+  <section>
+    <h2>Looping vertical promo</h2>
+    <p class="hint"><code>anondraw-short-promo.gif</code> · draw with strangers → friends join → symmetry mandala → draw-and-guess → end card.</p>
+    <div class="feature-grid">
+      <div class="phone">
+        <div class="phone-screen">
+          <img src="anondraw-short-promo.gif" alt="Animated vertical promo for AnonDraw showing a shared drawing canvas, friends joining, a symmetry mandala, a draw-and-guess alien round and a Draw Together end card.">
+        </div>
+      </div>
+      <div class="copy-card">
+        <h3>Suggested caption</h3>
+        <p>Draw with strangers. Add one detail. See what happens.</p>
+        <p>AnonDraw is a free multiplayer drawing canvas in your browser. No download, and no account needed to start. Link in bio.</p>
+        <div class="tag-row">
+          <span class="tag">#drawing</span>
+          <span class="tag">#multiplayer</span>
+          <span class="tag">#browsergame</span>
+          <span class="tag">#digitalart</span>
+        </div>
+        <p style="margin-top:.8rem;color:#6b7c8c;font-size:.8rem;">Destination: <code>anondraw.com/draw-online</code></p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Feed posts</h2>
+    <p class="hint">Three ready-to-post 1080×1350 graphics with matching captions and alt text.</p>
+    <div class="posts-grid">
+      <article class="post">
+        <img src="post-draw-with-strangers.png" alt="Social graphic: Draw with strangers. One public canvas. Zero downloads. A smiling yellow doodle with party hat surrounded by colorful cursors.">
+        <div class="post-caption">
+          <strong>Public canvas</strong>
+          The public canvas is a little chaotic and that is the fun part. Draw something, add to someone else's doodle, or zoom around and see what people made today. Free in your browser at anondraw.com.
+        </div>
+      </article>
+      <article class="post">
+        <img src="post-draw-and-guess.png" alt="Social graphic: 30 seconds. One confused alien. A green three-eyed alien drawing with a timer and chat guesses ending in confused alien!">
+        <div class="post-caption">
+          <strong>Draw &amp; guess</strong>
+          30 seconds. One confused alien. Chat has already guessed everything else. Play a free draw-and-guess game with friends or strangers in your browser. Link in bio.
+        </div>
+      </article>
+      <article class="post">
+        <img src="post-symmetry-mandala.png" alt="Social graphic: One stroke. Nine copies. A blue nine-petal mandala with a smiling yellow center and dashed symmetry guides.">
+        <div class="post-caption">
+          <strong>Symmetry assist</strong>
+          One stroke. Nine copies. Pick radial symmetry, choose your folds and draw a mandala without doing the math. Free drawing assistants in your browser at anondraw.com.
+        </div>
+      </article>
+    </div>
+    <p class="note">Pair these with UTM-tagged destination links and platform-appropriate hashtags from <code>docs/media/captions.md</code>. The GIF can be converted to MP4/WebM for Reels, TikTok or Shorts.</p>
+  </section>
+</main>
+</body>
+</html>
