@@ -23,6 +23,33 @@ blooming with dashed guide lines, a confused three-eyed alien during a
 draw-and-guess round with chat bubbles, and a final blue end card reading
 "Draw Together — Free in your browser" with anondraw.com.
 
+## Real-capture pilot — `anondraw-real-stranger.mp4`
+
+- **Format:** 1080×1920 MP4, ~16 seconds, silent (add platform-native music)
+- **Source:** Real AnonDraw session in Chrome: a private room with two live
+  sessions. One user draws the cat with the actual Line tool; a guest joins
+  from a second session and adds the party hat, blush, bow tie and sparkles
+  live. Edited to a 9:16 crop, 2.5× drawing time-lapse, and on-screen captions.
+- **Destination:** `https://www.anondraw.com/draw-online?utm_source=[channel]&utm_medium=social&utm_campaign=real_stranger_finish`
+
+**On-screen copy:**
+
+> POV: you start a doodle on a public canvas… and a stranger finishes it.
+
+**Caption:**
+
+> POV: you start a doodle on a public canvas… and a stranger finishes it. 🎨
+> Real live canvas, real strokes. Try it free in your browser at anondraw.com
+> — no download, no account needed to start. #drawwithstrangers #drawing
+> #multiplayer #browsergame #digitalart
+
+**Alt text:** Vertical screen recording from AnonDraw. A black line-art cat is
+drawn on a white shared canvas; then a second live cursor labelled Guest 47
+adds a red party hat with yellow stripes, red blush marks, a red bow tie and
+orange, yellow and cyan sparkles. Top captions read "POV: you start a doodle
+on a public canvas…" and "…and a stranger finishes it." The bottom shows
+anondraw.com.
+
 ## Trend piece — `anondraw-stranger-finish.webm`
 
 - **Format:** 1080×1920 vertical video, ~10 seconds, silent (add platform music)

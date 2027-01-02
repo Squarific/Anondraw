@@ -126,6 +126,21 @@ copyrighted characters, streamer clips or Gartic/Skribbl logos.
 4. **Public canvas tiny-detail hunt** — screen recording of browsing public
    drawings and adding a small detail.
 
+## Real-capture pilot result
+
+A real version of idea #1 was captured in Chrome inside a private AnonDraw
+room using two live sessions: one participant drew a line-art cat with the
+Line tool, then a second session (`Guest 47`) joined and added a party hat,
+blush, bow tie and sparkles live. The final 1080×1920 clip is
+`media/anondraw-real-stranger.mp4` (~16s, silent — add platform-native audio
+on upload), with a preview at `media/real-capture.html` and publishing caption
+in `media/captions.md`.
+
+This replaces the synthetic mascot promo for trend posts because it shows the
+real product UI, real drawing strokes and an authentic live cursor. Next
+real-capture variants to record: a real draw-and-guess round highlight and a
+two-person private-room "finish my drawing in 10 seconds" clip.
+
 ## Hook bank
 
 - "POV: you start a doodle on a public canvas and a stranger finishes it."
