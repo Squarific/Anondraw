@@ -118,7 +118,7 @@ function aggregateStatuses(statuses, options) {
 		var workerTotal = numberOrZero(status.assignedTotal);
 		var workerExisting = numberOrZero(status.existing);
 		var workerGenerated = numberOrZero(status.generated);
-		var workerDone = numberOrZero(status.done);
+		var workerDone = workerExisting + workerGenerated;
 		var workerFailed = numberOrZero(status.failed);
 		total += workerTotal;
 		existing += workerExisting;
@@ -130,10 +130,12 @@ function aggregateStatuses(statuses, options) {
 			for (var levelKey of Object.keys(status.byLevel)) {
 				var source = status.byLevel[levelKey] || {};
 				var target = byLevel[levelKey] || (byLevel[levelKey] = { total: 0, existing: 0, generated: 0, done: 0, failed: 0 });
+				var sourceExisting = numberOrZero(source.existing);
+				var sourceGenerated = numberOrZero(source.generated);
 				target.total += numberOrZero(source.total);
-				target.existing += numberOrZero(source.existing);
-				target.generated += numberOrZero(source.generated);
-				target.done += numberOrZero(source.done);
+				target.existing += sourceExisting;
+				target.generated += sourceGenerated;
+				target.done += sourceExisting + sourceGenerated;
 				target.failed += numberOrZero(source.failed);
 			}
 		}

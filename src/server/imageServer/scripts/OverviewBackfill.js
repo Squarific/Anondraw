@@ -214,6 +214,7 @@ async function run(options) {
 					}
 				}
 				if (missing.length) tasksByKey.set(key, missing);
+				levelInfo.done = levelInfo.existing + levelInfo.generated;
 				if (occupied.length || existingNames.size) {
 					log("[overview-backfill " + workerIndex + "/" + workerCount + "] scanned " + room + " layer " + layerId + " level " + level + ": " + levelInfo.total + " assigned (" + levelInfo.existing + " existing)");
 				}

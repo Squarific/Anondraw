@@ -166,9 +166,9 @@ test("overview backfill status aggregate reports running progress, ETA and stale
 				assignedTotal: 100,
 				existing: 5,
 				generated: 15,
-				done: 20,
+				done: 0,
 				failed: 0,
-				byLevel: { "1": { total: 100, existing: 5, generated: 15, done: 20, failed: 0 } }
+				byLevel: { "1": { total: 100, existing: 5, generated: 15, done: 0, failed: 0 } }
 			},
 			{
 				state: "completed",
