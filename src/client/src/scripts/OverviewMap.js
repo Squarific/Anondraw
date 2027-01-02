@@ -8,6 +8,7 @@ var OVERVIEW_TILE_PIXELS = 256;
 var MAX_CACHED_TILES = 256;
 var REBASE_DISTANCE_TILES = 64;
 var HIDE_CLEAR_DELAY_MS = 30000;
+var READY_HIDE_DELAY_MS = 1800;
 
 function OverviewMap(container, options) {
 	options = options || {};
@@ -27,6 +28,9 @@ function OverviewMap(container, options) {
 	this.originTileX = null;
 	this.originTileY = null;
 	this.lastTransform = "";
+	this.statusUpdateFrame = null;
+	this.readyHideTimer = null;
+	this.statusWasLoading = false;
 
 	this.fallbackActive = false;
 	this.fallbackLevel = 0;
@@ -48,6 +52,41 @@ function OverviewMap(container, options) {
 	this.layer.className = "drawtogether-overview-map-layer";
 	this.root.appendChild(this.layer);
 
+	this.statusIndicator = document.createElement("div");
+	this.statusIndicator.className = "drawtogether-overview-status";
+	this.statusIndicator.setAttribute("role", "status");
+	this.statusIndicator.setAttribute("aria-live", "polite");
+	this.statusIndicator.style.display = "none";
+	var statusText = document.createElement("span");
+	statusText.className = "drawtogether-overview-status-text";
+	this.statusIndicator.appendChild(statusText);
+	var statusDetail = document.createElement("span");
+	statusDetail.className = "drawtogether-overview-status-detail";
+	statusDetail.style.display = "none";
+	this.statusIndicator.appendChild(statusDetail);
+	var retryButton = document.createElement("button");
+	retryButton.type = "button";
+	retryButton.className = "drawtogether-overview-status-retry";
+	retryButton.textContent = "Retry failed tiles";
+	retryButton.style.display = "none";
+	var self = this;
+	retryButton.addEventListener("click", function (event) {
+		if (event && typeof event.preventDefault === "function") event.preventDefault();
+		if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+		self.retryFailedTiles();
+	});
+	this.statusIndicator.appendChild(retryButton);
+	this.statusText = statusText;
+	this.statusDetail = statusDetail;
+	this.retryButton = retryButton;
+	this.root.appendChild(this.statusIndicator);
+
+	this.onlineRetryHandler = null;
+	if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") {
+		this.onlineRetryHandler = function () { self.retryFailedTiles(); };
+		window.addEventListener("online", this.onlineRetryHandler);
+	}
+
 	if (options.insertBefore && options.insertBefore.parentNode === container) {
 		container.insertBefore(this.root, options.insertBefore);
 	} else {
@@ -65,6 +104,135 @@ OverviewMap.prototype.scheduleUpdate = function scheduleUpdate() {
 		self.updateFrame = null;
 		self.update();
 	});
+};
+
+OverviewMap.prototype.scheduleStatusUpdate = function scheduleStatusUpdate() {
+	if (this.statusUpdateFrame) return;
+	var self = this;
+	var token = {};
+	this.statusUpdateFrame = token;
+	var raf = typeof requestAnimationFrame === "function"
+		? requestAnimationFrame
+		: function (callback) { return setTimeout(callback, 16); };
+	raf(function () {
+		if (self.statusUpdateFrame !== token) return;
+		self.statusUpdateFrame = null;
+		self.updateStatus();
+	});
+};
+
+OverviewMap.prototype.hideStatus = function hideStatus() {
+	if (this.readyHideTimer) {
+		clearTimeout(this.readyHideTimer);
+		this.readyHideTimer = null;
+	}
+	this.statusUpdateFrame = null;
+	this.statusWasLoading = false;
+	if (!this.statusIndicator) return;
+	this.statusIndicator.style.display = "none";
+	this.statusIndicator.classList.remove("is-loading");
+	this.statusIndicator.classList.remove("is-ready");
+};
+
+OverviewMap.prototype.renderStatus = function renderStatus(text, detail, modeClass, failedCount) {
+	if (!this.statusIndicator) return;
+	if (this.statusText.textContent !== text) this.statusText.textContent = text;
+	if (this.statusDetail.textContent !== detail) this.statusDetail.textContent = detail;
+	this.statusDetail.style.display = detail ? "block" : "none";
+	this.statusIndicator.classList.remove("is-loading");
+	this.statusIndicator.classList.remove("is-ready");
+	this.statusIndicator.classList.remove("has-failures");
+	this.statusIndicator.classList.add(modeClass);
+	if (failedCount > 0) this.statusIndicator.classList.add("has-failures");
+	if (this.retryButton) {
+		this.retryButton.style.display = failedCount > 0 ? "inline-block" : "none";
+	}
+	this.statusIndicator.style.display = "flex";
+};
+
+OverviewMap.prototype.updateStatus = function updateStatus() {
+	if (!this.statusIndicator) return;
+	if (!this.active || this.level <= 0) {
+		this.hideStatus();
+		return;
+	}
+	var self = this;
+	var total = 0;
+	var ready = 0;
+	var loading = 0;
+	var failed = 0;
+	var exhaustedRetries = 0;
+	var layers = {};
+	this.tiles.forEach(function (tile) {
+		if (!tile.active || tile.level !== self.level) return;
+		total++;
+		var key = String(tile.layerId);
+		var info = layers[key] || (layers[key] = { total: 0, ready: 0 });
+		info.total++;
+		if (tile.loaded || tile.empty) {
+			ready++;
+			info.ready++;
+		} else {
+			loading++;
+			if (tile.failed) {
+				failed++;
+				if (!tile.retryTimer && tile.attempt >= 120) exhaustedRetries++;
+			}
+		}
+	});
+	if (!total) {
+		this.hideStatus();
+		return;
+	}
+	var fallbackLevel = this.fallbackActive ? this.fallbackLevel : 0;
+	var layerKeys = Object.keys(layers).sort(function (a, b) { return Number(a) - Number(b); });
+	var breakdown = "";
+	if (layerKeys.length > 1) {
+		breakdown = layerKeys.map(function (key) {
+			return "Layer " + key + ": " + layers[key].ready + "/" + layers[key].total;
+		}).join(" · ");
+	}
+	if (loading > 0 || fallbackLevel > 0) {
+		if (this.readyHideTimer) {
+			clearTimeout(this.readyHideTimer);
+			this.readyHideTimer = null;
+		}
+		this.statusWasLoading = true;
+		var details = [];
+		if (fallbackLevel) details.push("Showing level " + fallbackLevel + " until ready");
+		if (failed) {
+			details.push("Ready " + ready + "/" + total);
+			details.push(exhaustedRetries > 0 ? "Retry limit reached" : "Retrying automatically");
+		}
+		if (breakdown) details.push(breakdown);
+		var loadingText = failed
+			? "Level " + this.level + " overview — " + failed + (failed === 1 ? " tile" : " tiles") + " failed to load"
+			: "Loading level " + this.level + " overview — " + ready + "/" + total + " tiles ready";
+		this.renderStatus(loadingText, details.join(" · "), "is-loading", failed);
+		return;
+	}
+	if (!this.statusWasLoading) {
+		if (this.readyHideTimer && this.statusIndicator.style.display !== "none") {
+			this.renderStatus(
+				"Level " + this.level + " overview loaded — " + total + (total === 1 ? " tile" : " tiles"),
+				"",
+				"is-ready",
+				0
+			);
+		}
+		return;
+	}
+	this.statusWasLoading = false;
+	this.renderStatus(
+		"Level " + this.level + " overview loaded — " + total + (total === 1 ? " tile" : " tiles"),
+		"",
+		"is-ready",
+		0
+	);
+	this.readyHideTimer = setTimeout(function () {
+		self.readyHideTimer = null;
+		self.hideStatus();
+	}, READY_HIDE_DELAY_MS);
 };
 
 OverviewMap.prototype.allActiveTilesResolved = function allActiveTilesResolved(level) {
@@ -281,11 +449,13 @@ OverviewMap.prototype.update = function update() {
 		this.fallbackLayer.style.transform = "translate(" + fallbackOffsetX + "px, " + fallbackOffsetY + "px) scale(" + fallbackScale + ")";
 		this.maybeClearFallback();
 	}
+	this.updateStatus();
 };
 
 OverviewMap.prototype.hide = function hide() {
 	this.active = false;
 	this.root.style.display = "none";
+	this.hideStatus();
 	if (!this.hideClearTimer && this.tiles.size) {
 		var self = this;
 		this.hideClearTimer = setTimeout(function () {
@@ -297,6 +467,7 @@ OverviewMap.prototype.hide = function hide() {
 
 OverviewMap.prototype.clear = function clear() {
 	var self = this;
+	this.hideStatus();
 	if (this.hideClearTimer) {
 		clearTimeout(this.hideClearTimer);
 		this.hideClearTimer = null;
@@ -365,8 +536,10 @@ OverviewMap.prototype.createTile = function createTile(room, layerId, level, x, 
 			tile.loaded = false;
 			tile.failed = false;
 			img.classList.remove("is-loading");
+			img.classList.remove("has-error");
 			img.style.display = "none";
 			self.maybeClearFallback();
+			self.scheduleStatusUpdate();
 			return;
 		}
 		tile.empty = false;
@@ -378,17 +551,21 @@ OverviewMap.prototype.createTile = function createTile(room, layerId, level, x, 
 			tile.retryTimer = null;
 		}
 		img.classList.remove("is-loading");
+		img.classList.remove("has-error");
 		img.style.display = "block";
 		self.maybeClearFallback();
+		self.scheduleStatusUpdate();
 	});
 	img.addEventListener("error", function () {
 		tile.loaded = false;
 		tile.failed = true;
 		if (!tile.empty) {
-			img.classList.add("is-loading");
+			img.classList.remove("is-loading");
+			img.classList.add("has-error");
 			img.style.display = "block";
 		}
 		self.scheduleTileRetry(tile);
+		self.scheduleStatusUpdate();
 	});
 	img.src = url;
 	return tile;
@@ -407,9 +584,35 @@ OverviewMap.prototype.scheduleTileRetry = function scheduleTileRetry(tile) {
 	tile.retryTimer = setTimeout(function () {
 		tile.retryTimer = null;
 		if (!tile.active || tile.loaded || tile.empty) return;
+		tile.failed = false;
 		tile.attempt++;
+		tile.img.classList.remove("has-error");
+		tile.img.classList.add("is-loading");
 		tile.img.src = tile.url + "&attempt=" + tile.attempt;
+		self.scheduleStatusUpdate();
 	}, delay);
+};
+
+OverviewMap.prototype.retryFailedTiles = function retryFailedTiles() {
+	if (!this.tiles) return;
+	var self = this;
+	var retried = 0;
+	this.tiles.forEach(function (tile) {
+		if (!tile.active || tile.level !== self.level || !tile.failed || tile.loaded || tile.empty) return;
+		if (tile.retryTimer) {
+			clearTimeout(tile.retryTimer);
+			tile.retryTimer = null;
+		}
+		tile.failed = false;
+		if (tile.attempt >= 120) tile.attempt = 0;
+		tile.attempt++;
+		tile.img.classList.remove("has-error");
+		tile.img.classList.add("is-loading");
+		tile.img.style.display = "block";
+		tile.img.src = tile.url + "&attempt=" + tile.attempt;
+		retried++;
+	});
+	if (retried > 0) this.scheduleStatusUpdate();
 };
 
 OverviewMap.prototype.removeTile = function removeTile(key, tile) {
@@ -424,6 +627,10 @@ OverviewMap.prototype.removeTile = function removeTile(key, tile) {
 
 OverviewMap.prototype.destroy = function destroy() {
 	this.clear();
+	if (this.onlineRetryHandler && typeof window !== "undefined" && window && typeof window.removeEventListener === "function") {
+		window.removeEventListener("online", this.onlineRetryHandler);
+	}
+	this.onlineRetryHandler = null;
 	if (this.root && this.root.parentNode) this.root.parentNode.removeChild(this.root);
 };
 
@@ -432,4 +639,5 @@ OverviewMap.OVERVIEW_TILE_PIXELS = OVERVIEW_TILE_PIXELS;
 OverviewMap.MAX_CACHE_TILES = MAX_CACHED_TILES;
 OverviewMap.REBASE_DISTANCE_TILES = REBASE_DISTANCE_TILES;
 OverviewMap.HIDE_CLEAR_DELAY_MS = HIDE_CLEAR_DELAY_MS;
+OverviewMap.READY_HIDE_DELAY_MS = READY_HIDE_DELAY_MS;
 OverviewMap.MAX_LEVEL = 11;

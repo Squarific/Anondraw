@@ -74,12 +74,18 @@ test("OverviewMap positions overview tiles for the active view and clears them w
 	assert.equal(first.img.style.display, "block");
 	assert.equal(first.img.classList.contains("is-loading"), true);
 	assert.equal(map.layer.style.transform, "translate(0px, 0px) scale(0.8)");
+	assert.equal(map.statusIndicator.style.display, "flex");
+	assert.equal(map.statusIndicator.classList.contains("is-loading"), true);
+	assert.match(map.statusText.textContent, /Loading level 1 overview .* 0\/24 tiles ready/);
+	assert.match(map.statusDetail.textContent, /Layer 0: 0\/12/);
+	assert.match(map.statusDetail.textContent, /Layer 1: 0\/12/);
 
 	first.img.naturalWidth = 256;
 	first.img.naturalHeight = 256;
 	first.img.dispatchEvent("load", {});
 	assert.equal(first.img.style.display, "block");
 	assert.equal(first.img.classList.contains("is-loading"), false);
+	assert.match(map.statusText.textContent, /1\/24 tiles ready/);
 
 	// Panning moves the tile layer with one transform instead of rewriting tiles.
 	map.getView = function () { return { leftTopX: 100, leftTopY: 50, zoom: 0.1, width: 800, height: 600 }; };
@@ -96,6 +102,7 @@ test("OverviewMap positions overview tiles for the active view and clears them w
 	map.update();
 	assert.equal(map.active, false);
 	assert.equal(map.root.style.display, "none");
+	assert.equal(map.statusIndicator.style.display, "none");
 	// Cached tiles are kept briefly so zooming back out is seamless.
 	assert.ok(map.tiles.size > 0);
 	const clearTimer = timers.find(function (timer) { return timer.delay === OverviewMap.HIDE_CLEAR_DELAY_MS; });
@@ -126,6 +133,8 @@ test("OverviewMap keeps the previous level visible until the new level tiles loa
 		tile.img.dispatchEvent("load", {});
 	}
 	assert.equal(map.fallbackActive, false);
+	assert.equal(map.statusIndicator.classList.contains("is-ready"), true);
+	assert.match(map.statusText.textContent, /Level 1 overview loaded .* 1 tile/);
 
 	level = 2;
 	view = { leftTopX: 0, leftTopY: 0, zoom: 0.05, width: 200, height: 200 };
@@ -139,6 +148,9 @@ test("OverviewMap keeps the previous level visible until the new level tiles loa
 	assert.equal(newTiles.length, 1);
 	assert.equal(newTiles[0].img.parentNode, map.layer);
 	assert.equal(newTiles[0].img.classList.contains("is-loading"), true);
+	assert.equal(map.statusIndicator.classList.contains("is-loading"), true);
+	assert.match(map.statusText.textContent, /Loading level 2 overview .* 0\/1 tiles ready/);
+	assert.match(map.statusDetail.textContent, /Showing level 1 until ready/);
 
 	newTiles[0].img.naturalWidth = 256;
 	newTiles[0].img.naturalHeight = 256;
@@ -147,6 +159,8 @@ test("OverviewMap keeps the previous level visible until the new level tiles loa
 	assert.equal(map.layer.classList.contains("is-behind-fallback"), false);
 	assert.equal(map.fallbackLayer.style.display, "none");
 	assert.equal(oldTiles[0].img.parentNode, null);
+	assert.equal(map.statusIndicator.classList.contains("is-ready"), true);
+	assert.match(map.statusText.textContent, /Level 2 overview loaded .* 1 tile/);
 });
 
 test("OverviewMap caches detached tiles across pans and reuses the same image", function () {
@@ -203,10 +217,18 @@ test("OverviewMap keeps the loading background until tiles load and retries fail
 	assert.equal(timers.length, 1);
 	assert.equal(timers[0].cleared, false);
 	assert.equal(tile.img.style.display, "block");
-	assert.equal(tile.img.classList.contains("is-loading"), true);
+	assert.equal(tile.img.classList.contains("is-loading"), false);
+	assert.equal(tile.img.classList.contains("has-error"), true);
+	assert.equal(map.statusIndicator.classList.contains("has-failures"), true);
+	assert.match(map.statusText.textContent, /1 tile failed to load/);
+	assert.match(map.statusDetail.textContent, /Retrying automatically/);
+	assert.notEqual(map.retryButton.style.display, "none");
+
 	timers[0].callback();
 	assert.match(tile.img.src, /&attempt=1$/);
 	assert.equal(tile.img.classList.contains("is-loading"), true);
+	assert.equal(tile.img.classList.contains("has-error"), false);
+	assert.equal(map.statusIndicator.classList.contains("has-failures"), false);
 
 	tile.img.naturalWidth = 1;
 	tile.img.naturalHeight = 1;
@@ -214,6 +236,31 @@ test("OverviewMap keeps the loading background until tiles load and retries fail
 	assert.equal(tile.empty, true);
 	assert.equal(tile.img.style.display, "none");
 	assert.equal(tile.img.classList.contains("is-loading"), false);
+	assert.equal(tile.img.classList.contains("has-error"), false);
+});
+
+test("OverviewMap retry button immediately retries failed tiles", function () {
+	const { OverviewMap, document, timers } = loadOverviewMap();
+	const container = document.createElement("div");
+	const map = new OverviewMap(container, {
+		imageServer: "https://images.example",
+		getRoom: function () { return "main"; },
+		getView: function () { return { leftTopX: 0, leftTopY: 0, zoom: 0.1, width: 100, height: 100 }; },
+		getLayers: function () { return [0]; },
+		getLevel: function () { return 1; }
+	});
+	map.update();
+	const tile = map.tiles.values().next().value;
+	tile.img.dispatchEvent("error", {});
+	const retryTimer = timers[timers.length - 1];
+	assert.equal(retryTimer.cleared, false);
+	map.retryButton.dispatchEvent("click", { preventDefault: function () {}, stopPropagation: function () {} });
+	assert.equal(retryTimer.cleared, true);
+	assert.equal(tile.failed, false);
+	assert.match(tile.img.src, /&attempt=1$/);
+	assert.equal(tile.img.classList.contains("is-loading"), true);
+	assert.equal(tile.img.classList.contains("has-error"), false);
+	assert.equal(map.statusIndicator.classList.contains("has-failures"), false);
 });
 
 test("OverviewMap source and CSS are wired into the editor bundle", function () {
@@ -227,6 +274,12 @@ test("OverviewMap source and CSS are wired into the editor bundle", function () 
 	assert.match(css, /\.drawtogether-overview-map img\.drawtogether-overview-tile/);
 	assert.match(css, /\.drawtogether-overview-tile\.is-loading\s*\{[^}]*loadingChunk\.png/);
 	assert.match(css, /\.is-behind-fallback img\.drawtogether-overview-tile\.is-loading\s*\{[^}]*background:transparent/);
+	assert.match(css, /\.drawtogether-overview-status\s*\{[^}]*z-index:2/);
+	assert.match(css, /\.drawtogether-overview-status\.is-loading::before\s*\{[^}]*animation:drawtogether-overview-spin/);
+	assert.match(css, /\.drawtogether-overview-status\.is-ready::before\s*\{[^}]*content:"✓"/);
+	assert.match(css, /\.drawtogether-overview-status\.has-failures::before\s*\{[^}]*content:"!"/);
+	assert.match(css, /\.drawtogether-overview-status-retry\s*\{[^}]*pointer-events:auto/);
+	assert.match(css, /\.drawtogether-overview-tile\.has-error\s*\{/);
 	const protocolDoc = fs.readFileSync(path.join(root, "docs", "protocols.md"), "utf8");
 	assert.match(protocolDoc, /level=<L>/);
 	assert.match(protocolDoc, /level=1\.\.11/);

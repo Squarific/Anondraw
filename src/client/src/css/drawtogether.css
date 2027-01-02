@@ -544,6 +544,116 @@ input.paint-texttool {
   background:transparent;
 }
 
+.drawtogether-overview-map img.drawtogether-overview-tile.has-error {
+  background:#6b2f2f;
+  background-image:repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.08) 0, rgba(255, 255, 255, 0.08) 8px, transparent 8px, transparent 16px);
+  box-shadow:inset 0 0 0 2px rgba(255, 180, 180, 0.7);
+}
+
+.drawtogether-overview-status {
+  position:absolute;
+  left:.6em;
+  bottom:.6em;
+  z-index:2;
+  display:none;
+  flex-direction:column;
+  max-width:min(36em, calc(100% - 1.2em));
+  box-sizing:border-box;
+  padding:.4em .65em .4em 2.1em;
+  border-radius:.4em;
+  background:rgba(27, 39, 51, 0.9);
+  color:#fff;
+  font-family:"Noto Sans", sans-serif;
+  font-size:.78em;
+  line-height:1.3;
+  box-shadow:0 .15em .6em rgba(0, 0, 0, 0.35);
+  pointer-events:none;
+}
+
+.drawtogether-overview-status::before {
+  position:absolute;
+  left:.7em;
+  top:.55em;
+  width:.85em;
+  height:.85em;
+  box-sizing:border-box;
+}
+
+.drawtogether-overview-status.is-loading::before {
+  content:"";
+  border:2px solid rgba(255, 255, 255, 0.28);
+  border-top-color:#fff;
+  border-radius:50%;
+  animation:drawtogether-overview-spin .8s linear infinite;
+}
+
+.drawtogether-overview-status.is-ready::before {
+  content:"✓";
+  color:#8fe3a7;
+  font-weight:700;
+  line-height:1;
+  top:.42em;
+}
+
+.drawtogether-overview-status.has-failures::before {
+  content:"!";
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  border:0;
+  border-radius:50%;
+  background:#f0c36d;
+  color:#3b2600;
+  font-weight:700;
+  line-height:1;
+  animation:none;
+}
+
+.drawtogether-overview-status.has-failures {
+  border:1px solid rgba(240, 195, 109, 0.65);
+}
+
+.drawtogether-overview-status-text {
+  display:block;
+}
+
+.drawtogether-overview-status-detail {
+  display:block;
+  margin-top:.1em;
+  opacity:.78;
+  font-size:.92em;
+}
+
+.drawtogether-overview-status-retry {
+  display:none;
+  align-self:flex-start;
+  margin-top:.35em;
+  padding:.25em .5em;
+  border:1px solid rgba(255, 255, 255, 0.35);
+  border-radius:.25em;
+  background:rgba(255, 255, 255, 0.12);
+  color:#fff;
+  font:inherit;
+  font-size:.95em;
+  font-weight:600;
+  cursor:pointer;
+  pointer-events:auto;
+}
+
+.drawtogether-overview-status-retry:hover {
+  background:rgba(255, 255, 255, 0.22);
+}
+
+@keyframes drawtogether-overview-spin {
+  to { transform:rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawtogether-overview-status.is-loading::before {
+    animation:none;
+  }
+}
+
 @media (max-width: 750px) {
   .drawtogether-deep-zoom-notice {
     bottom:7.75em;
