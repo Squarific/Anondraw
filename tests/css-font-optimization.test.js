@@ -17,22 +17,31 @@ test("stylesheet bundles keep editor-only CSS out of the public stylesheet", fun
 	for (const bundle of bundles) byName[bundle.name] = bundle;
 
 	assert.ok(byName["anondraw.min.css"], "main stylesheet missing");
+	assert.ok(byName["anondraw-public.min.css"], "public stylesheet missing");
 	assert.ok(byName["anondraw-editor.min.css"], "editor stylesheet missing");
 	const main = byName["anondraw.min.css"].files;
+	const publicStyles = byName["anondraw-public.min.css"].files;
 	const editor = byName["anondraw-editor.min.css"].files;
 
 	for (const file of ["animationmanager.css", "introjs.css", "mods.css", "paint.css", "quicksettings.css", "siteplugins.css", "spectrum.css"]) {
 		assert.ok(editor.indexOf(file) !== -1, file + " should be in the editor stylesheet");
-		assert.equal(main.indexOf(file), -1, file + " should not be in the public stylesheet");
+		assert.equal(main.indexOf(file), -1, file + " should not be in the main stylesheet");
+		assert.equal(publicStyles.indexOf(file), -1, file + " should not be in the public stylesheet");
 	}
-	for (const file of ["components.css", "drawtogether.css", "fonts.css", "gui.css", "home.css", "menus.css", "profile.css", "seo.css", "ui.css"]) {
-		assert.ok(main.indexOf(file) !== -1, file + " should stay in the public stylesheet");
+	for (const file of ["components.css", "base.css", "drawtogether.css", "fonts.css", "gui.css", "home.css", "menus.css", "profile.css", "seo.css", "ui.css"]) {
+		assert.ok(main.indexOf(file) !== -1, file + " should stay in the main stylesheet");
+	}
+	for (const file of ["components.css", "base.css", "font-awesome.min.css", "fonts.css", "home.css", "mainmenu.css", "seo.css", "share.css", "ui.css"]) {
+		assert.ok(publicStyles.indexOf(file) !== -1, file + " should be in the public stylesheet");
+	}
+	for (const file of ["drawtogether.css", "feed.css", "feedback.css", "gui.css", "menus.css", "profile.css", "search.css"]) {
+		assert.equal(publicStyles.indexOf(file), -1, file + " should not block the public page load");
 	}
 
 	const assigned = main.concat(editor).sort();
 	const allStyles = styleBundles.listStyleFiles(cssRoot);
-	assert.deepEqual(assigned, allStyles, "every stylesheet must belong to exactly one bundle");
-	assert.equal(new Set(assigned).size, assigned.length, "no stylesheet should be bundled twice");
+	assert.deepEqual(assigned, allStyles, "every stylesheet must belong to exactly one main/editor bundle");
+	assert.equal(new Set(assigned).size, assigned.length, "no stylesheet should be bundled twice in main/editor");
 });
 
 test("build emits main and editor stylesheets and the template preloads editor CSS only for editor routes", function () {
@@ -44,6 +53,9 @@ test("build emits main and editor stylesheets and the template preloads editor C
 
 	const index = fs.readFileSync(path.join(clientRoot, "src", "index.html"), "utf8");
 	assert.ok(index.includes('<link rel="stylesheet" href="anondraw.min.css?v={{ version }}">'));
+	assert.ok(index.includes('<link rel="stylesheet" href="anondraw-public.min.css?v={{ version }}" data-anondraw-public-style>'));
+	assert.ok(build.includes("usePublicStyles: isPublicStyleRoute(route)"));
+	assert.match(build, /"\/guides\/how-to-animate-and-export-drawings"/);
 	assert.ok(index.includes('{{#preloadEditor}}<link rel="stylesheet" href="anondraw-editor.min.css?v={{ version }}" data-anondraw-editor-style><link rel="preload" as="script" href="anondraw-editor.min.js?v={{ version }}" />{{/preloadEditor}}'));
 	assert.doesNotMatch(index.split("{{#preloadEditor}}")[0], /anondraw-editor\.min\.css/);
 

@@ -1,5 +1,17 @@
 function Anondraw (container, settings) {
 	this.settings = settings;
+	this.prerenderRoot = null;
+	this.prerenderPath = null;
+	this.prerenderConsumed = false;
+	this.fullStylesPromise = null;
+	if (container && typeof container.querySelector === "function") {
+		this.prerenderRoot = container.querySelector(".seo-prerender-root");
+		if (this.prerenderRoot && typeof location !== "undefined") {
+			this.prerenderPath = typeof this.normalizePrerenderPath === "function"
+				? this.normalizePrerenderPath(location.pathname)
+				: location.pathname;
+		}
+	}
 	while (container.firstChild) container.removeChild(container.firstChild);
 	
 	this.container = container.appendChild(document.createElement("div"));
@@ -32,6 +44,71 @@ function Anondraw (container, settings) {
 }
 
 Anondraw.prototype.view = {};
+
+Anondraw.prototype.normalizePrerenderPath = function normalizePrerenderPath (path) {
+	path = String(path || "/");
+	path = path.split("#")[0].split("?")[0].replace(/\/+/g, "/");
+	if (path.charAt(0) !== "/") path = "/" + path;
+	if (path.length > 1) path = path.replace(/\/+$/, "");
+	return path || "/";
+};
+
+Anondraw.prototype.isPublicStylePath = function isPublicStylePath (path) {
+	path = this.normalizePrerenderPath(path);
+	if (path === "/" || path === "/faq" || path === "/draw-online" || path === "/draw-with-friends" ||
+		path === "/drawing-game" || path === "/guides" || path === "/about" || path === "/privacy" ||
+		path === "/terms" || path === "/rules") {
+		return true;
+	}
+	return path.indexOf("/guides/") === 0;
+};
+
+Anondraw.prototype.ensureFullStyles = function ensureFullStyles () {
+	if (typeof document === "undefined" || typeof document.querySelector !== "function") return Promise.resolve();
+	var publicLink = document.querySelector("link[data-anondraw-public-style]");
+	if (!publicLink) return Promise.resolve();
+	if (this.fullStylesPromise) return this.fullStylesPromise;
+	var self = this;
+	var version = this.getEditorAssetVersion();
+	var href = "anondraw.min.css" + (version ? "?v=" + encodeURIComponent(version) : "");
+	var container = document.head || document.body || document.documentElement;
+	this.fullStylesPromise = new Promise(function (resolve, reject) {
+		var link = document.createElement("link");
+		link.rel = "stylesheet";
+		link.href = href;
+		link.setAttribute("data-anondraw-full-style", "");
+		link.onload = function () {
+			if (publicLink.parentNode && typeof publicLink.parentNode.removeChild === "function") {
+				publicLink.parentNode.removeChild(publicLink);
+			}
+			resolve();
+		};
+		link.onerror = function () {
+			if (link.parentNode && typeof link.parentNode.removeChild === "function") {
+				link.parentNode.removeChild(link);
+			}
+			self.fullStylesPromise = null;
+			reject(new Error("Failed to load " + href));
+		};
+		container.appendChild(link);
+	});
+	return this.fullStylesPromise;
+};
+
+Anondraw.prototype.tryAdoptPrerenderedPage = function tryAdoptPrerenderedPage (path) {
+	if (!this.prerenderRoot || !this.prerenderPath || this.prerenderConsumed) return null;
+	if (typeof location === "undefined") return null;
+	var normalizedPath = this.normalizePrerenderPath(path);
+	if (this.prerenderPath !== normalizedPath) return null;
+	if (this.normalizePrerenderPath(location.pathname) !== normalizedPath) return null;
+	var page = null;
+	if (typeof this.prerenderRoot.querySelector === "function") {
+		page = this.prerenderRoot.querySelector(".seo-page");
+	}
+	if (!page) return null;
+	this.prerenderConsumed = true;
+	return page;
+};
 
 Anondraw.prototype.bindVideoFacade = function bindVideoFacade () {
 	if (this._videoFacadeBound) return;
@@ -628,6 +705,15 @@ Anondraw.prototype.createLoadingState = function createLoadingState (message) {
 Anondraw.prototype.setContent = function setContent (domNode) {
 	if (typeof Seo !== "undefined" && typeof location !== "undefined") {
 		Seo.setPath(location.pathname);
+	}
+	if (typeof location !== "undefined" &&
+		typeof this.isPublicStylePath === "function" &&
+		typeof this.ensureFullStyles === "function" &&
+		!this.isPublicStylePath(location.pathname)) {
+		var fullStyles = this.ensureFullStyles();
+		if (fullStyles && typeof fullStyles.catch === "function") {
+			fullStyles.catch(function () {});
+		}
 	}
 	while (this.sideMenu.content.firstChild)
 		this.sideMenu.content.removeChild(this.sideMenu.content.firstChild);

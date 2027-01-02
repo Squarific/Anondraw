@@ -1,4 +1,115 @@
+Anondraw.prototype.bindFaqPage = function bindFaqPage (root) {
+	if (!root || typeof root.querySelector !== "function") return root;
+	var searchInput = root.querySelector(".faq-search-input");
+	var results = root.querySelector(".faq-results");
+	var empty = root.querySelector(".faq-empty");
+	var chipNodes = typeof root.querySelectorAll === "function" ? Array.prototype.slice.call(root.querySelectorAll(".faq-chip")) : [];
+	var questionNodes = typeof root.querySelectorAll === "function" ? Array.prototype.slice.call(root.querySelectorAll(".question-container")) : [];
+	var toggleButtons = typeof root.querySelectorAll === "function" ? Array.prototype.slice.call(root.querySelectorAll(".faq-toggle-all")) : [];
+	var expandAll = null;
+	var collapseAll = null;
+	for (var tb = 0; tb < toggleButtons.length; tb++) {
+		var action = toggleButtons[tb].getAttribute("data-action");
+		if (action === "expand") expandAll = toggleButtons[tb];
+		else if (action === "collapse") collapseAll = toggleButtons[tb];
+	}
+	if (!expandAll) expandAll = toggleButtons[0] || null;
+	if (!collapseAll) collapseAll = toggleButtons[1] || null;
+	var entries = questionNodes.map(function (element) {
+		var category = element.getAttribute("data-category") || "General";
+		var question = element.querySelector ? element.querySelector(".question") : null;
+		var answer = element.querySelector ? element.querySelector(".answer") : null;
+		return {
+			element: element,
+			category: category,
+			haystack: ((question ? question.textContent : "") + " " + (answer ? answer.textContent : "")).toLowerCase()
+		};
+	});
+	var activeCategory = "";
+	var totalLabel = entries.length + (entries.length === 1 ? " answer" : " answers");
+
+	function updateResults (visible, filtered) {
+		if (!results) return;
+		results.textContent = filtered ? "Showing " + visible + " of " + totalLabel : totalLabel;
+	}
+
+	function applyFilters () {
+		var query = String(searchInput && searchInput.value || "").replace(/^\s+|\s+$/g, "").toLowerCase();
+		var terms = query ? query.split(/\s+/) : [];
+		var visible = 0;
+		for (var e = 0; e < entries.length; e++) {
+			var entry = entries[e];
+			var matchesCategory = !activeCategory || entry.category === activeCategory;
+			var matchesQuery = true;
+			for (var t = 0; t < terms.length; t++) {
+				if (entry.haystack.indexOf(terms[t]) === -1) {
+					matchesQuery = false;
+					break;
+				}
+			}
+			var show = matchesCategory && matchesQuery;
+			entry.element.hidden = !show;
+			if (entry.element.style) entry.element.style.display = show ? "" : "none";
+			if (show) {
+				visible++;
+				if (terms.length) entry.element.open = true;
+			} else {
+				entry.element.open = false;
+			}
+		}
+		var filtered = terms.length > 0 || activeCategory !== "";
+		updateResults(visible, filtered);
+		if (empty) empty.hidden = visible !== 0;
+	}
+
+	for (var ch = 0; ch < chipNodes.length; ch++) {
+		(function (chip) {
+			chip.addEventListener("click", function () {
+				activeCategory = chip.getAttribute("data-category") || "";
+				for (var c = 0; c < chipNodes.length; c++) {
+					var isActive = (chipNodes[c].getAttribute("data-category") || "") === activeCategory;
+					chipNodes[c].classList.toggle("is-active", isActive);
+					chipNodes[c].setAttribute("aria-pressed", isActive ? "true" : "false");
+				}
+				applyFilters();
+			});
+		})(chipNodes[ch]);
+	}
+
+	if (searchInput) {
+		searchInput.addEventListener("input", applyFilters);
+		searchInput.addEventListener("search", applyFilters);
+	}
+	if (expandAll) {
+		expandAll.addEventListener("click", function () {
+			for (var e = 0; e < entries.length; e++) {
+				if (!entries[e].element.hidden) entries[e].element.open = true;
+			}
+		});
+	}
+	if (collapseAll) {
+		collapseAll.addEventListener("click", function () {
+			for (var e = 0; e < entries.length; e++) {
+				entries[e].element.open = false;
+			}
+		});
+	}
+	updateResults(entries.length, false);
+	if (empty) empty.hidden = true;
+	return root;
+};
+
 Anondraw.prototype.createFaqPage = function createFaqPage () {
+	if (typeof this.tryAdoptPrerenderedPage === "function") {
+		var adopted = this.tryAdoptPrerenderedPage("/faq");
+		if (adopted) {
+			var adoptedContainer = document.createElement("div");
+			adoptedContainer.className = "seo-page-container";
+			adoptedContainer.appendChild(adopted);
+			this.bindFaqPage(adoptedContainer);
+			return adoptedContainer;
+		}
+	}
 	var container = document.createElement("div");
 	container.className = "seo-page-container";
 
@@ -84,17 +195,6 @@ Anondraw.prototype.createFaqPage = function createFaqPage () {
 	appendHeroMeta(String(categories.length), " topics");
 	appendHeroMeta("", "Free to use, no account needed");
 
-	var activeCategory = "";
-	var entries = [];
-	var chips = [];
-
-	function updateResults (visible, filtered) {
-		var totalLabel = questions.length + (questions.length === 1 ? " answer" : " answers");
-		results.textContent = filtered
-			? "Showing " + visible + " of " + totalLabel
-			: totalLabel;
-	}
-
 	var toolbar = main.appendChild(document.createElement("div"));
 	toolbar.className = "faq-toolbar";
 
@@ -113,17 +213,7 @@ Anondraw.prototype.createFaqPage = function createFaqPage () {
 		var countNode = chip.appendChild(document.createElement("span"));
 		countNode.className = "faq-chip-count";
 		countNode.textContent = String(count);
-		chip.addEventListener("click", function () {
-			activeCategory = value;
-			for (var c = 0; c < chips.length; c++) {
-				var isActive = chips[c].getAttribute("data-category") === activeCategory;
-				chips[c].classList.toggle("is-active", isActive);
-				chips[c].setAttribute("aria-pressed", isActive ? "true" : "false");
-			}
-			applyFilters();
-		});
 		chipRow.appendChild(chip);
-		chips.push(chip);
 		return chip;
 	}
 
@@ -138,7 +228,6 @@ Anondraw.prototype.createFaqPage = function createFaqPage () {
 	results.className = "faq-results";
 	results.setAttribute("role", "status");
 	results.setAttribute("aria-live", "polite");
-	updateResults(questions.length, false);
 
 	var expandAll = controls.appendChild(document.createElement("button"));
 	expandAll.type = "button";
@@ -193,57 +282,7 @@ Anondraw.prototype.createFaqPage = function createFaqPage () {
 			var answerLine = qText.appendChild(document.createElement("div"));
 			answerLine.innerHTML = answerLines[k];
 		}
-
-		entries.push({
-			element: question,
-			category: category,
-			haystack: (item.question + " " + qText.textContent).toLowerCase()
-		});
 	}
-
-	function applyFilters () {
-		var query = String(searchInput.value || "").replace(/^\s+|\s+$/g, "").toLowerCase();
-		var terms = query ? query.split(/\s+/) : [];
-		var visible = 0;
-		for (var e = 0; e < entries.length; e++) {
-			var entry = entries[e];
-			var matchesCategory = !activeCategory || entry.category === activeCategory;
-			var matchesQuery = true;
-			for (var t = 0; t < terms.length; t++) {
-				if (entry.haystack.indexOf(terms[t]) === -1) {
-					matchesQuery = false;
-					break;
-				}
-			}
-			var show = matchesCategory && matchesQuery;
-			entry.element.hidden = !show;
-			entry.element.style.display = show ? "" : "none";
-			if (show) {
-				visible++;
-				if (terms.length) entry.element.open = true;
-			} else {
-				entry.element.open = false;
-			}
-		}
-		var filtered = terms.length > 0 || activeCategory !== "";
-		updateResults(visible, filtered);
-		empty.hidden = visible !== 0;
-	}
-
-	searchInput.addEventListener("input", applyFilters);
-	searchInput.addEventListener("search", applyFilters);
-
-	expandAll.addEventListener("click", function () {
-		for (var e = 0; e < entries.length; e++) {
-			if (!entries[e].element.hidden) entries[e].element.open = true;
-		}
-	});
-
-	collapseAll.addEventListener("click", function () {
-		for (var e = 0; e < entries.length; e++) {
-			entries[e].element.open = false;
-		}
-	});
 
 	var help = main.appendChild(document.createElement("section"));
 	help.className = "faq-help";
@@ -284,5 +323,6 @@ Anondraw.prototype.createFaqPage = function createFaqPage () {
 		}
 	}
 
+	this.bindFaqPage(container);
 	return container;
 };

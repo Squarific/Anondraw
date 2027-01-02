@@ -124,6 +124,24 @@ var prerenderRoutes = [
 	{ route: "/rules", output: "rules.html" }
 ];
 
+var PUBLIC_STYLE_ROUTES = Object.freeze([
+	"/",
+	"/faq",
+	"/draw-online",
+	"/draw-with-friends",
+	"/drawing-game",
+	"/guides",
+	"/about",
+	"/privacy",
+	"/terms",
+	"/rules"
+]);
+
+function isPublicStyleRoute (route) {
+	if (PUBLIC_STYLE_ROUTES.indexOf(route) !== -1) return true;
+	return typeof route === "string" && route.indexOf("/guides/") === 0;
+}
+
 function createPageConfig (route, config) {
 	var meta = seoRuntime.Seo.getRouteMeta(route);
 	var structured = seoRuntime.Seo.getStructuredDataForPath(route);
@@ -143,7 +161,8 @@ function createPageConfig (route, config) {
 		pageJsonLd: jsonLd,
 		prerenderHtml: seoRuntime.SeoMarkup.renderRoute(route),
 		pageHeroPreload: route === "/" ? seoRuntime.ResponsiveImages.renderHomePreload() : "",
-		preloadEditor: route === "/collab" || route === "/new"
+		preloadEditor: route === "/collab" || route === "/new",
+		usePublicStyles: isPublicStyleRoute(route)
 	});
 }
 

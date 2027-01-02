@@ -199,6 +199,14 @@ test("server SEO pages render profile meta, OG tags, JSON-LD and static fallback
 	assert.match(missing, /<meta name="robots" content="noindex, follow">/);
 	assert.doesNotMatch(missing, /rel="canonical"/);
 	assert.match(missing, /Open the drawing canvas/);
+
+	const publicTemplate = template.replace(
+		"</head>",
+		'<link rel="stylesheet" href="anondraw-public.min.css?v=test" data-anondraw-public-style>\n</head>'
+	);
+	const dynamicHtml = SeoPages.renderProfilePage(42, profile, publicTemplate);
+	assert.match(dynamicHtml, /href="anondraw\.min\.css\?v=test"/);
+	assert.doesNotMatch(dynamicHtml, /anondraw-public\.min\.css|data-anondraw-public-style/);
 });
 
 test("server sitemap generation includes static pages, profile chunks and valid lastmod", function () {

@@ -1,0 +1,86 @@
+:root {
+  --drawtogether-sidebar-width: 20rem;
+}
+
+html {
+  height: 100%;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  position: relative;
+  min-height: 100%;
+}
+
+#fullscreen {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: white;
+}
+
+.noscript-message {
+  position: relative;
+  z-index: 1;
+  margin: 1em;
+  padding: 1em;
+  border: 1px solid #ccc;
+  background: #fff8e1;
+  color: #333;
+}
+.noscript-message h1 {
+  margin-top: 0;
+  font-size: 1.5em;
+}
+.noscript-message ul {
+  margin-bottom: 0;
+}
+.noscript-message a {
+  color: #245a85;
+  text-decoration: underline;
+}
+
+.furjbqy {
+  display: none !important;
+}
+
+body, input, textarea, button {
+  font-family: 'Noto Sans', sans-serif;
+  font-size: 1em; }
+
+input, button, textarea {
+  border: none;
+  outline: none; }
+
+
+.fillParent {
+	position:absolute;
+	left:0;
+	right:0;
+	top:0;
+	bottom:0;
+}
+
+.icons {
+  color:white;
+}
+
+.hide {
+	display:none;
+}
+
+.premium {
+  font-weight:800;
+  background-image: -webkit-gradient(linear,left top,right top,color-stop(0,#FFD0D0),color-stop(0.15,#FFCFFF),color-stop(0.3,#D0D0FF),color-stop(0.45,#A9FFFF),color-stop(0.6,#95FF95),color-stop(0.75,#A1FFA1),color-stop(0.9,#FFFF9C),color-stop(1,#FFA4A4));
+  background-image: gradient(linear,left top,right top,color-stop(0,#FFD0D0),color-stop(0.15,#FFCFFF),color-stop(0.3,#D0D0FF),color-stop(0.45,#A9FFFF),color-stop(0.6,#95FF95),color-stop(0.75,#A1FFA1),color-stop(0.9,#FFFF9C),color-stop(1,#FFA4A4));
+  -webkit-text-fill-color: transparent;
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+

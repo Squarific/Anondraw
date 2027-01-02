@@ -184,8 +184,9 @@ test("closing the welcome window permanently dismisses onboarding", function () 
 
 test("pro drawing layout uses compact canvas-first styling", function () {
 	const drawCss = fs.readFileSync(path.join(root, "src", "client", "src", "css", "drawtogether.css"), "utf8");
+	const baseCss = fs.readFileSync(path.join(root, "src", "client", "src", "css", "base.css"), "utf8");
 	const menuCss = fs.readFileSync(path.join(root, "src", "client", "src", "css", "mainmenu.css"), "utf8");
-	assert.match(drawCss, /:root\s*\{[^}]*--drawtogether-sidebar-width:\s*20rem/);
+	assert.match(baseCss, /:root\s*\{[^}]*--drawtogether-sidebar-width:\s*20rem/);
 	assert.match(drawCss, /html\.anondraw-pro-layout\s*\{[\s\S]*?--drawtogether-sidebar-width:\s*16rem/);
 	assert.match(drawCss, /html\.anondraw-pro-layout \.drawtogether-control-container\s*\{[\s\S]*?height:\s*2\.15rem/);
 	assert.match(drawCss, /html\.anondraw-pro-layout \.drawtogether-control-container \[data-control-name="discord"\][\s\S]*?display:\s*none/);

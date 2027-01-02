@@ -296,7 +296,14 @@ function replacePrerender(html, contentHtml) {
 	return html.replace(/<div id="fullscreen">\s*<\/div>/, '<div id="fullscreen"><!--seo-prerender-start-->' + contentHtml + "<!--seo-prerender-end--></div>");
 }
 
+function useFullClientStyles(html) {
+	return String(html || "").replace(/<link\b[^>]*\bhref="[^"]*anondraw-public\.min\.css[^"]*"[^>]*>/i, function (tag) {
+		return tag.replace(/anondraw-public\.min\.css/g, "anondraw.min.css").replace(/\sdata-anondraw-public-style(?:="[^"]*")?/g, "");
+	});
+}
+
 function applyCommonMeta(html, options) {
+	html = useFullClientStyles(html);
 	html = html.replace(/\s*<!--seo-home-preload-start-->[\s\S]*?<!--seo-home-preload-end-->/g, "");
 	html = replaceTag(html, /<title>[\s\S]*?<\/title>/i, "<title>" + escapeHtml(options.title) + "</title>");
 	html = replaceMeta(html, "name", "description", options.description);
