@@ -7,6 +7,7 @@
 var OVERVIEW_TILE_PIXELS = 256;
 var MAX_CACHED_TILES = 256;
 var REBASE_DISTANCE_TILES = 64;
+var HIDE_CLEAR_DELAY_MS = 30000;
 
 function OverviewMap(container, options) {
 	options = options || {};
@@ -22,14 +23,26 @@ function OverviewMap(container, options) {
 	this.active = false;
 	this.frameId = 0;
 	this.updateFrame = null;
+	this.hideClearTimer = null;
 	this.originTileX = null;
 	this.originTileY = null;
 	this.lastTransform = "";
+
+	this.fallbackActive = false;
+	this.fallbackLevel = 0;
+	this.fallbackOriginX = null;
+	this.fallbackOriginY = null;
+	this.fallbackWorldSize = 0;
 
 	this.root = document.createElement("div");
 	this.root.className = "drawtogether-overview-map";
 	this.root.setAttribute("aria-hidden", "true");
 	this.root.style.display = "none";
+
+	this.fallbackLayer = document.createElement("div");
+	this.fallbackLayer.className = "drawtogether-overview-map-layer drawtogether-overview-map-fallback";
+	this.fallbackLayer.style.display = "none";
+	this.root.appendChild(this.fallbackLayer);
 
 	this.layer = document.createElement("div");
 	this.layer.className = "drawtogether-overview-map-layer";
@@ -54,6 +67,72 @@ OverviewMap.prototype.scheduleUpdate = function scheduleUpdate() {
 	});
 };
 
+OverviewMap.prototype.allActiveTilesResolved = function allActiveTilesResolved(level) {
+	var self = this;
+	var resolved = true;
+	this.tiles.forEach(function (tile) {
+		if (!resolved) return;
+		if (!tile.active || tile.level !== level) return;
+		if (!tile.loaded && !tile.empty) resolved = false;
+	});
+	return resolved;
+};
+
+OverviewMap.prototype.clearFallback = function clearFallback() {
+	if (!this.fallbackLayer) return;
+	var fallback = this.fallbackLayer;
+	this.tiles.forEach(function (tile) {
+		if (tile.img && tile.img.parentNode === fallback) fallback.removeChild(tile.img);
+	});
+	this.fallbackLayer.style.transform = "";
+	this.fallbackLayer.style.display = "none";
+	this.fallbackActive = false;
+	this.fallbackLevel = 0;
+	this.fallbackOriginX = null;
+	this.fallbackOriginY = null;
+	this.fallbackWorldSize = 0;
+	if (this.layer) this.layer.classList.remove("is-behind-fallback");
+};
+
+OverviewMap.prototype.beginLevelTransition = function beginLevelTransition(previousLevel) {
+	var hasActiveTiles = false;
+	this.tiles.forEach(function (tile) {
+		if (tile.active && tile.level === previousLevel) hasActiveTiles = true;
+	});
+	if (!hasActiveTiles) {
+		this.clearFallback();
+		return;
+	}
+	// If an existing fallback still has loaded content and the intermediate
+	// level has not finished loading, keep the existing fallback instead of
+	// replacing it with partially loaded intermediate tiles.
+	if (this.fallbackActive && !this.allActiveTilesResolved(previousLevel)) {
+		return;
+	}
+	this.clearFallback();
+	var oldActive = this.layer;
+	var newActive = this.fallbackLayer;
+	newActive.style.transform = "";
+	newActive.style.display = "block";
+	newActive.classList.remove("drawtogether-overview-map-fallback");
+	oldActive.classList.add("drawtogether-overview-map-fallback");
+	oldActive.style.display = "block";
+	this.fallbackLayer = oldActive;
+	this.layer = newActive;
+	this.fallbackActive = true;
+	this.fallbackLevel = previousLevel;
+	this.fallbackOriginX = this.originTileX;
+	this.fallbackOriginY = this.originTileY;
+	this.fallbackWorldSize = OverviewMap.BASE_CHUNK_SIZE * Math.pow(2, previousLevel);
+	this.layer.classList.add("is-behind-fallback");
+};
+
+OverviewMap.prototype.maybeClearFallback = function maybeClearFallback() {
+	if (!this.fallbackActive) return;
+	if (!this.allActiveTilesResolved(this.level)) return;
+	this.clearFallback();
+};
+
 OverviewMap.prototype.update = function update() {
 	var room = this.getRoom();
 	var view = this.getView();
@@ -70,14 +149,19 @@ OverviewMap.prototype.update = function update() {
 		this.hide();
 		return;
 	}
+	if (this.hideClearTimer) {
+		clearTimeout(this.hideClearTimer);
+		this.hideClearTimer = null;
+	}
 
 	if (room !== this.room) {
 		this.clear();
 		this.room = room;
 		this.level = level;
 	} else if (level !== this.level) {
-		// Keep cached tiles from the previous level so zooming back and forth
-		// can reuse them; they are detached when they stop being visible.
+		// Keep loaded tiles from the previous level visible while the new
+		// level's tiles load.
+		this.beginLevelTransition(this.level);
 		this.level = level;
 		this.originTileX = null;
 		this.originTileY = null;
@@ -158,6 +242,11 @@ OverviewMap.prototype.update = function update() {
 				clearTimeout(tile.retryTimer);
 				tile.retryTimer = null;
 			}
+			if (self.fallbackActive && tile.img.parentNode === self.fallbackLayer) {
+				// Keep loaded previous-level tiles on screen as a fallback
+				// while the new level finishes loading.
+				return;
+			}
 			if (tile.img.parentNode) tile.img.parentNode.removeChild(tile.img);
 			stale.push(key);
 		}
@@ -183,20 +272,35 @@ OverviewMap.prototype.update = function update() {
 		this.layer.style.transform = transform;
 		this.lastTransform = transform;
 	}
+
+	if (this.fallbackActive && this.fallbackWorldSize > 0) {
+		var fallbackScreenSize = this.fallbackWorldSize * view.zoom;
+		var fallbackScale = fallbackScreenSize / OVERVIEW_TILE_PIXELS;
+		var fallbackOffsetX = (this.fallbackOriginX * this.fallbackWorldSize - view.leftTopX) * view.zoom;
+		var fallbackOffsetY = (this.fallbackOriginY * this.fallbackWorldSize - view.leftTopY) * view.zoom;
+		this.fallbackLayer.style.transform = "translate(" + fallbackOffsetX + "px, " + fallbackOffsetY + "px) scale(" + fallbackScale + ")";
+		this.maybeClearFallback();
+	}
 };
 
 OverviewMap.prototype.hide = function hide() {
-	if (this.active || this.tiles.size) {
-		this.active = false;
-		this.level = 0;
-		this.room = "";
-		this.clear();
-	}
+	this.active = false;
 	this.root.style.display = "none";
+	if (!this.hideClearTimer && this.tiles.size) {
+		var self = this;
+		this.hideClearTimer = setTimeout(function () {
+			self.hideClearTimer = null;
+			if (!self.active) self.clear();
+		}, HIDE_CLEAR_DELAY_MS);
+	}
 };
 
 OverviewMap.prototype.clear = function clear() {
 	var self = this;
+	if (this.hideClearTimer) {
+		clearTimeout(this.hideClearTimer);
+		this.hideClearTimer = null;
+	}
 	var keys = Array.from(this.tiles.keys());
 	for (var k = 0; k < keys.length; k++) {
 		self.removeTile(keys[k], self.tiles.get(keys[k]));
@@ -206,7 +310,16 @@ OverviewMap.prototype.clear = function clear() {
 	this.originTileX = null;
 	this.originTileY = null;
 	this.lastTransform = "";
+	this.fallbackActive = false;
+	this.fallbackLevel = 0;
+	this.fallbackOriginX = null;
+	this.fallbackOriginY = null;
+	this.fallbackWorldSize = 0;
+	this.layer.classList.remove("is-behind-fallback");
 	this.layer.style.transform = "";
+	this.layer.style.display = "block";
+	this.fallbackLayer.style.transform = "";
+	this.fallbackLayer.style.display = "none";
 };
 
 OverviewMap.prototype.createTile = function createTile(room, layerId, level, x, y) {
@@ -252,6 +365,7 @@ OverviewMap.prototype.createTile = function createTile(room, layerId, level, x, 
 			tile.failed = false;
 			img.classList.remove("is-loading");
 			img.style.display = "none";
+			self.maybeClearFallback();
 			return;
 		}
 		tile.empty = false;
@@ -263,6 +377,7 @@ OverviewMap.prototype.createTile = function createTile(room, layerId, level, x, 
 		}
 		img.classList.remove("is-loading");
 		img.style.display = "block";
+		self.maybeClearFallback();
 	});
 	img.addEventListener("error", function () {
 		tile.loaded = false;
@@ -309,4 +424,5 @@ OverviewMap.BASE_CHUNK_SIZE = 1024;
 OverviewMap.OVERVIEW_TILE_PIXELS = OVERVIEW_TILE_PIXELS;
 OverviewMap.MAX_CACHE_TILES = MAX_CACHED_TILES;
 OverviewMap.REBASE_DISTANCE_TILES = REBASE_DISTANCE_TILES;
+OverviewMap.HIDE_CLEAR_DELAY_MS = HIDE_CLEAR_DELAY_MS;
 OverviewMap.MAX_LEVEL = 11;

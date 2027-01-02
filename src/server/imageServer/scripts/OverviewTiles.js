@@ -120,6 +120,9 @@ function createOverviewTiles(options) {
 				var key = occupancyOrder[k];
 				var entry = occupancyCache.get(key);
 				if (!entry || entry.status === "building") continue;
+				// Main is the public hub and is far larger than other rooms;
+				// keeping its occupancy sets resident avoids repeated full scans.
+				if (key === "main|0" || key === "main|2") continue;
 				occupancyCache.delete(key);
 				occupancyOrder.splice(k, 1);
 				removed = true;
@@ -452,34 +455,22 @@ function createOverviewTiles(options) {
 			return;
 		}
 
-		var entry = getOccupancy(room, layerId);
-		if (!entry) {
-			callback(null, { state: "pending" });
-			return;
-		}
-		if (entry.status === "building") {
-			callback(null, { state: "pending" });
-			return;
-		}
-		if (entry.status === "error") {
-			callback(entry.error || new Error("Could not scan room chunks"));
-			return;
-		}
-		if (!isOccupied(entry, level, x, y)) {
-			callback(null, { state: "empty" });
-			return;
-		}
-
 		var file = overviewPath(room, layerId, level, x, y);
 		var fileKey = path.resolve(file);
 		if (invalidatingTiles.has(fileKey)) {
 			callback(null, { state: "pending" });
 			return;
 		}
-		fs.stat(file, function (err) {
+		// Existing tiles are the common case for backfilled rooms. Serve them
+		// without waiting for a full room occupancy scan.
+		fs.stat(file, function (err, stat) {
 			if (!err) {
 				if (invalidatingTiles.has(fileKey)) {
 					callback(null, { state: "pending" });
+					return;
+				}
+				if (!stat || !stat.size) {
+					callback(null, { state: "empty" });
 					return;
 				}
 				callback(null, { state: "ready", path: file });
@@ -487,6 +478,20 @@ function createOverviewTiles(options) {
 			}
 			if (err.code !== "ENOENT") {
 				callback(null, { state: "pending" });
+				return;
+			}
+
+			var entry = getOccupancy(room, layerId);
+			if (!entry || entry.status === "building") {
+				callback(null, { state: "pending" });
+				return;
+			}
+			if (entry.status === "error") {
+				callback(entry.error || new Error("Could not scan room chunks"));
+				return;
+			}
+			if (!isOccupied(entry, level, x, y)) {
+				callback(null, { state: "empty" });
 				return;
 			}
 			queueRootTile(room, layerId, level, x, y);
@@ -546,6 +551,15 @@ function createOverviewTiles(options) {
 		}
 	}
 
+	async function warmOccupancy(room, layerId) {
+		if (!isValidRoom(room) || !Number.isInteger(layerId) || layerId < 0) return;
+		try {
+			await waitForOccupancy(room, layerId);
+		} catch (err) {
+			log("[OVERVIEW] Occupancy warmup failed", room, layerId, err && err.message ? err.message : err);
+		}
+	}
+
 	async function getOccupiedTiles(room, layerId, level) {
 		if (!isValidRoom(room) || !Number.isInteger(layerId) || layerId < 0 ||
 			!Number.isInteger(level) || level < 1 || level > maxLevel) {
@@ -591,6 +605,7 @@ function createOverviewTiles(options) {
 		requestTile: requestTile,
 		invalidateBaseChunks: invalidateBaseChunks,
 		noteBaseChunks: noteBaseChunks,
+		warmOccupancy: warmOccupancy,
 		getOccupiedTiles: getOccupiedTiles,
 		buildTile: buildTile,
 		getOverviewPath: overviewPath,

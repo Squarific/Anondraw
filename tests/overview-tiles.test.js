@@ -270,6 +270,23 @@ test("OverviewTiles loads render inputs concurrently", async function () {
 	}
 });
 
+test("OverviewTiles serves existing tiles without scanning room occupancy", async function () {
+	const imagesDir = makeTempImages();
+	try {
+		const folder = path.join(imagesDir, "main", "overview_1", "layer_0");
+		fs.mkdirSync(folder, { recursive: true });
+		const tilePath = path.join(folder, "5_5.png");
+		fs.writeFileSync(tilePath, "preexisting-tile");
+		const manager = OverviewTiles.create({ imagesDir: imagesDir, renderTile: makeRenderer() });
+		const result = await requestTile(manager, { room: "main", layer: 0, level: 1, x: 5, y: 5 });
+		assert.equal(result.state, "ready");
+		assert.equal(result.path, tilePath);
+		assert.equal(manager.getStats().occupancyEntries, 0);
+	} finally {
+		fs.rmSync(imagesDir, { recursive: true, force: true });
+	}
+});
+
 test("OverviewTiles validates requests and handles missing rooms as empty", async function () {
 	const imagesDir = makeTempImages();
 	try {

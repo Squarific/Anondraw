@@ -28,6 +28,9 @@ var OverviewBackfillStatus = require("./scripts/OverviewBackfillStatus.js");
 var sendEmptyChunk = ChunkFile.sendEmptyChunk;
 var overviewTiles = OverviewTiles.create({ Canvas: Canvas });
 var overviewBackfillStatusDir = OverviewBackfillStatus.resolveDefaultStatusDir("./images");
+if (typeof overviewTiles.warmOccupancy === "function") {
+	overviewTiles.warmOccupancy("main", 0);
+}
 var socialCardLimiters = SocialCardLimiter.createSocialCardLimiters();
 var randomDrawingLimiters = SocialCardLimiter.createRandomDrawingLimiters();
 var roomMetadataLimiters = SocialCardLimiter.createEndpointLimiters({

@@ -45,7 +45,7 @@ function loadOverviewMap(options) {
 }
 
 test("OverviewMap positions overview tiles for the active view and clears them when zoomed in", function () {
-	const { OverviewMap, document } = loadOverviewMap();
+	const { OverviewMap, document, timers } = loadOverviewMap();
 	const container = document.createElement("div");
 	const grid = container.appendChild(document.createElement("canvas"));
 	let layers = [0, 1];
@@ -95,9 +95,58 @@ test("OverviewMap positions overview tiles for the active view and clears them w
 	map.getView = function () { return { leftTopX: 0, leftTopY: 0, zoom: 1, width: 800, height: 600 }; };
 	map.update();
 	assert.equal(map.active, false);
+	assert.equal(map.root.style.display, "none");
+	// Cached tiles are kept briefly so zooming back out is seamless.
+	assert.ok(map.tiles.size > 0);
+	const clearTimer = timers.find(function (timer) { return timer.delay === OverviewMap.HIDE_CLEAR_DELAY_MS; });
+	assert.ok(clearTimer);
+	clearTimer.callback();
 	assert.equal(map.tiles.size, 0);
 	assert.equal(map.layer.childNodes.length, 0);
-	assert.equal(map.root.style.display, "none");
+});
+
+test("OverviewMap keeps the previous level visible until the new level tiles load", function () {
+	const { OverviewMap, document } = loadOverviewMap();
+	const container = document.createElement("div");
+	let level = 1;
+	let view = { leftTopX: 0, leftTopY: 0, zoom: 0.1, width: 200, height: 200 };
+	const map = new OverviewMap(container, {
+		imageServer: "https://images.example",
+		getRoom: function () { return "main"; },
+		getView: function () { return view; },
+		getLayers: function () { return [0]; },
+		getLevel: function () { return level; }
+	});
+	map.update();
+	const oldTiles = Array.from(map.tiles.values());
+	assert.equal(oldTiles.length, 1);
+	for (const tile of oldTiles) {
+		tile.img.naturalWidth = 256;
+		tile.img.naturalHeight = 256;
+		tile.img.dispatchEvent("load", {});
+	}
+	assert.equal(map.fallbackActive, false);
+
+	level = 2;
+	view = { leftTopX: 0, leftTopY: 0, zoom: 0.05, width: 200, height: 200 };
+	map.update();
+	assert.equal(map.fallbackActive, true);
+	assert.equal(map.layer.classList.contains("is-behind-fallback"), true);
+	assert.equal(oldTiles[0].img.parentNode, map.fallbackLayer);
+	assert.equal(map.fallbackLayer.style.display, "block");
+	assert.match(map.fallbackLayer.style.transform, /scale\(0\.4\)/);
+	const newTiles = Array.from(map.tiles.values()).filter(function (tile) { return tile.level === 2; });
+	assert.equal(newTiles.length, 1);
+	assert.equal(newTiles[0].img.parentNode, map.layer);
+	assert.equal(newTiles[0].img.classList.contains("is-loading"), true);
+
+	newTiles[0].img.naturalWidth = 256;
+	newTiles[0].img.naturalHeight = 256;
+	newTiles[0].img.dispatchEvent("load", {});
+	assert.equal(map.fallbackActive, false);
+	assert.equal(map.layer.classList.contains("is-behind-fallback"), false);
+	assert.equal(map.fallbackLayer.style.display, "none");
+	assert.equal(oldTiles[0].img.parentNode, null);
 });
 
 test("OverviewMap caches detached tiles across pans and reuses the same image", function () {
@@ -174,8 +223,10 @@ test("OverviewMap source and CSS are wired into the editor bundle", function () 
 	assert.match(css, /\.drawtogether-overview-map\s*\{[^}]*pointer-events:none/);
 	assert.match(css, /\.drawtogether-overview-map\s*\{[^}]*z-index:0/);
 	assert.match(css, /\.drawtogether-overview-map-layer\s*\{[^}]*transform-origin:0 0/);
+	assert.match(css, /\.drawtogether-overview-map-fallback\s*\{[^}]*z-index:1/);
 	assert.match(css, /\.drawtogether-overview-map img\.drawtogether-overview-tile/);
 	assert.match(css, /\.drawtogether-overview-tile\.is-loading\s*\{[^}]*loadingChunk\.png/);
+	assert.match(css, /\.is-behind-fallback img\.drawtogether-overview-tile\.is-loading\s*\{[^}]*background:transparent/);
 	const protocolDoc = fs.readFileSync(path.join(root, "docs", "protocols.md"), "utf8");
 	assert.match(protocolDoc, /level=<L>/);
 	assert.match(protocolDoc, /level=1\.\.11/);

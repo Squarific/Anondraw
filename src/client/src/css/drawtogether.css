@@ -516,6 +516,11 @@ input.paint-texttool {
   transform-origin:0 0;
   pointer-events:none;
   will-change:transform;
+  z-index:0;
+}
+
+.drawtogether-overview-map-fallback {
+  z-index:1;
 }
 
 .drawtogether-overview-map img.drawtogether-overview-tile {
@@ -533,6 +538,10 @@ input.paint-texttool {
 
 .drawtogether-overview-map img.drawtogether-overview-tile.is-loading {
   background:#456789 url("images/loadingChunk.png") center/100% 100% no-repeat;
+}
+
+.drawtogether-overview-map-layer.is-behind-fallback img.drawtogether-overview-tile.is-loading {
+  background:transparent;
 }
 
 @media (max-width: 750px) {
