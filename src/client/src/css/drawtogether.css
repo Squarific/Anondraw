@@ -554,7 +554,7 @@ input.paint-texttool {
   position:absolute;
   left:.6em;
   bottom:.6em;
-  z-index:2;
+  z-index:130;
   display:none;
   flex-direction:column;
   max-width:min(36em, calc(100% - 1.2em));
@@ -611,6 +611,11 @@ input.paint-texttool {
 
 .drawtogether-overview-status.has-failures {
   border:1px solid rgba(240, 195, 109, 0.65);
+}
+
+.drawtogether-paint-container.drawtogether-has-tool-rail .drawtogether-overview-status {
+  left:calc(3.05rem + .6em);
+  max-width:min(36em, calc(100% - 3.05rem - 1.2em));
 }
 
 .drawtogether-overview-status-text {

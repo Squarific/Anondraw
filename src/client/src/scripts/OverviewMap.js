@@ -80,7 +80,6 @@ function OverviewMap(container, options) {
 	this.statusText = statusText;
 	this.statusDetail = statusDetail;
 	this.retryButton = retryButton;
-	this.root.appendChild(this.statusIndicator);
 
 	this.onlineRetryHandler = null;
 	if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") {
@@ -92,6 +91,11 @@ function OverviewMap(container, options) {
 		container.insertBefore(this.root, options.insertBefore);
 	} else {
 		container.appendChild(this.root);
+	}
+	// Keep the status badge outside the overview map's stacking context so it
+	// stays visible above the tool rail and other paint UI.
+	if (container && typeof container.appendChild === "function") {
+		container.appendChild(this.statusIndicator);
 	}
 }
 
@@ -644,6 +648,9 @@ OverviewMap.prototype.destroy = function destroy() {
 	}
 	this.onlineRetryHandler = null;
 	if (this.root && this.root.parentNode) this.root.parentNode.removeChild(this.root);
+	if (this.statusIndicator && this.statusIndicator.parentNode) {
+		this.statusIndicator.parentNode.removeChild(this.statusIndicator);
+	}
 };
 
 OverviewMap.BASE_CHUNK_SIZE = 1024;

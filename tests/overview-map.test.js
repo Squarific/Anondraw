@@ -75,6 +75,7 @@ test("OverviewMap positions overview tiles for the active view and clears them w
 	assert.equal(first.img.classList.contains("is-loading"), true);
 	assert.equal(map.layer.style.transform, "translate(0px, 0px) scale(0.8)");
 	assert.equal(map.statusIndicator.style.display, "flex");
+	assert.equal(map.statusIndicator.parentNode, container);
 	assert.equal(map.statusIndicator.classList.contains("is-loading"), true);
 	assert.match(map.statusText.textContent, /Loading level 1 overview .* 0\/24 tiles ready/);
 	assert.match(map.statusDetail.textContent, /Layer 0: 0\/12/);
@@ -286,7 +287,8 @@ test("OverviewMap source and CSS are wired into the editor bundle", function () 
 	assert.match(css, /\.drawtogether-overview-map img\.drawtogether-overview-tile/);
 	assert.match(css, /\.drawtogether-overview-tile\.is-loading\s*\{[^}]*loadingChunk\.png/);
 	assert.match(css, /\.is-behind-fallback img\.drawtogether-overview-tile\.is-loading\s*\{[^}]*background:transparent/);
-	assert.match(css, /\.drawtogether-overview-status\s*\{[^}]*z-index:2/);
+	assert.match(css, /\.drawtogether-overview-status\s*\{[^}]*z-index:130/);
+	assert.match(css, /\.drawtogether-has-tool-rail \.drawtogether-overview-status\s*\{[^}]*left:calc\(3\.05rem \+ \.6em\)/);
 	assert.match(css, /\.drawtogether-overview-status\.is-loading::before\s*\{[^}]*animation:drawtogether-overview-spin/);
 	assert.match(css, /\.drawtogether-overview-status\.is-ready::before\s*\{[^}]*content:"✓"/);
 	assert.match(css, /\.drawtogether-overview-status\.has-failures::before\s*\{[^}]*content:"!"/);
