@@ -9,6 +9,7 @@ var MAX_CACHED_TILES = 256;
 var REBASE_DISTANCE_TILES = 64;
 var HIDE_CLEAR_DELAY_MS = 30000;
 var READY_HIDE_DELAY_MS = 1800;
+var FAILURE_DISPLAY_ATTEMPTS = 2;
 
 function OverviewMap(container, options) {
 	options = options || {};
@@ -535,6 +536,7 @@ OverviewMap.prototype.createTile = function createTile(room, layerId, level, x, 
 			tile.empty = true;
 			tile.loaded = false;
 			tile.failed = false;
+			tile.failedPermanent = false;
 			img.classList.remove("is-loading");
 			img.classList.remove("has-error");
 			img.style.display = "none";
@@ -558,10 +560,18 @@ OverviewMap.prototype.createTile = function createTile(room, layerId, level, x, 
 	});
 	img.addEventListener("error", function () {
 		tile.loaded = false;
-		tile.failed = true;
+		if (tile.attempt + 1 >= FAILURE_DISPLAY_ATTEMPTS) tile.failed = true;
 		if (!tile.empty) {
-			img.classList.remove("is-loading");
-			img.classList.add("has-error");
+			if (tile.failed) {
+				img.classList.remove("is-loading");
+				img.classList.add("has-error");
+			} else {
+				// A first failure can be a transient 503 while a tile is still
+				// being built; keep showing the loading background until it
+				// fails repeatedly.
+				img.classList.remove("has-error");
+				img.classList.add("is-loading");
+			}
 			img.style.display = "block";
 		}
 		self.scheduleTileRetry(tile);
@@ -584,10 +594,11 @@ OverviewMap.prototype.scheduleTileRetry = function scheduleTileRetry(tile) {
 	tile.retryTimer = setTimeout(function () {
 		tile.retryTimer = null;
 		if (!tile.active || tile.loaded || tile.empty) return;
-		tile.failed = false;
 		tile.attempt++;
-		tile.img.classList.remove("has-error");
-		tile.img.classList.add("is-loading");
+		if (!tile.failed) {
+			tile.img.classList.remove("has-error");
+			tile.img.classList.add("is-loading");
+		}
 		tile.img.src = tile.url + "&attempt=" + tile.attempt;
 		self.scheduleStatusUpdate();
 	}, delay);
@@ -604,6 +615,7 @@ OverviewMap.prototype.retryFailedTiles = function retryFailedTiles() {
 			tile.retryTimer = null;
 		}
 		tile.failed = false;
+		tile.failedPermanent = false;
 		if (tile.attempt >= 120) tile.attempt = 0;
 		tile.attempt++;
 		tile.img.classList.remove("has-error");
@@ -640,4 +652,5 @@ OverviewMap.MAX_CACHE_TILES = MAX_CACHED_TILES;
 OverviewMap.REBASE_DISTANCE_TILES = REBASE_DISTANCE_TILES;
 OverviewMap.HIDE_CLEAR_DELAY_MS = HIDE_CLEAR_DELAY_MS;
 OverviewMap.READY_HIDE_DELAY_MS = READY_HIDE_DELAY_MS;
+OverviewMap.FAILURE_DISPLAY_ATTEMPTS = FAILURE_DISPLAY_ATTEMPTS;
 OverviewMap.MAX_LEVEL = 11;

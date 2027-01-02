@@ -146,6 +146,14 @@ test("overview backfill generates all pyramid levels across workers and records 
 	}
 });
 
+test("overview tile rate limits allow normal zoom and pan bursts", function () {
+	const source = fs.readFileSync(path.join(__dirname, "..", "src", "server", "imageServer", "imageserver.js"), "utf8");
+	const match = /overviewTileLimiters[\s\S]*?perIpMax:\s*(\d+)[\s\S]*?globalMax:\s*(\d+)/.exec(source);
+	assert.ok(match, "overview tile limiter config should exist");
+	assert.ok(Number(match[1]) >= 5000, "per-IP overview tile burst limit is too low: " + match[1]);
+	assert.ok(Number(match[2]) >= 25000, "global overview tile burst limit is too low: " + match[2]);
+});
+
 test("overview backfill status aggregate reports running progress, ETA and stale workers", async function () {
 	const statusDir = makeTempDir("anondraw-backfill-status-");
 	try {

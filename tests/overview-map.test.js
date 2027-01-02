@@ -217,18 +217,24 @@ test("OverviewMap keeps the loading background until tiles load and retries fail
 	assert.equal(timers.length, 1);
 	assert.equal(timers[0].cleared, false);
 	assert.equal(tile.img.style.display, "block");
-	assert.equal(tile.img.classList.contains("is-loading"), false);
-	assert.equal(tile.img.classList.contains("has-error"), true);
-	assert.equal(map.statusIndicator.classList.contains("has-failures"), true);
-	assert.match(map.statusText.textContent, /1 tile failed to load/);
-	assert.match(map.statusDetail.textContent, /Retrying automatically/);
-	assert.notEqual(map.retryButton.style.display, "none");
+	assert.equal(tile.img.classList.contains("is-loading"), true);
+	assert.equal(tile.img.classList.contains("has-error"), false);
+	assert.equal(tile.failed, false);
+	assert.equal(map.statusIndicator.classList.contains("has-failures"), false);
+	assert.equal(map.retryButton.style.display, "none");
 
 	timers[0].callback();
 	assert.match(tile.img.src, /&attempt=1$/);
 	assert.equal(tile.img.classList.contains("is-loading"), true);
-	assert.equal(tile.img.classList.contains("has-error"), false);
-	assert.equal(map.statusIndicator.classList.contains("has-failures"), false);
+	tile.img.dispatchEvent("error", {});
+	assert.equal(timers.length, 2);
+	assert.equal(tile.img.classList.contains("is-loading"), false);
+	assert.equal(tile.img.classList.contains("has-error"), true);
+	assert.equal(tile.failed, true);
+	assert.equal(map.statusIndicator.classList.contains("has-failures"), true);
+	assert.match(map.statusText.textContent, /1 tile failed to load/);
+	assert.match(map.statusDetail.textContent, /Retrying automatically/);
+	assert.notEqual(map.retryButton.style.display, "none");
 
 	tile.img.naturalWidth = 1;
 	tile.img.naturalHeight = 1;
@@ -237,6 +243,7 @@ test("OverviewMap keeps the loading background until tiles load and retries fail
 	assert.equal(tile.img.style.display, "none");
 	assert.equal(tile.img.classList.contains("is-loading"), false);
 	assert.equal(tile.img.classList.contains("has-error"), false);
+	assert.equal(tile.failed, false);
 });
 
 test("OverviewMap retry button immediately retries failed tiles", function () {
@@ -252,12 +259,17 @@ test("OverviewMap retry button immediately retries failed tiles", function () {
 	map.update();
 	const tile = map.tiles.values().next().value;
 	tile.img.dispatchEvent("error", {});
-	const retryTimer = timers[timers.length - 1];
-	assert.equal(retryTimer.cleared, false);
+	const firstRetry = timers[timers.length - 1];
+	firstRetry.callback();
+	tile.img.dispatchEvent("error", {});
+	const secondRetry = timers[timers.length - 1];
+	assert.equal(tile.failed, true);
+	assert.equal(map.statusIndicator.classList.contains("has-failures"), true);
+	assert.equal(secondRetry.cleared, false);
 	map.retryButton.dispatchEvent("click", { preventDefault: function () {}, stopPropagation: function () {} });
-	assert.equal(retryTimer.cleared, true);
+	assert.equal(secondRetry.cleared, true);
 	assert.equal(tile.failed, false);
-	assert.match(tile.img.src, /&attempt=1$/);
+	assert.match(tile.img.src, /&attempt=2$/);
 	assert.equal(tile.img.classList.contains("is-loading"), true);
 	assert.equal(tile.img.classList.contains("has-error"), false);
 	assert.equal(map.statusIndicator.classList.contains("has-failures"), false);

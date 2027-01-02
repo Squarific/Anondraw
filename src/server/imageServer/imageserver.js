@@ -45,8 +45,11 @@ var overviewBackfillStatusLimiters = SocialCardLimiter.createEndpointLimiters({
 });
 var overviewTileLimiters = SocialCardLimiter.createEndpointLimiters({
 	windowMs: 60 * 1000,
-	perIpMax: 600,
-	globalMax: 6000
+	// A single zoomed-out viewport can request 150-200 tiles and crossing
+	// several overview levels in one gesture can request 1000+ quickly. Keep
+	// abuse protection while allowing normal zoom/pan bursts.
+	perIpMax: 6000,
+	globalMax: 30000
 });
 var MAX_IMAGE_DRAWINGS_PER_REQUEST = 100;
 var MAX_TOTAL_IMAGE_PIXELS_PER_REQUEST = 20 * 1000 * 1000;
