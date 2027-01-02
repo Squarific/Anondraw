@@ -66,6 +66,10 @@ checks:
 - `social-features.test.js`: social notification, comment mention/like/reply,
   friend suggestion, profile link/privacy, block/mute/report and profile
   activity database/client behavior plus schema/migration and route wiring.
+- `assistant-discovery.test.js`: `llms.txt` index/facts/full text, generated
+  Markdown twins, AI catalog, `rel="describedby"`/`rel="alternate"` links,
+  WebApplication/Organization schema, HowTo/CollectionPage schema, AI crawler
+  rules, MCP server card caching/CORS/conditional requests and discovery docs.
 - `undo-history.test.js`: undo-history finalization guesses from the room save
   keep window and `roomstatus` snapshots.
 - `plugin-upvotes.test.js`: Brightfox mod upvote button/network requests and

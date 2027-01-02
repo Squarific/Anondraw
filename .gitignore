@@ -34,6 +34,11 @@ server/imageServer/images/main
 **/dist/**/*.js
 **/dist/**/*.css
 **/dist/robots.txt
+**/dist/llms.txt
+**/dist/llms-full.txt
+**/dist/llms-facts.txt
+**/dist/**/*.md
+**/dist/.well-known/
 
 # Database mysql
 data/mysql/*

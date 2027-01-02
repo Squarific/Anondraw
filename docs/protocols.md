@@ -1085,6 +1085,24 @@ not support OAuth, login, sessions, writes or private data. The implementation
 is in `src/server/playerServer/scripts/McpServer.js` and is mounted from
 `playerserver.js` before the normal browser routes.
 
+For MCP server discovery the same player server exposes `GET /mcp/server-card`
+(proxied by production nginx from `/mcp/server-card`). It serves an MCP Server
+Card (`application/mcp-server-card+json`) with the reverse-DNS name
+`com.anondraw/mcp`, version `1.0.0`, repository metadata, icon, website URL and
+a `streamable-http` remote for `https://www.anondraw.com/mcp` listing every
+supported protocol version. The endpoint supports `GET`, `HEAD` and CORS
+preflight, returns `Cache-Control: public, max-age=3600`, an `ETag`, `304` for
+matching `If-None-Match`, and `405` for other methods. The static client build
+publishes `/.well-known/ai-catalog.json` (served as
+`application/ai-catalog+json`) pointing at that server card. The client build
+also publishes `/llms.txt`, `/llms-full.txt`, `/llms-facts.txt` and clean
+Markdown twins (`/index.md`, `/faq.md`, guide and policy `.md` routes) for AI
+assistants, generated from the same `SeoContent` data as the public pages.
+Public HTML pages link to `/llms.txt` with `rel="describedby"` and to their
+Markdown twin with `rel="alternate" type="text/markdown"`. The assistant
+discovery endpoints are public and read-only; the player server applies its MCP
+per-IP rate limit to the server card as well.
+
 Supported protocol versions are both MCP eras:
 
 - Legacy handshake versions `2025-11-25`, `2025-06-18`, `2025-03-26` and
@@ -1114,9 +1132,9 @@ The tools are all read-only (`readOnlyHint: true`, `destructiveHint: false`,
 | `search_players` | `PlayerDatabase.searchUsersPage`; empty query lists top players by reputation, `limit` 1-20; returns public id, username, reputation and profile URL. |
 | `get_player_profile` | Numeric id or username (`searchUsers` then `getProfileData(id, null, ...)`); returns only public profile fields (username, bio, reputation, friend count, Discord badge flag, registration date, public images and profile URL). Never returns emails, passwords, sessions, tokens or friend lists. |
 | `get_contest_info` | `ContestManager.getContestOverview`; current contest theme/phase/schedule plus up to three recent finalized winner contests with top teams and public member names. |
-| `get_faq` | Read-only FAQ content from `src/client/src/scripts/SeoContent.js` (copied into the player-server image at build time); keyword filter and `limit` 1-25. |
-| `get_guides` | Public guide pages from `SeoContent.PAGES` with summaries, highlights, section text and links. |
-| `get_canvas_links` | Static links to the shared canvas, private friend rooms, drawing game, gallery, feed, contest, guides and FAQ. |
+| `get_faq` | Read-only FAQ content from `src/client/src/scripts/SeoContent.js` (copied into the player-server image at build time); keyword filter and `limit` 1-25; includes `/faq.md` and `/llms.txt` links. |
+| `get_guides` | Public guide pages from `SeoContent.PAGES` with summaries, highlights, section paragraphs and bullets, Markdown twin links and links. |
+| `get_canvas_links` | Static links to the shared canvas, private friend rooms, drawing game, gallery, feed, contest, guides, FAQ, `/llms.txt`, `/llms-full.txt`, MCP server card and AI catalog. |
 
 The endpoint enforces two in-memory rate limits: 120 requests/minute per client
 IP and 600 requests/minute globally, both returning HTTP `429` with

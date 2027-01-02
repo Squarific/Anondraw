@@ -206,6 +206,22 @@ var Seo = {
 		});
 	},
 
+	getMarkdownPath: function (path) {
+		path = this.normalizePath(path);
+		if (typeof SeoContent === "undefined" || !SeoContent) return null;
+		if (path === "/") return "/index.md";
+		if (path === "/faq") return "/faq.md";
+		if (typeof SeoContent.getPage !== "function") return null;
+		var page = SeoContent.getPage(path);
+		if (!page) return null;
+		if (page.robots && /noindex/i.test(page.robots)) return null;
+		return path + ".md";
+	},
+
+	plainText: function (value) {
+		return String(value === undefined || value === null ? "" : value).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+	},
+
 	getStructuredDataForPath: function (path) {
 		path = this.normalizePath(path);
 		var data = [];
@@ -292,6 +308,73 @@ var Seo = {
 					"url": this.SITE_URL
 				}
 			});
+		}
+		if (path === "/guides" && typeof SeoContent !== "undefined" && SeoContent && SeoContent.PAGES) {
+			var guideItems = [];
+			var guidePosition = 0;
+			for (var guidePath in SeoContent.PAGES) {
+				if (!Object.prototype.hasOwnProperty.call(SeoContent.PAGES, guidePath)) continue;
+				if (guidePath.indexOf("/guides/") !== 0) continue;
+				var guidePage = SeoContent.PAGES[guidePath] || {};
+				guidePosition++;
+				guideItems.push({
+					"@type": "ListItem",
+					"position": guidePosition,
+					"name": this.plainText(guidePage.heading || guidePage.title || guidePath),
+					"url": this.absoluteUrl(guidePath)
+				});
+			}
+			if (guideItems.length) {
+				data.push({
+					"@context": "https://schema.org",
+					"@type": "CollectionPage",
+					"name": "AnonDraw drawing guides",
+					"description": "Step-by-step guides for drawing online with friends, private rooms, online whiteboards, team building, tablets and animation.",
+					"url": this.absoluteUrl("/guides"),
+					"mainEntity": {
+						"@type": "ItemList",
+						"numberOfItems": guideItems.length,
+						"itemListElement": guideItems
+					}
+				});
+			}
+		}
+		if (contentPage && path.indexOf("/guides/") === 0) {
+			var howToSteps = [];
+			var guideSections = contentPage.sections || [];
+			for (var gs = 0; gs < guideSections.length; gs++) {
+				var guideSection = guideSections[gs] || {};
+				var stepMatch = /^\s*(\d+)[.)]\s+(.+)$/.exec(guideSection.heading || "");
+				if (!stepMatch) continue;
+				var stepParts = [];
+				var stepParagraphs = guideSection.paragraphs || [];
+				for (var sp = 0; sp < stepParagraphs.length; sp++) {
+					stepParts.push(this.plainText(stepParagraphs[sp]));
+				}
+				var stepBullets = guideSection.bullets || [];
+				for (var sb = 0; sb < stepBullets.length; sb++) {
+					stepParts.push(this.plainText(stepBullets[sb]));
+				}
+				var stepText = stepParts.filter(function (part) { return !!part; }).join(" ");
+				if (!stepText) continue;
+				howToSteps.push({
+					"@type": "HowToStep",
+					"position": howToSteps.length + 1,
+					"name": this.plainText(stepMatch[2]),
+					"text": stepText
+				});
+			}
+			if (howToSteps.length >= 2) {
+				data.push({
+					"@context": "https://schema.org",
+					"@type": "HowTo",
+					"name": this.plainText(contentPage.heading || contentPage.title || "AnonDraw guide"),
+					"description": this.plainText(contentPage.description || contentPage.lead || ""),
+					"url": this.absoluteUrl(path),
+					"tool": [{ "@type": "HowToTool", "name": "AnonDraw" }],
+					"step": howToSteps
+				});
+			}
 		}
 		return data;
 	},
@@ -397,5 +480,21 @@ var Seo = {
 			canonical.parentNode.removeChild(canonical);
 		}
 		this.applyRouteJsonLd(doc, meta);
+		var markdownPath = this.getMarkdownPath(meta.path || "/");
+		var markdownAlternate = this.findElement(head, "link", "id", "seo-markdown-alternate");
+		if (markdownPath) {
+			if (!markdownAlternate && typeof doc.createElement === "function") {
+				markdownAlternate = doc.createElement("link");
+				markdownAlternate.setAttribute("id", "seo-markdown-alternate");
+				head.appendChild(markdownAlternate);
+			}
+			if (markdownAlternate) {
+				markdownAlternate.setAttribute("rel", "alternate");
+				markdownAlternate.setAttribute("type", "text/markdown");
+				markdownAlternate.setAttribute("href", this.absoluteUrl(markdownPath));
+			}
+		} else if (markdownAlternate && markdownAlternate.parentNode) {
+			markdownAlternate.parentNode.removeChild(markdownAlternate);
+		}
 	}
 };

@@ -1,5 +1,6 @@
 "use strict";
 
+var crypto = require("crypto");
 var fs = require("fs");
 var https = require("https");
 var path = require("path");
@@ -25,7 +26,11 @@ var REQUEST_TIMEOUT_MS = 3000;
 var ROOMS_CACHE_MS = 2000;
 var ROOM_ACTIVITY_WINDOW_MS = 120000;
 var DEFAULT_SITE_URL = "https://www.anondraw.com";
-var INSTRUCTIONS = "Read-only tools for AnonDraw, a free multiplayer drawing canvas. Discover public rooms, community artwork, player profiles, the monthly contest, guides and links to open the canvas. This server cannot modify drawings, accounts, rooms or settings.";
+var SERVER_CARD_SCHEMA_URL = "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json";
+var SERVER_CARD_NAME = "com.anondraw/mcp";
+var SERVER_CARD_DESCRIPTION = "Read-only discovery of AnonDraw public rooms, artwork, profiles, contests, guides and FAQ.";
+var AI_CATALOG_IDENTIFIER = "urn:air:anondraw.com:mcp:anondraw";
+var INSTRUCTIONS = "Read-only tools for AnonDraw, a free browser-based multiplayer drawing canvas and online paint pad. Guests can draw with friends or strangers on a shared infinite canvas, create private invite-only rooms, play an online pictionary-style drawing game, browse public artwork, profiles and monthly contests, and read guides and FAQ. Use get_canvas_links for direct links, get_public_rooms for live rooms, and get_guides/get_faq for help content. Public documentation for assistants is at https://www.anondraw.com/llms.txt and the MCP server card is at https://www.anondraw.com/mcp/server-card. This server is public and read-only; it cannot modify drawings, accounts, rooms or settings and requires no login or API key.";
 
 function normalizeSiteUrl(value) {
 	var siteUrl = typeof value === "string" && value.trim() ? value.trim() : DEFAULT_SITE_URL;
@@ -156,7 +161,7 @@ function createToolDefinitions() {
 	return [{
 		name: "get_public_rooms",
 		title: "Get public AnonDraw rooms",
-		description: "List currently open public AnonDraw rooms with player counts and recent drawing activity. Read-only.",
+		description: "List currently open public AnonDraw rooms on the free multiplayer drawing canvas, with player counts and recent drawing activity. Read-only.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -176,7 +181,7 @@ function createToolDefinitions() {
 	}, {
 		name: "get_public_gallery",
 		title: "Get recent public artwork",
-		description: "Get recently shared public artwork from the AnonDraw community. NSFW and non-indexable posts are excluded. Read-only.",
+		description: "Get recently shared public artwork and drawings from the AnonDraw community gallery. NSFW and non-indexable posts are excluded. Read-only.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -192,7 +197,7 @@ function createToolDefinitions() {
 	}, {
 		name: "search_public_artwork",
 		title: "Search public artwork",
-		description: "Search public AnonDraw artwork captions and artist names. NSFW and non-indexable posts are excluded. Read-only.",
+		description: "Search public AnonDraw drawings, paintings and artwork captions or artist names. NSFW and non-indexable posts are excluded. Read-only.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -257,7 +262,7 @@ function createToolDefinitions() {
 	}, {
 		name: "get_contest_info",
 		title: "Get AnonDraw contest information",
-		description: "Get the current AnonDraw monthly drawing contest theme, phase, schedule and recent winners. Read-only.",
+		description: "Get the current AnonDraw monthly online drawing contest theme, phase, schedule and recent winners. Read-only.",
 		inputSchema: {
 			type: "object",
 			properties: {},
@@ -266,7 +271,7 @@ function createToolDefinitions() {
 	}, {
 		name: "get_faq",
 		title: "Search AnonDraw FAQ",
-		description: "Search or list AnonDraw frequently asked questions about drawing, rooms, the drawing game, ink, reputation and accounts.",
+		description: "Search or list AnonDraw frequently asked questions about drawing online, private rooms, the drawing game, ink, reputation, rules and accounts.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -287,7 +292,7 @@ function createToolDefinitions() {
 	}, {
 		name: "get_guides",
 		title: "Get AnonDraw guides",
-		description: "List and search AnonDraw drawing guides, whiteboard guides and how-to articles with summaries, steps and links.",
+		description: "List and search AnonDraw step-by-step guides for drawing with friends, private rooms, online whiteboards, team-building drawing games, drawing on a tablet and animation export.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -302,7 +307,7 @@ function createToolDefinitions() {
 	}, {
 		name: "get_canvas_links",
 		title: "Get AnonDraw canvas links",
-		description: "Get direct links to open the AnonDraw canvas, draw with friends, play the drawing game, browse the gallery and read help.",
+		description: "Get direct links to open the free multiplayer drawing canvas, create a private drawing room, play the online drawing game, browse the gallery and read help, guides or assistant documentation.",
 		inputSchema: {
 			type: "object",
 			properties: {},
@@ -464,6 +469,80 @@ McpServer.prototype.requestJson = function requestJson(baseOptions, requestPath,
 		});
 	}
 	request.end();
+};
+
+McpServer.prototype.getServerCard = function getServerCard() {
+	return {
+		"$schema": SERVER_CARD_SCHEMA_URL,
+		name: SERVER_CARD_NAME,
+		version: SERVER_INFO.version,
+		title: SERVER_INFO.title,
+		description: SERVER_CARD_DESCRIPTION,
+		websiteUrl: this.siteUrl,
+		repository: {
+			source: "github",
+			url: "https://github.com/Squarific/anondraw"
+		},
+		icons: [{
+			src: this.siteUrl + "/images/promotional/logo-modern.png",
+			mimeType: "image/png",
+			sizes: ["580x580"]
+		}],
+		remotes: [{
+			type: "streamable-http",
+			url: this.siteUrl + "/mcp",
+			supportedProtocolVersions: SUPPORTED_PROTOCOL_VERSIONS.slice()
+		}]
+	};
+};
+
+McpServer.prototype.getAiCatalog = function getAiCatalog() {
+	return {
+		specVersion: "1.0",
+		entries: [{
+			identifier: AI_CATALOG_IDENTIFIER,
+			type: "application/mcp-server-card+json",
+			url: this.siteUrl + "/mcp/server-card"
+		}]
+	};
+};
+
+McpServer.prototype.handleServerCardRequest = function handleServerCardRequest(req, res) {
+	var method = String(req.method || "GET").toUpperCase();
+	res.setHeader("Access-Control-Allow-Origin", "*");
+	res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+	res.setHeader("Access-Control-Allow-Headers", "Content-Type, If-None-Match");
+	res.setHeader("Access-Control-Expose-Headers", "ETag");
+	if (method === "OPTIONS") {
+		res.statusCode = 204;
+		res.setHeader("Access-Control-Max-Age", "600");
+		res.end();
+		return;
+	}
+	if (method !== "GET" && method !== "HEAD") {
+		res.statusCode = 405;
+		res.setHeader("Allow", "GET, HEAD, OPTIONS");
+		res.setHeader("Content-Type", "application/json; charset=utf-8");
+		res.end(JSON.stringify(jsonRpcError(null, -32600, "Use GET for the MCP server card.")));
+		return;
+	}
+	var body = JSON.stringify(this.getServerCard(), null, 2) + "\n";
+	var etag = '"' + crypto.createHash("sha256").update(body).digest("hex").slice(0, 32) + '"';
+	res.setHeader("Content-Type", "application/mcp-server-card+json; charset=utf-8");
+	res.setHeader("Cache-Control", "public, max-age=3600");
+	res.setHeader("ETag", etag);
+	var ifNoneMatch = req.headers && req.headers["if-none-match"];
+	if (typeof ifNoneMatch === "string") {
+		var candidates = ifNoneMatch.split(",").map(function (value) { return value.trim(); });
+		if (candidates.indexOf(etag) !== -1 || candidates.indexOf("*") !== -1) {
+			res.statusCode = 304;
+			res.end();
+			return;
+		}
+	}
+	res.statusCode = 200;
+	res.setHeader("Content-Length", Buffer.byteLength(body));
+	res.end(method === "HEAD" ? undefined : body);
 };
 
 McpServer.prototype.fetchPublicRooms = function fetchPublicRooms(callback) {
@@ -826,7 +905,9 @@ McpServer.prototype.getFaq = function getFaq(args, callback) {
 		query: query,
 		entries: entries,
 		returned: entries.length,
-		faqUrl: this.siteUrl + "/faq"
+		faqUrl: this.siteUrl + "/faq",
+		markdownUrl: this.siteUrl + "/faq.md",
+		llmsTxtUrl: this.siteUrl + "/llms.txt"
 	});
 };
 
@@ -859,14 +940,21 @@ McpServer.prototype.getGuides = function getGuides(args, callback) {
 			for (var p = 0; p < sourceParagraphs.length; p++) {
 				paragraphs.push(plainText(sourceParagraphs[p], 1500));
 			}
-			sections.push({
+			var bullets = [];
+			var sourceBullets = section.bullets || [];
+			for (var b = 0; b < sourceBullets.length; b++) {
+				bullets.push(plainText(sourceBullets[b], 600));
+			}
+			var mappedSection = {
 				heading: plainText(section.heading || "", 200),
 				paragraphs: paragraphs
-			});
+			};
+			if (bullets.length) mappedSection.bullets = bullets;
+			sections.push(mappedSection);
 		}
 		if (query) {
 			var haystack = (title + " " + description + " " + lead + " " + sections.map(function (section) {
-				return section.heading + " " + section.paragraphs.join(" ");
+				return section.heading + " " + section.paragraphs.join(" ") + " " + (section.bullets || []).join(" ");
 			}).join(" ")).toLowerCase();
 			if (haystack.indexOf(query) === -1) continue;
 		}
@@ -874,6 +962,7 @@ McpServer.prototype.getGuides = function getGuides(args, callback) {
 			title: title,
 			description: description,
 			url: this.siteUrl + pagePath,
+			markdownUrl: this.siteUrl + pagePath + ".md",
 			highlights: highlights,
 			sections: sections
 		});
@@ -882,7 +971,9 @@ McpServer.prototype.getGuides = function getGuides(args, callback) {
 		query: query,
 		guides: guides,
 		returned: guides.length,
-		guidesUrl: this.siteUrl + "/guides"
+		guidesUrl: this.siteUrl + "/guides",
+		markdownUrl: this.siteUrl + "/guides.md",
+		llmsTxtUrl: this.siteUrl + "/llms.txt"
 	});
 };
 
@@ -890,6 +981,14 @@ McpServer.prototype.getCanvasLinks = function getCanvasLinks(args, callback) {
 	var siteUrl = this.siteUrl;
 	callback(null, {
 		siteUrl: siteUrl,
+		readOnly: true,
+		mcpEndpoint: siteUrl + "/mcp",
+		serverCardUrl: siteUrl + "/mcp/server-card",
+		aiCatalogUrl: siteUrl + "/.well-known/ai-catalog.json",
+		llmsTxtUrl: siteUrl + "/llms.txt",
+		llmsFullTxtUrl: siteUrl + "/llms-full.txt",
+		llmsFactsUrl: siteUrl + "/llms-facts.txt",
+		githubUrl: "https://github.com/Squarific/anondraw",
 		links: [{
 			label: "Open the shared canvas",
 			url: siteUrl + "/collab",
@@ -922,6 +1021,22 @@ McpServer.prototype.getCanvasLinks = function getCanvasLinks(args, callback) {
 			label: "FAQ",
 			url: siteUrl + "/faq",
 			description: "Answers about rooms, tools, ink, reputation and accounts."
+		}, {
+			label: "LLM documentation",
+			url: siteUrl + "/llms.txt",
+			description: "Curated Markdown index of public AnonDraw content for AI assistants."
+		}, {
+			label: "Full public text",
+			url: siteUrl + "/llms-full.txt",
+			description: "Complete Markdown content of public pages, guides and FAQ."
+		}, {
+			label: "MCP server card",
+			url: siteUrl + "/mcp/server-card",
+			description: "Machine-readable metadata for connecting MCP clients to AnonDraw."
+		}, {
+			label: "AI catalog",
+			url: siteUrl + "/.well-known/ai-catalog.json",
+			description: "Well-known catalog advertising the AnonDraw MCP server card."
 		}]
 	});
 };
@@ -1227,6 +1342,9 @@ McpServer.prototype.handleRequest = function handleRequest(req, res) {
 McpServer.SUPPORTED_PROTOCOL_VERSIONS = SUPPORTED_PROTOCOL_VERSIONS;
 McpServer.MODERN_PROTOCOL_VERSION = MODERN_PROTOCOL_VERSION;
 McpServer.LEGACY_PROTOCOL_VERSIONS = LEGACY_PROTOCOL_VERSIONS;
+McpServer.SERVER_CARD_SCHEMA_URL = SERVER_CARD_SCHEMA_URL;
+McpServer.SERVER_CARD_NAME = SERVER_CARD_NAME;
+McpServer.AI_CATALOG_IDENTIFIER = AI_CATALOG_IDENTIFIER;
 McpServer.isAllowedOrigin = isAllowedOrigin;
 
 module.exports = McpServer;

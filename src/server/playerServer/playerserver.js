@@ -664,6 +664,13 @@ function handleMcpRequest(req, res) {
 	mcpServer.handleRequest(req, res);
 }
 
+function handleMcpServerCardRequest(req, res) {
+	res.setHeader("Content-Type", "application/json; charset=utf-8");
+	var clientIp = getMcpClientIp(req);
+	if (enforceMcpRateLimit(res, mcpLimiter, clientIp, "Too many MCP requests. Please wait before trying again.")) return;
+	mcpServer.handleServerCardRequest(req, res);
+}
+
 function allowedCorsOrigin(req) {
 	var origin = req.headers && req.headers.origin;
 	if (typeof origin !== "string" || !origin) return null;
@@ -4804,8 +4811,12 @@ var server = https.createServer(options, function (req, res) {
 
 	applyCors(req, res);
 	res.setHeader("X-Content-Type-Options", "nosniff");
-	if (parsedUrl.pathname == "/mcp") {
+	if (parsedUrl.pathname == "/mcp" || parsedUrl.pathname == "/mcp/") {
 		handleMcpRequest(req, res);
+		return;
+	}
+	if (parsedUrl.pathname == "/mcp/server-card") {
+		handleMcpServerCardRequest(req, res);
 		return;
 	}
 	if (isPreflight(req, res)) return;

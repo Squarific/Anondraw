@@ -121,12 +121,15 @@ lessons learned.
     configured.
 - These endpoints are internal control-plane APIs. They should not be exposed
   publicly without network filtering or a reverse proxy.
-- The player server's exact `/mcp` path is intentionally public (proxied by the
-  production nginx site). It is stateless and read-only, uses no secrets,
-  cookies or account sessions, and only reads public rooms, SAFE/search-indexable
-  artwork, public profiles, contests, guides and FAQ content. It never exposes
-  emails, tokens, private rooms, private messages, moderation data or NSFW
-  content. See [protocols.md](protocols.md#public-read-only-mcp-endpoint).
+- The player server's exact `/mcp` path and `/mcp/server-card` discovery
+  endpoint are intentionally public (proxied by the production nginx site).
+  They are stateless and read-only, use no secrets, cookies or account sessions,
+  and only expose public rooms, SAFE/search-indexable artwork, public profiles,
+  contests, guides, FAQ content and MCP server metadata. The static client also
+  publishes public `/llms.txt` discovery files, Markdown twins and
+  `/.well-known/ai-catalog.json`. These endpoints never expose emails, tokens,
+  private rooms, private messages, moderation data or NSFW content.
+  See [protocols.md](protocols.md#public-read-only-mcp-endpoint).
 - `config.js` searches upward from `src/common` for
   `configs/<NODE_ENV>.config.json` (trimmed and lowercased; or
   `configs/config.json` when `NODE_ENV` is unset/empty). Do not ship non-default

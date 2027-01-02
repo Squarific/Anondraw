@@ -75,7 +75,7 @@ let baseConfig = _.merge(
 function createSeoRuntime () {
 	var sandbox = {};
 	vm.createContext(sandbox);
-	var scriptNames = ["ResponsiveImages.js", "ReputationBenefits.js", "SeoContent.js", "Seo.js", "ShareLinks.js", "SeoMarkup.js"];
+	var scriptNames = ["ResponsiveImages.js", "ReputationBenefits.js", "SeoContent.js", "Seo.js", "ShareLinks.js", "LlmsContent.js", "SeoMarkup.js"];
 	for (var i = 0; i < scriptNames.length; i++) {
 		var scriptPath = path.join(__dirname, "src", "scripts", scriptNames[i]);
 		vm.runInContext(fs.readFileSync(scriptPath, "utf8"), sandbox, { filename: scriptPath });
@@ -152,6 +152,7 @@ function createPageConfig (route, config) {
 			JSON.stringify(structured).replace(/</g, "\\u003c") +
 			"</script>";
 	}
+	var markdownPath = seoRuntime.Seo.getMarkdownPath(route);
 	return Object.assign({}, config, {
 		pageTitle: meta.title,
 		pageDescription: seoRuntime.Seo.normalizeDescription(meta.description),
@@ -160,11 +161,41 @@ function createPageConfig (route, config) {
 		pageRobots: meta.robots || "index, follow",
 		pageType: meta.type || "website",
 		pageJsonLd: jsonLd,
+		pageMarkdownUrl: markdownPath ? seoRuntime.Seo.absoluteUrl(markdownPath) : "",
 		prerenderHtml: seoRuntime.SeoMarkup.renderRoute(route),
 		pageHeroPreload: route === "/" ? seoRuntime.ResponsiveImages.renderHomePreload() : "",
 		preloadEditor: route === "/collab" || route === "/new",
 		usePublicStyles: isPublicStyleRoute(route)
 	});
+}
+
+function writeDiscoveryAssets() {
+	var LlmsContent = seoRuntime.LlmsContent;
+	if (!LlmsContent) return;
+	var siteUrl = seoRuntime.Seo.SITE_URL;
+	var files = [
+		{ path: "llms.txt", content: LlmsContent.renderIndex(siteUrl) },
+		{ path: "llms-full.txt", content: LlmsContent.renderFull(siteUrl) },
+		{ path: "llms-facts.txt", content: LlmsContent.renderFacts(siteUrl) },
+		{ path: ".well-known/ai-catalog.json", content: JSON.stringify(LlmsContent.buildAiCatalog(siteUrl), null, 2) + "\n" }
+	];
+	var paths = LlmsContent.getIndexablePaths();
+	for (var i = 0; i < paths.length; i++) {
+		var markdownPath = LlmsContent.markdownPathFor(paths[i]);
+		if (!markdownPath) continue;
+		var markdown = LlmsContent.renderPageMarkdown(paths[i], siteUrl);
+		if (!markdown) continue;
+		files.push({
+			path: markdownPath.replace(/^\//, ""),
+			content: markdown
+		});
+	}
+	for (var k = 0; k < files.length; k++) {
+		var outputPath = path.join(__dirname, "dist", files[k].path);
+		fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+		fs.writeFileSync(outputPath, files[k].content, { encoding: "utf8" });
+	}
+	console.log("Generated LLM discovery assets: " + files.length + " files (llms.txt, llms-full.txt, llms-facts.txt, markdown twins, AI catalog).");
 }
 
 // Rebuild the Paint.js bundle from the upstream submodule in vendor/paintjs.
@@ -316,6 +347,7 @@ async function build() {
 					outputPath,
 					mustache.render(indexTemplate, routeConfig));
 			}
+			writeDiscoveryAssets();
 			console.log("Templates rebuilt and " + prerenderRoutes.length + " routes prerendered.");
 		}).catch(function (err) {
 			console.log("[ERROR] Reading directory", err);

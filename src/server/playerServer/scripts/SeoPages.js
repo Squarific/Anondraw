@@ -48,6 +48,7 @@ var FALLBACK_TEMPLATE = [
 	'<meta name="robots" content="index, follow">',
 	"<title>AnonDraw</title>",
 	'<link rel="canonical" href="' + SITE_URL + '/" />',
+	'<link rel="describedby" type="text/markdown" href="/llms.txt" />',
 	'<meta property="og:type" content="website" />',
 	'<meta property="og:title" content="AnonDraw">',
 	'<meta property="og:description" content="">',
@@ -320,6 +321,9 @@ function applyCommonMeta(html, options) {
 	html = replaceMeta(html, "name", "twitter:image:alt", options.imageAlt || SITE_NAME + " - free multiplayer drawing canvas");
 	html = replaceMeta(html, "name", "twitter:card", options.twitterCard || "summary_large_image");
 	html = replaceCanonical(html, options.canonical);
+	if (!/rel="describedby"/i.test(html)) {
+		html = html.replace("</head>", '<link rel="describedby" type="text/markdown" href="/llms.txt" />\n</head>');
+	}
 	if (options.removeImageDimensions) {
 		html = removeMeta(html, "property", "og:image:width");
 		html = removeMeta(html, "property", "og:image:height");

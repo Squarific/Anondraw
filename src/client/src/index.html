@@ -18,6 +18,8 @@
 		<meta name="referrer" content="strict-origin-when-cross-origin">
 		<title>{{ pageTitle }}</title>
 		{{#pageCanonical}}<link rel="canonical" href="{{ &pageCanonical }}" />{{/pageCanonical}}
+		<link rel="describedby" type="text/markdown" href="/llms.txt" />
+		{{#pageMarkdownUrl}}<link rel="alternate" type="text/markdown" id="seo-markdown-alternate" href="{{ &pageMarkdownUrl }}" />{{/pageMarkdownUrl}}
 
 		<meta property="fb:admins" content="{{ facebookAdmin }}" />
 		<meta property="og:type" content="{{ pageType }}" />
@@ -74,7 +76,11 @@
 						"height": 580
 					},
 					"sameAs": [
-						"https://github.com/Squarific/anondraw"
+						"https://github.com/Squarific/anondraw",
+						"https://www.producthunt.com/posts/anondraw",
+						"https://www.indiehackers.com/product/anondraw",
+						"https://alternativeto.net/software/anondraw/about/",
+						"https://discord.gg/MD5x8qE"
 					]
 				},
 				{
@@ -86,6 +92,15 @@
 					"applicationCategory": "DesignApplication",
 					"operatingSystem": "Any modern web browser",
 					"browserRequirements": "Requires JavaScript",
+					"isAccessibleForFree": true,
+					"featureList": [
+						"Free multiplayer drawing canvas with public and private rooms",
+						"Online drawing game and online pictionary",
+						"Brushes, shapes, text, gradients, layers and symmetry guides",
+						"Frame-by-frame animation with GIF and WebM export",
+						"Artist profiles, public gallery, feed, comments and monthly drawing contests",
+						"Read-only MCP server for public discovery from AI assistants"
+					],
 					"offers": {
 						"@type": "Offer",
 						"price": "0",

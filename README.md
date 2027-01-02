@@ -14,7 +14,8 @@
 - **Drawing game mode** for pictionary-style rounds with friends or random players
 - **Community features**: profiles, portfolios, public gallery, feed, comments, likes, friends, private messages and monthly drawing contests
 - **Plugin and mod support** through Brightfox and the in-browser AnonMods runtime
-- **Read-only MCP server** at <https://www.anondraw.com/mcp> for discovering public rooms, artwork, profiles, contests, guides and FAQ content from MCP clients
+- **Read-only MCP server** at <https://www.anondraw.com/mcp> for discovering public rooms, artwork, profiles, contests, guides and FAQ content from MCP clients such as Claude, ChatGPT and Cursor
+- **AI assistant discovery**: machine-readable index and Markdown twins at <https://www.anondraw.com/llms.txt>, MCP server card at <https://www.anondraw.com/mcp/server-card>, and AI catalog at <https://www.anondraw.com/.well-known/ai-catalog.json>
 - **Open source** client and services with containerized local development
 
 Third-party credits and license notices are in

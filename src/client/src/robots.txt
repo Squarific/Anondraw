@@ -1,4 +1,29 @@
+# AnonDraw welcomes search engines and AI assistants on public pages.
+# Machine-readable guidance for assistants: https://www.anondraw.com/llms.txt
 User-agent: *
+Allow: /
+Disallow: /messages
+Disallow: /messages/
+Disallow: /settings
+Disallow: /logout
+Disallow: /forgot
+Disallow: /reset
+
+# Explicitly allow major search and AI crawler user agents as well.
+User-agent: Googlebot
+User-agent: Bingbot
+User-agent: DuckDuckBot
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-Web
+User-agent: anthropic-ai
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: CCBot
 Allow: /
 Disallow: /messages
 Disallow: /messages/
