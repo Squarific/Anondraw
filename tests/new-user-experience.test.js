@@ -222,6 +222,27 @@ test("new users only mark onboarding as seen after starting or taking the tour",
 	assert.equal(premiumCalls, 0);
 });
 
+test("automatic guest names do not make a new user look like a returning user", function () {
+	const { DrawTogether, localStorage } = loadDrawTogether({
+		"drawtogether-name": "Guest123",
+		"drawtogether-name-automatic": "1"
+	});
+	const dt = Object.create(DrawTogether.prototype);
+	dt.ONBOARDING_STORAGE_KEY = "anondraw-onboarding-version";
+	dt.ONBOARDING_VERSION = 1;
+	dt.PREMIUM_WINDOW_EVERY = 1000;
+	let welcomeCalls = 0;
+	let premiumCalls = 0;
+	dt.openWelcomeWindow = function () { welcomeCalls++; };
+	dt.openPremiumBuyWindow = function () { premiumCalls++; };
+
+	assert.equal(dt.hasPriorUserState(), false);
+	dt.handleRoomEntryNotices();
+	assert.equal(welcomeCalls, 1);
+	assert.equal(premiumCalls, 0);
+	assert.equal(localStorage.getItem("anondraw-onboarding-version"), null);
+});
+
 test("mode selector highlights quick start and explains the All tools toggle", function () {
 	const { DrawTogether, document } = loadDrawTogether();
 	const dt = Object.create(DrawTogether.prototype);

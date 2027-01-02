@@ -13553,7 +13553,6 @@ DrawTogether.prototype.setProLayoutEnabled = function setProLayoutEnabled(enable
 DrawTogether.prototype.hasPriorUserState = function hasPriorUserState() {
 	var storedKeys = [
 		"newfeaturewindowversion",
-		"premium_window",
 		"wasPremium",
 		"anondraw-keybindings",
 		"anondraw-color-model",
@@ -13567,7 +13566,9 @@ DrawTogether.prototype.hasPriorUserState = function hasPriorUserState() {
 		var key = localStorage.key(i);
 		if (!key) continue;
 		if (key.indexOf("quicksettings-") === 0) return true;
-		if (key.indexOf("drawtogether-") === 0 && key !== "drawtogether-name") return true;
+		if (key.indexOf("drawtogether-") === 0 &&
+			key !== "drawtogether-name" &&
+			key !== "drawtogether-name-automatic") return true;
 	}
 	return false;
 };
