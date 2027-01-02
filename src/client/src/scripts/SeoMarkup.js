@@ -127,7 +127,7 @@ var SeoMarkup = {
 		html.push("<h2>" + this.escapeHtml(video.heading || "Watch the video tutorial") + "</h2>");
 		html.push('<div class="seo-video-frame">');
 		html.push('<a class="seo-video-facade" href="' + this.escapeHtml(watchUrl) + '" target="_blank" rel="noopener noreferrer" data-youtube-id="' + this.escapeHtml(video.youtubeId) + '" data-video-title="' + this.escapeHtml(videoTitle) + '" aria-label="Play video: ' + this.escapeHtml(videoTitle) + '">');
-		html.push('<span class="seo-video-play" aria-hidden="true">&#9654;</span>');
+		html.push('<span class="seo-video-play" aria-hidden="true"></span>');
 		html.push('<span class="seo-video-facade-text"><strong>' + this.escapeHtml(videoTitle) + '</strong><span>Watch on YouTube</span></span>');
 		html.push("</a>");
 		html.push("</div>");

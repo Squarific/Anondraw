@@ -140,6 +140,7 @@ test("guide breadcrumbs are consistent and animation guide includes VideoObject 
 	assert.match(animationHtml, /class="seo-video-facade"[^>]*data-youtube-id="wZ47oOPqNAQ"/);
 	assert.match(animationHtml, /href="https:\/\/www\.youtube\.com\/watch\?v=wZ47oOPqNAQ"/);
 	assert.doesNotMatch(animationHtml, /<iframe/);
+	assert.match(animationHtml, /<span class="seo-video-play" aria-hidden="true"><\/span>/);
 	assert.match(animationHtml, /class="seo-video-section"/);
 	assert.match(animationHtml, /Watch on YouTube/);
 	assert.match(animationHtml, /class="seo-breadcrumbs" aria-label="Breadcrumb"/);
