@@ -56,7 +56,6 @@ SideMenu.prototype.createMenu = function createMenu () {
 		menuItem.href = item.href;
 		item.navigo ? menuItem.setAttribute("data-navigo", "") : "";
 		menuItem.title = item.text;
-		menuItem.setAttribute("aria-label", item.text);
 		
 		var menuIcon = menuItem.appendChild(document.createElement("i"));
 		menuIcon.className = "menuIcon fa fa-" + item.icon;

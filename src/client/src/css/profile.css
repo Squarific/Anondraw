@@ -182,7 +182,7 @@
 }
 
 .profile .profile-edit-button:hover {
-	background:var(--ui-success-bright);
+	background:var(--ui-success-strong);
 }
 
 .profile .button.profile-send-button {
@@ -212,7 +212,7 @@
 }
 
 .profile .friend-action-buttons .button.friendbutton:hover {
-	background:var(--ui-success-bright);
+	background:var(--ui-success-strong);
 }
 
 .profile .button.sendmessage.frienddeclinebutton {
@@ -403,7 +403,7 @@
 }
 
 .editwindow .button:hover {
-	background:var(--ui-success-bright);
+	background:var(--ui-success-strong);
 }
 
 .editwindow textarea {

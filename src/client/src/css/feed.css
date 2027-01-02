@@ -109,7 +109,7 @@
 
 .feed-composer-button:hover,
 .feed-load-more:hover {
-	background: var(--ui-success-bright);
+	background: var(--ui-success-strong);
 }
 
 .feed-composer-button:disabled,

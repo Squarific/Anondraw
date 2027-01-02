@@ -137,11 +137,17 @@ test("guide breadcrumbs are consistent and animation guide includes VideoObject 
 	assert.equal(video.publisher.name, "AnonDraw");
 
 	const animationHtml = SeoMarkup.renderRoute(animationRoute);
-	assert.match(animationHtml, /<iframe[^>]+https:\/\/www\.youtube\.com\/embed\/wZ47oOPqNAQ/);
+	assert.match(animationHtml, /class="seo-video-facade"[^>]*data-youtube-id="wZ47oOPqNAQ"/);
+	assert.match(animationHtml, /href="https:\/\/www\.youtube\.com\/watch\?v=wZ47oOPqNAQ"/);
+	assert.doesNotMatch(animationHtml, /<iframe/);
 	assert.match(animationHtml, /class="seo-video-section"/);
 	assert.match(animationHtml, /Watch on YouTube/);
 	assert.match(animationHtml, /class="seo-breadcrumbs" aria-label="Breadcrumb"/);
 	assert.match(animationHtml, /href="\/guides" data-navigo>Guides<\/a>/);
+
+	const anondrawSource = fs.readFileSync(path.join(scriptsRoot, "Anondraw.js"), "utf8");
+	assert.match(anondrawSource, /bindVideoFacade/);
+	assert.match(anondrawSource, /youtube-nocookie\.com\/embed\//);
 
 	const privateRoomRoute = "/guides/how-to-create-a-private-drawing-room";
 	const privateSchema = Seo.getStructuredDataForPath(privateRoomRoute);

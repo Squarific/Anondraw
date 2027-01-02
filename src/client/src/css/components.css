@@ -55,15 +55,15 @@
 }
 
 .trybutton:hover {
-	background:var(--ui-success-bright);
+	background:var(--ui-success-strong);
 }
 
 .feature-container:nth-child(even) .trybutton {
-	background:#b185e2;
+	background:#8a5fc4;
 }
 
 .feature-container:nth-child(even) .trybutton:hover {
-	background:#c399f3;
+	background:#7a4fb5;
 }
 
 .secondary {
@@ -71,7 +71,7 @@
 }
 
 .secondary:hover {
-	background:var(--ui-success-bright);
+	background:var(--ui-success-strong);
 }
 
 .signup {
@@ -81,7 +81,7 @@
 }
 
 .signup:hover {
-	background:var(--ui-success-bright);
+	background:var(--ui-success-strong);
 }
 
 .login {
@@ -221,7 +221,7 @@
 }
 
 .accountform .button:hover {
-	background:var(--ui-success-bright);
+	background:var(--ui-success-strong);
 }
 
 .accountform h1 {

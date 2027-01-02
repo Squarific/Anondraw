@@ -31,6 +31,12 @@ Account.prototype.isLoggedIn = function (callback) {
 };
 
 Account.prototype.requestJWT = function requestJWT() {
+	if (!this.uKey) {
+		var hadJWT = !!this.JWT;
+		this.JWT = null;
+		if (hadJWT) this.dispatchEvent({ type: "JWT_CHANGED" });
+		return;
+	}
 	this.request("/getJWT", { uKey: this.uKey }, this.parseData.bind(this, function (err, data) {
 		if (err)
 			return console.error(err);

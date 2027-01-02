@@ -12793,12 +12793,25 @@ DrawTogether.prototype.updateWorkspaceModeButton = function updateWorkspaceModeB
 	var control = this.controls && this.controls.byName && this.controls.byName["workspace-mode"];
 	if (!control || !control.input) return;
 	var enabled = !!this.advancedToolsEnabled;
-	control.input.textContent = enabled ? "Simple tools" : "All tools";
+	var label = enabled ? "Simple tools" : "All tools";
+	control.input.textContent = label;
 	var title = enabled ? "Switch to simpler drawing tools" : "Show advanced drawing tools";
 	control.input.title = title;
 	if (typeof control.input.setAttribute === "function") {
-		control.input.setAttribute("aria-label", title);
+		control.input.setAttribute("role", "button");
+		control.input.setAttribute("tabindex", "0");
+		control.input.setAttribute("aria-label", label + ": " + title);
 		control.input.setAttribute("aria-pressed", enabled ? "true" : "false");
+	}
+	if (!control.input._workspaceModeKeyHandler && typeof control.input.addEventListener === "function") {
+		control.input._workspaceModeKeyHandler = function (event) {
+			if (!event) return;
+			if (event.key === "Enter" || event.key === " " || event.keyCode === 13 || event.keyCode === 32) {
+				if (typeof event.preventDefault === "function") event.preventDefault();
+				if (typeof control.input.click === "function") control.input.click();
+			}
+		};
+		control.input.addEventListener("keydown", control.input._workspaceModeKeyHandler);
 	}
 };
 

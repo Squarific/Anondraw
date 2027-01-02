@@ -13,7 +13,8 @@
 	--ui-light-ink: #eef2f5;
 	--ui-border: #b8c6d3;
 	--ui-border-soft: #c7d3dd;
-	--ui-success: #6c987d;
+	--ui-success: #4f7b61;
+	--ui-success-strong: #3f6b52;
 	--ui-success-bright: #89b59a;
 	--ui-danger: #8a2f2f;
 	--ui-danger-bg: #fbeeee;
@@ -230,7 +231,7 @@ button.button:disabled,
 
 .conversation-send-button:hover,
 .pm-send-button:hover {
-	background:var(--ui-success-bright);
+	background:var(--ui-success-strong);
 }
 
 .conversation-send-button:disabled,

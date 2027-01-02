@@ -55,7 +55,7 @@
 }
 
 .user-search-button:hover {
-	background: var(--ui-success-bright);
+	background: var(--ui-success-strong);
 }
 
 .user-search-clear {

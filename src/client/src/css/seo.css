@@ -491,7 +491,7 @@
 
 .faq-chip.is-active .faq-chip-count,
 .faq-chip[aria-pressed="true"] .faq-chip-count {
-	background: rgba(255, 255, 255, 0.22);
+	background: rgba(0, 0, 0, 0.28);
 	color: #ffffff;
 }
 
@@ -1537,6 +1537,62 @@
 	aspect-ratio: 16 / 9;
 	border-radius: 0.85rem;
 	background: #0f172a;
+}
+
+.seo-video-facade {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 0.85rem;
+	padding: 1.25rem;
+	background: linear-gradient(135deg, #16263a 0%, #2f4e6b 60%, #456789 100%);
+	color: #ffffff;
+	text-align: center;
+	text-decoration: none;
+}
+
+.seo-video-facade:hover,
+.seo-video-facade:focus-visible {
+	background: linear-gradient(135deg, #1f3550 0%, #3b5f82 60%, #557aa0 100%);
+	color: #ffffff;
+}
+
+.seo-video-facade:focus-visible {
+	outline: 3px solid #89b59a;
+	outline-offset: -4px;
+}
+
+.seo-video-play {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 3.4rem;
+	height: 3.4rem;
+	padding-left: 0.18rem;
+	border-radius: 50%;
+	background: #ffffff;
+	color: #2f4e6b;
+	font-size: 1.25rem;
+	box-shadow: 0 0.4rem 1rem rgba(0, 0, 0, 0.28);
+}
+
+.seo-video-facade-text {
+	display: flex;
+	flex-direction: column;
+	gap: 0.2rem;
+	font-size: 0.95rem;
+	line-height: 1.35;
+}
+
+.seo-video-facade-text strong {
+	font-size: 1.05rem;
+}
+
+.seo-video-facade-text span {
+	color: #d5e0eb;
 }
 
 .seo-video-frame iframe {

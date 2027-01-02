@@ -121,13 +121,15 @@ var SeoMarkup = {
 
 	renderVideoSection: function (video) {
 		if (!video || !video.youtubeId) return "";
-		var embedUrl = "https://www.youtube.com/embed/" + encodeURIComponent(video.youtubeId);
 		var watchUrl = "https://www.youtube.com/watch?v=" + encodeURIComponent(video.youtubeId);
+		var videoTitle = video.name || "Video tutorial";
 		var html = ['<section class="seo-video-section">'];
 		html.push("<h2>" + this.escapeHtml(video.heading || "Watch the video tutorial") + "</h2>");
 		html.push('<div class="seo-video-frame">');
-		html.push('<iframe src="' + this.escapeHtml(embedUrl) + '" title="' + this.escapeHtml(video.name || "Video tutorial") +
-			'" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>');
+		html.push('<a class="seo-video-facade" href="' + this.escapeHtml(watchUrl) + '" target="_blank" rel="noopener noreferrer" data-youtube-id="' + this.escapeHtml(video.youtubeId) + '" data-video-title="' + this.escapeHtml(videoTitle) + '" aria-label="Play video: ' + this.escapeHtml(videoTitle) + '">');
+		html.push('<span class="seo-video-play" aria-hidden="true">&#9654;</span>');
+		html.push('<span class="seo-video-facade-text"><strong>' + this.escapeHtml(videoTitle) + '</strong><span>Watch on YouTube</span></span>');
+		html.push("</a>");
 		html.push("</div>");
 		if (video.caption) {
 			html.push('<p class="seo-video-caption">' + this.escapeHtml(video.caption) +

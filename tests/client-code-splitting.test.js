@@ -119,7 +119,10 @@ test("client bundles split editor and capture code out of the main entry", funct
 
 test("index template loads only the main bundle eagerly and preloads the editor only for editor routes", function () {
 	const index = fs.readFileSync(path.join(clientRoot, "src", "index.html"), "utf8");
-	assert.ok(index.includes('<script src="anondraw.min.js?v={{ version }}"></script>'));
+	assert.ok(index.includes('<script defer src="jquery-3.7.1.min.js?v={{ version }}"></script>'));
+	assert.ok(index.includes('<script defer src="anondraw.min.js?v={{ version }}"></script>'));
+	assert.ok(index.includes('document.addEventListener("DOMContentLoaded", function () {'));
+	assert.ok(index.includes('window.clientBuildInfo = clientBuildInfo;'));
 	assert.doesNotMatch(index, /<script[^>]+src="anondraw-editor\.min\.js/);
 	assert.doesNotMatch(index, /<script[^>]+src="anondraw-capture\.min\.js/);
 	assert.ok(index.includes('{{#preloadEditor}}<link rel="stylesheet" href="anondraw-editor.min.css?v={{ version }}" data-anondraw-editor-style><link rel="preload" as="script" href="anondraw-editor.min.js?v={{ version }}" />{{/preloadEditor}}'));

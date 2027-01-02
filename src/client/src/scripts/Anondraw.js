@@ -26,11 +26,34 @@ function Anondraw (container, settings) {
 	this.collabContainer;
 	this.collab;
 	
+	this.bindVideoFacade();
 	this.createSideMenu();
 	this.createRouter();
 }
 
 Anondraw.prototype.view = {};
+
+Anondraw.prototype.bindVideoFacade = function bindVideoFacade () {
+	if (this._videoFacadeBound) return;
+	if (typeof document === "undefined" || typeof document.addEventListener !== "function") return;
+	this._videoFacadeBound = true;
+	document.addEventListener("click", function (event) {
+		if (!event || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		var target = event.target;
+		var facade = target && typeof target.closest === "function" ? target.closest(".seo-video-facade") : null;
+		if (!facade) return;
+		var youtubeId = facade.getAttribute("data-youtube-id");
+		if (!youtubeId || !/^[A-Za-z0-9_-]{6,}$/.test(youtubeId)) return;
+		event.preventDefault();
+		var iframe = document.createElement("iframe");
+		iframe.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(youtubeId) + "?autoplay=1";
+		iframe.title = facade.getAttribute("data-video-title") || "Video tutorial";
+		iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+		iframe.allowFullscreen = true;
+		var frame = facade.parentNode;
+		if (frame) frame.replaceChild(iframe, facade);
+	});
+};
 
 Anondraw.prototype.getUserImageUrl = function getUserImageUrl (imageId) {
 	if (!imageId) return "";
