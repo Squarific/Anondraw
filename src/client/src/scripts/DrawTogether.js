@@ -333,7 +333,10 @@ function DrawTogether(container, settings, emotesHash, account, router, pms) {
 			undefined,
 			this.settings.leftTopX,
 			this.settings.leftTopY,
-			true);
+			true,
+			undefined,
+			undefined,
+			this.settings.zoom);
 	} else if (this.settings.mode == "private") {
 		this.settings.room = "private_" + randomPrivateRoomSuffix(16);
 		this.changeRoom(this.settings.room, undefined, 0, 0, true);
@@ -576,6 +579,7 @@ DrawTogether.prototype.defaultSettings = {
 	room: "main",                          // Room to join at startup
 	leftTopX: 0,
 	leftTopY: 0,
+	zoom: 1,
 	loadbalancer: "https://direct.anondraw.com:3552",
 	accountServer: "https://direct.anondraw.com:4552",
 	imageServer: "https://direct.anondraw.com:5552"
@@ -817,7 +821,7 @@ DrawTogether.prototype.handleGoto = function handleGoto(x, y) {
 	this.paint.goto(x, y);
 };
 
-DrawTogether.prototype.handleGotoAndCenter = function handleGotoAndCenter(x, y, skipHistory) {
+DrawTogether.prototype.handleGotoAndCenter = function handleGotoAndCenter(x, y, skipHistory, requestedZoom) {
 	if (!skipHistory && this.current_room) {
 		var previous = this.getCurrentLocation();
 		if (previous) {
@@ -825,12 +829,20 @@ DrawTogether.prototype.handleGotoAndCenter = function handleGotoAndCenter(x, y, 
 		}
 	}
 
-	var screenSize = [this.paint.public.canvas.width / this.paint.public.zoom,
-	this.paint.public.canvas.height / this.paint.public.zoom];
-
-	var targetPosEnd = [x - screenSize[0] / 2,
-	y - screenSize[1] / 2];
-	this.handleGoto(targetPosEnd[0], targetPosEnd[1]);
+	var view = this.paint.public;
+	var targetZoom = view.zoom;
+	if (typeof requestedZoom === "number" && isFinite(requestedZoom) && requestedZoom > 0) {
+		targetZoom = typeof this.paint.clampZoom === "function"
+			? this.paint.clampZoom(requestedZoom)
+			: requestedZoom;
+	}
+	var screenSize = [view.canvas.width / targetZoom, view.canvas.height / targetZoom];
+	var targetPosEnd = [x - screenSize[0] / 2, y - screenSize[1] / 2];
+	if (targetZoom !== view.zoom && typeof this.paint.applyViewTransform === "function") {
+		this.paint.applyViewTransform(targetZoom, targetPosEnd[0], targetPosEnd[1]);
+	} else {
+		this.handleGoto(targetPosEnd[0], targetPosEnd[1]);
+	}
 };
 
 DrawTogether.prototype.sameTeleportLocation = function sameTeleportLocation(a, b) {
@@ -946,6 +958,70 @@ DrawTogether.prototype.getCurrentLocation = function getCurrentLocation() {
 	];
 };
 
+DrawTogether.prototype.formatLocationNumber = function formatLocationNumber(value, decimals) {
+	if (typeof value !== "number" || !isFinite(value)) return "";
+	var factor = Math.pow(10, decimals);
+	var rounded = Math.round(value * factor) / factor;
+	if (rounded === 0) rounded = 0;
+	return String(rounded);
+};
+
+DrawTogether.prototype.buildLocationHash = function buildLocationHash(room, centerX, centerY, zoom) {
+	var roomPart = String(room || "");
+	var hasPoint = typeof centerX === "number" && isFinite(centerX) &&
+		typeof centerY === "number" && isFinite(centerY);
+	var hasZoom = typeof zoom === "number" && isFinite(zoom) && zoom > 0;
+	if (!hasPoint && !hasZoom) return roomPart;
+	var parts = [roomPart];
+	if (hasPoint) {
+		parts.push(this.formatLocationNumber(centerX, 3));
+		parts.push(this.formatLocationNumber(centerY, 3));
+	} else {
+		parts.push("", "");
+	}
+	if (hasZoom) parts.push(this.formatLocationNumber(zoom, 6));
+	return parts.join(",");
+};
+
+DrawTogether.prototype.parseLocationHash = function parseLocationHash(hash) {
+	var raw = typeof hash === "string" ? hash : "";
+	if (raw.charAt(0) === "#") raw = raw.slice(1);
+	var parts = raw.split(",");
+	function parseNumber(text, requirePositive) {
+		if (typeof text !== "string") return null;
+		var trimmed = text.trim();
+		if (!trimmed) return null;
+		var value = Number(trimmed);
+		if (!isFinite(value)) return null;
+		if (requirePositive && !(value > 0)) return null;
+		return value;
+	}
+	return {
+		room: parts[0] || "",
+		x: parseNumber(parts[1], false),
+		y: parseNumber(parts[2], false),
+		zoom: parseNumber(parts[3], true)
+	};
+};
+
+DrawTogether.prototype.getLocationObject = function getLocationObject() {
+	if (typeof location !== "undefined" && location) return location;
+	if (typeof window !== "undefined" && window && window.location) return window.location;
+	return null;
+};
+
+DrawTogether.prototype.setLocationHash = function setLocationHash() {
+	var loc = this.getLocationObject();
+	if (!loc || !this.current_room || !this.paint || !this.paint.public || !this.paint.public.canvas) return;
+	var view = this.paint.public;
+	var screenSize = [view.canvas.width / view.zoom, view.canvas.height / view.zoom];
+	var centerX = view.leftTopX + screenSize[0] / 2;
+	var centerY = view.leftTopY + screenSize[1] / 2;
+	var nextHash = this.buildLocationHash(this.current_room, centerX, centerY, view.zoom);
+	var currentHash = typeof loc.hash === "string" ? loc.hash.replace(/^#/, "") : "";
+	if (currentHash !== nextHash) loc.hash = nextHash;
+};
+
 DrawTogether.prototype.shareCurrentLocation = function shareCurrentLocation() {
 	if (!this.current_room) {
 		this.displayMessage("You are not in a room yet.");
@@ -1049,22 +1125,39 @@ DrawTogether.prototype.gotoRandomDrawing = function gotoRandomDrawing() {
 };
 
 DrawTogether.prototype.gotoHash = function gotoHash() {
-	var urlInfo = location.hash.substr(1, location.hash.length).split(",");
-
-	var room = urlInfo[0];
+	var loc = this.getLocationObject();
+	var hash = loc && typeof loc.hash === "string" ? loc.hash : "";
+	var info = this.parseLocationHash(hash);
+	var room = info.room;
 	if (!room) return;
-	var x = parseInt(urlInfo[1], 10);
-	var y = parseInt(urlInfo[2], 10);
-
-	var screenSize = [this.paint.public.canvas.width / this.paint.public.zoom,
-	this.paint.public.canvas.height / this.paint.public.zoom];
 
 	if (room !== this.current_room) {
-		this.changeRoom(room, undefined, isNaN(x) ? undefined : x, isNaN(y) ? undefined : y, true);
-	} else if (!isNaN(x) && !isNaN(y) &&
-		((this.paint.public.leftTopX + screenSize[0] / 2).toFixed() !== x.toFixed() ||
-		(this.paint.public.leftTopY + screenSize[1] / 2).toFixed() !== y.toFixed())) {
-		this.handleGotoAndCenter(x, y);
+		this.changeRoom(
+			room,
+			undefined,
+			info.x !== null ? info.x : undefined,
+			info.y !== null ? info.y : undefined,
+			true,
+			undefined,
+			undefined,
+			info.zoom !== null ? info.zoom : undefined
+		);
+		return;
+	}
+	var view = this.paint.public;
+	var centerX = view.leftTopX + (view.canvas.width / view.zoom) / 2;
+	var centerY = view.leftTopY + (view.canvas.height / view.zoom) / 2;
+	// Ignore our own hash writes (some browsers fire popstate for them too).
+	var currentHash = this.buildLocationHash(room, centerX, centerY, view.zoom);
+	if (hash.replace(/^#/, "") === currentHash) return;
+	var targetZoom = info.zoom !== null ? info.zoom : null;
+	var zoomChanged = targetZoom !== null && Math.abs(targetZoom - view.zoom) > 1e-9;
+	if (info.x !== null && info.y !== null) {
+		if (Math.abs(centerX - info.x) > 0.001 || Math.abs(centerY - info.y) > 0.001 || zoomChanged) {
+			this.handleGotoAndCenter(info.x, info.y, undefined, targetZoom !== null ? targetZoom : undefined);
+		}
+	} else if (zoomChanged) {
+		this.handleGotoAndCenter(centerX, centerY, undefined, targetZoom);
 	}
 };
 
@@ -2083,7 +2176,7 @@ DrawTogether.prototype.computeRoomRetryDelay = function computeRoomRetryDelay (a
 // Try to change the room
 // We will change it to the first parameter; if that room is full we try
 // room + number where number starts at 1, with a short jittered backoff.
-DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, specific, override, retryState) {
+DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, specific, override, retryState, requestedZoom) {
 	// Change the room to room + number, if not possible try to join
 	// room + (number + 1), if not possible keep advancing through numbered rooms
 	if (room === this.current_room) {
@@ -2140,7 +2233,7 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 				this.warnUser("Room '" + room + number + "' is full! Trying " + room + nextNumber + " shortly.");
 				this.roomChangeRetryTimer = setTimeout(function () {
 					this.roomChangeRetryTimer = null;
-					this.changeRoom(room, nextNumber, x, y, specific, override, retryState);
+					this.changeRoom(room, nextNumber, x, y, specific, override, retryState, requestedZoom);
 				}.bind(this), fallbackDelay);
 				return;
 			}
@@ -2158,7 +2251,7 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 				". Trying again in " + retrySeconds + " second" + (retrySeconds === 1 ? "" : "s") + ".");
 			this.roomChangeRetryTimer = setTimeout(function () {
 				this.roomChangeRetryTimer = null;
-				this.changeRoom(room, number, x, y, specific, override, retryState);
+				this.changeRoom(room, number, x, y, specific, override, retryState, requestedZoom);
 			}.bind(this), retryDelay);
 			return;
 		}
@@ -2172,7 +2265,7 @@ DrawTogether.prototype.changeRoom = function changeRoom(room, number, x, y, spec
 			var spawn = this.getSpawn(room + number);
 			var targetX = x || spawn[0];
 			var targetY = y || spawn[1];
-			this.handleGotoAndCenter(targetX, targetY, true);
+			this.handleGotoAndCenter(targetX, targetY, true, requestedZoom);
 			this.spawnGuidanceEligible = (room + number).indexOf("main") === 0 &&
 				targetX === spawn[0] && targetY === spawn[1];
 			this.paint.changeTool("grab");
@@ -2777,12 +2870,7 @@ DrawTogether.prototype.setRoom = function setRoom(room) {
 		this.getPublicFavorites();
 	}
 
-	var screenSize = [this.paint.public.canvas.width / this.paint.public.zoom,
-	this.paint.public.canvas.height / this.paint.public.zoom];
-
-	location.hash = room + "," +
-		(this.paint.public.leftTopX + screenSize[0] / 2).toFixed() + "," +
-		(this.paint.public.leftTopY + screenSize[1] / 2).toFixed();
+	this.setLocationHash();
 	if (this.overviewMap) this.overviewMap.scheduleUpdate();
 };
 
@@ -3433,6 +3521,25 @@ DrawTogether.prototype.isDeepZoomDrawingDisabled = function isDeepZoomDrawingDis
 	return !!(this.paint && typeof this.paint.isDeepZoomDrawingDisabled === "function" && this.paint.isDeepZoomDrawingDisabled());
 };
 
+DrawTogether.prototype.returnToDrawableZoom = function returnToDrawableZoom() {
+	if (!this.paint || !this.paint.public || !this.paint.public.canvas) return;
+	var view = this.paint.public;
+	var width = view.canvas.width;
+	var height = view.canvas.height;
+	var centerX = view.leftTopX + width / view.zoom / 2;
+	var centerY = view.leftTopY + height / view.zoom / 2;
+	var targetZoom = this.getDeepZoomThreshold();
+	if (typeof this.paint.clampZoom === "function") targetZoom = this.paint.clampZoom(targetZoom);
+	var leftTopX = centerX - width / targetZoom / 2;
+	var leftTopY = centerY - height / targetZoom / 2;
+	if (typeof this.paint.applyViewTransform === "function") {
+		this.paint.applyViewTransform(targetZoom, leftTopX, leftTopY);
+	} else if (typeof this.paint.zoomAbsolute === "function") {
+		this.paint.zoomAbsolute(targetZoom);
+	}
+	this.setLocationHash();
+};
+
 DrawTogether.prototype.createDeepZoomNotice = function createDeepZoomNotice() {
 	if (!this.container) return;
 	var notice = this.container.appendChild(document.createElement("div"));
@@ -3447,7 +3554,7 @@ DrawTogether.prototype.createDeepZoomNotice = function createDeepZoomNotice() {
 	button.type = "button";
 	button.className = "drawtogether-button drawtogether-deep-zoom-safe-button";
 	button.addEventListener("click", function () {
-		if (this.paint) this.paint.zoomAbsolute(this.getDeepZoomThreshold());
+		this.returnToDrawableZoom();
 	}.bind(this));
 
 	this.deepZoomNotice = notice;
@@ -4715,17 +4822,8 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 
 	this.paint.addEventListener("selectionchange", this.updateSelectionActionBar.bind(this));
 
-	function setHash() {
-		var screenSize = [this.paint.public.canvas.width / this.paint.public.zoom,
-		this.paint.public.canvas.height / this.paint.public.zoom];
-
-		location.hash = this.current_room + "," +
-			(this.paint.public.leftTopX + screenSize[0] / 2).toFixed() + "," +
-			(this.paint.public.leftTopY + screenSize[1] / 2).toFixed();
-	}
-
 	var hashTimeout;
-	var boundSetHash = setHash.bind(this);
+	var boundSetHash = this.setLocationHash.bind(this);
 
 	this.paint.addEventListener("move", function (event) {
 		clearTimeout(hashTimeout);

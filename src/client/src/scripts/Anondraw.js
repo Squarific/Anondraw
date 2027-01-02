@@ -648,8 +648,9 @@ Anondraw.prototype.initCollab = function initCollab () {
 	var urlInfo = location.hash.substr(1, location.hash.length).split(",");
 
 	var room = urlInfo[0];
-	var x = parseInt(urlInfo[1]);
-	var y = parseInt(urlInfo[2]);
+	var x = parseFloat(urlInfo[1]);
+	var y = parseFloat(urlInfo[2]);
+	var zoom = parseFloat(urlInfo[3]);
 	
 	var settings = {
 		loadbalancer: this.settings.loadbalancer,
@@ -659,8 +660,9 @@ Anondraw.prototype.initCollab = function initCollab () {
 		buildInfo: this.settings.buildInfo,
 		room: room || "main",
 		mode: (room) ? "join" : "ask",
-		leftTopX: x || 0,
-		leftTopY: y || 0
+		leftTopX: isFinite(x) ? x : 0,
+		leftTopY: isFinite(y) ? y : 0,
+		zoom: isFinite(zoom) && zoom > 0 ? zoom : 1
 	};
 
 	this.collabContainer = document.createElement("div");

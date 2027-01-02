@@ -17,7 +17,8 @@ function loadDrawTogether() {
 	const animationFrames = [];
 	const sandbox = {
 		console: console,
-		window: { addEventListener: function () {}, location: { href: "https://example.test/" } },
+		window: { addEventListener: function () {}, location: { href: "https://example.test/", hash: "" } },
+		location: { href: "https://example.test/", hash: "" },
 		document: { addEventListener: function () {} },
 		localStorage: { getItem: function () { return null; }, setItem: function () {} },
 		sessionStorage: { getItem: function () { return null; }, setItem: function () {} },
@@ -39,6 +40,95 @@ function loadDrawTogether() {
 		sandbox: sandbox
 	};
 }
+
+test("view URLs encode precise center, zoom and accept legacy hashes", function () {
+	const { DrawTogether, sandbox } = loadDrawTogether();
+	const proto = DrawTogether.prototype;
+	assert.equal(
+		proto.buildLocationHash("main", 123.45678, -98.76543, 0.176776695),
+		"main,123.457,-98.765,0.176777"
+	);
+	assert.deepEqual(plain(proto.parseLocationHash("#main,123.457,-98.765,0.176777")), {
+		room: "main", x: 123.457, y: -98.765, zoom: 0.176777
+	});
+	assert.deepEqual(plain(proto.parseLocationHash("#main,100,200")), {
+		room: "main", x: 100, y: 200, zoom: null
+	});
+	assert.deepEqual(plain(proto.parseLocationHash("#main")), {
+		room: "main", x: null, y: null, zoom: null
+	});
+	assert.equal(proto.parseLocationHash("#main,1,2,0").zoom, null);
+
+	const dt = Object.create(DrawTogether.prototype);
+	dt.current_room = "main";
+	dt.paint = {
+		public: { leftTopX: 10, leftTopY: 20, zoom: 0.5, canvas: { width: 800, height: 600 } }
+	};
+	sandbox.location.hash = "";
+	dt.setLocationHash();
+	assert.equal(sandbox.location.hash, "main,810,620,0.5");
+});
+
+test("gotoHash restores zoom and ignores its own hash updates", function () {
+	const { DrawTogether, sandbox } = loadDrawTogether();
+	const dt = Object.create(DrawTogether.prototype);
+	dt.current_room = "main";
+	dt.paint = {
+		public: { leftTopX: 10, leftTopY: 20, zoom: 0.5, canvas: { width: 800, height: 600 } }
+	};
+	const gotoArgs = [];
+	const changeArgs = [];
+	dt.handleGotoAndCenter = function (x, y, skip, zoom) { gotoArgs.push([x, y, skip, zoom]); };
+	dt.changeRoom = function () { changeArgs.push(Array.from(arguments)); };
+
+	sandbox.location.hash = "#main,810,620,0.5";
+	dt.gotoHash();
+	assert.equal(gotoArgs.length, 0);
+	assert.equal(changeArgs.length, 0);
+
+	sandbox.location.hash = "#main,100.25,-20.5,0.002";
+	dt.gotoHash();
+	assert.deepEqual(plain(gotoArgs), [[100.25, -20.5, null, 0.002]]);
+
+	sandbox.location.hash = "#other,1.5,2.5,0.01";
+	dt.gotoHash();
+	assert.equal(changeArgs.length, 1);
+	assert.equal(changeArgs[0][0], "other");
+	assert.equal(changeArgs[0][2], 1.5);
+	assert.equal(changeArgs[0][3], 2.5);
+	assert.equal(changeArgs[0][7], 0.01);
+});
+
+test("back to drawable zoom preserves the exact center and updates the URL", function () {
+	const { DrawTogether, sandbox } = loadDrawTogether();
+	const dt = Object.create(DrawTogether.prototype);
+	dt.current_room = "main";
+	const view = { leftTopX: 100, leftTopY: 50, zoom: 0.05, canvas: { width: 800, height: 600 } };
+	let transform = null;
+	dt.paint = {
+		public: view,
+		clampZoom: function (zoom) { return zoom; },
+		applyViewTransform: function (zoom, x, y) {
+			transform = [zoom, x, y];
+			view.zoom = zoom;
+			view.leftTopX = x;
+			view.leftTopY = y;
+		}
+	};
+	const targetZoom = 0.25 / Math.SQRT2;
+	dt.getDeepZoomThreshold = function () { return targetZoom; };
+	sandbox.location.hash = "";
+	const beforeCenterX = view.leftTopX + view.canvas.width / view.zoom / 2;
+	const beforeCenterY = view.leftTopY + view.canvas.height / view.zoom / 2;
+	dt.returnToDrawableZoom();
+	assert.ok(transform);
+	assert.ok(Math.abs(transform[0] - targetZoom) < 1e-9);
+	const afterCenterX = transform[1] + view.canvas.width / transform[0] / 2;
+	const afterCenterY = transform[2] + view.canvas.height / transform[0] / 2;
+	assert.ok(Math.abs(afterCenterX - beforeCenterX) < 1e-6);
+	assert.ok(Math.abs(afterCenterY - beforeCenterY) < 1e-6);
+	assert.equal(sandbox.location.hash, dt.buildLocationHash("main", afterCenterX, afterCenterY, targetZoom));
+});
 
 test("client feature version changes no longer open the new-features window", function () {
 	const { DrawTogether, sandbox } = loadDrawTogether();
