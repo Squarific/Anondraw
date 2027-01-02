@@ -264,6 +264,8 @@ test("mode selector highlights quick start and explains the All tools toggle", f
 		assert.ok(image, "mode button should have an icon image");
 		assert.ok(image.alt && image.alt.length > 0, "mode icon alt text should not be empty");
 		assert.equal(image.getAttribute("aria-hidden"), null);
+		const buttonLabel = button.getAttribute("aria-label");
+		assert.ok(buttonLabel && buttonLabel.indexOf(image.alt) === 0);
 	}
 });
 

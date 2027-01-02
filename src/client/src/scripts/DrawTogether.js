@@ -12798,6 +12798,7 @@ DrawTogether.prototype.createModeSelector = function createModeSelector() {
 		var button = buttonContainer.appendChild(document.createElement("button"));
 		button.type = "button";
 		button.className = "drawtogether-modeselect-button" + (options.recommended ? " drawtogether-modeselect-primary" : "");
+		button.setAttribute("aria-label", titleText + ". " + descriptionText);
 
 		if (options.recommended) {
 			var badge = button.appendChild(document.createElement("span"));
