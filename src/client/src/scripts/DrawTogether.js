@@ -12807,8 +12807,7 @@ DrawTogether.prototype.createModeSelector = function createModeSelector() {
 
 		var image = button.appendChild(document.createElement("img"));
 		image.src = imageSrc;
-		image.alt = "";
-		image.setAttribute("aria-hidden", "true");
+		image.alt = titleText;
 
 		var label = button.appendChild(document.createElement("span"));
 		label.className = "drawtogether-modeselect-title";

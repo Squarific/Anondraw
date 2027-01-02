@@ -259,6 +259,12 @@ test("mode selector highlights quick start and explains the All tools toggle", f
 	assert.equal(badges.length, 1);
 	assert.equal(badges[0].textContent, "Quick start");
 	assert.match(fakeDom.findByClass(dt.container, "drawtogether-selectwindow-spawn-note").textContent, /All tools/);
+	for (const button of buttons) {
+		const image = button.children.filter(function (child) { return child.tagName === "IMG"; })[0];
+		assert.ok(image, "mode button should have an icon image");
+		assert.ok(image.alt && image.alt.length > 0, "mode icon alt text should not be empty");
+		assert.equal(image.getAttribute("aria-hidden"), null);
+	}
 });
 
 test("top-bar All tools button toggles and persists the simplified workspace", function () {
