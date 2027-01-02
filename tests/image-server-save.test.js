@@ -48,6 +48,9 @@ function loadServerTiledCanvas() {
 			if (id === "../../../common/CanvasChunkBounds.js") {
 				return require(path.join(root, "src", "common", "CanvasChunkBounds.js"));
 			}
+			if (id === "../../../common/CustomBrush.js" || id === "../../common/CustomBrush.js") {
+				return require(path.join(root, "src", "common", "CustomBrush.js"));
+			}
 			if (id === "../../../common/CanvasChunkBounds.js" || id === "../../common/CanvasChunkBounds.js") return require(path.join(root, "src", "common", "CanvasChunkBounds.js"));
 		throw new Error("Unexpected require: " + id);
 		}

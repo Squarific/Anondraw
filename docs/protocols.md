@@ -452,7 +452,8 @@ reports an automatic guest name.
   controls, the redo toolbar/history actions, and selection copy actions.
 - Real-time server enforcement: the `redo` event requires a premium member
   level; `drawing` events with `type: "move"` and `mode: "copy"` require a
-  premium member level; `type: "image"` imports require at least
+  premium member level; custom brush patterns on `sp` require a premium member
+  level; `type: "image"` imports require at least
   `IMAGE_IMPORT_MIN_REP` reputation or a premium member level. Existing ink
   bypass, region/clickable-area limits and premium name styling checks remain.
 - Player server: creating favorites is limited to 5 per room for non-premium
@@ -497,6 +498,41 @@ persisted background chunks) with `destination-out` while points arrive,
 without altering the protocol; rejected points/strokes roll back to the
 layer's base snapshots and
 accepted strokes flow through normal finalization and undo/redo.
+
+### Custom brush paths
+
+Custom brushes are a Premium feature. A custom brush tip is a 7x7 monochrome
+bitmap; the client stores saved brushes and the active selection in
+`localStorage` (`anondraw-custom-brushes-v1` and
+`anondraw-custom-brush-active-v1`) and opens the editor from the
+`custom-brushes` toolbar button.
+
+When a custom brush is active, live path starts send an optional seventh `sp`
+argument after symmetry:
+
+```
+sp(color, size, captype, erase, clip, symmetry, brush)
+```
+
+`brush` is 14 lowercase hex characters (two hex digits per 7-pixel row, bit 6
+being the leftmost column; the all-zero pattern is invalid). The real-time
+server validates the pattern, requires a Premium member (`socket.memberlevel`),
+rejects non-Premium custom-brush paths with a notice, and stores/broadcasts the
+normalized `brush` field on the live path. Finalized path drawings keep the same
+`brush` field in room files, `paths` snapshots and image-server saves. Older
+clients ignore the unknown field (drawing a normal round stroke); updated
+clients apply it to Brush, Pressure brush, Eraser and Curve paths.
+
+Client Paint and the image server (`TiledCanvas`) use the same deterministic
+dab algorithm from `src/common/CustomBrush.js`: the tip is centered on path
+positions, scaled to the stroke width, and stamped along the polyline at
+`0.5 * width` spacing (maximum 20,000 dabs), with each filled pattern cell drawn
+as a solid rectangle in the stroke color (or destination-out for erasers).
+Selection clipping, symmetry copies, pressure widths, undo/redo, protected
+regions and chunk bounds follow normal path semantics. Custom brush patterns
+are embedded in the drawing itself, so collaborators and saved rooms render
+them without shared brush storage. Deploy the image and real-time servers
+before clients that emit custom brush patterns.
 
 ### Selection move/copy drawings
 
@@ -646,7 +682,8 @@ local/path live paths:
 {"mode":"vertical"|"horizontal"|"quad"|"radial","folds":6,"x":0,"y":0}
 ```
 
-`sp` accepts the same object as an optional sixth argument after `clip`; the
+`sp` accepts the same object as an optional sixth argument after `clip` and
+before the optional seventh custom-brush pattern; the
 real-time server validates it (finite center coordinates, folds `2..12`),
 stores it on the path and broadcasts it to peers. The final persisted drawing
 keeps only the original geometry plus this compact symmetry descriptor; the

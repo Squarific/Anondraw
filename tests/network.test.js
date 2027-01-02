@@ -94,6 +94,7 @@ function loadNetwork() {
 			if (id === "../../../common/RoomValidation.js") return RoomValidation;
 			if (id === "../../../common/SafeUrl.js") return require(path.join(root, "src", "common", "SafeUrl.js"));
 			if (id === "../../../common/CanvasChunkBounds.js") return require(path.join(root, "src", "common", "CanvasChunkBounds.js"));
+			if (id === "../../../common/CustomBrush.js") return require(path.join(root, "src", "common", "CustomBrush.js"));
 			if (id === "../../../common/runtimeSettings.js") return runtimeSettingsModule;
 			if (id === "rbush") {
 				const RBush = class RBush {
@@ -1615,6 +1616,53 @@ test("realtime validates gradient bounds and stops", function () {
 	}, function () {});
 	assert.equal(added.length, 0);
 	assert.ok(messages.some(function (message) { return /too large/i.test(message); }));
+});
+
+test("realtime sp validates custom brush patterns and requires Premium", function () {
+	const harness = createRealtimeJoinHarness();
+	const paths = [];
+	const messages = [];
+	const broadcasts = [];
+	harness.protocol.drawTogether.paths = {};
+	harness.protocol.drawTogether.addPath = function (room, id, props) {
+		paths.push(props);
+		this.paths[room] = this.paths[room] || {};
+		this.paths[room][id] = props;
+	};
+	harness.protocol.noteRoomDrawingActivity = function () {};
+	harness.protocol.informClient = function (socket, message) { messages.push(message); };
+	const socket = harness.connectSocket();
+	socket.room = "main";
+	socket.permissions = {};
+	socket.reputation = 100;
+	socket.memberlevel = 0;
+	socket.broadcast = {
+		to: function () {
+			return {
+				emit: function (event, payload) { broadcasts.push({ event: event, payload: payload }); }
+			};
+		}
+	};
+	const pattern = "0008087f080800";
+
+	socket.handlers.sp("#ff0000", 7, "round", false, null, null, pattern);
+	assert.equal(paths.length, 0);
+	assert.ok(messages.some(function (message) { return /premium/i.test(message); }));
+
+	socket.memberlevel = 1;
+	socket.handlers.sp("#ff0000", 7, "round", false, null, null, pattern);
+	assert.equal(paths.length, 1);
+	assert.equal(paths[0].brush, pattern);
+	assert.equal(broadcasts.length, 1);
+	assert.equal(broadcasts[0].event, "sp");
+	assert.equal(broadcasts[0].payload.brush, pattern);
+
+	socket.handlers.sp("#ff0000", 7, "round", false, null, null, "not-a-pattern");
+	assert.equal(paths.length, 1);
+
+	socket.handlers.sp("#ff0000", 7, "round", false, null, null, null);
+	assert.equal(paths.length, 2);
+	assert.equal(paths[1].brush, undefined);
 });
 
 test("scheduleRoomCleanup can be cancelled when a socket joins", async function () {

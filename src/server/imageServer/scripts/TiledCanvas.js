@@ -1,6 +1,7 @@
 var drawingTypes = ["line", "brush", "block", "shape"];
 var tinycolor = require("tinycolor2");
 var CanvasChunkBounds = require("../../../common/CanvasChunkBounds.js");
+var CustomBrush = require("../../../common/CustomBrush.js");
 var FIX_CANVAS_PIXEL_SIZE = 0;
 var MAX_FILL_PIXELS = 500000;
 var MAX_FILL_RECTS = 20000;
@@ -577,6 +578,60 @@ TiledCanvas.prototype.drawFunctions = {
             minY = path.points[0][1],
             maxX = path.points[0][0],
             maxY = path.points[0][1];
+
+        if (CustomBrush.normalizePattern(path.brush)) {
+            var brushCells = CustomBrush.decodePattern(path.brush);
+            var brushPoints = [];
+            var brushMinX = Infinity, brushMinY = Infinity, brushMaxX = -Infinity, brushMaxY = -Infinity;
+            for (var bp = 0; bp < path.points.length; bp++) {
+                var brushPoint = path.points[bp];
+                if (!brushPoint || typeof brushPoint[0] !== "number" || typeof brushPoint[1] !== "number" ||
+                    !isFinite(brushPoint[0]) || !isFinite(brushPoint[1])) continue;
+                var brushX = brushPoint[0];
+                var brushY = brushPoint[1] + FIX_CANVAS_PIXEL_SIZE;
+                brushPoints.push({
+                    x: brushX,
+                    y: brushY,
+                    width: Math.max(1, hasPressurePoints(path) ? getPressurePointWidth(path, brushPoint) : path.size)
+                });
+                brushMinX = Math.min(brushMinX, brushX);
+                brushMinY = Math.min(brushMinY, brushY);
+                brushMaxX = Math.max(brushMaxX, brushX);
+                brushMaxY = Math.max(brushMaxY, brushY);
+            }
+            if (!brushPoints.length || !brushCells || !brushCells.length) {
+                callback();
+                return;
+            }
+            var brushDabs = CustomBrush.getDabs(brushPoints);
+            ctx.save();
+            applyClip(ctx, path.clip);
+            if (path.erase) {
+                ctx.globalCompositeOperation = "destination-out";
+                ctx.fillStyle = "#000000";
+            } else {
+                ctx.fillStyle = path.color.toRgbString();
+            }
+            var brushGridSize = CustomBrush.GRID_SIZE;
+            for (var bd = 0; bd < brushDabs.length; bd++) {
+                var brushDab = brushDabs[bd];
+                var brushCellSize = brushDab.width / brushGridSize;
+                var brushStartX = brushDab.x - brushDab.width / 2;
+                var brushStartY = brushDab.y - brushDab.width / 2;
+                for (var bc = 0; bc < brushCells.length; bc++) {
+                    ctx.fillRect(
+                        brushStartX + brushCells[bc][0] * brushCellSize,
+                        brushStartY + brushCells[bc][1] * brushCellSize,
+                        brushCellSize,
+                        brushCellSize
+                    );
+                }
+            }
+            ctx.restore();
+            tiledCanvas.drawingRegion(brushMinX, brushMinY, brushMaxX, brushMaxY, path.size);
+            tiledCanvas.executeNoRedraw(callback);
+            return;
+        }
 
         if (hasPressurePoints(path)) {
             var pressurePoints = [];

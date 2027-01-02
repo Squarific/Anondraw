@@ -15,6 +15,10 @@ checks:
   fallback.
 - `paint-bundle.test.js`: verifies `src/client/src/scripts/libraries/Paint.min.js`
   is regenerated from `src/client/vendor/paintjs/Paint.js` and its depends.
+- `custom-brushes.test.js`: custom 7x7 brush pattern validation/decoding and
+  deterministic dab placement, Paint live path brush attachment/rendering and
+  image-server tile rendering parity, plus DrawTogether local brush storage,
+  Premium gating and real-time `sp` validation/broadcast.
 - `symmetry-guides.test.js`: vertical/horizontal/quad/radial symmetry matrices,
   drawing/path copy generation, live path symmetry attachment, image-server
   mirrored rendering, protocol/validation wiring and the floating symmetry

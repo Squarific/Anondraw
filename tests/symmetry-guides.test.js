@@ -104,6 +104,7 @@ function loadImageTiledCanvas() {
 			if (id === "tinycolor2") return function (value) { return { toRgbString: function () { return String(value || "#000"); } }; };
 			if (id === "canvas") return { createCanvas: function () { return { getContext: function () { return {}; } }; }, loadImage: function () { return Promise.resolve({}); } };
 			if (id === "../../../common/CanvasChunkBounds.js" || id === "../../common/CanvasChunkBounds.js") return require(path.join(root, "src", "common", "CanvasChunkBounds.js"));
+			if (id === "../../../common/CustomBrush.js" || id === "../../common/CustomBrush.js") return require(path.join(root, "src", "common", "CustomBrush.js"));
 			throw new Error("Unexpected require " + id);
 		},
 		Math: Math, Date: Date, Number: Number, String: String, Array: Array, Object: Object, JSON: JSON, Buffer: Buffer,
@@ -207,7 +208,7 @@ test("image server TiledCanvas renders symmetry copies and mirroring is document
 	const drawTogether = fs.readFileSync(path.join(root, "src", "client", "src", "scripts", "DrawTogether.js"), "utf8");
 	const docs = fs.readFileSync(path.join(root, "docs", "protocols.md"), "utf8");
 	assert.match(network, /function getSymmetryInfo/);
-	assert.match(network, /socket\.on\("sp", function \(color, size, captype, erase, clip, symmetry\)/);
+	assert.match(network, /socket\.on\("sp", function \(color, size, captype, erase, clip, symmetry, brush\)/);
 	assert.match(network, /drawing\.symmetry = symmetryInfo\.symmetry/);
 	assert.match(drawTogether, /event\.props\.symmetry \|\| null/);
 	assert.match(docs, /Symmetry guides and mirrored drawings/);

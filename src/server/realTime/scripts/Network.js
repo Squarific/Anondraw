@@ -6,6 +6,7 @@ var PngValidation = require("../../../common/PngValidation.js");
 var RoomValidation = require("../../../common/RoomValidation.js");
 var SafeUrl = require("../../../common/SafeUrl.js");
 var CanvasChunkBounds = require("../../../common/CanvasChunkBounds.js");
+var CustomBrush = require("../../../common/CustomBrush.js");
 var runtimeSettings = require("../../../common/runtimeSettings.js");
 var DEFAULT_RUNTIME_SETTINGS = runtimeSettings.toRuntime(runtimeSettings.normalize({}));
 
@@ -3090,10 +3091,20 @@ Protocol.prototype.bindIO = function bindIO () {
 		});
 	
 		// Startpath, endpath and pathpoint handlers
-        socket.on("sp", function (color, size, captype, erase, clip, symmetry) {
+        socket.on("sp", function (color, size, captype, erase, clip, symmetry, brush) {
             if (typeof size !== "number" || !isFinite(size) || size <= 0 || size > MAX_SIZE) return;
             if (!isColorString(color)) return;
             if (!socket.room) return;
+
+            var customBrush = null;
+            if (typeof brush !== "undefined" && brush !== null && brush !== "") {
+                customBrush = CustomBrush.normalizePattern(brush);
+                if (!customBrush) return;
+                if (!socket.memberlevel) {
+                    protocol.informClient(socket, "Custom brushes are a Premium feature.");
+                    return;
+                }
+            }
 
             if (socket.room.indexOf("member_") == 0 && (!socket.reputation || socket.reputation < MEMBER_MIN_REP)) {
                 protocol.informClient(socket, "This is a member only room, you need at least " + MEMBER_MIN_REP + " rep!");
@@ -3132,6 +3143,10 @@ Protocol.prototype.bindIO = function bindIO () {
             if (pathSymmetryInfo.symmetry) {
                 pathProps.symmetry = pathSymmetryInfo.symmetry;
                 broadcastProps.symmetry = pathSymmetryInfo.symmetry;
+            }
+            if (customBrush) {
+                pathProps.brush = customBrush;
+                broadcastProps.brush = customBrush;
             }
             protocol.noteRoomDrawingActivity(socket.room);
             protocol.drawTogether.addPath(socket.room, socket.id, pathProps);

@@ -39,6 +39,7 @@ function loadServerTiledCanvas() {
 			}
 			if (id === "tinycolor2") return function () { return { toRgb: function () { return { r: 0, g: 0, b: 0 }; }, toRgbString: function () { return "#000"; } }; };
 			if (id === "../../../common/CanvasChunkBounds.js") return require(path.join(root, "src", "common", "CanvasChunkBounds.js"));
+			if (id === "../../../common/CustomBrush.js") return require(path.join(root, "src", "common", "CustomBrush.js"));
 			throw new Error("Unexpected require: " + id);
 		}
 	};

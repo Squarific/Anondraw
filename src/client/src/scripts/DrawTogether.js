@@ -19,6 +19,125 @@ function randomPrivateRoomSuffix(length) {
 	return out;
 }
 
+function encodeCustomBrushRows(rows) {
+	var pattern = "";
+	for (var row = 0; row < rows.length; row++) {
+		var text = String(rows[row] || "");
+		var value = 0;
+		for (var col = 0; col < 7; col++) {
+			value <<= 1;
+			if (text.charAt(col) === "1") value |= 1;
+		}
+		pattern += (value < 16 ? "0" : "") + value.toString(16);
+	}
+	return pattern;
+}
+
+function normalizeCustomBrushPattern(value) {
+	if (typeof value !== "string") return null;
+	var pattern = value.trim().toLowerCase();
+	if (!/^[0-9a-f]{14}$/.test(pattern)) return null;
+	var nonEmpty = false;
+	for (var k = 0; k < pattern.length; k += 2) {
+		if (parseInt(pattern.substr(k, 2), 16) !== 0) {
+			nonEmpty = true;
+			break;
+		}
+	}
+	return nonEmpty ? pattern : null;
+}
+
+function decodeCustomBrushPattern(pattern) {
+	var normalized = normalizeCustomBrushPattern(pattern);
+	if (!normalized) return null;
+	var cells = [];
+	for (var row = 0; row < 7; row++) {
+		var byte = parseInt(normalized.substr(row * 2, 2), 16);
+		for (var col = 0; col < 7; col++) {
+			if (byte & (1 << (6 - col))) cells.push([col, row]);
+		}
+	}
+	return cells;
+}
+
+function toggleCustomBrushCell(pattern, col, row) {
+	var normalized = normalizeCustomBrushPattern(pattern) || "00000000000000";
+	var rows = [];
+	for (var r = 0; r < 7; r++) rows.push(parseInt(normalized.substr(r * 2, 2), 16));
+	rows[row] ^= (1 << (6 - col));
+	var out = "";
+	for (var k = 0; k < 7; k++) out += (rows[k] < 16 ? "0" : "") + rows[k].toString(16);
+	return out;
+}
+
+var CUSTOM_BRUSH_PRESETS = [
+	{
+		id: "preset-star",
+		name: "Star",
+		pattern: encodeCustomBrushRows([
+			"0001000",
+			"0001000",
+			"1111111",
+			"0111110",
+			"0011100",
+			"0110110",
+			"1100011"
+		])
+	},
+	{
+		id: "preset-heart",
+		name: "Heart",
+		pattern: encodeCustomBrushRows([
+			"0110110",
+			"1111111",
+			"1111111",
+			"0111110",
+			"0011100",
+			"0001000",
+			"0000000"
+		])
+	},
+	{
+		id: "preset-sparkle",
+		name: "Sparkle",
+		pattern: encodeCustomBrushRows([
+			"0010100",
+			"0010100",
+			"1111111",
+			"0010100",
+			"0010100",
+			"0000000",
+			"0000000"
+		])
+	},
+	{
+		id: "preset-leaf",
+		name: "Leaf",
+		pattern: encodeCustomBrushRows([
+			"0001100",
+			"0011110",
+			"0111110",
+			"0111100",
+			"0011000",
+			"0010000",
+			"0000000"
+		])
+	},
+	{
+		id: "preset-checker",
+		name: "Checker",
+		pattern: encodeCustomBrushRows([
+			"1100110",
+			"1100110",
+			"0000000",
+			"0110011",
+			"0110011",
+			"0000000",
+			"1100110"
+		])
+	}
+];
+
 function DrawTogether(container, settings, emotesHash, account, router, pms) {
 	// Normalize settings, set container
 	this.container = container;
@@ -308,6 +427,10 @@ DrawTogether.prototype.CLIENT_UPDATE_CHECK_INTERVAL = 5 * 60 * 1000;
 DrawTogether.prototype.CLIENT_UPDATE_MIN_CHECK_INTERVAL = 5 * 60 * 1000;
 DrawTogether.prototype.ONBOARDING_STORAGE_KEY = "anondraw-onboarding-version";
 DrawTogether.prototype.ONBOARDING_VERSION = 1;
+DrawTogether.prototype.CUSTOM_BRUSH_STORAGE_KEY = "anondraw-custom-brushes-v1";
+DrawTogether.prototype.CUSTOM_BRUSH_ACTIVE_STORAGE_KEY = "anondraw-custom-brush-active-v1";
+DrawTogether.prototype.CUSTOM_BRUSH_MAX_COUNT = 32;
+DrawTogether.prototype.CUSTOM_BRUSH_GRID_SIZE = 7;
 DrawTogether.prototype.simpleModeHiddenPaintControls = [
 	"curve",
 	"pressure",
@@ -335,6 +458,7 @@ DrawTogether.prototype.simpleModeHiddenShortcutActions = [
 ];
 DrawTogether.prototype.paintToolbarOrder = [
 	"brush",
+	"custom-brushes",
 	"eraser",
 	"fill",
 	"fill-tolerance",
@@ -375,6 +499,7 @@ DrawTogether.prototype.paintToolbarOrder = [
 ];
 DrawTogether.prototype.paintToolRailOrder = [
 	"brush",
+	"custom-brushes",
 	"eraser",
 	"fill",
 	"gradient",
@@ -398,6 +523,7 @@ DrawTogether.prototype.paintStampToolNames = [
 ];
 DrawTogether.prototype.paintToolDescriptions = {
 	brush: "Brush — draw freehand",
+	"custom-brushes": "Custom brushes — create and use custom brush tips (Premium)",
 	eraser: "Eraser — remove paint",
 	fill: "Fill bucket — flood fill with optional tolerance and non-contiguous matching",
 	gradient: "Gradient — drag to draw a linear or radial gradient",
@@ -1737,6 +1863,7 @@ DrawTogether.prototype.bindSocketHandlers = function bindSocketHandlers() {
 
 		if (self.updateEditHistoryUI) self.updateEditHistoryUI();
 		if (self.updateSelectionActionBar) self.updateSelectionActionBar();
+		if (self.syncActiveCustomBrush) self.syncActiveCustomBrush();
 	});
 
 	this.network.on("setreputation", function (rep) {
@@ -4288,6 +4415,18 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 			colorModel: "anondraw-color-model"
 		}
 	});
+	var self = this;
+	this.paint.addControl({
+		name: "custom-brushes",
+		type: "button",
+		classAppend: "custom-brushes-button ",
+		text: "\u2726",
+		title: "Custom brushes (Premium)",
+		action: function () {
+			self.openCustomBrushesWindow();
+		}
+	});
+	this.setupCustomBrushState();
 	this.setupSymmetryPanel();
 	this.paint.addEventListener("zoomchange", this.updateDeepZoomNotice.bind(this));
 	if (typeof OverviewMap === "function") {
@@ -4469,7 +4608,7 @@ DrawTogether.prototype.createDrawZone = function createDrawZone() {
 	this.paint.addEventListener("startuserpath", function (event) {
 		this.trackFirstDrawing();
 		// start path
-		this.network.socket.emit("sp", event.props.color.toHex8(), event.props.size, event.props.captype, !!event.props.erase, event.props.clip || null, event.props.symmetry || null);
+		this.network.socket.emit("sp", event.props.color.toHex8(), event.props.size, event.props.captype, !!event.props.erase, event.props.clip || null, event.props.symmetry || null, event.props.brush || null);
 		this.lastPathSize = event.props.size;
 		this.lastPathPoint = undefined;
 		this.noteOwnPathStarted();
@@ -9869,6 +10008,458 @@ DrawTogether.prototype.appendCustomEmoteWarnings = function appendCustomEmoteWar
 	}
 };
 
+DrawTogether.prototype.loadCustomBrushes = function loadCustomBrushes() {
+	var brushes = [];
+	try {
+		var raw = localStorage.getItem(this.CUSTOM_BRUSH_STORAGE_KEY);
+		var parsed = raw ? JSON.parse(raw) : [];
+		if (Array.isArray(parsed)) {
+			var seen = {};
+			for (var k = 0; k < parsed.length && brushes.length < (this.CUSTOM_BRUSH_MAX_COUNT || 32); k++) {
+				var item = parsed[k];
+				if (!item || typeof item !== "object") continue;
+				var pattern = normalizeCustomBrushPattern(item.pattern);
+				if (!pattern) continue;
+				var name = String(item.name || "").trim().slice(0, 32);
+				if (!name) continue;
+				var id = typeof item.id === "string" && item.id ? item.id.slice(0, 64) : ("custom-" + k);
+				if (seen[id]) continue;
+				seen[id] = true;
+				brushes.push({ id: id, name: name, pattern: pattern });
+			}
+		}
+	} catch (e) {
+		brushes = [];
+	}
+	this.customBrushes = brushes;
+	return brushes;
+};
+
+DrawTogether.prototype.saveCustomBrushesToStorage = function saveCustomBrushesToStorage() {
+	try {
+		localStorage.setItem(this.CUSTOM_BRUSH_STORAGE_KEY, JSON.stringify(this.customBrushes || []));
+		return true;
+	} catch (e) {
+		return false;
+	}
+};
+
+DrawTogether.prototype.getCustomBrushPresets = function getCustomBrushPresets() {
+	return CUSTOM_BRUSH_PRESETS.map(function (preset) {
+		return { id: preset.id, name: preset.name, pattern: preset.pattern };
+	});
+};
+
+DrawTogether.prototype.getStoredActiveCustomBrush = function getStoredActiveCustomBrush() {
+	try {
+		var raw = localStorage.getItem(this.CUSTOM_BRUSH_ACTIVE_STORAGE_KEY);
+		if (!raw) return null;
+		var parsed = JSON.parse(raw);
+		if (!parsed || typeof parsed !== "object") return null;
+		var pattern = normalizeCustomBrushPattern(parsed.pattern);
+		if (!pattern) return null;
+		return {
+			pattern: pattern,
+			name: String(parsed.name || "Custom brush").trim().slice(0, 32) || "Custom brush"
+		};
+	} catch (e) {
+		return null;
+	}
+};
+
+DrawTogether.prototype.setupCustomBrushState = function setupCustomBrushState() {
+	this.loadCustomBrushes();
+	this.activeCustomBrush = this.getStoredActiveCustomBrush();
+	if (this.paint) {
+		this.paint.setCustomBrush(this.isPremium() && this.activeCustomBrush ? this.activeCustomBrush.pattern : null);
+	}
+	this.updateCustomBrushesControl();
+};
+
+DrawTogether.prototype.syncActiveCustomBrush = function syncActiveCustomBrush() {
+	this.activeCustomBrush = this.getStoredActiveCustomBrush();
+	if (this.paint) {
+		this.paint.setCustomBrush(this.isPremium() && this.activeCustomBrush ? this.activeCustomBrush.pattern : null);
+	}
+	this.updateCustomBrushesControl();
+};
+
+DrawTogether.prototype.updateCustomBrushesControl = function updateCustomBrushesControl() {
+	if (!this.paint || !this.paint.controls || !this.paint.controls.byName) return;
+	var control = this.paint.controls.byName["custom-brushes"];
+	if (!control || !control.input) return;
+	var active = this.activeCustomBrush && this.isPremium() ? this.activeCustomBrush : null;
+	if (control.input.classList) control.input.classList.toggle("paint-toggle-active", !!active);
+	var title = active ? "Custom brushes (active: " + active.name + ")" : "Custom brushes (Premium)";
+	control.input.title = title;
+	if (control.input.setAttribute) {
+		control.input.setAttribute("aria-label", title);
+		control.input.setAttribute("data-tooltip", title);
+	}
+};
+
+DrawTogether.prototype.saveCustomBrush = function saveCustomBrush(name, pattern, editId) {
+	var normalized = normalizeCustomBrushPattern(pattern);
+	if (!normalized) return { error: "Turn on at least one pixel in the brush pattern." };
+	name = String(name || "").trim().slice(0, 32);
+	if (!name) return { error: "Give your brush a name." };
+	this.loadCustomBrushes();
+	var brushes = this.customBrushes;
+	var existing = null;
+	if (editId) {
+		for (var k = 0; k < brushes.length; k++) {
+			if (brushes[k].id === editId) {
+				existing = brushes[k];
+				break;
+			}
+		}
+	}
+	if (existing) {
+		existing.name = name;
+		existing.pattern = normalized;
+	} else {
+		if (brushes.length >= (this.CUSTOM_BRUSH_MAX_COUNT || 32)) {
+			return { error: "You can save at most " + (this.CUSTOM_BRUSH_MAX_COUNT || 32) + " custom brushes." };
+		}
+		var id;
+		var attempts = 0;
+		do {
+			id = "custom-" + Date.now().toString(36) + "-" + Math.floor(Math.random() * 1679616).toString(36);
+			attempts++;
+		} while (attempts < 20 && brushes.some(function (brush) { return brush.id === id; }));
+		existing = { id: id, name: name, pattern: normalized };
+		brushes.push(existing);
+	}
+	this.saveCustomBrushesToStorage();
+	return { error: null, brush: existing };
+};
+
+DrawTogether.prototype.deleteCustomBrush = function deleteCustomBrush(id) {
+	this.loadCustomBrushes();
+	var removed = null;
+	for (var k = 0; k < this.customBrushes.length; k++) {
+		if (this.customBrushes[k].id === id) {
+			removed = this.customBrushes.splice(k, 1)[0];
+			break;
+		}
+	}
+	if (!removed) return false;
+	this.saveCustomBrushesToStorage();
+	if (this.activeCustomBrush && this.activeCustomBrush.pattern === removed.pattern) this.clearActiveCustomBrush();
+	return true;
+};
+
+DrawTogether.prototype.applyCustomBrush = function applyCustomBrush(pattern, name) {
+	var normalized = normalizeCustomBrushPattern(pattern);
+	if (!normalized) return false;
+	if (!this.isPremium()) {
+		this.requirePremium("Custom brushes");
+		return false;
+	}
+	var active = {
+		pattern: normalized,
+		name: String(name || "Custom brush").trim().slice(0, 32) || "Custom brush"
+	};
+	this.activeCustomBrush = active;
+	try {
+		localStorage.setItem(this.CUSTOM_BRUSH_ACTIVE_STORAGE_KEY, JSON.stringify(active));
+	} catch (e) { }
+	if (this.paint) this.paint.setCustomBrush(normalized);
+	this.updateCustomBrushesControl();
+	return true;
+};
+
+DrawTogether.prototype.clearActiveCustomBrush = function clearActiveCustomBrush() {
+	this.activeCustomBrush = null;
+	try {
+		localStorage.removeItem(this.CUSTOM_BRUSH_ACTIVE_STORAGE_KEY);
+	} catch (e) { }
+	if (this.paint) this.paint.setCustomBrush(null);
+	this.updateCustomBrushesControl();
+	return true;
+};
+
+DrawTogether.prototype.renderCustomBrushPreview = function renderCustomBrushPreview(canvas, pattern, color) {
+	if (!canvas || typeof canvas.getContext !== "function") return;
+	var context;
+	try {
+		context = canvas.getContext("2d");
+	} catch (e) {
+		context = null;
+	}
+	if (!context || typeof context.clearRect !== "function") return;
+	var size = Number(canvas.width) || 56;
+	context.clearRect(0, 0, size, size);
+	var cells = decodeCustomBrushPattern(pattern);
+	if (!cells) return;
+	var cellSize = size / 7;
+	context.fillStyle = color || "#ffffff";
+	for (var k = 0; k < cells.length; k++) {
+		context.fillRect(cells[k][0] * cellSize, cells[k][1] * cellSize, cellSize, cellSize);
+	}
+};
+
+DrawTogether.prototype.openCustomBrushesWindow = function openCustomBrushesWindow() {
+	var self = this;
+	if (!this.gui || typeof this.gui.createWindow !== "function") return;
+	var existing = this.gui.container && this.gui.container.querySelector ? this.gui.container.querySelector(".custom-brushes-window") : null;
+	if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+	var windowDom = this.gui.createWindow({ title: "Custom brushes" });
+	windowDom.classList.add("custom-brushes-window");
+	var content = windowDom.appendChild(document.createElement("div"));
+	content.className = "content custom-brushes-content";
+
+	var intro = content.appendChild(document.createElement("p"));
+	intro.className = "custom-brushes-intro";
+	intro.textContent = "Custom brushes stamp a 7x7 pixel-art tip along Brush, Pressure brush, Eraser and Curve strokes. Saved brushes are stored in this browser and included in your drawings so collaborators see them too.";
+
+	if (!this.isPremium()) {
+		var premiumNotice = content.appendChild(document.createElement("div"));
+		premiumNotice.className = "custom-emote-premium-notice custom-brushes-premium-notice";
+		premiumNotice.appendChild(document.createTextNode("Custom brushes are a Premium feature. "));
+		var getPremiumButton = premiumNotice.appendChild(document.createElement("button"));
+		getPremiumButton.type = "button";
+		getPremiumButton.className = "drawtogether-button";
+		getPremiumButton.textContent = "Get Premium";
+		getPremiumButton.addEventListener("click", function () {
+			if (windowDom.parentNode) windowDom.parentNode.removeChild(windowDom);
+			self.openPremiumBuyWindow();
+		});
+	}
+
+	var status = content.appendChild(document.createElement("div"));
+	status.className = "custom-brush-status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
+	function setStatus(message, isError) {
+		status.textContent = message || "";
+		status.className = "custom-brush-status" + (isError ? " error" : "");
+	}
+
+	var activeSection = content.appendChild(document.createElement("div"));
+	activeSection.className = "custom-brush-active";
+	var activeHeading = activeSection.appendChild(document.createElement("h3"));
+	activeHeading.textContent = "Active brush";
+	var activeRow = activeSection.appendChild(document.createElement("div"));
+	activeRow.className = "custom-brush-row custom-brush-active-row";
+	var activePreview = activeRow.appendChild(document.createElement("canvas"));
+	activePreview.className = "custom-brush-preview";
+	activePreview.width = 42;
+	activePreview.height = 42;
+	activePreview.setAttribute("aria-hidden", "true");
+	var activeName = activeRow.appendChild(document.createElement("span"));
+	activeName.className = "custom-brush-active-name";
+	var clearActiveButton = activeRow.appendChild(document.createElement("button"));
+	clearActiveButton.type = "button";
+	clearActiveButton.className = "drawtogether-button custom-brush-clear-active";
+	clearActiveButton.textContent = "Use round brush";
+	clearActiveButton.addEventListener("click", function () {
+		self.clearActiveCustomBrush();
+		renderActive();
+		renderList();
+		setStatus("Using the default round brush.", false);
+	});
+
+	var listHeading = content.appendChild(document.createElement("h3"));
+	listHeading.textContent = "Saved brushes";
+	var list = content.appendChild(document.createElement("div"));
+	list.className = "custom-brush-list";
+
+	var editor = content.appendChild(document.createElement("div"));
+	editor.className = "custom-brush-editor";
+	var editorHeading = editor.appendChild(document.createElement("h3"));
+	editorHeading.textContent = "Create a brush";
+	var nameLabel = editor.appendChild(document.createElement("label"));
+	nameLabel.textContent = "Brush name";
+	var nameInput = editor.appendChild(document.createElement("input"));
+	nameInput.type = "text";
+	nameInput.maxLength = 32;
+	nameInput.placeholder = "e.g. Starburst";
+	nameInput.setAttribute("aria-label", "Custom brush name");
+	var grid = editor.appendChild(document.createElement("div"));
+	grid.className = "custom-brush-grid";
+	grid.setAttribute("role", "grid");
+	grid.setAttribute("aria-label", "7 by 7 brush pattern");
+	var cellButtons = [];
+	for (var row = 0; row < 7; row++) {
+		for (var col = 0; col < 7; col++) {
+			(function (c, r) {
+				var cellButton = grid.appendChild(document.createElement("button"));
+				cellButton.type = "button";
+				cellButton.className = "custom-brush-cell";
+				cellButton.setAttribute("aria-label", "Pixel row " + (r + 1) + " column " + (c + 1));
+				cellButton.setAttribute("aria-pressed", "false");
+				cellButton.addEventListener("click", function () {
+					editorPattern = toggleCustomBrushCell(editorPattern, c, r);
+					renderEditor();
+				});
+				cellButtons.push({ button: cellButton, col: c, row: r });
+			})(col, row);
+		}
+	}
+	var editorPreviewRow = editor.appendChild(document.createElement("div"));
+	editorPreviewRow.className = "custom-brush-row";
+	var editorPreview = editorPreviewRow.appendChild(document.createElement("canvas"));
+	editorPreview.className = "custom-brush-preview";
+	editorPreview.width = 56;
+	editorPreview.height = 56;
+	editorPreview.setAttribute("aria-hidden", "true");
+	var editorPreviewText = editorPreviewRow.appendChild(document.createElement("span"));
+	editorPreviewText.className = "custom-brush-preview-text";
+	editorPreviewText.textContent = "Brush preview";
+
+	var editorActions = editor.appendChild(document.createElement("div"));
+	editorActions.className = "custom-brush-editor-actions";
+	var saveButton = editorActions.appendChild(document.createElement("button"));
+	saveButton.type = "button";
+	saveButton.className = "drawtogether-button custom-brush-save";
+	saveButton.textContent = "Save brush";
+	var clearButton = editorActions.appendChild(document.createElement("button"));
+	clearButton.type = "button";
+	clearButton.className = "drawtogether-button custom-brush-clear";
+	clearButton.textContent = "Clear grid";
+	var cancelEditButton = editorActions.appendChild(document.createElement("button"));
+	cancelEditButton.type = "button";
+	cancelEditButton.className = "drawtogether-button custom-brush-cancel-edit";
+	cancelEditButton.textContent = "Cancel edit";
+	cancelEditButton.style.display = "none";
+
+	var editorPattern = "00000000000000";
+	var editingId = null;
+
+	function renderEditor() {
+		for (var k = 0; k < cellButtons.length; k++) {
+			var cell = cellButtons[k];
+			var value = parseInt(editorPattern.substr(cell.row * 2, 2), 16);
+			var filled = !!(value & (1 << (6 - cell.col)));
+			if (cell.button.classList) cell.button.classList.toggle("is-filled", filled);
+			cell.button.setAttribute("aria-pressed", filled ? "true" : "false");
+		}
+		self.renderCustomBrushPreview(editorPreview, editorPattern, "#ffffff");
+		saveButton.textContent = editingId ? "Update brush" : "Save brush";
+		cancelEditButton.style.display = editingId ? "" : "none";
+	}
+
+	function refreshEditor() {
+		renderEditor();
+	}
+
+	function renderActive() {
+		var active = self.activeCustomBrush;
+		if (active) {
+			activeName.textContent = active.name + (self.isPremium() ? "" : " (Premium required)");
+			self.renderCustomBrushPreview(activePreview, active.pattern, "#5fb3ff");
+			clearActiveButton.disabled = false;
+		} else {
+			activeName.textContent = "Default round brush";
+			self.renderCustomBrushPreview(activePreview, "7e7e7e7e7e7e7e", "#c8d6e5");
+			clearActiveButton.disabled = true;
+		}
+	}
+
+	function renderList() {
+		while (list.firstChild) list.removeChild(list.firstChild);
+		var brushes = self.getCustomBrushPresets().concat(self.loadCustomBrushes().slice());
+		var activePattern = self.activeCustomBrush && self.activeCustomBrush.pattern;
+		for (var k = 0; k < brushes.length; k++) {
+			(function (brush, isPreset) {
+				var row = list.appendChild(document.createElement("div"));
+				row.className = "custom-brush-row" + (activePattern === brush.pattern ? " is-active" : "");
+				row.setAttribute("data-brush-id", brush.id);
+				var preview = row.appendChild(document.createElement("canvas"));
+				preview.className = "custom-brush-preview";
+				preview.width = 42;
+				preview.height = 42;
+				preview.setAttribute("aria-hidden", "true");
+				self.renderCustomBrushPreview(preview, brush.pattern, "#ffffff");
+				var name = row.appendChild(document.createElement("span"));
+				name.className = "custom-brush-name";
+				name.textContent = brush.name;
+				var useButton = row.appendChild(document.createElement("button"));
+				useButton.type = "button";
+				useButton.className = "drawtogether-button custom-brush-use";
+				useButton.textContent = activePattern === brush.pattern ? "Active" : "Use";
+				useButton.disabled = activePattern === brush.pattern;
+				useButton.addEventListener("click", function () {
+					if (!self.applyCustomBrush(brush.pattern, brush.name)) {
+						setStatus("Custom brushes require Premium.", true);
+						return;
+					}
+					renderActive();
+					renderList();
+					setStatus("Now drawing with " + brush.name + ".", false);
+				});
+				var copyButton = row.appendChild(document.createElement("button"));
+				copyButton.type = "button";
+				copyButton.className = "drawtogether-button custom-brush-edit";
+				copyButton.textContent = isPreset ? "Copy" : "Edit";
+				copyButton.addEventListener("click", function () {
+					if (!self.isPremium()) {
+						setStatus("Custom brushes require Premium.", true);
+						return;
+					}
+					editorPattern = brush.pattern;
+					editingId = isPreset ? null : brush.id;
+					nameInput.value = isPreset ? (brush.name + " copy") : brush.name;
+					renderEditor();
+					setStatus(isPreset ? "Copied preset into the editor." : "Editing " + brush.name + ".", false);
+					if (nameInput.focus) nameInput.focus();
+				});
+				if (!isPreset) {
+					var deleteButton = row.appendChild(document.createElement("button"));
+					deleteButton.type = "button";
+					deleteButton.className = "drawtogether-button custom-brush-delete";
+					deleteButton.textContent = "Delete";
+					deleteButton.addEventListener("click", function () {
+						if (self.deleteCustomBrush(brush.id)) {
+							renderActive();
+							renderList();
+							setStatus("Deleted " + brush.name + ".", false);
+						}
+					});
+				}
+			})(brushes[k], k < self.getCustomBrushPresets().length);
+		}
+	}
+
+	saveButton.addEventListener("click", function () {
+		if (!self.isPremium()) {
+			setStatus("Custom brushes require Premium.", true);
+			return;
+		}
+		var result = self.saveCustomBrush(nameInput.value, editorPattern, editingId);
+		if (result.error) {
+			setStatus(result.error, true);
+			return;
+		}
+		editingId = null;
+		editorPattern = result.brush.pattern;
+		nameInput.value = result.brush.name;
+		renderList();
+		renderEditor();
+		setStatus("Saved " + result.brush.name + ". Choose Use to draw with it.", false);
+	});
+	clearButton.addEventListener("click", function () {
+		editorPattern = "00000000000000";
+		editingId = null;
+		nameInput.value = "";
+		renderEditor();
+		setStatus("Editor cleared.", false);
+	});
+	cancelEditButton.addEventListener("click", function () {
+		editorPattern = "00000000000000";
+		editingId = null;
+		nameInput.value = "";
+		renderEditor();
+		setStatus("Edit cancelled.", false);
+	});
+
+	renderActive();
+	renderList();
+	refreshEditor();
+};
+
 DrawTogether.prototype.openCustomEmoteWindow = function openCustomEmoteWindow() {
 	var self = this;
 	if (!this.account.uKey) {
@@ -12649,7 +13240,7 @@ DrawTogether.prototype.openPremiumBuyWindow = function openPremiumBuyWindow() {
 		{ icon: "import", feature: "Import tool" },
 		{ icon: "copy", feature: "Copy paste" },
 		{ icon: "layers", feature: "Layers" },
-		{ icon: "brush", feature: "Custom brush", soon: true },
+		{ icon: "brush", feature: "Custom brush" },
 		{ icon: "noads", feature: "No more random ads" }
 	];
 
