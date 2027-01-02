@@ -41,13 +41,24 @@ function buildIssueTitle(entry) {
 	return "[Feedback] " + String(entry.title || "").slice(0, MAX_TITLE_LENGTH);
 }
 
+function escapeMarkdownLinkText(value) {
+	return String(value || "").replace(/[\\\[\]<>`]/g, "\\$&");
+}
+
+function fenceMarkdown(value) {
+	var text = String(value || "");
+	var fence = "```";
+	while (text.indexOf(fence) !== -1) fence += "`";
+	return fence + "\n" + text + "\n" + fence;
+}
+
 function buildIssueBody(entry) {
 	entry = entry || {};
 	var username = entry.username || ("User " + entry.userid);
 	var created = entry.created ? new Date(entry.created) : null;
 	var submitted = created && !isNaN(created.getTime()) ? created.toISOString() : "Unknown";
 	return [
-		"**Feedback from** [" + username + "](" + SITE_URL + "/profile/" + encodeURIComponent(String(entry.userid)) + ")",
+		"**Feedback from** [" + escapeMarkdownLinkText(username) + "](" + SITE_URL + "/profile/" + encodeURIComponent(String(entry.userid)) + ")",
 		"",
 		"- **Category:** " + (entry.category || "general"),
 		"- **Submitted:** " + submitted,
@@ -55,7 +66,7 @@ function buildIssueBody(entry) {
 		"",
 		"---",
 		"",
-		String(entry.body || "")
+		fenceMarkdown(entry.body || "")
 	].join("\n");
 }
 
@@ -176,6 +187,8 @@ module.exports = {
 	validateFeedback: validateFeedback,
 	buildIssueTitle: buildIssueTitle,
 	buildIssueBody: buildIssueBody,
+	fenceMarkdown: fenceMarkdown,
+	escapeMarkdownLinkText: escapeMarkdownLinkText,
 	buildDraftIssueUrl: buildDraftIssueUrl,
 	createGitHubIssue: createGitHubIssue,
 	formatEntry: formatEntry

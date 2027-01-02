@@ -582,6 +582,7 @@ TiledCanvas.prototype.drawFunctions = {
         if (CustomBrush.normalizePattern(path.brush)) {
             var brushCells = CustomBrush.decodePattern(path.brush);
             var brushPoints = [];
+            var brushUsesPressure = hasPressurePoints(path);
             var brushMinX = Infinity, brushMinY = Infinity, brushMaxX = -Infinity, brushMaxY = -Infinity;
             for (var bp = 0; bp < path.points.length; bp++) {
                 var brushPoint = path.points[bp];
@@ -592,7 +593,7 @@ TiledCanvas.prototype.drawFunctions = {
                 brushPoints.push({
                     x: brushX,
                     y: brushY,
-                    width: Math.max(1, hasPressurePoints(path) ? getPressurePointWidth(path, brushPoint) : path.size)
+                    width: Math.max(1, brushUsesPressure ? getPressurePointWidth(path, brushPoint) : path.size)
                 });
                 brushMinX = Math.min(brushMinX, brushX);
                 brushMinY = Math.min(brushMinY, brushY);
@@ -603,7 +604,7 @@ TiledCanvas.prototype.drawFunctions = {
                 callback();
                 return;
             }
-            var brushDabs = CustomBrush.getDabs(brushPoints);
+            var brushDabs = CustomBrush.getDabs(brushPoints, brushCells.length);
             ctx.save();
             applyClip(ctx, path.clip);
             if (path.erase) {

@@ -38,6 +38,16 @@ var roomMetadataLimiters = SocialCardLimiter.createEndpointLimiters({
 	perIpMax: 120,
 	globalMax: 1200
 });
+var overviewBackfillStatusLimiters = SocialCardLimiter.createEndpointLimiters({
+	windowMs: 60 * 1000,
+	perIpMax: 60,
+	globalMax: 240
+});
+var overviewTileLimiters = SocialCardLimiter.createEndpointLimiters({
+	windowMs: 60 * 1000,
+	perIpMax: 600,
+	globalMax: 6000
+});
 var MAX_IMAGE_DRAWINGS_PER_REQUEST = 100;
 var MAX_TOTAL_IMAGE_PIXELS_PER_REQUEST = 20 * 1000 * 1000;
 var MAX_MOVE_IMAGE_PIXELS = 500000;
@@ -322,6 +332,16 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 				res.end(JSON.stringify({ error: "Method not allowed." }));
 				return;
 			}
+			var backfillStatusRate = overviewBackfillStatusLimiters.check(req, Date.now());
+			if (!backfillStatusRate.allowed) {
+				res.writeHead(429, {
+					"Content-Type": "application/json",
+					"Cache-Control": "no-store",
+					"Retry-After": String(Math.max(1, Math.ceil(backfillStatusRate.retryAfterMs / 1000)))
+				});
+				res.end(JSON.stringify({ error: "Too many backfill status requests. Please wait before trying again." }));
+				return;
+			}
 			OverviewBackfillStatus.readStatus(overviewBackfillStatusDir).then(function (status) {
 				var body = JSON.stringify(status, null, 2);
 				res.writeHead(200, {
@@ -392,6 +412,20 @@ function findRandomDrawingPoint(room, tiles, attemptsLeft, callback) {
 			}
 
 			if (level > 0) {
+				if (level > overviewTiles.MAX_LEVEL) {
+					sendEmptyChunk(req, res);
+					return;
+				}
+				var overviewTileRate = overviewTileLimiters.check(req, Date.now());
+				if (!overviewTileRate.allowed) {
+					res.writeHead(429, {
+						"Content-Type": "application/json",
+						"Cache-Control": "no-store",
+						"Retry-After": String(Math.max(1, Math.ceil(overviewTileRate.retryAfterMs / 1000)))
+					});
+					res.end(JSON.stringify({ error: "Too many overview tile requests. Please wait before trying again." }));
+					return;
+				}
 				overviewTiles.requestTile(room, layer, level, x, y, function (err, result) {
 					if (err) {
 						console.log("Overview tile error:", err && err.message ? err.message : err, room, layer, level, x, y);

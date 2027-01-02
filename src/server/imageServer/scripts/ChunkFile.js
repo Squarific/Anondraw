@@ -19,6 +19,8 @@ var cache = new Map();
 var cacheKeys = [];
 var cacheBytes = 0;
 var cacheVersions = new Map();
+var activeReads = new Map();
+var MAX_CACHE_VERSIONS = 20000;
 var cacheStats = {
 	hits: 0,
 	misses: 0,
@@ -69,10 +71,34 @@ function cacheVersion (key) {
 	return cacheVersions.get(key) || 0;
 }
 
+function beginActiveRead (key) {
+	activeReads.set(key, (activeReads.get(key) || 0) + 1);
+}
+
+function endActiveRead (key) {
+	var count = activeReads.get(key) || 0;
+	if (count <= 1) activeReads.delete(key);
+	else activeReads.set(key, count - 1);
+}
+
+function pruneCacheVersions () {
+	while (cacheVersions.size > MAX_CACHE_VERSIONS) {
+		var removed = false;
+		for (var key of cacheVersions.keys()) {
+			if (activeReads.has(key)) continue;
+			cacheVersions.delete(key);
+			removed = true;
+			break;
+		}
+		if (!removed) break;
+	}
+}
+
 function invalidateChunk (file) {
 	if (!file) return;
 	var key = cacheKey(file);
 	cacheVersions.set(key, cacheVersion(key) + 1);
+	pruneCacheVersions();
 	if (removeCachedKey(key)) cacheStats.invalidations++;
 }
 
@@ -80,6 +106,8 @@ function clearChunkCache () {
 	cache.clear();
 	cacheKeys = [];
 	cacheBytes = 0;
+	cacheVersions.clear();
+	activeReads.clear();
 	cacheStats.hits = 0;
 	cacheStats.misses = 0;
 	cacheStats.evictions = 0;
@@ -188,9 +216,11 @@ function serveChunkFile (fs, req, res, chunkFile, sendEmptyChunkFn) {
 		return;
 	}
 	var versionAtStart = cacheVersion(key);
+	beginActiveRead(key);
 
 	fs.stat(chunkFile, function (statErr, stat) {
 		if (statErr) {
+			endActiveRead(key);
 			if (statErr.code === "ENOENT") {
 				emptyResponder(req, res);
 				return;
@@ -201,6 +231,7 @@ function serveChunkFile (fs, req, res, chunkFile, sendEmptyChunkFn) {
 			return;
 		}
 		if (!stat.size) {
+			endActiveRead(key);
 			emptyResponder(req, res);
 			return;
 		}
@@ -212,12 +243,14 @@ function serveChunkFile (fs, req, res, chunkFile, sendEmptyChunkFn) {
 			"ETag": etag
 		};
 		if (req && req.headers && req.headers["if-none-match"] === etag) {
+			endActiveRead(key);
 			res.writeHead(304, headers);
 			res.end();
 			return;
 		}
 
 		fs.readFile(chunkFile, function (err, data) {
+			endActiveRead(key);
 			if (err) {
 				if (err.code === "ENOENT") {
 					emptyResponder(req, res);

@@ -73,7 +73,7 @@ OverviewMap.prototype.allActiveTilesResolved = function allActiveTilesResolved(l
 	this.tiles.forEach(function (tile) {
 		if (!resolved) return;
 		if (!tile.active || tile.level !== level) return;
-		if (!tile.loaded && !tile.empty) resolved = false;
+		if (!tile.loaded && !tile.empty && !tile.failedPermanent) resolved = false;
 	});
 	return resolved;
 };
@@ -351,6 +351,7 @@ OverviewMap.prototype.createTile = function createTile(room, layerId, level, x, 
 		loaded: false,
 		empty: false,
 		failed: false,
+		failedPermanent: false,
 		active: false,
 		seen: 0,
 		zIndex: 0,
@@ -371,6 +372,7 @@ OverviewMap.prototype.createTile = function createTile(room, layerId, level, x, 
 		tile.empty = false;
 		tile.loaded = true;
 		tile.failed = false;
+		tile.failedPermanent = false;
 		if (tile.retryTimer) {
 			clearTimeout(tile.retryTimer);
 			tile.retryTimer = null;
@@ -393,7 +395,12 @@ OverviewMap.prototype.createTile = function createTile(room, layerId, level, x, 
 };
 
 OverviewMap.prototype.scheduleTileRetry = function scheduleTileRetry(tile) {
-	if (!tile || tile.loaded || tile.empty || tile.retryTimer || tile.attempt >= 120) return;
+	if (!tile || tile.loaded || tile.empty || tile.retryTimer || tile.failedPermanent) return;
+	if (tile.attempt >= 120) {
+		tile.failedPermanent = true;
+		this.maybeClearFallback();
+		return;
+	}
 	if (!tile.active) return;
 	var self = this;
 	var delay = 1200 + Math.min(tile.attempt * 400, 2400);

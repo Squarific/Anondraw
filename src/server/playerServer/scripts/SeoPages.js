@@ -539,7 +539,7 @@ function renderPostPage(id, post, template) {
 	var fallback = renderPostFallback(id, post);
 	var canonical = fallback.canonical;
 	var indexable = isPostIndexable(post);
-	var hasCustomImage = !!fallback.imageUrl && !(post && post.nsfw);
+	var hasCustomImage = !!fallback.imageUrl && indexable;
 	var shareImage = hasCustomImage ? fallback.imageUrl : DEFAULT_IMAGE;
 	var created = parseDate(post.created);
 	var contentType = fallback.imageUrl ? "VisualArtwork" : "SocialMediaPosting";
@@ -563,7 +563,7 @@ function renderPostPage(id, post, template) {
 	};
 	if (created) schema.datePublished = created.toISOString();
 	if (fallback.caption) schema.articleBody = fallback.caption;
-	if (fallback.imageUrl) {
+	if (hasCustomImage) {
 		schema.image = {
 			"@type": "ImageObject",
 			"url": fallback.imageUrl,

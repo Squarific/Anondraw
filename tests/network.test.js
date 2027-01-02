@@ -95,6 +95,7 @@ function loadNetwork() {
 			if (id === "../../../common/SafeUrl.js") return require(path.join(root, "src", "common", "SafeUrl.js"));
 			if (id === "../../../common/CanvasChunkBounds.js") return require(path.join(root, "src", "common", "CanvasChunkBounds.js"));
 			if (id === "../../../common/CustomBrush.js") return require(path.join(root, "src", "common", "CustomBrush.js"));
+			if (id === "../../../common/RegionRules.js") return require(path.join(root, "src", "common", "RegionRules.js"));
 			if (id === "../../../common/runtimeSettings.js") return runtimeSettingsModule;
 			if (id === "rbush") {
 				const RBush = class RBush {

@@ -760,7 +760,6 @@ McpServer.prototype.getPlayerProfile = function getPlayerProfile(args, callback)
 				break;
 			}
 		}
-		if (!found && users.length) found = users[0];
 		if (!found) {
 			callback("Player not found.");
 			return;

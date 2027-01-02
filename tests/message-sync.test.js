@@ -44,6 +44,16 @@ function createPresenceDatabase() {
 						}
 					}
 					result = { affectedRows: changed };
+				} else if (/^UPDATE message_presence SET last_seen_at = \? WHERE instance_id = \? AND connection_id IN \(\?(, \?)*\)$/.test(normalized)) {
+					let changed = 0;
+					const ids = new Set(values.slice(2));
+					for (const row of state.rows.values()) {
+						if (row.instance_id === values[1] && ids.has(row.connection_id)) {
+							row.last_seen_at = values[0];
+							changed++;
+						}
+					}
+					result = { affectedRows: changed };
 				} else if (/^DELETE FROM message_presence WHERE connection_id = \?$/.test(normalized)) {
 					result = { affectedRows: state.rows.delete(values[0]) ? 1 : 0 };
 				} else if (/^DELETE FROM message_presence WHERE instance_id = \?$/.test(normalized)) {
@@ -61,10 +71,12 @@ function createPresenceDatabase() {
 						.sort(function (a, b) { return a.last_seen_at - b.last_seen_at; })
 						.slice(0, 500)
 						.map(function (row) { return { connection_id: row.connection_id }; });
-				} else if (/^DELETE FROM message_presence WHERE connection_id IN \(\?(, \?)*\)$/.test(normalized)) {
+				} else if (/^DELETE FROM message_presence WHERE connection_id IN \(\?(, \?)*\) AND last_seen_at <= \?$/.test(normalized)) {
 					let changed = 0;
-					for (const id of values) {
-						if (state.rows.delete(id)) changed++;
+					const cutoff = values[values.length - 1];
+					for (const id of values.slice(0, -1)) {
+						const row = state.rows.get(id);
+						if (row && row.last_seen_at <= cutoff && state.rows.delete(id)) changed++;
 					}
 					result = { affectedRows: changed };
 				} else if (/^SELECT DISTINCT user_id FROM message_presence WHERE last_seen_at > \?$/.test(normalized)) {

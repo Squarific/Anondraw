@@ -7,6 +7,8 @@ function MessageRelay(options) {
 	}
 	this.messageDatabase = options.messageDatabase;
 	this.listeners = options.listeners || {};
+	this.validateListener = typeof options.validateListener === "function" ? options.validateListener : null;
+	this.onInvalidListener = typeof options.onInvalidListener === "function" ? options.onInvalidListener : null;
 	this.pollIntervalMs = Math.max(50, Number(options.pollIntervalMs) || 500);
 	this.batchSize = Math.max(1, Math.min(500, Number(options.batchSize) || 100));
 	this.now = typeof options.now === "function" ? options.now : function () { return Date.now(); };
@@ -24,6 +26,7 @@ function MessageRelay(options) {
 		messagesDelivered: 0,
 		socketsNotified: 0,
 		messagesWithoutListeners: 0,
+		invalidatedListeners: 0,
 		errors: 0,
 		lastMessageId: 0,
 		lastPollAt: 0,
@@ -115,15 +118,48 @@ MessageRelay.prototype.poll = function poll() {
 				continue;
 			}
 			var sendDate = row.send instanceof Date ? row.send : new Date(row.send);
-			self.metrics.messagesDelivered++;
-			self.metrics.lastDeliveryAt = self.now();
 			var seen = [];
+			var invalidSockets = [];
+			var activeSockets = [];
 			for (var l = 0; l < sockets.length; l++) {
 				var socket = sockets[l];
 				if (!socket || seen.indexOf(socket) !== -1) continue;
 				seen.push(socket);
+				var listenerValid = true;
+				if (self.validateListener) {
+					try {
+						listenerValid = self.validateListener(socket) !== false;
+					} catch (validateErr) {
+						listenerValid = false;
+						self.logError("socket validate", validateErr);
+					}
+				}
+				if (!listenerValid) {
+					invalidSockets.push(socket);
+					continue;
+				}
+				activeSockets.push(socket);
+			}
+			if (invalidSockets.length) {
+				self.metrics.invalidatedListeners += invalidSockets.length;
+				for (var inv = 0; inv < invalidSockets.length; inv++) {
+					try {
+						if (self.onInvalidListener) self.onInvalidListener(invalidSockets[inv]);
+					} catch (cleanupErr) {
+						self.logError("socket invalidate", cleanupErr);
+					}
+				}
+			}
+			if (!activeSockets.length) {
+				self.metrics.messagesWithoutListeners++;
+				continue;
+			}
+			self.metrics.messagesDelivered++;
+			self.metrics.lastDeliveryAt = self.now();
+			for (var a = 0; a < activeSockets.length; a++) {
+				var activeSocket = activeSockets[a];
 				try {
-					socket.emit("message", row.fromId, row.toId, sendDate, row.message);
+					activeSocket.emit("message", row.fromId, row.toId, sendDate, row.message);
 					self.metrics.socketsNotified++;
 				} catch (emitErr) {
 					self.logError("socket emit", emitErr);
@@ -150,6 +186,7 @@ MessageRelay.prototype.getMetrics = function getMetrics() {
 		messagesDelivered: this.metrics.messagesDelivered,
 		socketsNotified: this.metrics.socketsNotified,
 		messagesWithoutListeners: this.metrics.messagesWithoutListeners,
+		invalidatedListeners: this.metrics.invalidatedListeners,
 		errors: this.metrics.errors,
 		lastMessageId: this.metrics.lastMessageId,
 		lastPollAt: this.metrics.lastPollAt,

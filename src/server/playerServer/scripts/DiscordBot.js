@@ -626,13 +626,14 @@ DiscordBot.prototype.resolveProfileUser = async function resolveProfileUser(quer
 	var rows = await this.searchUsersAsync(query.slice(0, 64), 5);
 	if (!rows.length) return null;
 	var lower = query.toLowerCase();
-	var chosen = rows[0];
+	var chosen = null;
 	for (var k = 0; k < rows.length; k++) {
 		if (String(rows[k].last_username || "").toLowerCase() === lower) {
 			chosen = rows[k];
 			break;
 		}
 	}
+	if (!chosen) return null;
 	profileId = parseInt(chosen.id, 10);
 	if (!profileId || profileId < 1) return null;
 	profile = await this.getProfileDataAsync(profileId);

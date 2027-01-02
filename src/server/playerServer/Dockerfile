@@ -12,6 +12,7 @@ COPY ./src/common/RateLimiter.js ./common/RateLimiter.js
 COPY ./src/common/InternalTls.js ./common/InternalTls.js
 COPY ./src/common/RoomValidation.js ./common/RoomValidation.js
 COPY ./src/common/SafeUrl.js ./common/SafeUrl.js
+COPY ./src/common/RegionRules.js ./common/RegionRules.js
 COPY ./src/common/runtimeSettings.js ./common/runtimeSettings.js
 COPY ./src/common/customEmote.js ./common/customEmote.js
 COPY ./src/common/builtinEmotes.js ./common/builtinEmotes.js

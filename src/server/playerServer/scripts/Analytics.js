@@ -3,6 +3,23 @@
 var MAX_EVENTS_PER_BATCH = 50;
 var MAX_EVENT_LENGTH = 80;
 var MAX_DAYS = 365;
+var ALLOWED_EVENT_NAMES = Object.create(null);
+[
+	"other",
+	"githubmain:open",
+	"githubcollab:open",
+	"share:home",
+	"share:room",
+	"share:profile",
+	"share:post",
+	"share:contest",
+	"share:link",
+	"share:copy",
+	"conversion:register",
+	"conversion:join",
+	"conversion:buy",
+	"conversion:first_drawing"
+].forEach(function (name) { ALLOWED_EVENT_NAMES[name] = true; });
 
 var STATIC_PATHS = {
 	"/": true,
@@ -104,6 +121,12 @@ function normalizeEvent(value) {
 	return name;
 }
 
+function canonicalEventName(value) {
+	var name = normalizeEvent(value);
+	if (!name) return "";
+	return ALLOWED_EVENT_NAMES[name] ? name : "other";
+}
+
 function getUtcDay(now) {
 	var date = now instanceof Date && !isNaN(now.getTime()) ? now : new Date();
 	return date.toISOString().slice(0, 10);
@@ -142,7 +165,7 @@ function aggregateEvents(events, now) {
 			var source = classifyReferrer(event.referrerHost);
 			if (source) add("traffic_source", source);
 		} else if (event.type === "event") {
-			var name = normalizeEvent(event.name);
+			var name = canonicalEventName(event.name);
 			if (!name) continue;
 			add("event", name);
 		}
@@ -169,6 +192,8 @@ module.exports = {
 	normalizePath: normalizePath,
 	classifyReferrer: classifyReferrer,
 	normalizeEvent: normalizeEvent,
+	canonicalEventName: canonicalEventName,
+	ALLOWED_EVENT_NAMES: ALLOWED_EVENT_NAMES,
 	getUtcDay: getUtcDay,
 	normalizeDays: normalizeDays,
 	getSinceDay: getSinceDay,

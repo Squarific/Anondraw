@@ -247,7 +247,6 @@ function createOverviewTiles(options) {
 		var tmp = output + ".tmp-" + process.pid + "-" + Date.now() + "-" + Math.random().toString(36).slice(2);
 		await fsPromises.writeFile(tmp, bytes);
 		await fsPromises.rename(tmp, output);
-		ChunkFile.invalidateChunk(output);
 	}
 
 	function pumpRender() {
@@ -375,6 +374,19 @@ function createOverviewTiles(options) {
 		}
 
 		if (currentTileGeneration(output) !== generation) return;
+		var inputSnapshots = await Promise.all(inputs.map(async function (input) {
+			try {
+				var snapshotStat = await fsPromises.stat(input.path);
+				return {
+					path: input.path,
+					missing: false,
+					size: snapshotStat.size,
+					mtimeMs: typeof snapshotStat.mtimeMs === "number" ? snapshotStat.mtimeMs : snapshotStat.mtime.getTime()
+				};
+			} catch (e) {
+				return { path: input.path, missing: true };
+			}
+		}));
 		var stage = output + ".render-" + process.pid + "-" + Date.now() + "-" + Math.random().toString(36).slice(2);
 		try {
 			if (inputs.length === 0) {
@@ -383,6 +395,33 @@ function createOverviewTiles(options) {
 				await queueRender(inputs, stage);
 			}
 			if (currentTileGeneration(output) !== generation) {
+				try {
+					await fsPromises.unlink(stage);
+				} catch (e) {}
+				return;
+			}
+			var inputsStillCurrent = true;
+			for (var snapshotIndex = 0; snapshotIndex < inputSnapshots.length; snapshotIndex++) {
+				var inputSnapshot = inputSnapshots[snapshotIndex];
+				if (inputSnapshot.missing) {
+					inputsStillCurrent = false;
+					break;
+				}
+				try {
+					var currentInputStat = await fsPromises.stat(inputSnapshot.path);
+					var currentMtime = typeof currentInputStat.mtimeMs === "number"
+						? currentInputStat.mtimeMs
+						: currentInputStat.mtime.getTime();
+					if (currentInputStat.size !== inputSnapshot.size || currentMtime !== inputSnapshot.mtimeMs) {
+						inputsStillCurrent = false;
+						break;
+					}
+				} catch (e) {
+					inputsStillCurrent = false;
+					break;
+				}
+			}
+			if (!inputsStillCurrent) {
 				try {
 					await fsPromises.unlink(stage);
 				} catch (e) {}
@@ -525,17 +564,20 @@ function createOverviewTiles(options) {
 			invalidatingTiles.add(path.resolve(files[f]));
 			ChunkFile.invalidateChunk(files[f]);
 		}
+		var failedUnlinks = Object.create(null);
 		for (var u = 0; u < files.length; u++) {
-			var fileKey = path.resolve(files[u]);
 			try {
 				await fsPromises.unlink(files[u]);
 			} catch (e) {
 				if (!e || e.code !== "ENOENT") {
+					failedUnlinks[path.resolve(files[u])] = true;
 					log("[OVERVIEW] Could not invalidate tile", files[u], e && e.message ? e.message : e);
 				}
-			} finally {
-				invalidatingTiles.delete(fileKey);
 			}
+		}
+		for (var released = 0; released < files.length; released++) {
+			var releasedKey = path.resolve(files[released]);
+			if (!failedUnlinks[releasedKey]) invalidatingTiles.delete(releasedKey);
 		}
 	}
 

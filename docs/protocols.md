@@ -255,10 +255,10 @@ moderator (reputation >= 100, or configured moderator ids).
 | Method | Parameters | Response / effect |
 | --- | --- | --- |
 | `/getProtectedRegionsAndPermissions` | `room` | `{regions:[...], permissions:[...]}` used to build the real-time protected-region index. Transient failures leave the previous index intact, retry with backoff for region edits, and make room joins return a retryable error instead of crashing or joining without region checks. |
-| `/createprotectedregion` | `uKey`, `room`, `from=x,y`, `to=x,y` | Checks overlap/ownership/limits and inserts a `regions` row plus a `region_history` `created` entry. |
+| `/createprotectedregion` | `uKey`, `room`, `from=x,y`, `to=x,y` | Authoritatively validates the room name, integer coordinates/bounds, rate limit, `user_` room owner/drawing permission, non-premium reputation >= 30 and `2*x^2 + 500*x - 6666` size limit (`x = min(rep, 150)`, premium removes reputation/size limits), plus overlap/ownership/count limits, then inserts a `regions` row plus a `region_history` `created` entry. |
 | `/resetprotectedregions` | `uKey`, `room` | Deletes all of the user's regions in that room and records `deleted` history entries. |
 | `/removeprotectedregion` | `uKey`, `room`, `regionId`, optional `overrideOwner=true` | Deletes a region and its permission rows; owner can delete own regions, moderators can override. |
-| `/setnameofprotectedregion` | `uKey`, `room`, `name`, `regionId` | Renames an owned region and appends a `renamed` history entry. |
+| `/setnameofprotectedregion` | `uKey`, `room`, `name`, `regionId` | Renames an owned region (`name` must be a string of at most 255 characters) and appends a `renamed` history entry. |
 | `/adduserstomyprotectedregion` | `uKey`, `room`, `regionId`, `userIdArr` | Adds missing `regions_permissions` rows and records `permission_added` entries. |
 | `/removeUsersFromMyProtectedRegion` | `uKey`, `room`, `regionId`, `userIdArr` | Removes selected `regions_permissions` rows and records `permission_removed` entries. |
 | `/setminimumrepinprotectedregion` | `uKey`, `room`, `regionId`, `repAmount` | Updates `minRepAllowed` and records `min_rep_changed`. |
@@ -277,8 +277,8 @@ The image server persists room layers, saved drawings and tile images. Its
 | `POST /layers` | `?room=<room>&drawcode=<draw>` with JSON `{layers:[...]}` or `[...]` | Validates/sanitizes layer ids/names, writes `images/<room>/layers.json`, returns `{success:"done",layers:[...]}`. |
 | `POST /drawings` | `?room=<room>&drawcode=<draw>` with JSON array of drawing objects | Groups drawings by layer, renders tiles under `images/<room>/...`, returns `{success:"done"}`. Rejects concurrent saves for the same room with `{"error":"This room is busy"}`. Body limit is about 10 MB. `move`/`image` drawings are validated against the PNG header: each source image must be at most 500,000 pixels, at most 100 image drawings are accepted per request, and decoded image pixels are capped per request; invalid or over-budget images are skipped. Images are loaded sequentially and released after rendering. |
 | `GET /chunk` | `?room=<room>&layer=<id>&x=<x>&y=<y>` | Returns a PNG tile, or a 1×1 transparent PNG placeholder when the tile is absent/empty/invalid. Responses include `ETag` and `Cache-Control: no-cache`; a matching `If-None-Match` returns `304` without re-reading the file. CORS uses the same origin allowlist as the rest of the image server (no wildcard `*`). |
-| `GET /chunk` (overview) | `?room=<room>&layer=<id>&level=<L>&x=<x>&y=<y>` | `level=1..11` returns a 256×256 low-resolution overview tile covering a `2^L × 2^L` square of level-0 chunks. Overview tiles are rendered server-side from child/base chunks, cached under the room's overview folders, and updated when base chunks change. A missing tile returns `503` with `Retry-After: 2` while it is queued/built; empty tiles return the 1×1 transparent PNG. The client requests the level selected by zoom so deeply zoomed-out views render far fewer images. |
-| `GET /overview-backfill-status` | none | Public read-only JSON progress for the background overview backfill worker. Reads `worker-<i>-of-<n>.json` files from `$ANONDRAW_OVERVIEW_BACKFILL_STATUS_DIR` (default: `overview-backfill-status` beside the image server's `images` directory, e.g. `/home/anondraw/overview-backfill-status`) and returns aggregate `state`, `total`, `existing`, `generated`, `done`, `remaining`, `percent`, `ratePerMinute`, `etaSeconds`, per-level `byLevel` counts and worker details. Missing status files return `{state:"idle",...}`. |
+| `GET /chunk` (overview) | `?room=<room>&layer=<id>&level=<L>&x=<x>&y=<y>` | `level=1..11` returns a 256×256 low-resolution overview tile covering a `2^L × 2^L` square of level-0 chunks. Overview tiles are rendered server-side from child/base chunks, cached under the room's overview folders, and updated when base chunks change. Renders verify input file size/mtime before commit and invalidation keeps affected tiles pending until all unlinks finish. A missing tile returns `503` with `Retry-After: 2` while it is queued/built; empty tiles return the 1×1 transparent PNG. Overview requests are rate-limited per client IP/globally (HTTP 429 with `Retry-After`). The client requests the level selected by zoom so deeply zoomed-out views render far fewer images. |
+| `GET /overview-backfill-status` | none | Public read-only JSON progress for the background overview backfill worker, rate-limited per client IP/globally (HTTP 429 with `Retry-After`). Reads `worker-<i>-of-<n>.json` files from `$ANONDRAW_OVERVIEW_BACKFILL_STATUS_DIR` (default: `overview-backfill-status` beside the image server's `images` directory, e.g. `/home/anondraw/overview-backfill-status`) and returns aggregate `state`, `total`, `existing`, `generated`, `done`, `remaining`, `percent`, `ratePerMinute`, `etaSeconds`, per-level `byLevel` counts and worker details. Missing status files return `{state:"idle",...}`. |
 | `GET /tiles` | `?room=<room>` | Lists legacy layer-0 (`*.png`) tile names for a room. |
 | `GET /randomdrawing` | `?room=<room>` | Picks a random opaque pixel from a tile and returns `{error, drawing:{x,y,layer}}` (or `null` if none). Rate-limited per client IP and globally (HTTP 429 with `Retry-After`). |
 | `GET /status` | `?drawcode=<draw>` | Internal operator status endpoint authenticated with the image-server `drawcode`. Returns `{chunkCache:{bytes,entries,maxBytes,maxEntryBytes,hits,misses,evictions,invalidations},uptimeMs}` with `Cache-Control: no-store`; wrong/missing drawcode returns `{error:"Wrong drawcode"}`. Do not expose publicly without network filtering. |
@@ -295,8 +295,9 @@ node -r ./.pnp.cjs ./scripts/BackfillOverviewTiles.js --room main --levels 1-11 
 ```
 
 Run one process per `--worker` index (`0..workers-1`). Work is partitioned by
-each tile's level-8 ancestor so subtrees are independent and tiles are built
-bottom-up (levels 1 through 8). Existing tile files are counted and skipped, so
+each tile's highest requested level ancestor (default level 11) so subtrees are
+independent and tiles are built bottom-up (`levelMin` through `levelMax`,
+default 1 through 11). Existing tile files are counted and skipped, so
 rerunning resumes missing tiles. Each worker writes its progress atomically to
 `$ANONDRAW_OVERVIEW_BACKFILL_STATUS_DIR` (default
 `overview-backfill-status` beside the `images` directory) every second; `GET /overview-backfill-status`
@@ -946,8 +947,9 @@ request) with `{ "type": "pageview", "path": "/gallery", "referrerHost": "www.go
 or `{ "type": "event", "name": "conversion:register" }`. The handler normalizes
 paths to known routes (`/post/:id`, `/profile/:id`, `/allentries/:month/:year`,
 `/invite/:room`, `/messages/:id/:name`, or `other`), buckets referrer hostnames
-into coarse search/social/referral labels without storing raw URLs, sanitizes
-event names, and upserts daily aggregate counters into `analytics_daily` (no
+into coarse search/social/referral labels without storing raw URLs, folds
+event names to an allowlist of known share/github/conversion names (`other`
+otherwise), and upserts daily aggregate counters into `analytics_daily` (no
 cookies, user ids, IP addresses or per-user history). The client `Analytics.js`
 provides the compatibility `ga()` shim, respects Do Not Track / Global Privacy
 Control, and sends batches with `sendBeacon` (fetch fallback). Admins can read
@@ -1016,10 +1018,12 @@ Native public feedback is stored in `feedback_posts` and exposed through the
   `{ error, feedback, githubIssueError }`; when
   `feedback.github.token` (or `ANONDRAW_FEEDBACK_GITHUB_TOKEN`) is configured,
   the player server also creates a public GitHub issue in `feedback.github.repo`
-  (default `Squarific/Anondraw`) and stores its number/URL. If GitHub fails or
-  is not configured, the post still succeeds and the response/entry includes a
-  prefilled GitHub issue draft link. GitHub tokens are secrets and must never
-  be logged or committed.
+  (default `Squarific/Anondraw`) and stores its number/URL. User feedback text
+  is rendered inside a fenced code block (link labels are escaped) so
+  untrusted Markdown mentions/links/HTML are not interpreted by GitHub. If
+  GitHub fails or is not configured, the post still succeeds and the
+  response/entry includes a prefilled GitHub issue draft link. GitHub tokens
+  are secrets and must never be logged or committed.
 - `GET /deletefeedback?uKey=<session>&feedbackid=<id>` requires login and
   soft-deletes the feedback (`deleted_at`) when the caller is the author or an
   admin. Deleted feedback is excluded from public reads and retained for
@@ -1854,6 +1858,33 @@ this change.
     cannot repopulate stale bytes after a rewrite. Realtime `changeroom`
     callbacks verify the socket's auth key and room-change token and recheck
     capacity before joining; load-balancer room reservations are capped.
+- Security sweep 6 hardening:
+  - `/createprotectedregion` is authoritative on the player server: it
+    validates room names/bounds, enforces the `user_` room owner/drawing
+    permission, rate limit, reputation >= 30 and size formula (premium
+    exempt), closing the direct-HTTP route that bypassed realtime checks;
+    region names are length/type checked and clickable-area writes use the same
+    `user_` room permission check. Shared rules live in
+    `src/common/RegionRules.js` (copied into realtime/player images).
+  - Custom-brush rendering hoists the pressure-point scan out of the point
+    loop and caps `dabs * pattern cells` at 60000 across `CustomBrush.js`,
+    `TiledCanvas.js` and Paint.js so dense strokes cannot flood the canvas
+    command queue.
+  - Overview invalidation keeps all affected tiles pending until every unlink
+    completes and retains flags on failed unlinks; renders verify input
+    size/mtime before commit so cross-process backfill cannot resurrect a stale
+    tile; overview `/chunk` and `/overview-backfill-status` have per-IP/global
+    rate limits; backfill status reports failed runs and ignores unsafe level
+    keys. Chunk-cache invalidation versions are bounded and cleared on reset.
+  - Private-message listeners store their session identity and are dropped
+    when the session becomes invalid/revoked; presence heartbeats touch only
+    currently active connection ids and cleanup deletes only rows still at or
+    below the stale cutoff.
+  - Hidden/non-indexable posts never use their custom image as OG/Twitter or
+    JSON-LD preview; analytics event names fold to an allowlist; GitHub issue
+    feedback is fenced/escaped; MCP/Discord username lookups require an exact
+    case-insensitive match; Brightfox write routes require canonical UUIDs and
+    image quota scans actual owned-plugin files so alias/orphan names count.
 - There is no protocol version negotiation between services. Deploy schema
   migrations and server changes in compatible order; see
   [database.md](database.md).

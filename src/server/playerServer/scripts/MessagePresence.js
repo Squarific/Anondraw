@@ -25,8 +25,33 @@ MessagePresence.prototype.register = function register(connectionId, userId, ins
 	);
 };
 
-MessagePresence.prototype.touchInstance = function touchInstance(instanceId, now, callback) {
+MessagePresence.prototype.touchInstance = function touchInstance(instanceId, now, connectionIds, callback) {
+	if (typeof connectionIds === "function") {
+		callback = connectionIds;
+		connectionIds = null;
+	}
 	callback = callback || function () {};
+	if (Array.isArray(connectionIds)) {
+		var ids = [];
+		for (var k = 0; k < connectionIds.length; k++) {
+			var id = connectionIds[k];
+			if (typeof id === "string" && id && ids.indexOf(id) === -1) ids.push(id);
+		}
+		if (!ids.length) {
+			callback(null, 0);
+			return;
+		}
+		var placeholders = [];
+		for (var p = 0; p < ids.length; p++) placeholders.push("?");
+		this.database.query(
+			"UPDATE message_presence SET last_seen_at = ? WHERE instance_id = ? AND connection_id IN (" + placeholders.join(", ") + ")",
+			[now, instanceId].concat(ids),
+			function (err, result) {
+				callback(err || null, result && typeof result.affectedRows === "number" ? result.affectedRows : 0);
+			}
+		);
+		return;
+	}
 	this.database.query(
 		"UPDATE message_presence SET last_seen_at = ? WHERE instance_id = ?",
 		[now, instanceId],
@@ -82,8 +107,8 @@ MessagePresence.prototype.cleanupStale = function cleanupStale(cutoff, callback)
 			// Delete by primary key after selecting stale rows so the cleanup does
 			// not take gap locks on the last_seen_at index while sockets register.
 			self.database.query(
-				"DELETE FROM message_presence WHERE connection_id IN (" + placeholders.join(", ") + ")",
-				ids,
+				"DELETE FROM message_presence WHERE connection_id IN (" + placeholders.join(", ") + ") AND last_seen_at <= ?",
+				ids.concat([cutoff]),
 				function (deleteErr, result) {
 					if (deleteErr) {
 						callback(deleteErr);

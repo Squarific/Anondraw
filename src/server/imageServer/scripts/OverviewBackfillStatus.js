@@ -82,6 +82,7 @@ function aggregateStatuses(statuses, options) {
 	var staleWorkers = 0;
 	var anyRunningAlive = false;
 	var anyFailedState = false;
+	var anyCompletedWithErrors = false;
 	var allStopped = true;
 	var total = 0;
 	var existing = 0;
@@ -91,7 +92,7 @@ function aggregateStatuses(statuses, options) {
 	var startedMs = null;
 	var workStartedMs = null;
 	var updatedMs = null;
-	var byLevel = {};
+	var byLevel = Object.create(null);
 	var workers = [];
 
 	for (var i = 0; i < list.length; i++) {
@@ -107,7 +108,8 @@ function aggregateStatuses(statuses, options) {
 				staleWorkers++;
 			}
 		}
-		if (rawState === "completed_with_errors" || rawState === "failed") anyFailedState = true;
+		if (rawState === "failed") anyFailedState = true;
+		if (rawState === "completed_with_errors") anyCompletedWithErrors = true;
 		if (rawState !== "stopped") allStopped = false;
 
 		if (!room && typeof status.room === "string") room = status.room;
@@ -126,9 +128,13 @@ function aggregateStatuses(statuses, options) {
 		done += workerDone;
 		failed += workerFailed;
 
-		if (status.byLevel && typeof status.byLevel === "object") {
+		if (status.byLevel && typeof status.byLevel === "object" && !Array.isArray(status.byLevel)) {
 			for (var levelKey of Object.keys(status.byLevel)) {
-				var source = status.byLevel[levelKey] || {};
+				if (!/^[1-9]\d*$/.test(levelKey)) continue;
+				var levelNumber = parseInt(levelKey, 10);
+				if (!isFinite(levelNumber) || levelNumber < 1 || levelNumber > 64) continue;
+				var source = status.byLevel[levelKey];
+				if (!source || typeof source !== "object") continue;
 				var target = byLevel[levelKey] || (byLevel[levelKey] = { total: 0, existing: 0, generated: 0, done: 0, failed: 0 });
 				var sourceExisting = numberOrZero(source.existing);
 				var sourceGenerated = numberOrZero(source.generated);
@@ -171,7 +177,8 @@ function aggregateStatuses(statuses, options) {
 	if (aliveWorkers > 0) state = anyRunningAlive ? "running" : "scanning";
 	else if (staleWorkers > 0) state = "stale";
 	else if (allStopped) state = "stopped";
-	else if (anyFailedState || failed > 0) state = "completed_with_errors";
+	else if (anyFailedState) state = "failed";
+	else if (anyCompletedWithErrors || failed > 0) state = "completed_with_errors";
 	else state = "completed";
 
 	var remaining = Math.max(0, total - done);

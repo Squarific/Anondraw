@@ -7,6 +7,7 @@ var RoomValidation = require("../../../common/RoomValidation.js");
 var SafeUrl = require("../../../common/SafeUrl.js");
 var CanvasChunkBounds = require("../../../common/CanvasChunkBounds.js");
 var CustomBrush = require("../../../common/CustomBrush.js");
+var RegionRules = require("../../../common/RegionRules.js");
 var runtimeSettings = require("../../../common/runtimeSettings.js");
 var DEFAULT_RUNTIME_SETTINGS = runtimeSettings.toRuntime(runtimeSettings.normalize({}));
 
@@ -36,7 +37,7 @@ var UPVOTE_MIN_REP = 7;                  // Has to be changed in the playerserve
 var SHARE_IP_MIN_REP = MEMBER_MIN_REP;
 var SPAWN_MIN_REP = 25;
 
-var REGION_MIN_REP = 30;
+var REGION_MIN_REP = RegionRules.MIN_REP;
 var MODERATE_REGION_MIN_REP = 100;
 
 var DRAWING_TYPES = ["brush", "line", "block", "path", "text", "fill", "gradient", "move", "image", "blend", "spray", "stamp", "shape"];
@@ -3894,39 +3895,37 @@ Protocol.prototype.bindIO = function bindIO () {
 				return;
 			}
 
-			if (!socket.memberlevel) {
-				var viewerReputation = socket.reputation || 0;
-				if (viewerReputation < REGION_MIN_REP) {
-					callback("You must have at least " + REGION_MIN_REP + "! or Premium.");
+			if (socket.room.indexOf("user_") === 0) {
+				var ownerId = parseInt(socket.room.slice(5), 10);
+				if (!ownerId) {
+					callback("Invalid user room.");
 					return;
 				}
-				var width = Math.abs(from[0] - to[0]);
-				var height = Math.abs(from[1] - to[1]);
-
-				//Formula: 2x^2 + 500x - 6666
-					//where x = 30 output = 10 thousand
-					//where x = 50 output = 23 thousand
-					//where x = 100 output = 63 thousand
-					//where x = 150 output = 113 thousand
-
-				var x = Math.min(viewerReputation, 150);
-				var regionMaxSize = 2 * (x*x) + 500 * x - 6666;
-
-				var distanceBetweenPoints = width+height;
-
-				if(distanceBetweenPoints > regionMaxSize){
-					callback("A region " + regionMaxSize + "px or bigger requires more rep or premium. You tried to make a region "+ distanceBetweenPoints + "px big.");
-					return;
+				if (parseInt(socket.userid, 10) !== ownerId) {
+					var userRoomPermission = socket.permissions && socket.permissions[ownerId];
+					if (!userRoomPermission || !(userRoomPermission & PERMISSIONS.DRAWING)) {
+						callback("You don't have permission to create regions in this room.");
+						return;
+					}
 				}
 			}
 
-			
+			var regionValidation = RegionRules.validateCreation(
+				from,
+				to,
+				socket.reputation || 0,
+				!!socket.memberlevel
+			);
+			if (regionValidation.error) {
+				callback(regionValidation.error);
+				return;
+			}
 
-			console.log("[REGIONS] Adding protected region for", socket.name, from, to);
+			console.log("[REGIONS] Adding protected region for", socket.name, regionValidation.bounds);
 			protocol.players.request('createprotectedregion', {
 				uKey: socket.uKey,
-				from: from.join(','),
-				to: to.join(','),
+				from: regionValidation.bounds.minX + ',' + regionValidation.bounds.minY,
+				to: regionValidation.bounds.maxX + ',' + regionValidation.bounds.maxY,
 				room: socket.room
 			}, function (err, data) {
 				callback(err, data);

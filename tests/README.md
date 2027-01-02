@@ -210,6 +210,12 @@ checks:
 - `security-sweep5.test.js`: TiledCanvas own-property/exception containment,
   player-server ban/revocation/vote/OAuth binding wiring, overview concurrency
   bounds and private-room entropy checks.
+- `security-sweep6.test.js`: protected-region creation authority and room
+  permissions, custom-brush pressure/cell caps, overview invalidation/input
+  freshness, backfill-status prototype/failed handling, private-message
+  session revocation and presence races, hidden-post OG metadata, analytics
+  event allowlist, feedback Markdown fencing, exact profile lookup, Brightfox
+  canonical UUID/image quota and overview fallback retry exhaustion.
 - `security-sweep2.test.js`: reserved room-name validation and null-prototype
   realtime caches, PNG decompression-bomb rejection, Brightfox image-ending
   and write quota/rate-limit policy, internal TLS verification options, social

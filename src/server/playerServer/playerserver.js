@@ -13,6 +13,7 @@ var RateLimiter = require("../../common/RateLimiter.js");
 var InternalTls = require("../../common/InternalTls.js");
 var RoomValidation = require("../../common/RoomValidation.js");
 var SafeUrl = require("../../common/SafeUrl.js");
+var RegionRules = require("../../common/RegionRules.js");
 
 var options = {
 	key: fs.readFileSync(config.permfolder + '/privkey.pem'),
@@ -101,10 +102,16 @@ var presenceInstanceId = String(process.env.ANONDRAW_INSTANCE_ID || crypto.rando
 	.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 48) || "instance";
 var MESSAGE_PRESENCE_TTL_MS = 60 * 1000;
 var MESSAGE_PRESENCE_HEARTBEAT_MS = 20 * 1000;
+var activePresenceConnections = new Set();
 var messagePresence = new MessagePresence(database);
 var messageRelay = new MessageRelay({
 	messageDatabase: messageDatabase,
 	listeners: listeners,
+	validateListener: validateMessageSocketSession,
+	onInvalidListener: function (socket) {
+		removeListener(socket);
+		if (socket && typeof socket.disconnect === "function") socket.disconnect();
+	},
 	pollIntervalMs: 500,
 	batchSize: 100
 });
@@ -421,6 +428,7 @@ var voteLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 300 });
 var likeWriteLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 300 });
 var friendWriteLimiter = new RateLimiter({ windowMs: 60 * 60 * 1000, max: 120 });
 var clickableAreaLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 30 });
+var protectedRegionLimiter = new RateLimiter({ windowMs: 10 * 60 * 1000, max: 60 });
 var discordOAuthLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 30 });
 var mcpLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 120 });
 var mcpGlobalLimiter = new RateLimiter({ windowMs: 60 * 1000, max: 600 });
@@ -695,6 +703,33 @@ function enforceKeyedRateLimit(res, limiter, key, message) {
 function enforceAccountRateLimit(res, limiter, user, message) {
 	if (!user || user.id === undefined || user.id === null) return false;
 	return enforceKeyedRateLimit(res, limiter, "account:" + user.id, message);
+}
+
+function checkUserRoomEditPermission(user, room, callback) {
+	if (room.indexOf("user_") !== 0) {
+		callback(null);
+		return;
+	}
+	var ownerId = parseInt(room.slice(5), 10);
+	if (!ownerId) {
+		callback("Invalid user room.");
+		return;
+	}
+	if (Number(user.id) === ownerId) {
+		callback(null);
+		return;
+	}
+	playerDatabase.getPermission(ownerId, user.id, function (err, level) {
+		if (err) {
+			callback("Could not verify room permissions.");
+			return;
+		}
+		if (!(parseInt(level, 10) & 1)) {
+			callback("You don't have permission to edit this room.");
+			return;
+		}
+		callback(null);
+	});
 }
 
 function enforceRateLimit(req, res, limiter, message) {
@@ -1659,10 +1694,16 @@ function dispatchRequest(req, res, parsedUrl) {
 			return;
 		}
 
-		playerDatabase.createClickableArea(user.id, room, x, y, width, height, url, function (err) {
-			res.end(JSON.stringify({
-				error: err
-			}));
+		checkUserRoomEditPermission(user, room, function (permissionError) {
+			if (permissionError) {
+				res.end(JSON.stringify({ error: permissionError }));
+				return;
+			}
+			playerDatabase.createClickableArea(user.id, room, x, y, width, height, url, function (err) {
+				res.end(JSON.stringify({
+					error: err
+				}));
+			});
 		});
 		return;
 	}
@@ -4414,55 +4455,79 @@ function dispatchRequest(req, res, parsedUrl) {
 		var uKey = parsedUrl.query.uKey;
 		var room = parsedUrl.query.room;
 
-		if (typeof rawFrom !== "string" || typeof rawTo !== "string" || typeof room !== "string" || !room) {
+		if (typeof rawFrom !== "string" || typeof rawTo !== "string" ||
+			typeof room !== "string" || !RoomValidation.isValidRoomName(room)) {
+			res.end(JSON.stringify({
+				error: "Invalid protected region request."
+			}));
+			return;
+		}
+
+		var rawFromParts = rawFrom.split(',');
+		var rawToParts = rawTo.split(',');
+		if (rawFromParts.length !== 2 || rawToParts.length !== 2 ||
+			!/^-?\d{1,10}$/.test(rawFromParts[0]) || !/^-?\d{1,10}$/.test(rawFromParts[1]) ||
+			!/^-?\d{1,10}$/.test(rawToParts[0]) || !/^-?\d{1,10}$/.test(rawToParts[1])) {
 			res.end(JSON.stringify({
 				error: "From or to was not an array of length 2, format: from=5,4"
 			}));
 			return;
 		}
-
-		var from = rawFrom.split(',');
-		var to = rawTo.split(',');
-
-		if (from.length !== 2 || to.length !== 2) {
-			res.end(JSON.stringify({
-				error: "From or to was not an array of length 2, format: from=5,4"
-			}));
+		var from = [parseInt(rawFromParts[0], 10), parseInt(rawFromParts[1], 10)];
+		var to = [parseInt(rawToParts[0], 10), parseInt(rawToParts[1], 10)];
+		var bounds = RegionRules.normalizeBounds(from, to);
+		if (!bounds) {
+			res.end(JSON.stringify({ error: "Invalid protected region coordinates." }));
 			return;
 		}
+		from = [bounds.minX, bounds.minY];
+		to = [bounds.maxX, bounds.maxY];
 
 		var user = sessions.getUser("uKey", uKey);
-
 		if (!user) {
 			res.end(JSON.stringify({
 				error: "No user found with that uKey!"
 			}));
 			return;
 		}
+		if (enforceAccountRateLimit(res, protectedRegionLimiter, user, "Too many protected region changes. Please wait before trying again.")) return;
 
-		from = [parseInt(from[0]), parseInt(from[1])];
-		to = [parseInt(to[0]), parseInt(to[1])];
-
-		if (from[0] !== from[0] || from[1] !== from[1] || to[0] !== to[0] || to[1] !== to[1]) {
-			res.end(JSON.stringify({
-				error: "Bad number in from or to array!"
-			}));
-			return;
-		}
-
-		playerDatabase.addProtectedRegion(user.id, from, to, room, function (err) {
-			if (err) {
-				console.log('Creat protected region database error', err, user.id, from, to);
-				res.end(JSON.stringify({
-					error: err
-				}));
+		checkUserRoomEditPermission(user, room, function (permissionError) {
+			if (permissionError) {
+				res.end(JSON.stringify({ error: permissionError }));
 				return;
 			}
+			playerDatabase.isPremiumUser(user.id, function (premiumErr, premium) {
+				if (premiumErr) {
+					res.end(JSON.stringify({ error: "Could not verify account status." }));
+					return;
+				}
+				playerDatabase.getReputation(user.id, function (repErr, reputation) {
+					if (repErr) {
+						res.end(JSON.stringify({ error: "Could not verify reputation." }));
+						return;
+					}
+					var validation = RegionRules.validateCreation(from, to, reputation, premium === true);
+					if (validation.error) {
+						res.end(JSON.stringify({ error: validation.error }));
+						return;
+					}
+					playerDatabase.addProtectedRegion(user.id, from, to, room, function (err) {
+						if (err) {
+							console.log('Creat protected region database error', err, user.id, from, to);
+							res.end(JSON.stringify({
+								error: err
+							}));
+							return;
+						}
 
-			console.log("[PROTECTED REGION ADDED]", user.id, from, to);
-			res.end(JSON.stringify({
-				success: 'Added region.'
-			}));
+						console.log("[PROTECTED REGION ADDED]", user.id, from, to);
+						res.end(JSON.stringify({
+							success: 'Added region.'
+						}));
+					});
+				});
+			});
 		});
 		return;
 	}
@@ -4594,6 +4659,11 @@ function dispatchRequest(req, res, parsedUrl) {
 		var uKey = parsedUrl.query.uKey;
 		var room = parsedUrl.query.room;
 		var name = parsedUrl.query.name;
+		if (name === undefined || name === null) name = "";
+		if (typeof name !== "string" || name.length > RegionRules.MAX_NAME_LENGTH) {
+			res.end(JSON.stringify({ error: "Region name must be " + RegionRules.MAX_NAME_LENGTH + " characters or fewer." }));
+			return;
+		}
 
 		var regionId = parsedUrl.query.regionId;
 
@@ -4760,10 +4830,20 @@ function handler(req, res) {
 	res.end("Sup");
 }
 
+function validateMessageSocketSession(socket) {
+	if (!socket || typeof socket.uKey !== "string" || !socket.uKey || !socket.userid) return false;
+	var sessionUser = sessions.getUser("uKey", socket.uKey);
+	if (!sessionUser || Number(sessionUser.id) !== Number(socket.userid)) return false;
+	if (socket.sessionKeyHash && sessionUser.keyHash && socket.sessionKeyHash !== sessionUser.keyHash) return false;
+	if (socket.sessionId && sessionUser.sessionId && socket.sessionId !== sessionUser.sessionId) return false;
+	return true;
+}
+
 function removePresence(socket) {
 	if (!socket || !socket.presenceConnectionId) return;
 	var connectionId = socket.presenceConnectionId;
 	socket.presenceConnectionId = null;
+	activePresenceConnections.delete(connectionId);
 	messagePresence.remove(connectionId, function (err) {
 		if (err) console.log("[MESSAGE PRESENCE] remove failed", err && err.code ? err.code : "error");
 	});
@@ -4774,16 +4854,24 @@ function registerPresence(socket, userid) {
 	socket.presenceSeq = (socket.presenceSeq || 0) + 1;
 	var connectionId = (presenceInstanceId + ":" + String(socket.id || "socket") + ":" + socket.presenceSeq).slice(0, 128);
 	socket.presenceConnectionId = connectionId;
+	activePresenceConnections.add(connectionId);
 	messagePresence.register(connectionId, userid, presenceInstanceId, Date.now(), function (err) {
-		if (err) console.log("[MESSAGE PRESENCE] register failed", err && err.code ? err.code : "error");
+		if (err) {
+			if (socket.presenceConnectionId === connectionId) activePresenceConnections.delete(connectionId);
+			console.log("[MESSAGE PRESENCE] register failed", err && err.code ? err.code : "error");
+		}
 	});
 }
 
-function addListener(socket, userid) {
+function addListener(socket, user) {
+	var userid = user.id;
 	listeners[userid] = listeners[userid] || [];
 	if (listeners[userid].indexOf(socket) === -1) listeners[userid].push(socket);
 
 	socket.userid = userid;
+	socket.uKey = user.uKey;
+	socket.sessionKeyHash = user.keyHash || null;
+	socket.sessionId = user.sessionId || null;
 	registerPresence(socket, userid);
 }
 
@@ -4795,12 +4883,16 @@ function removeListener(socket) {
 	if (socket) {
 		removePresence(socket);
 		delete socket.userid;
+		delete socket.uKey;
+		delete socket.sessionKeyHash;
+		delete socket.sessionId;
 	}
 }
 
 function heartbeatMessagePresence() {
 	var now = Date.now();
-	messagePresence.touchInstance(presenceInstanceId, now, function (err) {
+	var activeConnections = Array.from(activePresenceConnections);
+	messagePresence.touchInstance(presenceInstanceId, now, activeConnections, function (err) {
 		if (err) console.log("[MESSAGE PRESENCE] heartbeat failed", err && err.code ? err.code : "error");
 		presenceHeartbeatCount++;
 		// Presence lookups already ignore rows past the TTL; physically remove
@@ -4831,7 +4923,7 @@ io.on('connection', function (socket) {
 			if (socket.sessionListenSeq !== listenSeq) return;
 			if (!user) return;
 
-			addListener(socket, user.id);
+			addListener(socket, user);
 		});
 	});
 
