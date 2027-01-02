@@ -7,7 +7,8 @@ sharers, without paid ads, paid tools, fake engagement or spam.
 This is an execution plan, not a product roadmap. Technical SEO and product
 work is tracked in [#450](https://github.com/Squarific/Anondraw/issues/450);
 this document focuses on what can be done for free with the app that already
-exists.
+exists. Ready-to-use drafts for the first month are in
+[content-pack.md](content-pack.md).
 
 ## Goals and constraints
 
