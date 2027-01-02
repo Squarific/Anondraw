@@ -428,6 +428,53 @@ test("admin observability reports partial realtime failures and invalid server U
 	assert.equal(realtime.servers[2].error, "Invalid realtime server URL.");
 });
 
+test("admin observability sanitizes active connection details and strips extras", function () {
+	const metrics = AdminObservability.sanitizeRealtimeMetrics({
+		metrics: {
+			activeSockets: 2,
+			activeRooms: 1,
+			activeConnections: {
+				activeSockets: 2,
+				activeRooms: 1,
+				uniqueIps: 1,
+				uniqueAccounts: 1,
+				guestSockets: 1,
+				authenticatedSockets: 1,
+				secret: "nope",
+				accounts: [{ id: 7, name: "alice", email: "a@example.com" }],
+				ips: [{
+					ip: "1.2.3.4",
+					connections: 2,
+					authenticated: 1,
+					guests: 1,
+					accounts: [{ id: 7, name: "alice", uKey: "secret-uKey" }],
+					rooms: [{ room: "main", connections: 2 }],
+					earliestConnectedAt: 1234,
+					secretIpField: "no"
+				}],
+				rooms: [{ room: "main", sockets: 2, accounts: 1, guests: 1, uniqueIps: 1, secretRoom: "x" }]
+			}
+		}
+	});
+	const connections = metrics.activeConnections;
+	assert.equal(connections.activeSockets, 2);
+	assert.equal(connections.uniqueIps, 1);
+	assert.equal(connections.accounts.length, 1);
+	assert.deepEqual(JSON.parse(JSON.stringify(connections.accounts[0])), { id: "7", name: "alice" });
+	assert.equal(connections.ips.length, 1);
+	assert.equal(connections.ips[0].ip, "1.2.3.4");
+	assert.equal(connections.ips[0].connections, 2);
+	assert.equal(connections.ips[0].earliestConnectedAt, 1234);
+	assert.equal(connections.ips[0].accounts.length, 1);
+	assert.deepEqual(JSON.parse(JSON.stringify(connections.ips[0].rooms[0])), { room: "main", connections: 2 });
+	assert.equal(connections.rooms[0].room, "main");
+	const serialized = JSON.stringify(connections);
+	assert.equal(serialized.includes("a@example.com"), false);
+	assert.equal(serialized.includes("secret-uKey"), false);
+	assert.equal(serialized.includes("secretIpField"), false);
+	assert.equal(serialized.includes("secretRoom"), false);
+});
+
 test("admin observability route, client API, dashboard and docs are wired up", function () {
 	const playerserver = fs.readFileSync(path.join(root, "src", "server", "playerServer", "playerserver.js"), "utf8");
 	assert.ok(playerserver.includes('var AdminObservability = require("./scripts/AdminObservability.js")'));

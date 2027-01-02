@@ -952,9 +952,23 @@ event names to an allowlist of known share/github/conversion names (`other`
 otherwise), and upserts daily aggregate counters into `analytics_daily` (no
 cookies, user ids, IP addresses or per-user history). The client `Analytics.js`
 provides the compatibility `ga()` shim, respects Do Not Track / Global Privacy
-Control, and sends batches with `sendBeacon` (fetch fallback). Admins can read
-aggregated 30-day (or `days=1..365`) totals with
-`GET /adminanalytics?uKey=...&days=30`.
+Control, and sends batches with `sendBeacon` (fetch fallback).
+
+Admins can read the analytics dashboard feed with
+`GET /adminanalytics?uKey=...&days=30` (`days=1..365`; admin session and
+rate-limited). The response keeps `{days, totals, rows}` for historical
+aggregates and adds `{generatedAt, daily, site, live}`: `daily` is a zero-filled
+per-day series of pageviews/events/conversions for charts, `site` contains
+account/session/drawing/contest totals and 30-day counts, and `live` combines
+sanitized realtime `/status` connection summaries (active sockets/rooms per
+server, accounts and rooms, current IP rows with connection/account/room counts)
+with the active row metadata from `user_sessions` (IP, account id/name, user
+agent, created/last-seen timestamps) and player-server online session/account
+counts. Live IP/session details are shown only to admins, are read from current
+in-memory/`user_sessions` state and are not added to `analytics_daily` history.
+The client **View analytics** window shows live socket/IP/session/room tables,
+site and drawing counts, a daily activity chart, range selection and the
+historical path/source/event tables.
 
 ### Admin observability
 
@@ -962,9 +976,11 @@ Admins can read a sanitized service snapshot with
 `GET /adminobservability?uKey=...`. It requires an admin session and aggregates
 the load balancer `/status`, each registered realtime server `/status`, image
 server `/status` and local player-server health/online-session counts into one
-read-only response. Only selected numeric metrics and bounded recent events are
-returned; status passwords, draw codes, session keys, emails and other secrets
-are never included. Individual unreachable services are reported as degraded
+read-only response. Only selected numeric metrics, bounded active-connection
+summaries (unique IP/account counts plus capped per-IP socket/account/room rows)
+and bounded recent events are returned; status passwords, draw codes, session
+keys, emails and other secrets are never included. Individual unreachable
+services are reported as degraded
 inside the snapshot instead of failing the whole response. The client exposes
 this through the admin account window's **Server status** button.
 

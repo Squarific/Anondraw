@@ -375,6 +375,43 @@ test("getRuntimeMetrics reports connections, ppb queue and event-loop data", fun
 	});
 	assert.deepEqual(JSON.parse(JSON.stringify(metrics.eventLoopLagMs)), { last: 3, avg: 3, max: 8 });
 	assert.equal(typeof metrics.memoryMB.rss, "number");
+	assert.equal(metrics.activeConnections.activeSockets, 3);
+	assert.equal(metrics.activeConnections.uniqueIps, 1);
+	assert.equal(metrics.activeConnections.guestSockets, 3);
+	assert.equal(metrics.activeConnections.ips.length, 1);
+});
+
+test("getConnectionSnapshot groups sockets by IP, room and account", function () {
+	const { Protocol } = loadNetwork();
+	const protocol = Object.create(Protocol.prototype);
+	protocol.metrics = {};
+	protocol.io = {
+		sockets: {
+			sockets: new Map([
+				["s1", { ip: "1.2.3.4", userid: 7, name: "alice", room: "main", connectedAt: 100 }],
+				["s2", { ip: "1.2.3.4", room: "main", connectedAt: 200 }],
+				["s3", { ip: "5.6.7.8", userid: 8, name: "bob", room: "private_x", connectedAt: 150 }]
+			])
+		}
+	};
+	const snapshot = protocol.getConnectionSnapshot();
+	assert.equal(snapshot.activeSockets, 3);
+	assert.equal(snapshot.activeRooms, 2);
+	assert.equal(snapshot.uniqueIps, 2);
+	assert.equal(snapshot.uniqueAccounts, 2);
+	assert.equal(snapshot.guestSockets, 1);
+	assert.equal(snapshot.authenticatedSockets, 2);
+	assert.equal(snapshot.ips.length, 2);
+	assert.equal(snapshot.ips[0].ip, "1.2.3.4");
+	assert.equal(snapshot.ips[0].connections, 2);
+	assert.equal(snapshot.ips[0].authenticated, 1);
+	assert.equal(snapshot.ips[0].guests, 1);
+	assert.equal(snapshot.ips[0].accounts[0].name, "alice");
+	assert.equal(snapshot.ips[0].rooms[0].room, "main");
+	assert.equal(snapshot.ips[0].earliestConnectedAt, 100);
+	assert.equal(snapshot.rooms[0].room, "main");
+	assert.equal(snapshot.rooms[0].sockets, 2);
+	assert.equal(snapshot.rooms[0].accounts, 1);
 });
 
 test("isBrushInsideProtectedRegion fast-rejects far brushes without SAT allocations", function () {

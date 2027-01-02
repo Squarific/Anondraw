@@ -1159,6 +1159,116 @@ PlayerDatabase.prototype.getAnalyticsSummary = function getAnalyticsSummary(days
 	);
 };
 
+PlayerDatabase.prototype.getAnalyticsDaily = function getAnalyticsDaily(days, callback) {
+	days = Analytics.normalizeDays(days, 30);
+	var since = Analytics.getSinceDay(days, new Date());
+	this.database.query(
+		"SELECT DATE_FORMAT(stat_date, '%Y-%m-%d') AS day, metric, dimension, SUM(count) AS count " +
+		"FROM analytics_daily WHERE stat_date >= ? " +
+		"GROUP BY DATE_FORMAT(stat_date, '%Y-%m-%d'), metric, dimension " +
+		"ORDER BY day ASC LIMIT 5000",
+		[since],
+		function (err, rows) {
+			if (err) {
+				console.log("GETANALYTICSDAILY DB ERROR", err);
+				callback("Could not load daily analytics.");
+				return;
+			}
+			rows = rows || [];
+			var result = [];
+			for (var k = 0; k < rows.length; k++) {
+				result.push({
+					day: rows[k].day ? String(rows[k].day).slice(0, 10) : "",
+					metric: rows[k].metric,
+					dimension: rows[k].dimension,
+					count: Number(rows[k].count) || 0
+				});
+			}
+			callback(null, result);
+		}
+	);
+};
+
+PlayerDatabase.prototype.getAnalyticsSiteStats = function getAnalyticsSiteStats(callback) {
+	var now = Date.now();
+	var monthAgo = new Date(now - 30 * 24 * 60 * 60 * 1000);
+	this.database.query(
+		"SELECT " +
+		"(SELECT COUNT(*) FROM users) AS totalAccounts, " +
+		"(SELECT COUNT(*) FROM users WHERE last_online IS NOT NULL AND last_online >= ?) AS activeAccounts30d, " +
+		"(SELECT COUNT(*) FROM imageposts WHERE posttype = 'story' AND deleted_at IS NULL) AS publishedDrawings, " +
+		"(SELECT COUNT(*) FROM imageposts WHERE posttype = 'story' AND deleted_at IS NULL AND created >= ?) AS newDrawings30d, " +
+		"(SELECT COUNT(*) FROM teams) AS contestEntries, " +
+		"(SELECT COUNT(*) FROM user_sessions) AS storedSessions, " +
+		"(SELECT COUNT(*) FROM user_sessions WHERE expires_at > ?) AS activeSessions, " +
+		"(SELECT COUNT(DISTINCT user_id) FROM user_sessions WHERE expires_at > ?) AS activeSessionAccounts, " +
+		"(SELECT COUNT(*) FROM user_sessions WHERE last_seen_at >= ?) AS sessionsSeen30d, " +
+		"(SELECT COUNT(DISTINCT user_id) FROM user_sessions WHERE last_seen_at >= ?) AS accountsSeen30d, " +
+		"(SELECT COUNT(DISTINCT ip) FROM user_sessions WHERE expires_at > ? AND ip IS NOT NULL AND ip <> '') AS activeSessionIps",
+		[monthAgo, monthAgo, now, now, now - 30 * 24 * 60 * 60 * 1000, now - 30 * 24 * 60 * 60 * 1000, now],
+		function (err, rows) {
+			if (err) {
+				console.log("GETANALYTICSSITESTATS DB ERROR", err);
+				callback("Could not load site statistics.");
+				return;
+			}
+			var row = rows && rows[0] ? rows[0] : {};
+			callback(null, {
+				totalAccounts: Number(row.totalAccounts) || 0,
+				activeAccounts30d: Number(row.activeAccounts30d) || 0,
+				publishedDrawings: Number(row.publishedDrawings) || 0,
+				newDrawings30d: Number(row.newDrawings30d) || 0,
+				contestEntries: Number(row.contestEntries) || 0,
+				storedSessions: Number(row.storedSessions) || 0,
+				activeSessions: Number(row.activeSessions) || 0,
+				activeSessionAccounts: Number(row.activeSessionAccounts) || 0,
+				sessionsSeen30d: Number(row.sessionsSeen30d) || 0,
+				accountsSeen30d: Number(row.accountsSeen30d) || 0,
+				activeSessionIps: Number(row.activeSessionIps) || 0
+			});
+		}
+	);
+};
+
+PlayerDatabase.prototype.getActiveSessionsWithIps = function getActiveSessionsWithIps(now, callback) {
+	if (typeof now === "function") {
+		callback = now;
+		now = Date.now();
+	}
+	now = Number(now);
+	if (!isFinite(now)) now = Date.now();
+	this.database.query(
+		"SELECT us.user_id, us.ip, us.user_agent, us.created_at, us.last_seen_at, us.expires_at, " +
+		"us.remember_me, u.last_username " +
+		"FROM user_sessions us LEFT JOIN users u ON u.id = us.user_id " +
+		"WHERE us.expires_at > ? ORDER BY us.last_seen_at DESC LIMIT 500",
+		[now],
+		function (err, rows) {
+			if (err) {
+				console.log("GETACTIVESESSIONSWITHIPS DB ERROR", err);
+				callback("Could not load active session details.");
+				return;
+			}
+			rows = rows || [];
+			var result = [];
+			for (var k = 0; k < rows.length; k++) {
+				var row = rows[k];
+				result.push({
+					userId: Number(row.user_id) || 0,
+					username: typeof row.last_username === "string" ? row.last_username.slice(0, 64) : "",
+					ip: typeof row.ip === "string" ? row.ip.slice(0, 64) : "",
+					userAgent: typeof row.user_agent === "string" ? row.user_agent.slice(0, 200) : "",
+					createdAt: Number(row.created_at) || 0,
+					lastSeenAt: Number(row.last_seen_at) || 0,
+					expiresAt: Number(row.expires_at) || 0,
+					rememberMe: !!Number(row.remember_me)
+				});
+			}
+			callback(null, result);
+		}
+	);
+};
+
 PlayerDatabase.prototype.reportPost = function reportPost(postid, userid, reason, callback) {
 	var self = this;
 	this.database.query("SELECT userid FROM imageposts WHERE id = ? AND posttype = 'story' AND deleted_at IS NULL", [postid], function (err, rows) {

@@ -172,6 +172,161 @@ test("PlayerDatabase stores aggregate analytics and reads summarized rows", func
 	assert.equal(db.calls.length, 2);
 });
 
+test("analytics builds daily chart series and merges live connection summaries", function () {
+	const series = Analytics.buildDailySeries([
+		{ day: "2027-01-01", metric: "pageview", dimension: "/gallery", count: 2 },
+		{ day: "2027-01-02", metric: "pageview", dimension: "/gallery", count: 3 },
+		{ day: "2027-01-02", metric: "event", dimension: "conversion:register", count: 1 },
+		{ day: "2027-01-02", metric: "event", dimension: "share:room", count: 4 },
+		{ day: "2027-01-02", metric: "traffic_source", dimension: "search:google", count: 9 },
+		{ day: "2026-12-20", metric: "pageview", dimension: "/", count: 99 }
+	], 3, new Date("2027-01-03T12:00:00.000Z"));
+	assert.deepEqual(JSON.parse(JSON.stringify(series)), [
+		{ day: "2027-01-01", pageviews: 2, events: 0, conversions: 0 },
+		{ day: "2027-01-02", pageviews: 3, events: 5, conversions: 1 },
+		{ day: "2027-01-03", pageviews: 0, events: 0, conversions: 0 }
+	]);
+
+	const merged = Analytics.mergeConnectionSnapshots([
+		{
+			activeSockets: 2,
+			activeRooms: 1,
+			uniqueIps: 1,
+			uniqueAccounts: 1,
+			guestSockets: 1,
+			authenticatedSockets: 1,
+			accounts: [{ id: "7", name: "alice" }],
+			ips: [{
+				ip: "1.2.3.4",
+				connections: 2,
+				authenticated: 1,
+				guests: 1,
+				accounts: [{ id: "7", name: "alice" }],
+				rooms: [{ room: "main", connections: 2 }],
+				earliestConnectedAt: 100,
+				secret: "ignored"
+			}],
+			rooms: [{ room: "main", sockets: 2, accounts: 1, guests: 1, uniqueIps: 1 }]
+		},
+		{
+			activeSockets: 1,
+			activeRooms: 1,
+			uniqueIps: 1,
+			uniqueAccounts: 1,
+			guestSockets: 0,
+			authenticatedSockets: 1,
+			accounts: [{ id: "8", name: "bob" }],
+			ips: [{
+				ip: "1.2.3.4",
+				connections: 1,
+				authenticated: 1,
+				guests: 0,
+				accounts: [{ id: "8", name: "bob" }],
+				rooms: [{ room: "main", connections: 1 }],
+				earliestConnectedAt: 50
+			}],
+			rooms: [{ room: "main", sockets: 1, accounts: 1, guests: 0, uniqueIps: 1 }]
+		}
+	]);
+	assert.equal(merged.activeSockets, 3);
+	assert.equal(merged.activeRooms, 1);
+	assert.equal(merged.uniqueIps, 1);
+	assert.equal(merged.uniqueAccounts, 2);
+	assert.equal(merged.ips.length, 1);
+	assert.equal(merged.ips[0].connections, 3);
+	assert.equal(merged.ips[0].accounts.length, 2);
+	assert.equal(merged.ips[0].earliestConnectedAt, 50);
+	assert.equal(merged.rooms[0].sockets, 3);
+	assert.equal(Object.prototype.hasOwnProperty.call(merged.ips[0], "secret"), false);
+
+	const live = Analytics.buildLiveIpRows(merged, [
+		{ userId: 8, username: "bob", ip: "1.2.3.4", lastSeenAt: 500 },
+		{ userId: 9, username: "carol", ip: "5.6.7.8", lastSeenAt: 600 },
+		{ userId: 9, username: "carol", ip: "", lastSeenAt: 700 }
+	]);
+	assert.equal(live.uniqueIps, 2);
+	assert.equal(live.uniqueAccounts, 3);
+	const byIp = {};
+	for (const row of live.ips) byIp[row.ip] = row;
+	assert.equal(byIp["1.2.3.4"].sockets, 3);
+	assert.equal(byIp["1.2.3.4"].sessions, 1);
+	assert.equal(byIp["1.2.3.4"].lastSeenAt, 500);
+	assert.equal(byIp["5.6.7.8"].sessions, 1);
+	assert.equal(byIp["5.6.7.8"].accounts[0].name, "carol");
+});
+
+test("PlayerDatabase loads daily analytics, site totals and active session metadata", function () {
+	const PlayerDatabase = loadPlayerDatabase();
+	const db = createFakeDatabase(function (sql, args, callback) {
+		if (sql.indexOf("SELECT DATE_FORMAT") === 0) {
+			callback(null, [
+				{ day: "2027-01-02", metric: "pageview", dimension: "/gallery", count: "4" }
+			]);
+		} else if (sql.indexOf("AS totalAccounts") !== -1) {
+			callback(null, [{
+				totalAccounts: "100",
+				activeAccounts30d: "12",
+				publishedDrawings: "40",
+				newDrawings30d: "5",
+				contestEntries: "6",
+				storedSessions: "20",
+				activeSessions: "4",
+				activeSessionAccounts: "3",
+				sessionsSeen30d: "14",
+				accountsSeen30d: "9",
+				activeSessionIps: "2"
+			}]);
+		} else if (sql.indexOf("FROM user_sessions us LEFT JOIN users") !== -1) {
+			callback(null, [{
+				user_id: 7,
+				last_username: "alice",
+				ip: "1.2.3.4",
+				user_agent: "TestBrowser",
+				created_at: "100",
+				last_seen_at: "200",
+				expires_at: "300",
+				remember_me: 1
+			}]);
+		} else {
+			callback(new Error("unexpected sql: " + sql));
+		}
+	});
+	const pd = new PlayerDatabase(db);
+
+	let daily = null;
+	let dailyErr = "unset";
+	pd.getAnalyticsDaily(7, function (err, rows) { dailyErr = err; daily = rows; });
+	assert.equal(dailyErr, null);
+	assert.deepEqual(JSON.parse(JSON.stringify(daily)), [
+		{ day: "2027-01-02", metric: "pageview", dimension: "/gallery", count: 4 }
+	]);
+	assert.match(db.calls[0].sql, /GROUP BY DATE_FORMAT/);
+
+	let site = null;
+	let siteErr = "unset";
+	pd.getAnalyticsSiteStats(function (err, stats) { siteErr = err; site = stats; });
+	assert.equal(siteErr, null);
+	assert.equal(site.totalAccounts, 100);
+	assert.equal(site.activeAccounts30d, 12);
+	assert.equal(site.publishedDrawings, 40);
+	assert.equal(site.activeSessions, 4);
+
+	let sessions = null;
+	let sessionsErr = "unset";
+	pd.getActiveSessionsWithIps(12345, function (err, rows) { sessionsErr = err; sessions = rows; });
+	assert.equal(sessionsErr, null);
+	assert.deepEqual(JSON.parse(JSON.stringify(sessions)), [{
+		userId: 7,
+		username: "alice",
+		ip: "1.2.3.4",
+		userAgent: "TestBrowser",
+		createdAt: 100,
+		lastSeenAt: 200,
+		expiresAt: 300,
+		rememberMe: true
+	}]);
+});
+
 test("client analytics batches pageviews/events, dedupes conversions and respects DNT", function () {
 	const sent = [];
 	const win = loadClientAnalytics(function (url, payload) {
@@ -229,10 +384,23 @@ test("analytics API, admin window, tracking hooks, migration and docs are wired 
 	assert.ok(playerserver.includes("readSmallBody(req, 32 * 1024"));
 	assert.ok(playerserver.includes("playerDatabase.trackAnalytics"));
 	assert.ok(playerserver.includes("playerDatabase.getAnalyticsSummary"));
+	assert.ok(playerserver.includes("playerDatabase.getAnalyticsDaily"));
+	assert.ok(playerserver.includes("playerDatabase.getAnalyticsSiteStats"));
+	assert.ok(playerserver.includes("playerDatabase.getActiveSessionsWithIps"));
+	assert.ok(playerserver.includes("Analytics.buildDailySeries"));
+	assert.ok(playerserver.includes("Analytics.mergeConnectionSnapshots"));
+	assert.ok(playerserver.includes("Analytics.buildLiveIpRows"));
 
 	const database = fs.readFileSync(path.join(root, "src", "server", "playerServer", "scripts", "PlayerDatabase.js"), "utf8");
 	assert.ok(database.includes("PlayerDatabase.prototype.trackAnalytics ="));
 	assert.ok(database.includes("PlayerDatabase.prototype.getAnalyticsSummary ="));
+	assert.ok(database.includes("PlayerDatabase.prototype.getAnalyticsDaily ="));
+	assert.ok(database.includes("PlayerDatabase.prototype.getAnalyticsSiteStats ="));
+	assert.ok(database.includes("PlayerDatabase.prototype.getActiveSessionsWithIps ="));
+
+	const network = fs.readFileSync(path.join(root, "src", "server", "realTime", "scripts", "Network.js"), "utf8");
+	assert.ok(network.includes("getConnectionSnapshot"));
+	assert.ok(network.includes("activeConnections"));
 
 	const migration = fs.readFileSync(path.join(root, "data", "migrations", "20270101_analytics_daily.sql"), "utf8");
 	assert.match(migration, /CREATE TABLE IF NOT EXISTS analytics_daily/);
@@ -253,6 +421,10 @@ test("analytics API, admin window, tracking hooks, migration and docs are wired 
 	const drawTogether = fs.readFileSync(path.join(root, "src", "client", "src", "scripts", "DrawTogether.js"), "utf8");
 	assert.ok(drawTogether.includes("openAnalyticsWindow"));
 	assert.ok(drawTogether.includes("View analytics"));
+	assert.ok(drawTogether.includes("Connected IPs"));
+	assert.ok(drawTogether.includes("Logged-in sessions"));
+	assert.ok(drawTogether.includes("Daily activity"));
+	assert.ok(drawTogether.includes("analytics-range-select"));
 	assert.ok(drawTogether.includes("trackFirstDrawing"));
 	assert.ok(drawTogether.includes('Analytics.trackConversion("first_drawing")'));
 	assert.ok(drawTogether.includes('shareEvent: "room"'));
@@ -268,4 +440,7 @@ test("analytics API, admin window, tracking hooks, migration and docs are wired 
 	assert.ok(allentries.includes('shareEvent: "contest"'));
 	const css = fs.readFileSync(path.join(root, "src", "client", "src", "css", "seo.css"), "utf8");
 	assert.match(css, /\.analytics-table/);
+	assert.match(css, /\.analytics-chart/);
+	assert.match(css, /\.analytics-legend/);
+	assert.ok(protocols.includes("live socket/IP/session/room tables"));
 });

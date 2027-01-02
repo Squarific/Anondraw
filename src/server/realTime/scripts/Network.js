@@ -929,6 +929,142 @@ Protocol.prototype.getEffectiveMaxUsersInRoom = function getEffectiveMaxUsersInR
 	return this.isOverloaded(now) ? Math.min(hardCap, settings.overloadRoomLimit) : hardCap;
 };
 
+Protocol.prototype.getConnectionSnapshot = function getConnectionSnapshot () {
+	var activeSockets = 0;
+	var activeRoomSet = Object.create(null);
+	var capacityBypassCurrent = 0;
+	var uniqueIps = Object.create(null);
+	var uniqueAccounts = Object.create(null);
+	var guestSockets = 0;
+	var authenticatedSockets = 0;
+	var ipMap = Object.create(null);
+	var roomMap = Object.create(null);
+	var accountNames = Object.create(null);
+
+	function cleanText (value, maxLength) {
+		if (typeof value !== "string") return "";
+		return value.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, maxLength);
+	}
+
+	function cleanIp (value) {
+		if (typeof value !== "string") return "unknown";
+		var cleaned = value.replace(/[^0-9a-fA-F:.\-]/g, "").slice(0, 64);
+		return cleaned || "unknown";
+	}
+
+	if (this.io && this.io.sockets && this.io.sockets.sockets) {
+		this.io.sockets.sockets.forEach(function (socket) {
+			activeSockets++;
+			if (socket.room) activeRoomSet[socket.room] = true;
+			if (socket.capacityBypass === true) capacityBypassCurrent++;
+
+			var ip = cleanIp(socket.ip);
+			var userId = socket.userid !== undefined && socket.userid !== null ? String(socket.userid).slice(0, 64) : "";
+			var name = cleanText(socket.name, 64);
+			var room = cleanText(socket.room, 128);
+			uniqueIps[ip] = true;
+			if (userId) {
+				uniqueAccounts[userId] = true;
+				authenticatedSockets++;
+				if (name && !accountNames[userId]) accountNames[userId] = name;
+			} else {
+				guestSockets++;
+			}
+
+			var ipEntry = ipMap[ip];
+			if (!ipEntry) {
+				ipEntry = ipMap[ip] = {
+					ip: ip,
+					connections: 0,
+					authenticated: 0,
+					guests: 0,
+					accounts: Object.create(null),
+					rooms: Object.create(null),
+					earliestConnectedAt: 0
+				};
+			}
+			ipEntry.connections++;
+			if (userId) {
+				ipEntry.authenticated++;
+				ipEntry.accounts[userId] = true;
+			} else {
+				ipEntry.guests++;
+			}
+			if (room) ipEntry.rooms[room] = (ipEntry.rooms[room] || 0) + 1;
+			if (typeof socket.connectedAt === "number" && socket.connectedAt > 0 &&
+				(!ipEntry.earliestConnectedAt || socket.connectedAt < ipEntry.earliestConnectedAt)) {
+				ipEntry.earliestConnectedAt = socket.connectedAt;
+			}
+
+			if (room) {
+				var roomEntry = roomMap[room];
+				if (!roomEntry) {
+					roomEntry = roomMap[room] = {
+						room: room,
+						sockets: 0,
+						accounts: Object.create(null),
+						guests: 0,
+						ips: Object.create(null)
+					};
+				}
+				roomEntry.sockets++;
+				if (userId) roomEntry.accounts[userId] = true;
+				else roomEntry.guests++;
+				roomEntry.ips[ip] = true;
+			}
+		});
+	}
+
+	var accounts = Object.keys(uniqueAccounts).map(function (id) {
+		return { id: id, name: accountNames[id] || "" };
+	});
+	var ips = Object.keys(ipMap).map(function (ip) {
+		var entry = ipMap[ip];
+		return {
+			ip: entry.ip,
+			connections: entry.connections,
+			authenticated: entry.authenticated,
+			guests: entry.guests,
+			accounts: Object.keys(entry.accounts).map(function (id) {
+				return { id: id, name: accountNames[id] || "" };
+			}),
+			rooms: Object.keys(entry.rooms).map(function (room) {
+				return { room: room, connections: entry.rooms[room] };
+			}),
+			earliestConnectedAt: entry.earliestConnectedAt
+		};
+	}).sort(function (a, b) {
+		return b.connections - a.connections || a.ip.localeCompare(b.ip);
+	});
+	var rooms = Object.keys(roomMap).map(function (room) {
+		var entry = roomMap[room];
+		return {
+			room: entry.room,
+			sockets: entry.sockets,
+			accounts: Object.keys(entry.accounts).length,
+			guests: entry.guests,
+			uniqueIps: Object.keys(entry.ips).length
+		};
+	}).sort(function (a, b) {
+		return b.sockets - a.sockets || a.room.localeCompare(b.room);
+	});
+
+	return {
+		activeSockets: activeSockets,
+		activeRooms: Object.keys(activeRoomSet).length,
+		capacityBypassCurrent: capacityBypassCurrent,
+		uniqueIps: Object.keys(uniqueIps).length,
+		uniqueAccounts: Object.keys(uniqueAccounts).length,
+		guestSockets: guestSockets,
+		authenticatedSockets: authenticatedSockets,
+		accounts: accounts.slice(0, 100),
+		ips: ips.slice(0, 200),
+		ipsTruncated: ips.length > 200,
+		rooms: rooms.slice(0, 100),
+		roomsTruncated: rooms.length > 100
+	};
+};
+
 Protocol.prototype.getRuntimeMetrics = function getRuntimeMetrics () {
 	var metrics = this.metrics || {};
 	var pendingRooms = 0;
@@ -943,16 +1079,9 @@ Protocol.prototype.getRuntimeMetrics = function getRuntimeMetrics () {
 		}
 	}
 
-	var activeSockets = 0;
-	var activeRoomSet = Object.create(null);
-	var capacityBypassCurrent = 0;
-	if (this.io && this.io.sockets && this.io.sockets.sockets) {
-		this.io.sockets.sockets.forEach(function (socket) {
-			activeSockets++;
-			if (socket.room) activeRoomSet[socket.room] = true;
-			if (socket.capacityBypass === true) capacityBypassCurrent++;
-		});
-	}
+	var connectionSnapshot = this.getConnectionSnapshot();
+	var activeSockets = connectionSnapshot.activeSockets;
+	var capacityBypassCurrent = connectionSnapshot.capacityBypassCurrent;
 
 	var memory = { rss: 0, heapUsed: 0, heapTotal: 0, external: 0, arrayBuffers: 0 };
 	if (typeof process !== "undefined" && typeof process.memoryUsage === "function") {
@@ -966,7 +1095,8 @@ Protocol.prototype.getRuntimeMetrics = function getRuntimeMetrics () {
 		uptimeMs: Date.now() - (metrics.startedAt || Date.now()),
 		minClientVersion: MIN_CLIENT_VERSION,
 		activeSockets: activeSockets,
-		activeRooms: Object.keys(activeRoomSet).length,
+		activeRooms: connectionSnapshot.activeRooms,
+		activeConnections: connectionSnapshot,
 		connectionsTotal: metrics.connectionsTotal || 0,
 		disconnectionsTotal: metrics.disconnectionsTotal || 0,
 		outdatedClients: {
@@ -2110,6 +2240,7 @@ Protocol.prototype.bindIO = function bindIO () {
 		socket.authPending = false;
 		socket.entitlementWaiters = [];
 		socket.ip = socket.handshake.address;
+		socket.connectedAt = Date.now();
 		socket.drawingBudget = { windowStart: Date.now(), used: 0 };
 
 		if (!socket.ip) {

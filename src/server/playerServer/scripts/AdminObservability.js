@@ -183,11 +183,96 @@ function sanitizeLoadBalancerStatus(raw, now) {
 	};
 }
 
+function sanitizeConnectionAccounts(accounts) {
+	var result = [];
+	if (!Array.isArray(accounts)) return result;
+	for (var k = 0; k < accounts.length && result.length < 100; k++) {
+		var account = accounts[k];
+		if (!account || typeof account !== "object") continue;
+		var rawId = account.id;
+		if (typeof rawId === "number" && isFinite(rawId)) rawId = String(rawId);
+		var id = textValue(rawId, 64);
+		if (!id) continue;
+		result.push({
+			id: id,
+			name: textValue(account.name, 64)
+		});
+	}
+	return result;
+}
+
+function sanitizeActiveConnections(raw) {
+	var source = raw && typeof raw === "object" ? raw : {};
+	var accounts = sanitizeConnectionAccounts(source.accounts);
+	var ips = [];
+	if (Array.isArray(source.ips)) {
+		for (var k = 0; k < source.ips.length && ips.length < 200; k++) {
+			var item = source.ips[k];
+			if (!item || typeof item !== "object") continue;
+			var ip = textValue(item.ip, 64);
+			if (!ip) continue;
+			var ipAccounts = sanitizeConnectionAccounts(item.accounts);
+			var rooms = [];
+			if (Array.isArray(item.rooms)) {
+				for (var r = 0; r < item.rooms.length && rooms.length < 50; r++) {
+					var room = item.rooms[r];
+					if (!room || typeof room !== "object") continue;
+					var roomName = textValue(room.room, 128);
+					if (!roomName) continue;
+					rooms.push({
+						room: roomName,
+						connections: Math.max(0, Math.floor(finiteNumber(room.connections, 0)))
+					});
+				}
+			}
+			ips.push({
+				ip: ip,
+				connections: Math.max(0, Math.floor(finiteNumber(item.connections, 0))),
+				authenticated: Math.max(0, Math.floor(finiteNumber(item.authenticated, 0))),
+				guests: Math.max(0, Math.floor(finiteNumber(item.guests, 0))),
+				accounts: ipAccounts,
+				rooms: rooms,
+				earliestConnectedAt: Math.max(0, finiteNumber(item.earliestConnectedAt, 0))
+			});
+		}
+	}
+	var roomList = [];
+	if (Array.isArray(source.rooms)) {
+		for (var ri = 0; ri < source.rooms.length && roomList.length < 100; ri++) {
+			var roomItem = source.rooms[ri];
+			if (!roomItem || typeof roomItem !== "object") continue;
+			var roomTitle = textValue(roomItem.room, 128);
+			if (!roomTitle) continue;
+			roomList.push({
+				room: roomTitle,
+				sockets: Math.max(0, Math.floor(finiteNumber(roomItem.sockets, 0))),
+				accounts: Math.max(0, Math.floor(finiteNumber(roomItem.accounts, 0))),
+				guests: Math.max(0, Math.floor(finiteNumber(roomItem.guests, 0))),
+				uniqueIps: Math.max(0, Math.floor(finiteNumber(roomItem.uniqueIps, 0)))
+			});
+		}
+	}
+	return {
+		activeSockets: Math.max(0, Math.floor(finiteNumber(source.activeSockets, 0))),
+		activeRooms: Math.max(0, Math.floor(finiteNumber(source.activeRooms, 0))),
+		uniqueIps: Math.max(0, Math.floor(finiteNumber(source.uniqueIps, 0))),
+		uniqueAccounts: Math.max(0, Math.floor(finiteNumber(source.uniqueAccounts, 0))),
+		guestSockets: Math.max(0, Math.floor(finiteNumber(source.guestSockets, 0))),
+		authenticatedSockets: Math.max(0, Math.floor(finiteNumber(source.authenticatedSockets, 0))),
+		accounts: accounts,
+		ips: ips,
+		rooms: roomList,
+		ipsTruncated: booleanValue(source.ipsTruncated),
+		roomsTruncated: booleanValue(source.roomsTruncated)
+	};
+}
+
 function sanitizeRealtimeMetrics(raw) {
 	var source = raw && typeof raw === "object" ? raw : {};
 	var metrics = source.metrics && typeof source.metrics === "object" ? source.metrics : {};
 	var overload = metrics.overload && typeof metrics.overload === "object" ? metrics.overload : {};
 	var result = pickNumbers(metrics, REALTIME_TOP_KEYS);
+	result.activeConnections = sanitizeActiveConnections(metrics.activeConnections);
 	result.outdatedClients = pickNumbers(metrics.outdatedClients, REALTIME_OUTDATED_KEYS);
 	result.ppb = pickNumbers(metrics.ppb, REALTIME_PPB_KEYS);
 	result.roomCleanup = pickNumbers(metrics.roomCleanup, REALTIME_CLEANUP_KEYS);
@@ -526,6 +611,7 @@ AdminObservability.prototype.getSnapshot = function getSnapshot(callback) {
 
 AdminObservability.sanitizeLoadBalancerStatus = sanitizeLoadBalancerStatus;
 AdminObservability.sanitizeRealtimeMetrics = sanitizeRealtimeMetrics;
+AdminObservability.sanitizeActiveConnections = sanitizeActiveConnections;
 AdminObservability.sanitizeRuntimeSettingsMetrics = sanitizeRuntimeSettingsMetrics;
 AdminObservability.sanitizeImageStatus = sanitizeImageStatus;
 AdminObservability.sanitizeRecentEvents = sanitizeRecentEvents;

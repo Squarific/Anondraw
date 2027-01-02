@@ -1582,13 +1582,27 @@ function dispatchRequest(req, res, parsedUrl) {
 	}
 
 	if (parsedUrl.pathname == "/adminanalytics") {
+		if (enforceRateLimit(req, res, adminSettingsLimiter, "Too many admin analytics requests.")) return;
 		requireAdminUser(parsedUrl.query.uKey, res, function () {
+			res.setHeader("Cache-Control", "no-store");
 			var analyticsDays = Analytics.normalizeDays(parsedUrl.query.days, 30);
-			playerDatabase.getAnalyticsSummary(analyticsDays, function (err, rows) {
-				if (err) {
-					res.end(JSON.stringify({ error: err }));
+			var analyticsNow = Date.now();
+			var analytics = {};
+			var analyticsErrors = [];
+			var pendingAnalytics = 5;
+			var analyticsResponded = false;
+
+			function finishAnalyticsPart() {
+				if (analyticsResponded) return;
+				pendingAnalytics--;
+				if (pendingAnalytics > 0) return;
+				analyticsResponded = true;
+
+				if (analytics.summaryError) {
+					res.end(JSON.stringify({ error: analytics.summaryError }));
 					return;
 				}
+				var rows = analytics.summary || [];
 				var totals = { pageviews: 0, events: 0, conversions: 0 };
 				for (var k = 0; k < rows.length; k++) {
 					if (rows[k].metric === "pageview") totals.pageviews += rows[k].count;
@@ -1597,12 +1611,130 @@ function dispatchRequest(req, res, parsedUrl) {
 						if (rows[k].dimension.indexOf("conversion:") === 0) totals.conversions += rows[k].count;
 					}
 				}
+
+				var snapshot = analytics.snapshot || {};
+				var services = snapshot.services || {};
+				var playerSnapshot = services.playerServer || {};
+				var realtime = services.realtime || { ok: false, servers: [] };
+				var realtimeServers = [];
+				var connectionSnapshots = [];
+				var realtimeServerList = Array.isArray(realtime.servers) ? realtime.servers : [];
+				for (var s = 0; s < realtimeServerList.length; s++) {
+					var server = realtimeServerList[s] || {};
+					if (!server.ok) {
+						realtimeServers.push({
+							url: server.url || "",
+							ok: false,
+							error: server.error || "Realtime status unavailable."
+						});
+						continue;
+					}
+					var metrics = server.metrics || {};
+					var connection = metrics.activeConnections || {};
+					var connectionSnapshot = {
+						activeSockets: connection.activeSockets !== undefined ? connection.activeSockets : (Number(metrics.activeSockets) || 0),
+						activeRooms: connection.activeRooms !== undefined ? connection.activeRooms : (Number(metrics.activeRooms) || 0),
+						uniqueIps: Number(connection.uniqueIps) || 0,
+						uniqueAccounts: Number(connection.uniqueAccounts) || 0,
+						guestSockets: Number(connection.guestSockets) || 0,
+						authenticatedSockets: Number(connection.authenticatedSockets) || 0,
+						accounts: Array.isArray(connection.accounts) ? connection.accounts : [],
+						ips: Array.isArray(connection.ips) ? connection.ips : [],
+						rooms: Array.isArray(connection.rooms) ? connection.rooms : [],
+						ipsTruncated: connection.ipsTruncated === true,
+						roomsTruncated: connection.roomsTruncated === true
+					};
+					connectionSnapshots.push(connectionSnapshot);
+					realtimeServers.push({
+						url: server.url || "",
+						ok: true,
+						latencyMs: Number(server.latencyMs) || 0,
+						activeSockets: connectionSnapshot.activeSockets,
+						activeRooms: connectionSnapshot.activeRooms,
+						uniqueIps: connectionSnapshot.uniqueIps,
+						uniqueAccounts: connectionSnapshot.uniqueAccounts,
+						guestSockets: connectionSnapshot.guestSockets,
+						authenticatedSockets: connectionSnapshot.authenticatedSockets,
+						connectionsTotal: Number(metrics.connectionsTotal) || 0,
+						disconnectionsTotal: Number(metrics.disconnectionsTotal) || 0,
+						ipsTruncated: connectionSnapshot.ipsTruncated,
+						roomsTruncated: connectionSnapshot.roomsTruncated
+					});
+				}
+
+				var realtimeConnections = Analytics.mergeConnectionSnapshots(connectionSnapshots);
+				var sessionRows = analytics.sessions || [];
+				var liveIpSummary = Analytics.buildLiveIpRows(realtimeConnections, sessionRows);
+
+				var siteStats = analytics.siteStats || null;
 				res.end(JSON.stringify({
 					error: null,
 					days: analyticsDays,
+					generatedAt: analyticsNow,
 					totals: totals,
-					rows: rows
+					rows: rows,
+					daily: Analytics.buildDailySeries(analytics.dailyRows || [], analyticsDays, new Date(analyticsNow)),
+					site: siteStats,
+					live: {
+						generatedAt: analyticsNow,
+						playerServer: {
+							onlineSessions: Number(playerSnapshot.onlineSessions) || 0,
+							onlineAccounts: Number(playerSnapshot.onlineAccounts) || 0,
+							activeSessionIps: siteStats ? siteStats.activeSessionIps : 0
+						},
+						realtime: {
+							ok: realtime.ok === true,
+							error: realtime.error || "",
+							healthyServers: Number(realtime.healthyServers) || 0,
+							servers: realtimeServers,
+							totals: {
+								activeSockets: realtimeConnections.activeSockets,
+								activeRooms: realtimeConnections.activeRooms,
+								uniqueIps: realtimeConnections.uniqueIps,
+								uniqueAccounts: realtimeConnections.uniqueAccounts,
+								guestSockets: realtimeConnections.guestSockets,
+								authenticatedSockets: realtimeConnections.authenticatedSockets
+							},
+							rooms: realtimeConnections.rooms
+						},
+						ips: liveIpSummary.ips,
+						uniqueIps: liveIpSummary.uniqueIps,
+						uniqueAccounts: liveIpSummary.uniqueAccounts,
+						accounts: liveIpSummary.accounts,
+						sessions: sessionRows.slice(0, 200),
+						errors: analyticsErrors
+					}
 				}));
+			}
+
+			function nonFatalAnalyticsError(message) {
+				if (message) analyticsErrors.push(message);
+			}
+
+			playerDatabase.getAnalyticsSummary(analyticsDays, function (err, rows) {
+				if (err) analytics.summaryError = err;
+				else analytics.summary = rows || [];
+				finishAnalyticsPart();
+			});
+			playerDatabase.getAnalyticsDaily(analyticsDays, function (err, rows) {
+				if (err) nonFatalAnalyticsError(err);
+				else analytics.dailyRows = rows || [];
+				finishAnalyticsPart();
+			});
+			playerDatabase.getAnalyticsSiteStats(function (err, stats) {
+				if (err) nonFatalAnalyticsError(err);
+				else analytics.siteStats = stats || null;
+				finishAnalyticsPart();
+			});
+			playerDatabase.getActiveSessionsWithIps(analyticsNow, function (err, rows) {
+				if (err) nonFatalAnalyticsError(err);
+				else analytics.sessions = rows || [];
+				finishAnalyticsPart();
+			});
+			adminObservability.getSnapshot(function (err, snapshot) {
+				if (err) nonFatalAnalyticsError(err || "Could not load live service status.");
+				else analytics.snapshot = snapshot || {};
+				finishAnalyticsPart();
 			});
 		});
 		return;

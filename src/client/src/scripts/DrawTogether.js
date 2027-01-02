@@ -11369,17 +11369,33 @@ DrawTogether.prototype.openAnalyticsWindow = function openAnalyticsWindow() {
 	var existing = this.gui.container.querySelector(".analytics-window");
 	if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
 
-	var windowDom = this.gui.createWindow({ title: "Analytics (30 days)" });
+	var days = 30;
+	var windowDom = this.gui.createWindow({ title: "Analytics" });
 	windowDom.classList.add("analytics-window");
 	var content = windowDom.appendChild(document.createElement("div"));
 	content.className = "content analytics-content";
 
 	var toolbar = content.appendChild(document.createElement("div"));
 	toolbar.className = "analytics-toolbar";
+	var rangeLabel = toolbar.appendChild(document.createElement("label"));
+	rangeLabel.className = "analytics-range";
+	var rangeText = rangeLabel.appendChild(document.createElement("span"));
+	rangeText.textContent = "Range";
+	var rangeSelect = rangeLabel.appendChild(document.createElement("select"));
+	rangeSelect.className = "analytics-range-select";
+	var ranges = [[7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"], [365, "Last 365 days"]];
+	for (var r = 0; r < ranges.length; r++) {
+		var option = rangeSelect.appendChild(document.createElement("option"));
+		option.value = String(ranges[r][0]);
+		option.textContent = ranges[r][1];
+		if (ranges[r][0] === days) option.selected = true;
+	}
 	var refreshButton = toolbar.appendChild(document.createElement("button"));
 	refreshButton.type = "button";
 	refreshButton.className = "drawtogether-button analytics-refresh";
 	refreshButton.textContent = "Refresh analytics";
+	var updatedLabel = toolbar.appendChild(document.createElement("span"));
+	updatedLabel.className = "analytics-updated";
 
 	var status = content.appendChild(document.createElement("div"));
 	status.className = "analytics-status";
@@ -11394,74 +11410,383 @@ DrawTogether.prototype.openAnalyticsWindow = function openAnalyticsWindow() {
 		status.className = "analytics-status" + (isError ? " error" : "");
 	}
 
+	function formatNumber(value) {
+		var number = Number(value);
+		if (!isFinite(number)) return "0";
+		return String(Math.round(number)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+	}
+
+	function formatTimestamp(value) {
+		var number = Number(value);
+		if (!isFinite(number) || number <= 0) return "-";
+		var date = new Date(number);
+		if (isNaN(date.getTime())) return "-";
+		return date.toISOString().slice(0, 19).replace("T", " ") + " UTC";
+	}
+
+	function formatText(value, maxLength) {
+		var text = typeof value === "string" ? value : "";
+		if (text.length > maxLength) return text.slice(0, maxLength - 1) + "…";
+		return text;
+	}
+
+	function formatAccounts(accounts) {
+		if (!accounts || !accounts.length) return "-";
+		var names = [];
+		var limit = Math.min(accounts.length, 4);
+		for (var k = 0; k < limit; k++) {
+			var account = accounts[k] || {};
+			var label = account.name ? account.name : "account";
+			if (account.id) label += " (#" + account.id + ")";
+			names.push(label);
+		}
+		if (accounts.length > limit) names.push("+" + (accounts.length - limit) + " more");
+		return names.join(", ");
+	}
+
+	function formatRooms(rooms) {
+		if (!rooms || !rooms.length) return "-";
+		var names = [];
+		var limit = Math.min(rooms.length, 4);
+		for (var k = 0; k < limit; k++) {
+			var room = rooms[k] || {};
+			if (!room.room) continue;
+			names.push(room.room + (room.connections ? " (" + room.connections + ")" : ""));
+		}
+		if (rooms.length > limit) names.push("+" + (rooms.length - limit) + " more");
+		return names.length ? names.join(", ") : "-";
+	}
+
+	function createSection(title) {
+		var section = body.appendChild(document.createElement("div"));
+		section.className = "analytics-section";
+		var heading = section.appendChild(document.createElement("h3"));
+		heading.textContent = title;
+		return section;
+	}
+
+	function addStat(container, label, value) {
+		var card = container.appendChild(document.createElement("div"));
+		card.className = "analytics-stat";
+		var number = card.appendChild(document.createElement("strong"));
+		number.textContent = formatNumber(value);
+		var caption = card.appendChild(document.createElement("span"));
+		caption.textContent = label;
+	}
+
+	function addEmpty(section, text) {
+		var empty = section.appendChild(document.createElement("p"));
+		empty.className = "analytics-empty";
+		empty.textContent = text;
+		return empty;
+	}
+
+	function addNote(section, text) {
+		var note = section.appendChild(document.createElement("p"));
+		note.className = "analytics-note";
+		note.textContent = text;
+		return note;
+	}
+
+	function addTable(section, headers, rows) {
+		if (!rows.length) {
+			addEmpty(section, "No data yet.");
+			return;
+		}
+		var wrap = section.appendChild(document.createElement("div"));
+		wrap.className = "analytics-table-wrap";
+		var table = wrap.appendChild(document.createElement("table"));
+		table.className = "analytics-table";
+		var head = table.appendChild(document.createElement("thead"));
+		var headRow = head.appendChild(document.createElement("tr"));
+		for (var h = 0; h < headers.length; h++) {
+			var th = headRow.appendChild(document.createElement("th"));
+			th.textContent = headers[h];
+		}
+		var tbody = table.appendChild(document.createElement("tbody"));
+		for (var k = 0; k < rows.length; k++) {
+			var tr = tbody.appendChild(document.createElement("tr"));
+			for (var c = 0; c < rows[k].length; c++) {
+				var td = tr.appendChild(document.createElement("td"));
+				td.textContent = String(rows[k][c]);
+			}
+		}
+	}
+
+	function renderChart(section, series) {
+		if (!series.length) {
+			addEmpty(section, "No daily activity recorded in this range.");
+			return;
+		}
+		var svgNS = "http://www.w3.org/2000/svg";
+		var width = 640;
+		var height = 190;
+		var padLeft = 46;
+		var padRight = 14;
+		var padTop = 18;
+		var padBottom = 28;
+		var plotWidth = width - padLeft - padRight;
+		var plotHeight = height - padTop - padBottom;
+		var metrics = [
+			{ key: "pageviews", label: "Pageviews", color: "#2f6fab" },
+			{ key: "events", label: "Events", color: "#c06b1d" },
+			{ key: "conversions", label: "Conversions", color: "#2e7d4f" }
+		];
+		var maxValue = 0;
+		for (var s = 0; s < series.length; s++) {
+			for (var m = 0; m < metrics.length; m++) {
+				maxValue = Math.max(maxValue, Number(series[s][metrics[m].key]) || 0);
+			}
+		}
+		if (maxValue <= 0) {
+			addEmpty(section, "No daily activity recorded in this range.");
+			return;
+		}
+		var chart = section.appendChild(document.createElement("div"));
+		chart.className = "analytics-chart";
+		var svg = document.createElementNS(svgNS, "svg");
+		svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+		svg.setAttribute("role", "img");
+		svg.setAttribute("aria-label", "Daily pageviews, events and conversions");
+		chart.appendChild(svg);
+
+		function addSvg(name, attrs, text) {
+			var node = document.createElementNS(svgNS, name);
+			for (var key in attrs) {
+				if (Object.prototype.hasOwnProperty.call(attrs, key)) node.setAttribute(key, attrs[key]);
+			}
+			if (text !== undefined) node.textContent = text;
+			svg.appendChild(node);
+			return node;
+		}
+
+		for (var g = 0; g <= 4; g++) {
+			var gy = padTop + (plotHeight / 4) * g;
+			addSvg("line", {
+				x1: padLeft, y1: gy, x2: padLeft + plotWidth, y2: gy,
+				stroke: "#e3ebf1", "stroke-width": 1
+			});
+			addSvg("text", {
+				x: padLeft - 6, y: gy + 4, "text-anchor": "end",
+				"font-size": 10, fill: "#526475"
+			}, formatNumber(Math.round(maxValue * (4 - g) / 4)));
+		}
+
+		for (var p = 0; p < metrics.length; p++) {
+			var metric = metrics[p];
+			var points = [];
+			for (var d = 0; d < series.length; d++) {
+				var value = Number(series[d][metric.key]) || 0;
+				var x = series.length === 1 ? padLeft + plotWidth / 2 : padLeft + (plotWidth * d) / (series.length - 1);
+				var y = padTop + plotHeight - (plotHeight * value) / maxValue;
+				points.push(x.toFixed(1) + "," + y.toFixed(1));
+			}
+			addSvg("polyline", {
+				points: points.join(" "),
+				fill: "none",
+				stroke: metric.color,
+				"stroke-width": 2,
+				"stroke-linejoin": "round",
+				"stroke-linecap": "round"
+			});
+		}
+
+		addSvg("text", {
+			x: padLeft, y: height - 8, "font-size": 10, fill: "#526475"
+		}, series[0].day);
+		addSvg("text", {
+			x: padLeft + plotWidth, y: height - 8, "text-anchor": "end",
+			"font-size": 10, fill: "#526475"
+		}, series[series.length - 1].day);
+
+		var legend = section.appendChild(document.createElement("div"));
+		legend.className = "analytics-legend";
+		for (var l = 0; l < metrics.length; l++) {
+			var item = legend.appendChild(document.createElement("span"));
+			item.className = "analytics-legend-item";
+			var swatch = item.appendChild(document.createElement("span"));
+			swatch.className = "analytics-legend-swatch";
+			swatch.style.backgroundColor = metrics[l].color;
+			item.appendChild(document.createTextNode(metrics[l].label));
+		}
+	}
+
 	function renderData(data) {
 		body.textContent = "";
 		var totals = data.totals || {};
-		var summary = body.appendChild(document.createElement("div"));
-		summary.className = "analytics-summary";
-		function addStat(label, value) {
-			var card = summary.appendChild(document.createElement("div"));
-			card.className = "analytics-stat";
-			var number = card.appendChild(document.createElement("strong"));
-			number.textContent = String(Number(value) || 0);
-			var caption = card.appendChild(document.createElement("span"));
-			caption.textContent = label;
+		var site = data.site || null;
+		var live = data.live || {};
+		var livePlayer = live.playerServer || {};
+		var liveRealtime = live.realtime || {};
+		var liveTotals = liveRealtime.totals || {};
+		var rangeDays = Number(data.days) || days;
+
+		var liveSection = createSection("Live overview");
+		var liveSummary = liveSection.appendChild(document.createElement("div"));
+		liveSummary.className = "analytics-summary";
+		addStat(liveSummary, "Realtime sockets", liveTotals.activeSockets);
+		addStat(liveSummary, "Unique IPs online", live.uniqueIps);
+		addStat(liveSummary, "Accounts online", live.uniqueAccounts);
+		addStat(liveSummary, "Active sessions", livePlayer.onlineSessions);
+		addStat(liveSummary, "Logged-in accounts", livePlayer.onlineAccounts);
+		addStat(liveSummary, "Active rooms", liveTotals.activeRooms);
+		addStat(liveSummary, "Healthy realtime servers", liveRealtime.healthyServers);
+
+		var siteSection = createSection("Site and drawings");
+		var siteSummary = siteSection.appendChild(document.createElement("div"));
+		siteSummary.className = "analytics-summary";
+		if (site) {
+			addStat(siteSummary, "Registered accounts", site.totalAccounts);
+			addStat(siteSummary, "Active accounts (30d)", site.activeAccounts30d);
+			addStat(siteSummary, "Published drawings", site.publishedDrawings);
+			addStat(siteSummary, "New drawings (30d)", site.newDrawings30d);
+			addStat(siteSummary, "Contest entries", site.contestEntries);
+			addStat(siteSummary, "Stored sessions", site.storedSessions);
+			addStat(siteSummary, "Sessions seen (30d)", site.sessionsSeen30d);
+		} else {
+			addEmpty(siteSection, "Site statistics are unavailable.");
 		}
-		addStat("Pageviews", totals.pageviews);
-		addStat("Conversions", totals.conversions);
-		addStat("Events", totals.events);
+
+		var periodSection = createSection("Last " + rangeDays + " days");
+		var summary = periodSection.appendChild(document.createElement("div"));
+		summary.className = "analytics-summary";
+		addStat(summary, "Pageviews", totals.pageviews);
+		addStat(summary, "Conversions", totals.conversions);
+		addStat(summary, "Events", totals.events);
+
+		var liveErrors = live.errors || [];
+		if (liveErrors.length) {
+			addNote(liveSection, "Some live data could not be loaded: " + liveErrors.join(" "));
+		}
+
+		var ipSection = createSection("Connected IPs");
+		var ipRows = (live.ips || []).map(function (entry) {
+			return [
+				entry.ip || "-",
+				formatNumber(entry.sockets),
+				formatNumber(entry.sessions),
+				formatAccounts(entry.accounts),
+				formatRooms(entry.rooms),
+				formatTimestamp(entry.lastSeenAt)
+			];
+		});
+		if (!ipRows.length) {
+			addEmpty(ipSection, "No active realtime connections or logged-in sessions reported.");
+		} else {
+			if (ipRows.length >= 200) addNote(ipSection, "Showing the first 200 connected IPs.");
+			addTable(ipSection, ["IP", "Sockets", "Sessions", "Accounts", "Rooms", "Last seen"], ipRows);
+		}
+
+		var sessionsSection = createSection("Logged-in sessions");
+		var sessionRows = (live.sessions || []).map(function (session) {
+			return [
+				session.username || "(unnamed)",
+				session.userId ? "#" + session.userId : "-",
+				session.ip || "-",
+				formatTimestamp(session.lastSeenAt),
+				formatTimestamp(session.createdAt),
+				formatText(session.userAgent || "-", 72)
+			];
+		});
+		if (!sessionRows.length) {
+			addEmpty(sessionsSection, "No active player-server sessions reported.");
+		} else {
+			if (sessionRows.length >= 200) addNote(sessionsSection, "Showing the most recent 200 active sessions.");
+			addTable(sessionsSection, ["Account", "User", "IP", "Last seen", "Started", "Client"], sessionRows);
+		}
+
+		var roomsSection = createSection("Active rooms");
+		var roomRows = (liveRealtime.rooms || []).map(function (room) {
+			return [
+				room.room || "-",
+				formatNumber(room.sockets),
+				formatNumber(room.accounts),
+				formatNumber(room.guests),
+				formatNumber(room.uniqueIps)
+			];
+		});
+		if (!roomRows.length) {
+			addEmpty(roomsSection, liveRealtime.ok ? "No active rooms reported." : "Realtime room data is unavailable.");
+		} else {
+			addTable(roomsSection, ["Room", "Sockets", "Accounts", "Guests", "Unique IPs"], roomRows);
+		}
+
+		var serverSection = createSection("Realtime servers");
+		var serverRows = (liveRealtime.servers || []).map(function (server) {
+			if (!server.ok) {
+				return [server.url || "-", "Unavailable", "-", "-", "-", "-", server.error || "-"];
+			}
+			return [
+				server.url || "-",
+				"OK",
+				formatNumber(server.activeSockets),
+				formatNumber(server.activeRooms),
+				formatNumber(server.uniqueIps),
+				formatNumber(server.uniqueAccounts),
+				formatNumber(server.connectionsTotal)
+			];
+		});
+		if (!serverRows.length) {
+			addEmpty(serverSection, "No realtime servers reported.");
+		} else {
+			addTable(serverSection, ["Server", "Status", "Sockets", "Rooms", "Unique IPs", "Accounts", "Connections total"], serverRows);
+		}
+
+		var chartSection = createSection("Daily activity (last " + rangeDays + " days)");
+		renderChart(chartSection, data.daily || []);
 
 		var rows = data.rows || [];
 		function renderTable(title, metric) {
-			var entries = rows.filter(function (row) {
+			var allEntries = rows.filter(function (row) {
 				return row.metric === metric;
-			}).sort(function (a, b) {
+			});
+			var total = 0;
+			for (var t = 0; t < allEntries.length; t++) total += Number(allEntries[t].count) || 0;
+			var entries = allEntries.sort(function (a, b) {
 				return (Number(b.count) || 0) - (Number(a.count) || 0);
 			}).slice(0, 12);
-			var section = body.appendChild(document.createElement("div"));
-			section.className = "analytics-section";
-			var heading = section.appendChild(document.createElement("h3"));
-			heading.textContent = title;
+			var section = createSection(title);
 			if (!entries.length) {
-				var empty = section.appendChild(document.createElement("p"));
-				empty.className = "analytics-empty";
-				empty.textContent = "No data yet.";
+				addEmpty(section, "No data yet.");
 				return;
 			}
-			var table = section.appendChild(document.createElement("table"));
-			table.className = "analytics-table";
-			var head = table.appendChild(document.createElement("thead"));
-			var headRow = head.appendChild(document.createElement("tr"));
-			var nameHead = headRow.appendChild(document.createElement("th"));
-			nameHead.textContent = "Name";
-			var countHead = headRow.appendChild(document.createElement("th"));
-			countHead.textContent = "Count";
-			var tbody = table.appendChild(document.createElement("tbody"));
-			for (var k = 0; k < entries.length; k++) {
-				var tr = tbody.appendChild(document.createElement("tr"));
-				var nameCell = tr.appendChild(document.createElement("td"));
-				nameCell.textContent = entries[k].dimension;
-				var countCell = tr.appendChild(document.createElement("td"));
-				countCell.textContent = String(Number(entries[k].count) || 0);
-			}
+			var tableRows = entries.map(function (entry) {
+				var count = Number(entry.count) || 0;
+				var share = total > 0 ? ((count / total) * 100).toFixed(1) + "%" : "0%";
+				return [entry.dimension, formatNumber(count), share];
+			});
+			addTable(section, ["Name", "Count", "Share"], tableRows);
 		}
 		renderTable("Top pages", "pageview");
 		renderTable("Traffic sources", "traffic_source");
 		renderTable("Top events", "event");
+
+		updatedLabel.textContent = data.generatedAt ? "Updated " + new Date(data.generatedAt).toISOString().slice(11, 19) + " UTC" : "";
 	}
 
 	function load() {
 		setStatus("Loading analytics...", false);
-		self.account.getAnalyticsSummary(30, function (err, data) {
+		refreshButton.disabled = true;
+		self.account.getAnalyticsSummary(days, function (err, data) {
+			refreshButton.disabled = false;
 			if (err || !data || data.error) {
 				setStatus(err || (data && data.error) || "Could not load analytics.", true);
 				return;
 			}
 			renderData(data);
-			setStatus("", false);
+			var liveErrors = data.live && data.live.errors ? data.live.errors : [];
+			if (liveErrors.length) {
+				setStatus("Loaded analytics; some live data is unavailable.", false);
+			} else {
+				setStatus("", false);
+			}
 		});
 	}
 
+	rangeSelect.addEventListener("change", function () {
+		days = parseInt(rangeSelect.value, 10) || 30;
+		load();
+	});
 	refreshButton.addEventListener("click", load);
 	load();
 };
