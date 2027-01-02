@@ -1,0 +1,897 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AnonDraw stranger promo recorder</title>
+<style>
+  body { margin: 0; padding: 24px; background: #eef4f8; color: #1b2733; font-family: "Segoe UI", sans-serif; }
+  canvas { display: block; width: 270px; height: 480px; border: 2px solid #1b2733; border-radius: 18px; background: #fff7e8; box-shadow: 0 12px 30px rgba(27,39,51,.2); }
+  #status { margin-top: 10px; color: #5a6b7c; font-size: 13px; max-width: 420px; word-break: break-word; }
+</style>
+</head>
+<body>
+<canvas id="promo" width="1080" height="1920"></canvas>
+<div id="status">Ready to record stranger promo.</div>
+<script>
+const C = {
+  cream: "#fff7e8",
+  paper: "#fffdf8",
+  ink: "#1b2733",
+  muted: "#5a6b7c",
+  blue: "#456789",
+  blueBright: "#3f7fb5",
+  coral: "#f26b5e",
+  yellow: "#f6c453",
+  mint: "#73c2ae",
+  purple: "#8a7ad6",
+  sky: "#9bd3f2",
+  line: "#d8e2ea"
+};
+
+const FONT = "DejaVu Sans";
+
+function clamp(v, a, b) { return Math.max(a === undefined ? 0 : a, Math.min(b === undefined ? 1 : b, v)); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function easeOut(t) { t = clamp(t); return 1 - Math.pow(1 - t, 3); }
+function easeInOut(t) { t = clamp(t); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+function pop(t) { t = clamp(t); return Math.sin(t * Math.PI) * (1 - t); }
+
+function roundRect(ctx, x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function fillRoundRect(ctx, x, y, w, h, r, color) {
+  roundRect(ctx, x, y, w, h, r);
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+function strokeRoundRect(ctx, x, y, w, h, r, color, lw) {
+  roundRect(ctx, x, y, w, h, r);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lw || 2;
+  ctx.stroke();
+}
+
+function setFont(ctx, weight, size, family) {
+  ctx.font = weight + " " + size + "px " + (family || FONT);
+}
+
+function drawBrand(ctx, x, y, dark) {
+  const ink = dark || C.ink;
+  // logo tile with a playful doodle mark
+  ctx.save();
+  ctx.translate(x, y);
+  fillRoundRect(ctx, 0, 0, 42, 42, 12, C.blue);
+  ctx.strokeStyle = C.cream;
+  ctx.lineWidth = 4;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(10, 24);
+  ctx.bezierCurveTo(16, 7, 24, 7, 22, 22);
+  ctx.bezierCurveTo(21, 31, 29, 33, 33, 18);
+  ctx.stroke();
+  ctx.fillStyle = C.coral;
+  ctx.beginPath();
+  ctx.arc(32, 11, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.fillStyle = ink;
+  setFont(ctx, "700", 29);
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText("AnonDraw", x + 54, y + 22);
+}
+
+function drawDots(ctx, x, y, w, h, spacing, color) {
+  ctx.save();
+  ctx.fillStyle = color || "rgba(69, 103, 137, 0.11)";
+  for (let yy = y + spacing / 2; yy < y + h; yy += spacing) {
+    for (let xx = x + spacing / 2; xx < x + w; xx += spacing) {
+      ctx.beginPath();
+      ctx.arc(xx, yy, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawSparkle(ctx, cx, cy, r, color, rotation, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+  ctx.translate(cx, cy);
+  ctx.rotate(rotation || 0);
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const rr = i % 2 === 0 ? r : r * 0.36;
+    const a = (Math.PI / 4) * i - Math.PI / 2;
+    const px = Math.cos(a) * rr;
+    const py = Math.sin(a) * rr;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawHeart(ctx, cx, cy, size, color, rotation, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+  ctx.translate(cx, cy);
+  ctx.rotate(rotation || 0);
+  ctx.fillStyle = color;
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 4;
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(0, size * 0.36);
+  ctx.bezierCurveTo(-size * 0.9, -size * 0.18, -size * 0.44, -size * 0.95, 0, -size * 0.42);
+  ctx.bezierCurveTo(size * 0.44, -size * 0.95, size * 0.9, -size * 0.18, 0, size * 0.36);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawCursor(ctx, x, y, color, label, opt) {
+  opt = opt || {};
+  const scale = opt.scale || 1;
+  const alpha = opt.alpha === undefined ? 1 : opt.alpha;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  // pointer shadow + body
+  ctx.save();
+  ctx.translate(2, 3);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(0, 35);
+  ctx.lineTo(10, 26);
+  ctx.lineTo(17, 42);
+  ctx.lineTo(26, 38);
+  ctx.lineTo(19, 22);
+  ctx.lineTo(32, 22);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(27, 39, 51, 0.2)";
+  ctx.fill();
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(0, 35);
+  ctx.lineTo(10, 26);
+  ctx.lineTo(17, 42);
+  ctx.lineTo(26, 38);
+  ctx.lineTo(19, 22);
+  ctx.lineTo(32, 22);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 3.5;
+  ctx.lineJoin = "round";
+  ctx.stroke();
+
+  if (label) {
+    setFont(ctx, "700", 17);
+    const tw = ctx.measureText(label).width;
+    const bw = tw + 22;
+    const bh = 27;
+    const bx = 33;
+    const by = 26;
+    fillRoundRect(ctx, bx + 2, by + 3, bw, bh, 11, "rgba(27,39,51,0.18)");
+    fillRoundRect(ctx, bx, by, bw, bh, 11, color);
+    strokeRoundRect(ctx, bx, by, bw, bh, 11, C.ink, 2.5);
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, bx + bw / 2, by + bh / 2 + 1);
+  }
+  ctx.restore();
+}
+
+function drawTag(ctx, x, y, text, bg, fg) {
+  setFont(ctx, "700", 15);
+  const tw = ctx.measureText(text).width;
+  const pw = tw + 26;
+  const ph = 30;
+  fillRoundRect(ctx, x, y, pw, ph, 15, bg || C.ink);
+  ctx.fillStyle = fg || "#ffffff";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  // letter spacing feel
+  ctx.fillText(text, x + pw / 2, y + ph / 2 + 1);
+  return { w: pw, h: ph };
+}
+
+function blobPoint(cx, cy, angle) {
+  const rx = 84;
+  const ry = 94 + Math.sin(angle * 2) * 4;
+  return [cx + Math.cos(angle) * rx, cy + Math.sin(angle) * ry];
+}
+
+function drawBlob(ctx, cx, cy, drawProgress, fillAlpha, detailsAlpha) {
+  drawProgress = clamp(drawProgress);
+  const N = 90;
+  const start = -Math.PI / 2;
+
+  // yellow fill behind the stroke appears as the drawing closes
+  if (fillAlpha > 0.01) {
+    ctx.save();
+    ctx.globalAlpha = fillAlpha;
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const a = start + (Math.PI * 2 * i) / N;
+      const p = blobPoint(cx, cy, a);
+      if (i === 0) ctx.moveTo(p[0], p[1]);
+      else ctx.lineTo(p[0], p[1]);
+    }
+    ctx.closePath();
+    ctx.fillStyle = C.yellow;
+    ctx.fill();
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 7;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // progressive outline
+  if (drawProgress > 0) {
+    ctx.save();
+    ctx.beginPath();
+    const steps = Math.max(1, Math.floor(N * drawProgress));
+    for (let i = 0; i <= steps; i++) {
+      const a = start + (Math.PI * 2 * i) / N;
+      const p = blobPoint(cx, cy, a);
+      if (i === 0) ctx.moveTo(p[0], p[1]);
+      else ctx.lineTo(p[0], p[1]);
+    }
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 7;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (detailsAlpha > 0.01) {
+    ctx.save();
+    ctx.globalAlpha = detailsAlpha;
+    // eyes
+    ctx.fillStyle = C.ink;
+    ctx.beginPath();
+    ctx.arc(cx - 29, cy - 10, 8, 0, Math.PI * 2);
+    ctx.arc(cx + 29, cy - 10, 8, 0, Math.PI * 2);
+    ctx.fill();
+    // eye shine
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(cx - 31, cy - 13, 2.6, 0, Math.PI * 2);
+    ctx.arc(cx + 27, cy - 13, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    // smile
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(cx, cy + 20, 25, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+    // cheeks
+    ctx.fillStyle = "rgba(242, 107, 94, 0.55)";
+    ctx.beginPath();
+    ctx.arc(cx - 53, cy + 16, 11, 0, Math.PI * 2);
+    ctx.arc(cx + 53, cy + 16, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawPartyHat(ctx, cx, cy, p, hatProgress) {
+  if (hatProgress <= 0) return;
+  const s = easeOut(hatProgress);
+  ctx.save();
+  ctx.globalAlpha = p === undefined ? 1 : p;
+  ctx.translate(cx, cy);
+  ctx.scale(s, s);
+  ctx.rotate(-0.13);
+  // triangle
+  ctx.beginPath();
+  ctx.moveTo(0, -70);
+  ctx.lineTo(-37, 0);
+  ctx.lineTo(37, 0);
+  ctx.closePath();
+  ctx.fillStyle = C.coral;
+  ctx.fill();
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 5;
+  ctx.lineJoin = "round";
+  ctx.stroke();
+  // stripes
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(0, -70);
+  ctx.lineTo(-37, 0);
+  ctx.lineTo(37, 0);
+  ctx.closePath();
+  ctx.clip();
+  ctx.strokeStyle = C.yellow;
+  ctx.lineWidth = 10;
+  for (let y = -58; y < 10; y += 22) {
+    ctx.beginPath();
+    ctx.moveTo(-45, y + 14);
+    ctx.lineTo(45, y - 14);
+    ctx.stroke();
+  }
+  ctx.restore();
+  // pom pom
+  ctx.beginPath();
+  ctx.arc(0, -74, 11, 0, Math.PI * 2);
+  ctx.fillStyle = C.yellow;
+  ctx.fill();
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawPetal(ctx, cx, cy, angle, rInner, rOuter, width, fill, stroke) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+  ctx.beginPath();
+  ctx.moveTo(rInner, 0);
+  ctx.bezierCurveTo(rInner + (rOuter - rInner) * 0.28, -width,
+    rOuter - (rOuter - rInner) * 0.12, -width * 0.86, rOuter, 0);
+  ctx.bezierCurveTo(rOuter - (rOuter - rInner) * 0.12, width * 0.86,
+    rInner + (rOuter - rInner) * 0.28, width, rInner, 0);
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 4;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawMandala(ctx, cx, cy, p, scale, detail) {
+  p = clamp(p);
+  const s = scale || 1;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(s, s);
+  // dashed guides
+  ctx.save();
+  ctx.globalAlpha = 0.34 * clamp(p * 1.6);
+  ctx.strokeStyle = C.blue;
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([7, 8]);
+  for (let k = 0; k < 9; k++) {
+    const a = (Math.PI * 2 * k) / 9;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * 32, Math.sin(a) * 32);
+    ctx.lineTo(Math.cos(a) * 112, Math.sin(a) * 112);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.arc(0, 0, 104, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  const rOuter = lerp(42, 106, easeOut(p));
+  for (let k = 0; k < 9; k++) {
+    const local = clamp((p - k * 0.035) / 0.72);
+    if (local <= 0) continue;
+    const a = (Math.PI * 2 * k) / 9 - Math.PI / 2;
+    const rr = lerp(36, rOuter, easeOut(local));
+    drawPetal(ctx, 0, 0, a, 34, rr, 23 * easeOut(local), C.blue, C.ink);
+    // inner accent line
+    if (local > 0.55) {
+      const op = clamp((local - 0.55) / 0.45);
+      ctx.save();
+      ctx.globalAlpha = op;
+      drawPetal(ctx, 0, 0, a, 42, Math.max(46, rr - 26), 7, C.sky, null);
+      ctx.restore();
+    }
+  }
+  // center flower
+  const cp = clamp((p - 0.25) / 0.5);
+  if (cp > 0) {
+    const cs = easeOut(cp);
+    ctx.save();
+    ctx.scale(cs, cs);
+    ctx.beginPath();
+    ctx.arc(0, 0, 31, 0, Math.PI * 2);
+    ctx.fillStyle = C.yellow;
+    ctx.fill();
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.fillStyle = C.ink;
+    ctx.beginPath();
+    ctx.arc(-10, 0, 4, 0, Math.PI * 2);
+    ctx.arc(10, 0, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(0, 5, 11, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (detail) {
+    // outer dots
+    for (let k = 0; k < 9; k++) {
+      const a = (Math.PI * 2 * k) / 9 + Math.PI / 9;
+      const rad = 122 * easeOut(clamp((p - 0.55) / 0.4));
+      if (rad <= 0) continue;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * rad, Math.sin(a) * rad, 7, 0, Math.PI * 2);
+      ctx.fillStyle = C.coral;
+      ctx.fill();
+      ctx.strokeStyle = C.ink;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawAlien(ctx, cx, cy, p, scale) {
+  p = clamp(p);
+  const s = scale || 1;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(s, s);
+
+  // partial head outline uses an ellipse path
+  const N = 64;
+  const headRx = 82;
+  const headRy = 94;
+  const hp = clamp(p / 0.55);
+  if (p > 0.4) {
+    ctx.save();
+    ctx.globalAlpha = clamp((p - 0.4) / 0.25);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, headRx, headRy, 0, 0, Math.PI * 2);
+    ctx.fillStyle = C.mint;
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.beginPath();
+  const steps = Math.max(1, Math.floor(N * hp));
+  for (let i = 0; i <= steps; i++) {
+    const a = -Math.PI / 2 + (Math.PI * 2 * i) / N;
+    const x = Math.cos(a) * headRx;
+    const y = Math.sin(a) * headRy;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 6.5;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.stroke();
+
+  if (p > 0.56) {
+    const ap = easeOut(clamp((p - 0.56) / 0.25));
+    ctx.save();
+    ctx.globalAlpha = ap;
+    // antennae
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-36, -80);
+    ctx.quadraticCurveTo(-48, -112, -58, -119);
+    ctx.moveTo(36, -80);
+    ctx.quadraticCurveTo(50, -108, 58, -118);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(-58, -119, 8, 0, Math.PI * 2);
+    ctx.arc(58, -118, 8, 0, Math.PI * 2);
+    ctx.fillStyle = C.coral;
+    ctx.fill();
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (p > 0.68) {
+    const fp = easeOut(clamp((p - 0.68) / 0.2));
+    ctx.save();
+    ctx.globalAlpha = fp;
+    // three eyes
+    const eyes = [[-34, -12, 20], [34, -12, 20], [0, 24, 15]];
+    for (const e of eyes) {
+      ctx.beginPath();
+      ctx.arc(e[0], e[1], e[2], 0, Math.PI * 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.strokeStyle = C.ink;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      const pr = e[2] * 0.4;
+      const dx = e[0] === 0 ? 4 : (e[0] < 0 ? 5 : -5);
+      ctx.beginPath();
+      ctx.arc(e[0] + dx, e[1] + 2, pr, 0, Math.PI * 2);
+      ctx.fillStyle = C.ink;
+      ctx.fill();
+    }
+    // confused squiggle mouth
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 4.5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-22, 55);
+    ctx.quadraticCurveTo(-11, 45, 0, 54);
+    ctx.quadraticCurveTo(11, 63, 23, 51);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (p > 0.82) {
+    const qp = easeOut(clamp((p - 0.82) / 0.18));
+    ctx.save();
+    ctx.globalAlpha = qp;
+    ctx.fillStyle = C.coral;
+    setFont(ctx, "700", 32);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("?", 106, -78);
+    ctx.fillText("?", -106, -55);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawBubble(ctx, x, y, text, bg, fg, scale, tailRight) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale || 1, scale || 1);
+  setFont(ctx, "700", 17);
+  const tw = ctx.measureText(text).width;
+  const bw = tw + 26;
+  const bh = 36;
+  // tail
+  ctx.beginPath();
+  if (tailRight) {
+    ctx.moveTo(bw - 26, bh - 2);
+    ctx.lineTo(bw - 16, bh + 10);
+    ctx.lineTo(bw - 44, bh - 2);
+  } else {
+    ctx.moveTo(24, bh - 2);
+    ctx.lineTo(16, bh + 10);
+    ctx.lineTo(42, bh - 2);
+  }
+  ctx.closePath();
+  ctx.fillStyle = bg || "#ffffff";
+  ctx.fill();
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  fillRoundRect(ctx, 0, 0, bw, bh, 14, bg || "#ffffff");
+  strokeRoundRect(ctx, 0, 0, bw, bh, 14, C.ink, 2.5);
+  ctx.fillStyle = fg || C.ink;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, bw / 2, bh / 2 + 1);
+  ctx.restore();
+}
+
+function drawBackdrop(ctx, W, H) {
+  ctx.fillStyle = C.cream;
+  ctx.fillRect(0, 0, W, H);
+  // soft decorative blobs
+  ctx.save();
+  ctx.globalAlpha = 0.5;
+  ctx.fillStyle = C.sky;
+  ctx.beginPath();
+  ctx.arc(38, 830, 110, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = C.yellow;
+  ctx.beginPath();
+  ctx.arc(505, 110, 95, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  drawDots(ctx, 0, 0, W, H, 34, "rgba(69, 103, 137, 0.09)");
+}
+
+function drawBrowserCard(ctx, x, y, w, h, scale) {
+  ctx.save();
+  ctx.translate(x + w / 2, y + h / 2);
+  ctx.scale(scale, scale);
+  ctx.translate(-w / 2, -h / 2);
+  // shadow
+  ctx.save();
+  ctx.shadowColor = "rgba(27, 39, 51, 0.18)";
+  ctx.shadowBlur = 28;
+  ctx.shadowOffsetY = 14;
+  fillRoundRect(ctx, 0, 0, w, h, 28, "#ffffff");
+  ctx.restore();
+  // border
+  strokeRoundRect(ctx, 0, 0, w, h, 28, C.ink, 3);
+  // top bar
+  ctx.save();
+  roundRect(ctx, 0, 0, w, h, 28);
+  ctx.clip();
+  ctx.fillStyle = "#eef3f7";
+  ctx.fillRect(0, 0, w, 38);
+  ctx.fillStyle = C.line;
+  ctx.fillRect(0, 37, w, 2);
+  ctx.restore();
+  const dots = [C.coral, C.yellow, C.mint];
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.arc(22 + i * 18, 19, 5, 0, Math.PI * 2);
+    ctx.fillStyle = dots[i];
+    ctx.fill();
+  }
+  setFont(ctx, "600", 14);
+  ctx.fillStyle = C.muted;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("anondraw.com", w / 2, 20);
+  // canvas bg
+  ctx.save();
+  roundRect(ctx, 0, 0, w, h, 28);
+  ctx.clip();
+  ctx.fillStyle = C.paper;
+  ctx.fillRect(0, 38, w, h - 38);
+  drawDots(ctx, 0, 38, w, h - 38, 26, "rgba(69, 103, 137, 0.1)");
+  ctx.restore();
+  ctx.restore();
+}
+
+function drawCardTransition(ctx, card, local, color, direction) {
+  if (local >= 0.22) return;
+  const p = easeOut(local / 0.22);
+  ctx.save();
+  roundRect(ctx, card.x, card.y + 38, card.w, card.h - 38, 0);
+  ctx.clip();
+  const w = card.w;
+  const h = card.h - 38;
+  ctx.fillStyle = color || C.blue;
+  if (direction === "left") {
+    const x = card.x + w * (1 - p);
+    ctx.fillRect(x, card.y + 38, w, h);
+  } else {
+    const y = card.y + 38 + (h) * (1 - p);
+    ctx.fillRect(card.x, y, w, h);
+  }
+  ctx.restore();
+}
+
+
+
+const SW = 540;
+const SH = 960;
+const SCARD = { x: 34, y: 126, w: 472, h: 612 };
+const SAREA = { x: SCARD.x, y: SCARD.y + 38, w: SCARD.w, h: SCARD.h - 38 };
+
+function drawStrangerHeader(ctx) {
+  drawBrand(ctx, 40, 42);
+  setFont(ctx, "700", 14);
+  const pillText = "FREE TO PLAY";
+  const pw = ctx.measureText(pillText).width + 26;
+  fillRoundRect(ctx, SW - 38 - pw, 50, pw, 28, 14, C.blue);
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(pillText, SW - 38 - pw / 2, 65);
+}
+
+function drawCaption(ctx, line1, line2, accent, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  setFont(ctx, "700", 27);
+  ctx.fillStyle = C.ink;
+  ctx.fillText(line1, SW / 2, 760);
+  ctx.fillStyle = accent || C.blue;
+  setFont(ctx, "700", 29);
+  ctx.fillText(line2, SW / 2, 796);
+  ctx.fillStyle = C.ink;
+  setFont(ctx, "700", 25);
+  ctx.fillText("anondraw.com", SW / 2, 850);
+  setFont(ctx, "600", 14);
+  ctx.fillStyle = C.muted;
+  ctx.fillText("Free multiplayer drawing canvas", SW / 2, 876);
+  ctx.restore();
+}
+
+function drawStrangerCard(ctx, scale) {
+  drawBrowserCard(ctx, SCARD.x, SCARD.y, SCARD.w, SCARD.h, scale === undefined ? 1 : scale);
+}
+
+function drawStrangerPromoFrame(ctx, t) {
+  drawBackdrop(ctx, SW, SH);
+  drawStrangerHeader(ctx);
+
+  const enter = easeOut(clamp(t / 0.3));
+  drawStrangerCard(ctx, lerp(0.95, 1, enter));
+
+  ctx.save();
+  roundRect(ctx, SAREA.x, SAREA.y, SAREA.w, SAREA.h, 0);
+  ctx.clip();
+
+  const cx = SAREA.x + SAREA.w / 2;
+  const cy = SAREA.y + 286;
+  const bob = Math.sin(t * 3.2) * 2;
+
+  // Scene tag
+  if (t < 3.4) {
+    drawTag(ctx, SAREA.x + 16, SAREA.y + 14, "PUBLIC CANVAS", C.blue, "#ffffff");
+  } else {
+    drawTag(ctx, SAREA.x + 16, SAREA.y + 14, "A STRANGER JOINED", C.mint, C.ink);
+  }
+
+  // Blob is drawn by "you" during the opening
+  const drawStart = 0.35;
+  const drawEnd = 2.25;
+  const blobProgress = easeInOut(clamp((t - drawStart) / (drawEnd - drawStart)));
+  const fillAlpha = easeOut(clamp((blobProgress - 0.72) / 0.28));
+  const detailsAlpha = easeOut(clamp((blobProgress - 0.88) / 0.12));
+  drawBlob(ctx, cx, cy + bob, blobProgress, fillAlpha, detailsAlpha);
+
+  // Party hat, heart and sparkles added by the stranger
+  const strangerStart = 3.4;
+  const hatProgress = clamp((t - (strangerStart + 0.75)) / 0.9);
+  const heartProgress = clamp((t - (strangerStart + 1.65)) / 0.55);
+  const sparkleProgress = clamp((t - (strangerStart + 2.15)) / 0.55);
+  drawPartyHat(ctx, cx, cy + bob - 80, 1, hatProgress);
+  if (heartProgress > 0) {
+    drawHeart(ctx, cx + 142, cy - 4 + Math.sin(t * 4) * 3, 26 * easeOut(heartProgress), C.coral, -0.15, 1);
+  }
+  if (sparkleProgress > 0) {
+    const sp = easeOut(sparkleProgress);
+    drawSparkle(ctx, cx - 146, cy - 60, 19 * sp, C.yellow, t * 0.4, 1);
+    drawSparkle(ctx, cx - 116, cy + 92, 12 * sp, C.mint, -t * 0.5, 1);
+    drawSparkle(ctx, cx + 96, cy + 116, 14 * sp, C.purple, t * 0.35, 1);
+  }
+
+  // "you" cursor draws the blob, then leaves and returns near the end
+  if (t < 3.2) {
+    let angle = -Math.PI / 2 + Math.PI * 2 * blobProgress;
+    if (t >= drawEnd) angle = -Math.PI / 2 + Math.PI * 2;
+    const p = blobPoint(cx, cy + bob, angle);
+    let x = p[0] + 5;
+    let y = p[1] + 4;
+    let alpha = 1;
+    if (t > 2.65) {
+      const leave = easeInOut(clamp((t - 2.65) / 0.55));
+      x = lerp(x, SCARD.x + SCARD.w + 25, leave);
+      y = lerp(y, cy - 130, leave);
+      alpha = 1 - leave * 0.4;
+    }
+    drawCursor(ctx, x, y, C.blueBright, "you", { scale: 0.95, alpha: alpha });
+  } else if (t >= 8.2) {
+    const back = easeOut(clamp((t - 8.2) / 0.55));
+    const x = lerp(SCARD.x + SCARD.w + 20, cx - 150, back);
+    const y = lerp(cy + 115, cy + 118, back);
+    drawCursor(ctx, x, y, C.blueBright, "you", { scale: 0.9, alpha: 0.95 });
+  }
+
+  // Stranger cursor enters and moves between the details
+  if (t >= 3.15) {
+    const enterP = easeOut(clamp((t - 3.15) / 0.55));
+    let sx = lerp(SCARD.x + SCARD.w + 35, cx + 105, enterP);
+    let sy = lerp(SAREA.y - 40, cy - 158, enterP);
+    const moveHeart = easeInOut(clamp((t - (strangerStart + 1.35)) / 0.35));
+    sx = lerp(sx, cx + 142, moveHeart);
+    sy = lerp(sy, cy - 30, moveHeart);
+    const moveSpark = easeInOut(clamp((t - (strangerStart + 1.95)) / 0.35));
+    sx = lerp(sx, cx + 96, moveSpark);
+    sy = lerp(sy, cy + 116, moveSpark);
+    const finalMove = easeInOut(clamp((t - 8.2) / 0.5));
+    sx = lerp(sx, cx + 80, finalMove);
+    sy = lerp(sy, cy - 100, finalMove);
+    drawCursor(ctx, sx, sy, C.coral, "stranger", { scale: 0.9, alpha: 1 });
+  }
+
+  ctx.restore();
+
+  // Caption switches by scene
+  if (t < 3.4) {
+    drawCaption(ctx, "POV: you start a doodle", "on a public canvas…", C.blue, 1);
+  } else if (t < 6.8) {
+    drawCaption(ctx, "…and a stranger", "finishes it.", C.coral, 1);
+  } else if (t < 8.2) {
+    drawCaption(ctx, "No download. No signup.", "Just draw together.", C.blue, 1);
+  } else {
+    const popP = easeOut(clamp((t - 8.2) / 0.4));
+    drawCaption(ctx, "Start a doodle.", "See who adds to it.", C.coral, popP);
+  }
+}
+
+// ---------- Recorder ----------
+const promoCanvas = document.getElementById("promo");
+const promoContext = promoCanvas.getContext("2d");
+const statusEl = document.getElementById("status");
+let recorder = null;
+let chunks = [];
+let recording = false;
+let startedAt = 0;
+
+function setStatus(text) { statusEl.textContent = text; }
+function drawPromoAt(t) {
+  promoContext.setTransform(2, 0, 0, 2, 0, 0);
+  promoContext.clearRect(0, 0, SW, SH);
+  drawStrangerPromoFrame(promoContext, Math.min(10, Math.max(0, t)));
+}
+function stopRecording() {
+  if (!recording) return;
+  recording = false;
+  if (recorder && recorder.state !== "inactive") recorder.stop();
+}
+function frame(now) {
+  if (!recording) return;
+  const elapsed = (now - startedAt) / 1000;
+  drawPromoAt(elapsed);
+  if (elapsed < 10.5) requestAnimationFrame(frame);
+  else stopRecording();
+}
+function startRecording() {
+  if (recording) return;
+  chunks = [];
+  window.__promoDone = false;
+  window.__promoError = null;
+  setStatus("Recording…");
+  try {
+    const stream = promoCanvas.captureStream(30);
+    const candidates = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+    const mimeType = candidates.find(function (type) { return typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(type); });
+    if (!mimeType) throw new Error("MediaRecorder WebM support is unavailable");
+    recorder = new MediaRecorder(stream, { mimeType: mimeType, videoBitsPerSecond: 5000000 });
+    recorder.ondataavailable = function (event) { if (event.data && event.data.size) chunks.push(event.data); };
+    recorder.onerror = function (event) {
+      window.__promoError = String(event && event.error || "Recorder error");
+      window.__promoDone = true;
+      setStatus("Recording error: " + window.__promoError);
+    };
+    recorder.onstop = function () {
+      const blob = new Blob(chunks, { type: "video/webm" });
+      window.__promoBlob = blob;
+      window.__promoDone = true;
+      window.__promoSize = blob.size;
+      window.__promoMime = mimeType;
+      setStatus("Recorded " + blob.size + " bytes (" + mimeType + "). Ready to save.");
+    };
+    recorder.start();
+    recording = true;
+    startedAt = performance.now();
+    requestAnimationFrame(frame);
+  } catch (error) {
+    window.__promoError = String(error && error.message || error);
+    window.__promoDone = true;
+    setStatus("Recording failed: " + window.__promoError);
+  }
+}
+drawPromoAt(0);
+window.__startPromoRecording = startRecording;
+</script>
+</body>
+</html>

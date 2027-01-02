@@ -9,6 +9,13 @@ Finished short-form assets from the first batch are in
 [media/captions.md](media/captions.md): a 10-second vertical promo GIF plus
 three 4:5 feed posts.
 
+Trend research for January 2027 is in
+[marketing/trend-research-2027-01.md](marketing/trend-research-2027-01.md).
+The first trend remix ("POV: a stranger finishes your doodle") is in
+[media/trend-content.html](media/trend-content.html) with the video
+`media/anondraw-stranger-finish.webm` and its publishing caption in
+[media/captions.md](media/captions.md).
+
 - **Plan period:** January 4-31, 2027 (4 weeks)
 - **Cadence:** 2 short videos per week, 1 Discord prompt per week, 1 weekly
   game night, outreach every week and a small launch batch in weeks 2-3.

@@ -1,0 +1,1258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AnonDraw promo recorder</title>
+<style>
+  body { margin: 0; padding: 24px; background: #eef4f8; color: #1b2733; font-family: "Segoe UI", sans-serif; }
+  canvas { display: block; width: 270px; height: 480px; border: 2px solid #1b2733; border-radius: 18px; background: #fff7e8; box-shadow: 0 12px 30px rgba(27,39,51,.2); }
+  button { margin-top: 14px; padding: 10px 16px; border: 0; border-radius: 10px; background: #456789; color: #fff; font-weight: 700; cursor: pointer; }
+  #status { margin-top: 10px; color: #5a6b7c; font-size: 13px; max-width: 420px; word-break: break-word; }
+</style>
+</head>
+<body>
+<canvas id="promo" width="1080" height="1920"></canvas>
+<button id="record" type="button">Record promo video</button>
+<div id="status">Ready to record.</div>
+<script>
+const C = {
+  cream: "#fff7e8",
+  paper: "#fffdf8",
+  ink: "#1b2733",
+  muted: "#5a6b7c",
+  blue: "#456789",
+  blueBright: "#3f7fb5",
+  coral: "#f26b5e",
+  yellow: "#f6c453",
+  mint: "#73c2ae",
+  purple: "#8a7ad6",
+  sky: "#9bd3f2",
+  line: "#d8e2ea"
+};
+
+const FONT = "DejaVu Sans";
+
+function clamp(v, a, b) { return Math.max(a === undefined ? 0 : a, Math.min(b === undefined ? 1 : b, v)); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function easeOut(t) { t = clamp(t); return 1 - Math.pow(1 - t, 3); }
+function easeInOut(t) { t = clamp(t); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+function pop(t) { t = clamp(t); return Math.sin(t * Math.PI) * (1 - t); }
+
+function roundRect(ctx, x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function fillRoundRect(ctx, x, y, w, h, r, color) {
+  roundRect(ctx, x, y, w, h, r);
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+function strokeRoundRect(ctx, x, y, w, h, r, color, lw) {
+  roundRect(ctx, x, y, w, h, r);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lw || 2;
+  ctx.stroke();
+}
+
+function setFont(ctx, weight, size, family) {
+  ctx.font = weight + " " + size + "px " + (family || FONT);
+}
+
+function drawBrand(ctx, x, y, dark) {
+  const ink = dark || C.ink;
+  // logo tile with a playful doodle mark
+  ctx.save();
+  ctx.translate(x, y);
+  fillRoundRect(ctx, 0, 0, 42, 42, 12, C.blue);
+  ctx.strokeStyle = C.cream;
+  ctx.lineWidth = 4;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(10, 24);
+  ctx.bezierCurveTo(16, 7, 24, 7, 22, 22);
+  ctx.bezierCurveTo(21, 31, 29, 33, 33, 18);
+  ctx.stroke();
+  ctx.fillStyle = C.coral;
+  ctx.beginPath();
+  ctx.arc(32, 11, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.fillStyle = ink;
+  setFont(ctx, "700", 29);
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText("AnonDraw", x + 54, y + 22);
+}
+
+function drawDots(ctx, x, y, w, h, spacing, color) {
+  ctx.save();
+  ctx.fillStyle = color || "rgba(69, 103, 137, 0.11)";
+  for (let yy = y + spacing / 2; yy < y + h; yy += spacing) {
+    for (let xx = x + spacing / 2; xx < x + w; xx += spacing) {
+      ctx.beginPath();
+      ctx.arc(xx, yy, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawSparkle(ctx, cx, cy, r, color, rotation, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+  ctx.translate(cx, cy);
+  ctx.rotate(rotation || 0);
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const rr = i % 2 === 0 ? r : r * 0.36;
+    const a = (Math.PI / 4) * i - Math.PI / 2;
+    const px = Math.cos(a) * rr;
+    const py = Math.sin(a) * rr;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawHeart(ctx, cx, cy, size, color, rotation, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+  ctx.translate(cx, cy);
+  ctx.rotate(rotation || 0);
+  ctx.fillStyle = color;
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 4;
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(0, size * 0.36);
+  ctx.bezierCurveTo(-size * 0.9, -size * 0.18, -size * 0.44, -size * 0.95, 0, -size * 0.42);
+  ctx.bezierCurveTo(size * 0.44, -size * 0.95, size * 0.9, -size * 0.18, 0, size * 0.36);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawCursor(ctx, x, y, color, label, opt) {
+  opt = opt || {};
+  const scale = opt.scale || 1;
+  const alpha = opt.alpha === undefined ? 1 : opt.alpha;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  // pointer shadow + body
+  ctx.save();
+  ctx.translate(2, 3);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(0, 35);
+  ctx.lineTo(10, 26);
+  ctx.lineTo(17, 42);
+  ctx.lineTo(26, 38);
+  ctx.lineTo(19, 22);
+  ctx.lineTo(32, 22);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(27, 39, 51, 0.2)";
+  ctx.fill();
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(0, 35);
+  ctx.lineTo(10, 26);
+  ctx.lineTo(17, 42);
+  ctx.lineTo(26, 38);
+  ctx.lineTo(19, 22);
+  ctx.lineTo(32, 22);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 3.5;
+  ctx.lineJoin = "round";
+  ctx.stroke();
+
+  if (label) {
+    setFont(ctx, "700", 17);
+    const tw = ctx.measureText(label).width;
+    const bw = tw + 22;
+    const bh = 27;
+    const bx = 33;
+    const by = 26;
+    fillRoundRect(ctx, bx + 2, by + 3, bw, bh, 11, "rgba(27,39,51,0.18)");
+    fillRoundRect(ctx, bx, by, bw, bh, 11, color);
+    strokeRoundRect(ctx, bx, by, bw, bh, 11, C.ink, 2.5);
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, bx + bw / 2, by + bh / 2 + 1);
+  }
+  ctx.restore();
+}
+
+function drawTag(ctx, x, y, text, bg, fg) {
+  setFont(ctx, "700", 15);
+  const tw = ctx.measureText(text).width;
+  const pw = tw + 26;
+  const ph = 30;
+  fillRoundRect(ctx, x, y, pw, ph, 15, bg || C.ink);
+  ctx.fillStyle = fg || "#ffffff";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  // letter spacing feel
+  ctx.fillText(text, x + pw / 2, y + ph / 2 + 1);
+  return { w: pw, h: ph };
+}
+
+function blobPoint(cx, cy, angle) {
+  const rx = 84;
+  const ry = 94 + Math.sin(angle * 2) * 4;
+  return [cx + Math.cos(angle) * rx, cy + Math.sin(angle) * ry];
+}
+
+function drawBlob(ctx, cx, cy, drawProgress, fillAlpha, detailsAlpha) {
+  drawProgress = clamp(drawProgress);
+  const N = 90;
+  const start = -Math.PI / 2;
+
+  // yellow fill behind the stroke appears as the drawing closes
+  if (fillAlpha > 0.01) {
+    ctx.save();
+    ctx.globalAlpha = fillAlpha;
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const a = start + (Math.PI * 2 * i) / N;
+      const p = blobPoint(cx, cy, a);
+      if (i === 0) ctx.moveTo(p[0], p[1]);
+      else ctx.lineTo(p[0], p[1]);
+    }
+    ctx.closePath();
+    ctx.fillStyle = C.yellow;
+    ctx.fill();
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 7;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // progressive outline
+  if (drawProgress > 0) {
+    ctx.save();
+    ctx.beginPath();
+    const steps = Math.max(1, Math.floor(N * drawProgress));
+    for (let i = 0; i <= steps; i++) {
+      const a = start + (Math.PI * 2 * i) / N;
+      const p = blobPoint(cx, cy, a);
+      if (i === 0) ctx.moveTo(p[0], p[1]);
+      else ctx.lineTo(p[0], p[1]);
+    }
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 7;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (detailsAlpha > 0.01) {
+    ctx.save();
+    ctx.globalAlpha = detailsAlpha;
+    // eyes
+    ctx.fillStyle = C.ink;
+    ctx.beginPath();
+    ctx.arc(cx - 29, cy - 10, 8, 0, Math.PI * 2);
+    ctx.arc(cx + 29, cy - 10, 8, 0, Math.PI * 2);
+    ctx.fill();
+    // eye shine
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(cx - 31, cy - 13, 2.6, 0, Math.PI * 2);
+    ctx.arc(cx + 27, cy - 13, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    // smile
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(cx, cy + 20, 25, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+    // cheeks
+    ctx.fillStyle = "rgba(242, 107, 94, 0.55)";
+    ctx.beginPath();
+    ctx.arc(cx - 53, cy + 16, 11, 0, Math.PI * 2);
+    ctx.arc(cx + 53, cy + 16, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawPartyHat(ctx, cx, cy, p, hatProgress) {
+  if (hatProgress <= 0) return;
+  const s = easeOut(hatProgress);
+  ctx.save();
+  ctx.globalAlpha = p === undefined ? 1 : p;
+  ctx.translate(cx, cy);
+  ctx.scale(s, s);
+  ctx.rotate(-0.13);
+  // triangle
+  ctx.beginPath();
+  ctx.moveTo(0, -70);
+  ctx.lineTo(-37, 0);
+  ctx.lineTo(37, 0);
+  ctx.closePath();
+  ctx.fillStyle = C.coral;
+  ctx.fill();
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 5;
+  ctx.lineJoin = "round";
+  ctx.stroke();
+  // stripes
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(0, -70);
+  ctx.lineTo(-37, 0);
+  ctx.lineTo(37, 0);
+  ctx.closePath();
+  ctx.clip();
+  ctx.strokeStyle = C.yellow;
+  ctx.lineWidth = 10;
+  for (let y = -58; y < 10; y += 22) {
+    ctx.beginPath();
+    ctx.moveTo(-45, y + 14);
+    ctx.lineTo(45, y - 14);
+    ctx.stroke();
+  }
+  ctx.restore();
+  // pom pom
+  ctx.beginPath();
+  ctx.arc(0, -74, 11, 0, Math.PI * 2);
+  ctx.fillStyle = C.yellow;
+  ctx.fill();
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawPetal(ctx, cx, cy, angle, rInner, rOuter, width, fill, stroke) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+  ctx.beginPath();
+  ctx.moveTo(rInner, 0);
+  ctx.bezierCurveTo(rInner + (rOuter - rInner) * 0.28, -width,
+    rOuter - (rOuter - rInner) * 0.12, -width * 0.86, rOuter, 0);
+  ctx.bezierCurveTo(rOuter - (rOuter - rInner) * 0.12, width * 0.86,
+    rInner + (rOuter - rInner) * 0.28, width, rInner, 0);
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 4;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawMandala(ctx, cx, cy, p, scale, detail) {
+  p = clamp(p);
+  const s = scale || 1;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(s, s);
+  // dashed guides
+  ctx.save();
+  ctx.globalAlpha = 0.34 * clamp(p * 1.6);
+  ctx.strokeStyle = C.blue;
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([7, 8]);
+  for (let k = 0; k < 9; k++) {
+    const a = (Math.PI * 2 * k) / 9;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * 32, Math.sin(a) * 32);
+    ctx.lineTo(Math.cos(a) * 112, Math.sin(a) * 112);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.arc(0, 0, 104, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  const rOuter = lerp(42, 106, easeOut(p));
+  for (let k = 0; k < 9; k++) {
+    const local = clamp((p - k * 0.035) / 0.72);
+    if (local <= 0) continue;
+    const a = (Math.PI * 2 * k) / 9 - Math.PI / 2;
+    const rr = lerp(36, rOuter, easeOut(local));
+    drawPetal(ctx, 0, 0, a, 34, rr, 23 * easeOut(local), C.blue, C.ink);
+    // inner accent line
+    if (local > 0.55) {
+      const op = clamp((local - 0.55) / 0.45);
+      ctx.save();
+      ctx.globalAlpha = op;
+      drawPetal(ctx, 0, 0, a, 42, Math.max(46, rr - 26), 7, C.sky, null);
+      ctx.restore();
+    }
+  }
+  // center flower
+  const cp = clamp((p - 0.25) / 0.5);
+  if (cp > 0) {
+    const cs = easeOut(cp);
+    ctx.save();
+    ctx.scale(cs, cs);
+    ctx.beginPath();
+    ctx.arc(0, 0, 31, 0, Math.PI * 2);
+    ctx.fillStyle = C.yellow;
+    ctx.fill();
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.fillStyle = C.ink;
+    ctx.beginPath();
+    ctx.arc(-10, 0, 4, 0, Math.PI * 2);
+    ctx.arc(10, 0, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(0, 5, 11, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (detail) {
+    // outer dots
+    for (let k = 0; k < 9; k++) {
+      const a = (Math.PI * 2 * k) / 9 + Math.PI / 9;
+      const rad = 122 * easeOut(clamp((p - 0.55) / 0.4));
+      if (rad <= 0) continue;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * rad, Math.sin(a) * rad, 7, 0, Math.PI * 2);
+      ctx.fillStyle = C.coral;
+      ctx.fill();
+      ctx.strokeStyle = C.ink;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawAlien(ctx, cx, cy, p, scale) {
+  p = clamp(p);
+  const s = scale || 1;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(s, s);
+
+  // partial head outline uses an ellipse path
+  const N = 64;
+  const headRx = 82;
+  const headRy = 94;
+  const hp = clamp(p / 0.55);
+  if (p > 0.4) {
+    ctx.save();
+    ctx.globalAlpha = clamp((p - 0.4) / 0.25);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, headRx, headRy, 0, 0, Math.PI * 2);
+    ctx.fillStyle = C.mint;
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.beginPath();
+  const steps = Math.max(1, Math.floor(N * hp));
+  for (let i = 0; i <= steps; i++) {
+    const a = -Math.PI / 2 + (Math.PI * 2 * i) / N;
+    const x = Math.cos(a) * headRx;
+    const y = Math.sin(a) * headRy;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 6.5;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.stroke();
+
+  if (p > 0.56) {
+    const ap = easeOut(clamp((p - 0.56) / 0.25));
+    ctx.save();
+    ctx.globalAlpha = ap;
+    // antennae
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-36, -80);
+    ctx.quadraticCurveTo(-48, -112, -58, -119);
+    ctx.moveTo(36, -80);
+    ctx.quadraticCurveTo(50, -108, 58, -118);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(-58, -119, 8, 0, Math.PI * 2);
+    ctx.arc(58, -118, 8, 0, Math.PI * 2);
+    ctx.fillStyle = C.coral;
+    ctx.fill();
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (p > 0.68) {
+    const fp = easeOut(clamp((p - 0.68) / 0.2));
+    ctx.save();
+    ctx.globalAlpha = fp;
+    // three eyes
+    const eyes = [[-34, -12, 20], [34, -12, 20], [0, 24, 15]];
+    for (const e of eyes) {
+      ctx.beginPath();
+      ctx.arc(e[0], e[1], e[2], 0, Math.PI * 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.strokeStyle = C.ink;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      const pr = e[2] * 0.4;
+      const dx = e[0] === 0 ? 4 : (e[0] < 0 ? 5 : -5);
+      ctx.beginPath();
+      ctx.arc(e[0] + dx, e[1] + 2, pr, 0, Math.PI * 2);
+      ctx.fillStyle = C.ink;
+      ctx.fill();
+    }
+    // confused squiggle mouth
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 4.5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-22, 55);
+    ctx.quadraticCurveTo(-11, 45, 0, 54);
+    ctx.quadraticCurveTo(11, 63, 23, 51);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (p > 0.82) {
+    const qp = easeOut(clamp((p - 0.82) / 0.18));
+    ctx.save();
+    ctx.globalAlpha = qp;
+    ctx.fillStyle = C.coral;
+    setFont(ctx, "700", 32);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("?", 106, -78);
+    ctx.fillText("?", -106, -55);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawBubble(ctx, x, y, text, bg, fg, scale, tailRight) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale || 1, scale || 1);
+  setFont(ctx, "700", 17);
+  const tw = ctx.measureText(text).width;
+  const bw = tw + 26;
+  const bh = 36;
+  // tail
+  ctx.beginPath();
+  if (tailRight) {
+    ctx.moveTo(bw - 26, bh - 2);
+    ctx.lineTo(bw - 16, bh + 10);
+    ctx.lineTo(bw - 44, bh - 2);
+  } else {
+    ctx.moveTo(24, bh - 2);
+    ctx.lineTo(16, bh + 10);
+    ctx.lineTo(42, bh - 2);
+  }
+  ctx.closePath();
+  ctx.fillStyle = bg || "#ffffff";
+  ctx.fill();
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  fillRoundRect(ctx, 0, 0, bw, bh, 14, bg || "#ffffff");
+  strokeRoundRect(ctx, 0, 0, bw, bh, 14, C.ink, 2.5);
+  ctx.fillStyle = fg || C.ink;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, bw / 2, bh / 2 + 1);
+  ctx.restore();
+}
+
+function drawBackdrop(ctx, W, H) {
+  ctx.fillStyle = C.cream;
+  ctx.fillRect(0, 0, W, H);
+  // soft decorative blobs
+  ctx.save();
+  ctx.globalAlpha = 0.5;
+  ctx.fillStyle = C.sky;
+  ctx.beginPath();
+  ctx.arc(38, 830, 110, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = C.yellow;
+  ctx.beginPath();
+  ctx.arc(505, 110, 95, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  drawDots(ctx, 0, 0, W, H, 34, "rgba(69, 103, 137, 0.09)");
+}
+
+function drawBrowserCard(ctx, x, y, w, h, scale) {
+  ctx.save();
+  ctx.translate(x + w / 2, y + h / 2);
+  ctx.scale(scale, scale);
+  ctx.translate(-w / 2, -h / 2);
+  // shadow
+  ctx.save();
+  ctx.shadowColor = "rgba(27, 39, 51, 0.18)";
+  ctx.shadowBlur = 28;
+  ctx.shadowOffsetY = 14;
+  fillRoundRect(ctx, 0, 0, w, h, 28, "#ffffff");
+  ctx.restore();
+  // border
+  strokeRoundRect(ctx, 0, 0, w, h, 28, C.ink, 3);
+  // top bar
+  ctx.save();
+  roundRect(ctx, 0, 0, w, h, 28);
+  ctx.clip();
+  ctx.fillStyle = "#eef3f7";
+  ctx.fillRect(0, 0, w, 38);
+  ctx.fillStyle = C.line;
+  ctx.fillRect(0, 37, w, 2);
+  ctx.restore();
+  const dots = [C.coral, C.yellow, C.mint];
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.arc(22 + i * 18, 19, 5, 0, Math.PI * 2);
+    ctx.fillStyle = dots[i];
+    ctx.fill();
+  }
+  setFont(ctx, "600", 14);
+  ctx.fillStyle = C.muted;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("anondraw.com", w / 2, 20);
+  // canvas bg
+  ctx.save();
+  roundRect(ctx, 0, 0, w, h, 28);
+  ctx.clip();
+  ctx.fillStyle = C.paper;
+  ctx.fillRect(0, 38, w, h - 38);
+  drawDots(ctx, 0, 38, w, h - 38, 26, "rgba(69, 103, 137, 0.1)");
+  ctx.restore();
+  ctx.restore();
+}
+
+function drawCardTransition(ctx, card, local, color, direction) {
+  if (local >= 0.22) return;
+  const p = easeOut(local / 0.22);
+  ctx.save();
+  roundRect(ctx, card.x, card.y + 38, card.w, card.h - 38, 0);
+  ctx.clip();
+  const w = card.w;
+  const h = card.h - 38;
+  ctx.fillStyle = color || C.blue;
+  if (direction === "left") {
+    const x = card.x + w * (1 - p);
+    ctx.fillRect(x, card.y + 38, w, h);
+  } else {
+    const y = card.y + 38 + (h) * (1 - p);
+    ctx.fillRect(card.x, y, w, h);
+  }
+  ctx.restore();
+}
+
+// ---------- GIF scenes ----------
+
+const W = 540;
+const H = 960;
+const CARD = { x: 34, y: 140, w: 472, h: 650 };
+const AREA = { x: CARD.x, y: CARD.y + 38, w: CARD.w, h: CARD.h - 38 };
+
+function drawHeaderFooter(ctx, t) {
+  drawBrand(ctx, 40, 42);
+  // small top-right pill
+  setFont(ctx, "700", 14);
+  const pillText = "FREE TO PLAY";
+  const pw = ctx.measureText(pillText).width + 26;
+  fillRoundRect(ctx, W - 38 - pw, 50, pw, 28, 14, C.blue);
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(pillText, W - 38 - pw / 2, 65);
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  setFont(ctx, "700", 27);
+  ctx.fillStyle = C.ink;
+  ctx.fillText("anondraw.com", W / 2, 872);
+  setFont(ctx, "600", 15);
+  ctx.fillStyle = C.muted;
+  ctx.fillText("Free multiplayer drawing canvas", W / 2, 904);
+}
+
+function drawSceneOne(ctx, local, duration) {
+  // local 0..2.8
+  const enter = easeOut(clamp(local / 0.45));
+  const cardScale = lerp(0.94, 1, enter);
+  ctx.save();
+  drawBrowserCard(ctx, CARD.x, CARD.y, CARD.w, CARD.h, cardScale);
+  ctx.restore();
+
+  ctx.save();
+  roundRect(ctx, AREA.x, AREA.y, AREA.w, AREA.h, 0);
+  ctx.clip();
+  drawTag(ctx, AREA.x + 16, AREA.y + 14, "PUBLIC CANVAS", C.blue, "#ffffff");
+
+  const drawStart = 0.45;
+  const drawEnd = 2.15;
+  const progress = easeInOut(clamp((local - drawStart) / (drawEnd - drawStart)));
+  const fillAlpha = easeOut(clamp((progress - 0.72) / 0.28));
+  const detailsAlpha = easeOut(clamp((progress - 0.88) / 0.12));
+  const cx = AREA.x + AREA.w / 2;
+  const cy = AREA.y + 304;
+  const bob = Math.sin(local * 3) * 2;
+  drawBlob(ctx, cx, cy + bob, progress, fillAlpha, detailsAlpha);
+
+  // star sparkles near finish
+  if (progress > 0.9) {
+    const sp = clamp((progress - 0.9) / 0.1);
+    drawSparkle(ctx, cx - 135, cy - 85, 17 * sp, C.yellow, local * 0.4, sp);
+    drawSparkle(ctx, cx + 138, cy + 65, 12 * sp, C.coral, -local * 0.5, sp);
+  }
+
+  // cursor along the active drawing point
+  if (local < drawEnd + 0.35) {
+    let angle = -Math.PI / 2 + Math.PI * 2 * progress;
+    if (local >= drawEnd) angle = -Math.PI / 2 + Math.PI * 2;
+    const p = blobPoint(cx, cy + bob, angle);
+    drawCursor(ctx, p[0] + 5, p[1] + 4, C.blueBright, "you", { scale: 0.95, alpha: 1 });
+  } else {
+    // cursor drifts toward friends' details
+    const drift = easeInOut(clamp((local - drawEnd - 0.35) / 0.3));
+    drawCursor(ctx, lerp(cx + 70, cx + 54, drift), lerp(cy - 80, cy - 68, drift), C.blueBright, "you", { scale: 0.95, alpha: 1 - drift * 0.4 });
+  }
+  ctx.restore();
+}
+
+function drawSceneTwo(ctx, local) {
+  // local 0..2.0
+  const enter = easeOut(clamp(local / 0.2));
+  ctx.save();
+  ctx.globalAlpha = enter;
+  drawBrowserCard(ctx, CARD.x, CARD.y, CARD.w, CARD.h, 1);
+  ctx.restore();
+
+  ctx.save();
+  roundRect(ctx, AREA.x, AREA.y, AREA.w, AREA.h, 0);
+  ctx.clip();
+  drawTag(ctx, AREA.x + 16, AREA.y + 14, "FRIENDS JOIN LIVE", C.mint, C.ink);
+
+  const cx = AREA.x + AREA.w / 2;
+  const cy = AREA.y + 304;
+  const bob = Math.sin((local + 2.8) * 3) * 2;
+  drawBlob(ctx, cx, cy + bob, 1, 1, 1);
+
+  // friend cursor movement
+  const enterP = easeOut(clamp((local - 0.1) / 0.55));
+  const pinkPos = [lerp(CARD.x + CARD.w + 40, cx + 105, enterP), lerp(AREA.y - 40, cy - 158, enterP)];
+  const greenPos = [lerp(CARD.x - 35, cx + 150, enterP), lerp(AREA.y + AREA.h + 35, cy - 10, enterP)];
+  const orangePos = [lerp(CARD.x + CARD.w + 25, cx - 150, enterP), lerp(AREA.y + AREA.h + 20, cy - 60, enterP)];
+
+  const hatProgress = clamp((local - 1.0) / 0.45);
+  drawPartyHat(ctx, cx, cy + bob - 80, 1, hatProgress);
+
+  if (hatProgress > 0.2) {
+    drawSparkle(ctx, cx + 67, cy - 95, 15 * easeOut(clamp((hatProgress - 0.2) / 0.6)), C.yellow, local * 0.5, 1);
+  }
+
+  const heartProgress = clamp((local - 1.2) / 0.42);
+  if (heartProgress > 0) {
+    drawHeart(ctx, cx + 142, cy - 6 + Math.sin(local * 4) * 3, 25 * easeOut(heartProgress), C.coral, -0.15, 1);
+  }
+
+  const sparkleProgress = clamp((local - 1.35) / 0.45);
+  if (sparkleProgress > 0) {
+    drawSparkle(ctx, cx - 146, cy - 55, 18 * easeOut(sparkleProgress), C.yellow, local * 0.5, 1);
+    drawSparkle(ctx, cx - 118, cy + 90, 11 * easeOut(sparkleProgress), C.mint, -local * 0.6, 1);
+    drawSparkle(ctx, cx + 95, cy + 116, 13 * easeOut(sparkleProgress), C.purple, local * 0.3, 1);
+  }
+
+  drawCursor(ctx, pinkPos[0], pinkPos[1], C.coral, "sam", { scale: 0.88, alpha: 1 });
+  drawCursor(ctx, greenPos[0], greenPos[1], C.mint, "mila", { scale: 0.88, alpha: 1 });
+  drawCursor(ctx, orangePos[0], orangePos[1], C.yellow, "ari", { scale: 0.88, alpha: 1 });
+  ctx.restore();
+}
+
+function drawSceneThree(ctx, local) {
+  // local 0..2.0
+  const enter = easeOut(clamp(local / 0.2));
+  ctx.save();
+  ctx.globalAlpha = enter;
+  drawBrowserCard(ctx, CARD.x, CARD.y, CARD.w, CARD.h, 1);
+  ctx.restore();
+
+  ctx.save();
+  roundRect(ctx, AREA.x, AREA.y, AREA.w, AREA.h, 0);
+  ctx.clip();
+  ctx.fillStyle = "rgba(231, 242, 250, 0.55)";
+  ctx.fillRect(AREA.x, AREA.y, AREA.w, AREA.h);
+  const tag = drawTag(ctx, AREA.x + 16, AREA.y + 14, "SYMMETRY", C.blue, "#ffffff");
+  drawTag(ctx, AREA.x + 16 + tag.w + 8, AREA.y + 14, "9 FOLDS", "#ffffff", C.blue);
+
+  const cx = AREA.x + AREA.w / 2;
+  const cy = AREA.y + 308;
+  const p = clamp((local - 0.25) / 1.35);
+  drawMandala(ctx, cx, cy, p, 1, true);
+
+  // cursor traces one petal tip
+  if (local > 0.2 && local < 1.8) {
+    const a = (Math.PI * 2 * 2) / 9 - Math.PI / 2;
+    const rr = lerp(42, 106, easeOut(p));
+    const alpha = local > 1.55 ? clamp((1.8 - local) / 0.25) : 1;
+    drawCursor(ctx, cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, C.blueBright, "you", { scale: 0.85, alpha: alpha });
+  }
+
+  if (p > 0.7) {
+    const sp = easeOut(clamp((p - 0.7) / 0.3));
+    drawSparkle(ctx, cx - 145, cy - 130, 15 * sp, C.yellow, local * 0.4, 1);
+    drawSparkle(ctx, cx + 152, cy + 115, 13 * sp, C.coral, -local * 0.5, 1);
+  }
+  ctx.restore();
+}
+
+function drawSceneFour(ctx, local) {
+  // local 0..2.0
+  const enter = easeOut(clamp(local / 0.2));
+  ctx.save();
+  ctx.globalAlpha = enter;
+  drawBrowserCard(ctx, CARD.x, CARD.y, CARD.w, CARD.h, 1);
+  ctx.restore();
+
+  ctx.save();
+  roundRect(ctx, AREA.x, AREA.y, AREA.w, AREA.h, 0);
+  ctx.clip();
+  ctx.fillStyle = "rgba(255, 250, 236, 0.55)";
+  ctx.fillRect(AREA.x, AREA.y, AREA.w, AREA.h);
+  drawTag(ctx, AREA.x + 16, AREA.y + 14, "DRAW & GUESS", C.coral, "#ffffff");
+
+  // timer pill and progress bar
+  const remaining = clamp(1 - local / 2.35);
+  setFont(ctx, "700", 17);
+  const timeText = "0:" + String(Math.max(1, Math.round(remaining * 30))).padStart(2, "0");
+  const tw = ctx.measureText(timeText).width + 22;
+  fillRoundRect(ctx, AREA.x + AREA.w - 16 - tw, AREA.y + 14, tw, 30, 15, C.ink);
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(timeText, AREA.x + AREA.w - 16 - tw / 2, AREA.y + 30);
+  // timer bar
+  ctx.fillStyle = "rgba(27, 39, 51, 0.12)";
+  ctx.fillRect(AREA.x, AREA.y + 54, AREA.w, 8);
+  ctx.fillStyle = remaining > 0.35 ? C.mint : C.coral;
+  ctx.fillRect(AREA.x, AREA.y + 54, AREA.w * remaining, 8);
+
+  const alienCx = AREA.x + 158;
+  const alienCy = AREA.y + 324;
+  const ap = easeOut(clamp((local - 0.05) / 1.25));
+  drawAlien(ctx, alienCx, alienCy, ap, 1.04);
+
+  // chat bubbles appear as timer runs
+  const b1 = clamp((local - 0.38) / 0.18);
+  const b2 = clamp((local - 0.73) / 0.18);
+  const b3 = clamp((local - 1.12) / 0.18);
+  if (b1 > 0) drawBubble(ctx, AREA.x + 340, AREA.y + 96, "alien?", "#ffffff", C.ink, easeOut(b1) * 0.92, true);
+  if (b2 > 0) drawBubble(ctx, AREA.x + 316, AREA.y + 154, "confused?", "#ffffff", C.ink, easeOut(b2) * 0.92, true);
+  if (b3 > 0) {
+    const sc = easeOut(b3) * 0.94;
+    // correct-answer bubble drawn slightly differently with mint fill
+    ctx.save();
+    ctx.translate(AREA.x + 286, AREA.y + 214);
+    ctx.scale(sc, sc);
+    setFont(ctx, "700", 17);
+    const text = "confused alien!";
+    const bw = ctx.measureText(text).width + 34;
+    const bh = 38;
+    ctx.beginPath();
+    ctx.moveTo(bw - 27, bh - 2);
+    ctx.lineTo(bw - 17, bh + 10);
+    ctx.lineTo(bw - 46, bh - 2);
+    ctx.closePath();
+    ctx.fillStyle = C.mint;
+    ctx.fill();
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    fillRoundRect(ctx, 0, 0, bw, bh, 15, C.mint);
+    strokeRoundRect(ctx, 0, 0, bw, bh, 15, C.ink, 2.5);
+    ctx.fillStyle = C.ink;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, bw / 2, bh / 2 + 1);
+    // little check circle
+    ctx.beginPath();
+    ctx.arc(-8, 4, 10, 0, Math.PI * 2);
+    ctx.fillStyle = C.ink;
+    ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-12, 4);
+    ctx.lineTo(-9, 8);
+    ctx.lineTo(-3, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // tiny doodle cursor near alien
+  if (local < 1.5) {
+    const cx = alienCx + Math.sin(local * 4) * 8;
+    const cy = alienCy + 112 + Math.cos(local * 4) * 4;
+    drawCursor(ctx, cx, cy, C.blueBright, "you", { scale: 0.8, alpha: 1 });
+  }
+  ctx.restore();
+}
+
+function drawSceneFive(ctx, local) {
+  // local 0..1.2
+  const enter = easeOut(clamp(local / 0.3));
+  ctx.save();
+  ctx.globalAlpha = enter;
+  drawBrowserCard(ctx, CARD.x, CARD.y, CARD.w, CARD.h, 1);
+  ctx.restore();
+
+  ctx.save();
+  roundRect(ctx, AREA.x, AREA.y, AREA.w, AREA.h, 0);
+  ctx.clip();
+  ctx.fillStyle = C.blue;
+  ctx.fillRect(AREA.x, AREA.y, AREA.w, AREA.h);
+  // light doodle rings
+  ctx.save();
+  ctx.globalAlpha = 0.14;
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2;
+  for (let r = 90; r < 400; r += 56) {
+    ctx.beginPath();
+    ctx.arc(AREA.x + AREA.w + 40, AREA.y + 30, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  const s = lerp(0.86, 1, easeOut(clamp(local / 0.35)));
+  ctx.save();
+  ctx.translate(AREA.x + AREA.w / 2, AREA.y + AREA.h / 2 - 54);
+  ctx.scale(s, s);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = C.cream;
+  setFont(ctx, "700", 71);
+  ctx.fillText("DRAW", 0, -78);
+  ctx.fillText("TOGETHER", 0, 0);
+  // underline
+  ctx.strokeStyle = C.yellow;
+  ctx.lineWidth = 9;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(-112, 48);
+  ctx.quadraticCurveTo(0, 64, 112, 44);
+  ctx.stroke();
+
+  // subtitle pill
+  ctx.fillStyle = C.cream;
+  setFont(ctx, "700", 21);
+  ctx.fillText("FREE IN YOUR BROWSER", 0, 118);
+  ctx.restore();
+
+  // floating stickers / cursors around
+  const bob = Math.sin(local * 5) * 3;
+  drawSparkle(ctx, AREA.x + 74, AREA.y + 86 + bob, 20, C.yellow, local * 0.4, 1);
+  drawSparkle(ctx, AREA.x + AREA.w - 70, AREA.y + 500 - bob, 16, C.coral, -local * 0.5, 1);
+  drawCursor(ctx, AREA.x + 66, AREA.y + 465, C.coral, "sam", { scale: 0.72, alpha: 1 });
+  drawCursor(ctx, AREA.x + AREA.w - 132, AREA.y + 104, C.yellow, "you", { scale: 0.72, alpha: 1 });
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = C.cream;
+  setFont(ctx, "700", 17);
+  ctx.fillText("anondraw.com", AREA.x + AREA.w / 2, AREA.y + AREA.h - 34);
+  ctx.restore();
+}
+
+function renderPromoFrame(ctx, t) {
+  drawBackdrop(ctx, W, H);
+  drawHeaderFooter(ctx, t);
+
+  if (t < 2.8) {
+    drawSceneOne(ctx, t);
+  } else if (t < 4.8) {
+    drawBrowserCard(ctx, CARD.x, CARD.y, CARD.w, CARD.h, 1);
+    drawSceneTwoContent(ctx, t - 2.8);
+  } else if (t < 6.8) {
+    drawBrowserCard(ctx, CARD.x, CARD.y, CARD.w, CARD.h, 1);
+    drawSceneThreeContent(ctx, t - 4.8);
+  } else if (t < 8.8) {
+    drawBrowserCard(ctx, CARD.x, CARD.y, CARD.w, CARD.h, 1);
+    drawSceneFourContent(ctx, t - 6.8);
+  } else {
+    drawSceneFive(ctx, t - 8.8);
+  }
+  // subtle scene transition wipe
+  if (t >= 2.8 && t < 3.0) drawCardTransition(ctx, CARD, t - 2.8, C.mint, "up");
+  if (t >= 4.8 && t < 5.0) drawCardTransition(ctx, CARD, t - 4.8, C.sky, "left");
+  if (t >= 6.8 && t < 7.0) drawCardTransition(ctx, CARD, t - 6.8, C.coral, "up");
+  if (t >= 8.8 && t < 9.0) drawCardTransition(ctx, CARD, t - 8.8, C.blue, "left");
+}
+
+// Scene content functions separated so transitions redraw the card cleanly
+function drawSceneTwoContent(ctx, local) {
+  ctx.save();
+  roundRect(ctx, AREA.x, AREA.y, AREA.w, AREA.h, 0);
+  ctx.clip();
+  drawTag(ctx, AREA.x + 16, AREA.y + 14, "FRIENDS JOIN LIVE", C.mint, C.ink);
+  const cx = AREA.x + AREA.w / 2;
+  const cy = AREA.y + 304;
+  const bob = Math.sin((local + 2.8) * 3) * 2;
+  drawBlob(ctx, cx, cy + bob, 1, 1, 1);
+  const enterP = easeOut(clamp((local - 0.1) / 0.55));
+  const pinkPos = [lerp(CARD.x + CARD.w + 40, cx + 105, enterP), lerp(AREA.y - 40, cy - 158, enterP)];
+  const greenPos = [lerp(CARD.x - 35, cx + 150, enterP), lerp(AREA.y + AREA.h + 35, cy - 10, enterP)];
+  const orangePos = [lerp(CARD.x + CARD.w + 25, cx - 150, enterP), lerp(AREA.y + AREA.h + 20, cy - 60, enterP)];
+  const hatProgress = clamp((local - 1.0) / 0.45);
+  drawPartyHat(ctx, cx, cy + bob - 80, 1, hatProgress);
+  if (hatProgress > 0.2) drawSparkle(ctx, cx + 67, cy - 95, 15 * easeOut(clamp((hatProgress - 0.2) / 0.6)), C.yellow, local * 0.5, 1);
+  const heartProgress = clamp((local - 1.2) / 0.42);
+  if (heartProgress > 0) drawHeart(ctx, cx + 142, cy - 6 + Math.sin(local * 4) * 3, 25 * easeOut(heartProgress), C.coral, -0.15, 1);
+  const sparkleProgress = clamp((local - 1.35) / 0.45);
+  if (sparkleProgress > 0) {
+    drawSparkle(ctx, cx - 146, cy - 55, 18 * easeOut(sparkleProgress), C.yellow, local * 0.5, 1);
+    drawSparkle(ctx, cx - 118, cy + 90, 11 * easeOut(sparkleProgress), C.mint, -local * 0.6, 1);
+    drawSparkle(ctx, cx + 95, cy + 116, 13 * easeOut(sparkleProgress), C.purple, local * 0.3, 1);
+  }
+  drawCursor(ctx, pinkPos[0], pinkPos[1], C.coral, "sam", { scale: 0.88, alpha: 1 });
+  drawCursor(ctx, greenPos[0], greenPos[1], C.mint, "mila", { scale: 0.88, alpha: 1 });
+  drawCursor(ctx, orangePos[0], orangePos[1], C.yellow, "ari", { scale: 0.88, alpha: 1 });
+  ctx.restore();
+}
+
+function drawSceneThreeContent(ctx, local) {
+  ctx.save();
+  roundRect(ctx, AREA.x, AREA.y, AREA.w, AREA.h, 0);
+  ctx.clip();
+  ctx.fillStyle = "rgba(231, 242, 250, 0.55)";
+  ctx.fillRect(AREA.x, AREA.y, AREA.w, AREA.h);
+  const tag = drawTag(ctx, AREA.x + 16, AREA.y + 14, "SYMMETRY", C.blue, "#ffffff");
+  drawTag(ctx, AREA.x + 16 + tag.w + 8, AREA.y + 14, "9 FOLDS", "#ffffff", C.blue);
+  const cx = AREA.x + AREA.w / 2;
+  const cy = AREA.y + 308;
+  const p = clamp((local - 0.25) / 1.35);
+  drawMandala(ctx, cx, cy, p, 1, true);
+  if (local > 0.2 && local < 1.8) {
+    const a = (Math.PI * 2 * 2) / 9 - Math.PI / 2;
+    const rr = lerp(42, 106, easeOut(p));
+    const alpha = local > 1.55 ? clamp((1.8 - local) / 0.25) : 1;
+    drawCursor(ctx, cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, C.blueBright, "you", { scale: 0.85, alpha: alpha });
+  }
+  if (p > 0.7) {
+    const sp = easeOut(clamp((p - 0.7) / 0.3));
+    drawSparkle(ctx, cx - 145, cy - 130, 15 * sp, C.yellow, local * 0.4, 1);
+    drawSparkle(ctx, cx + 152, cy + 115, 13 * sp, C.coral, -local * 0.5, 1);
+  }
+  ctx.restore();
+}
+
+function drawSceneFourContent(ctx, local) {
+  ctx.save();
+  roundRect(ctx, AREA.x, AREA.y, AREA.w, AREA.h, 0);
+  ctx.clip();
+  ctx.fillStyle = "rgba(255, 250, 236, 0.55)";
+  ctx.fillRect(AREA.x, AREA.y, AREA.w, AREA.h);
+  drawTag(ctx, AREA.x + 16, AREA.y + 14, "DRAW & GUESS", C.coral, "#ffffff");
+  const remaining = clamp(1 - local / 2.35);
+  setFont(ctx, "700", 17);
+  const timeText = "0:" + String(Math.max(1, Math.round(remaining * 30))).padStart(2, "0");
+  const tw = ctx.measureText(timeText).width + 22;
+  fillRoundRect(ctx, AREA.x + AREA.w - 16 - tw, AREA.y + 14, tw, 30, 15, C.ink);
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(timeText, AREA.x + AREA.w - 16 - tw / 2, AREA.y + 30);
+  ctx.fillStyle = "rgba(27, 39, 51, 0.12)";
+  ctx.fillRect(AREA.x, AREA.y + 54, AREA.w, 8);
+  ctx.fillStyle = remaining > 0.35 ? C.mint : C.coral;
+  ctx.fillRect(AREA.x, AREA.y + 54, AREA.w * remaining, 8);
+  const alienCx = AREA.x + 158;
+  const alienCy = AREA.y + 324;
+  const ap = easeOut(clamp((local - 0.05) / 1.25));
+  drawAlien(ctx, alienCx, alienCy, ap, 1.04);
+  const b1 = clamp((local - 0.38) / 0.18);
+  const b2 = clamp((local - 0.73) / 0.18);
+  const b3 = clamp((local - 1.12) / 0.18);
+  if (b1 > 0) drawBubble(ctx, AREA.x + 340, AREA.y + 96, "alien?", "#ffffff", C.ink, easeOut(b1) * 0.92, true);
+  if (b2 > 0) drawBubble(ctx, AREA.x + 316, AREA.y + 154, "confused?", "#ffffff", C.ink, easeOut(b2) * 0.92, true);
+  if (b3 > 0) {
+    const sc = easeOut(b3) * 0.94;
+    ctx.save();
+    ctx.translate(AREA.x + 286, AREA.y + 214);
+    ctx.scale(sc, sc);
+    setFont(ctx, "700", 17);
+    const text = "confused alien!";
+    const bw = ctx.measureText(text).width + 34;
+    const bh = 38;
+    ctx.beginPath();
+    ctx.moveTo(bw - 27, bh - 2);
+    ctx.lineTo(bw - 17, bh + 10);
+    ctx.lineTo(bw - 46, bh - 2);
+    ctx.closePath();
+    ctx.fillStyle = C.mint;
+    ctx.fill();
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    fillRoundRect(ctx, 0, 0, bw, bh, 15, C.mint);
+    strokeRoundRect(ctx, 0, 0, bw, bh, 15, C.ink, 2.5);
+    ctx.fillStyle = C.ink;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, bw / 2, bh / 2 + 1);
+    ctx.beginPath();
+    ctx.arc(-8, 4, 10, 0, Math.PI * 2);
+    ctx.fillStyle = C.ink;
+    ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-12, 4);
+    ctx.lineTo(-9, 8);
+    ctx.lineTo(-3, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (local < 1.5) {
+    const cx = alienCx + Math.sin(local * 4) * 8;
+    const cy = alienCy + 112 + Math.cos(local * 4) * 4;
+    drawCursor(ctx, cx, cy, C.blueBright, "you", { scale: 0.8, alpha: 1 });
+  }
+  ctx.restore();
+}
+
+
+
+const promoCanvas = document.getElementById("promo");
+const promoContext = promoCanvas.getContext("2d");
+const statusEl = document.getElementById("status");
+let recorder = null;
+let chunks = [];
+let recording = false;
+let startedAt = 0;
+
+function setStatus(text) {
+  statusEl.textContent = text;
+}
+
+function drawPromoAt(t) {
+  promoContext.setTransform(2, 0, 0, 2, 0, 0);
+  promoContext.clearRect(0, 0, 540, 960);
+  renderPromoFrame(promoContext, Math.min(10, Math.max(0, t)));
+}
+
+function stopRecording() {
+  if (!recording) return;
+  recording = false;
+  if (recorder && recorder.state !== "inactive") recorder.stop();
+}
+
+function frame(now) {
+  if (!recording) return;
+  const elapsed = (now - startedAt) / 1000;
+  drawPromoAt(elapsed);
+  if (elapsed < 10.5) {
+    requestAnimationFrame(frame);
+  } else {
+    stopRecording();
+  }
+}
+
+function startRecording() {
+  if (recording) return;
+  chunks = [];
+  window.__promoDone = false;
+  window.__promoError = null;
+  setStatus("Recording…");
+  try {
+    const stream = promoCanvas.captureStream(30);
+    const candidates = [
+      "video/webm;codecs=vp9",
+      "video/webm;codecs=vp8",
+      "video/webm"
+    ];
+    const mimeType = candidates.find(function (type) {
+      return typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(type);
+    });
+    if (!mimeType) throw new Error("MediaRecorder WebM support is unavailable");
+    recorder = new MediaRecorder(stream, { mimeType: mimeType, videoBitsPerSecond: 5000000 });
+    recorder.ondataavailable = function (event) {
+      if (event.data && event.data.size) chunks.push(event.data);
+    };
+    recorder.onerror = function (event) {
+      window.__promoError = String(event && event.error || "Recorder error");
+      window.__promoDone = true;
+      setStatus("Recording error: " + window.__promoError);
+    };
+    recorder.onstop = function () {
+      const blob = new Blob(chunks, { type: "video/webm" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "anondraw-short-promo.webm";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.__promoBlob = blob;
+      window.__promoDone = true;
+      window.__promoSize = blob.size;
+      window.__promoMime = mimeType;
+      setStatus("Recorded " + blob.size + " bytes (" + mimeType + ") and started download.");
+    };
+    recorder.start();
+    recording = true;
+    startedAt = performance.now();
+    requestAnimationFrame(frame);
+  } catch (error) {
+    window.__promoError = String(error && error.message || error);
+    window.__promoDone = true;
+    setStatus("Recording failed: " + window.__promoError);
+  }
+}
+
+drawPromoAt(0);
+window.__startPromoRecording = startRecording;
+document.getElementById("record").addEventListener("click", startRecording);
+</script>
+</body>
+</html>

@@ -23,6 +23,37 @@ blooming with dashed guide lines, a confused three-eyed alien during a
 draw-and-guess round with chat bubbles, and a final blue end card reading
 "Draw Together — Free in your browser" with anondraw.com.
 
+## Trend piece — `anondraw-stranger-finish.webm`
+
+- **Format:** 1080×1920 vertical video, ~10 seconds, silent (add platform music)
+- **Trend angle:** "Draw with a stranger" + "finish this art" / collaborative
+  canvas challenge
+- **Destinations:** `https://www.anondraw.com/draw-online?utm_source=[channel]&utm_medium=social&utm_campaign=stranger_finish`
+  and `https://www.anondraw.com/draw-with-friends?utm_source=[channel]&utm_medium=social&utm_campaign=stranger_finish_room`
+
+**Hook / on-screen copy:**
+
+> POV: you start a doodle on a public canvas… and a stranger finishes it.
+
+**Caption:**
+
+> POV: you start a doodle on a public canvas… and a stranger finishes it. 🎨
+> Try it free in your browser at anondraw.com — no download, no account
+> needed to start. #drawwithstrangers #drawing #multiplayer #browsergame #digitalart
+
+**Alt text:** Vertical animated promo showing a blue cursor labelled "you"
+drawing a smiling yellow doodle on a public canvas, then a coral cursor
+labelled "stranger" joining to add a party hat, heart and sparkles, with
+captions reading "POV: you start a doodle on a public canvas… and a stranger
+finishes it." and "Start a doodle. See who adds to it." On-screen URL
+anondraw.com.
+
+**Why this fits:** "Draw with a stranger" became a large TikTok category
+through Artmate/ArtWorkout-style videos, while "finish this art" and shared
+canvas challenges are recurring formats. AnonDraw's public live canvas lets a
+doodle visibly change as another cursor joins. See
+`../marketing/trend-research-2027-01.md` for signals and guardrails.
+
 ## Static post 1 — `post-draw-with-strangers.png`
 
 - **Format:** 1080x1350 (4:5 feed post)
