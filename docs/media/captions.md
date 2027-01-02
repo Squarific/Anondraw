@@ -25,12 +25,20 @@ draw-and-guess round with chat bubbles, and a final blue end card reading
 
 ## Real-capture pilot — `anondraw-real-stranger.mp4`
 
-- **Format:** 1080×1920 MP4, ~16 seconds, silent (add platform-native music)
+- **Format:** 1080×1920 MP4, ~14.5 seconds, with AI voiceover, original
+  music bed and synced sound effects
 - **Source:** Real AnonDraw session in Chrome: a private room with two live
   sessions. One user draws the cat with the actual Line tool; a guest joins
   from a second session and adds the party hat, blush, bow tie and sparkles
-  live. Edited to a 9:16 crop, 2.5× drawing time-lapse, and on-screen captions.
+  live. Edited to a 9:16 crop, 4× drawing time-lapse, synced caption cards,
+  AI narration and a light music/SFX mix.
 - **Destination:** `https://www.anondraw.com/draw-online?utm_source=[channel]&utm_medium=social&utm_campaign=real_stranger_finish`
+
+**Voiceover script:**
+
+> I drew a cat on a shared canvas. Then a guest joined... and started adding
+> things. Party hat. Blush. Bow tie. Sparkles. We never said a word. Try it
+> free at anondraw dot com.
 
 **On-screen copy:**
 
