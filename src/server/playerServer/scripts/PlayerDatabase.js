@@ -139,6 +139,81 @@ var REPSOURCES = {
 	BOUNTY: 3
 };
 
+function sqlBit(value) {
+	if (Buffer.isBuffer(value)) return value.length > 0 && value[0] === 1;
+	return !!Number(value);
+}
+
+function normalizeSocialLink(value) {
+	if (typeof value !== "string") return "";
+	value = value.trim();
+	if (!value) return "";
+	if (value.length > 255) return null;
+	if (!/^https?:\/\/[^\s<>"']+$/i.test(value)) return null;
+	return value;
+}
+
+function notificationPreview(value) {
+	var text = String(value || "").replace(/\s+/g, " ").trim();
+	if (text.length > 200) text = text.slice(0, 197) + "...";
+	return text;
+}
+
+function extractMentionNames(text) {
+	var names = [];
+	var seen = Object.create(null);
+	var pattern = /@([A-Za-z0-9_][A-Za-z0-9_.-]{0,31})/g;
+	var match;
+	while ((match = pattern.exec(String(text || "")))) {
+		var name = match[1].replace(/\.+$/, "").toLowerCase();
+		if (!name || name.length < 2 || seen[name]) continue;
+		seen[name] = true;
+		names.push(name);
+		if (names.length >= 10) break;
+	}
+	return names;
+}
+
+function insertNotificationRows(queryable, entries, callback) {
+	callback = callback || function () {};
+	if (!entries || !entries.length) {
+		callback(null, 0);
+		return;
+	}
+	var values = [];
+	var seen = Object.create(null);
+	for (var k = 0; k < entries.length; k++) {
+		var entry = entries[k];
+		if (!entry || !entry.userid) continue;
+		if (entry.actorid && Number(entry.actorid) === Number(entry.userid)) continue;
+		var userKey = String(entry.userid);
+		if (seen[userKey]) continue;
+		seen[userKey] = true;
+		values.push([
+			entry.userid,
+			entry.actorid || null,
+			String(entry.type || "activity").slice(0, 32),
+			entry.postid || null,
+			entry.commentid || null,
+			notificationPreview(entry.preview),
+			entry.created || new Date(),
+			0
+		]);
+	}
+	if (!values.length) {
+		callback(null, 0);
+		return;
+	}
+	queryable.query(
+		"INSERT INTO social_notifications (userid, actorid, type, postid, commentid, preview, created, isRead) VALUES ?",
+		[values],
+		function (err, result) {
+			if (err) console.log("INSERT NOTIFICATIONS DB ERROR", err);
+			callback(err || null, result && result.affectedRows != null ? result.affectedRows : values.length);
+		}
+	);
+}
+
 function PlayerDatabase(database) {
 	this.database = database;
 }
@@ -565,43 +640,77 @@ PlayerDatabase.prototype.vote = function vote(userid, imageid, callback) {
 };
 
 PlayerDatabase.prototype.getProfileData = function getProfileData(userid, viewerId, callback) {
-	this.database.query("SELECT last_username, bio, last_online, register_datetime as registered, headerImage, profileImage, (SELECT COALESCE(SUM(weight),0) FROM reputations WHERE to_id = ?) as reputation, (SELECT COUNT(*) FROM friendlist WHERE from_id = users.id) as friendCount, EXISTS(SELECT 1 FROM discord_account_links dal WHERE dal.userid = users.id AND dal.show_profile_badge = 1) as discordBadge FROM users WHERE id = ?", [userid, userid], function (err, rows) {
-		if (err) {
-			console.log("GETPROFILEDATA DB ERROR", err, userid);
-			callback("Database error, couldn't get profile.");
-			return;
-		}
-
-		if (!rows || !rows[0]) {
-			callback("Profile not found!");
-			return;
-		}
-
-		var profile = rows[0];
-		profile.discordBadge = !!profile.discordBadge;
-		profile.isSelf = !!(viewerId && viewerId == userid);
-		profile.isFriend = false;
-		profile.friendRequestIncoming = false;
-		profile.friendRequestOutgoing = false;
-
-		if (!viewerId || viewerId == userid) {
-			callback(null, profile);
-			return;
-		}
-
-		getFriendRelationship(this.database, viewerId, userid, function (err, relationship) {
+	var viewer = viewerId || 0;
+	this.database.query(
+		"SELECT last_username, bio, last_online, register_datetime as registered, headerImage, profileImage, profile_website, profile_github, profile_x, profile_discord, " +
+		"(SELECT COALESCE(SUM(weight),0) FROM reputations WHERE to_id = ?) as reputation, " +
+		"(SELECT COUNT(*) FROM friendlist WHERE from_id = users.id) as friendCount, " +
+		"EXISTS(SELECT 1 FROM discord_account_links dal WHERE dal.userid = users.id AND dal.show_profile_badge = 1) as discordBadge, " +
+		"COALESCE((SELECT show_online FROM user_privacy WHERE userid = users.id), 1) as show_online, " +
+		"EXISTS(SELECT 1 FROM user_blocks ub WHERE ub.blockerid = ? AND ub.blockedid = users.id) as viewerHasBlocked, " +
+		"EXISTS(SELECT 1 FROM user_mutes um WHERE um.blockerid = ? AND um.blockedid = users.id) as viewerHasMuted " +
+		"FROM users WHERE id = ?",
+		[userid, viewer, viewer, userid],
+		function (err, rows) {
 			if (err) {
-				console.log("GETPROFILEDATA FRIEND DB ERROR", err, userid, viewerId);
+				console.log("GETPROFILEDATA DB ERROR", err, userid);
 				callback("Database error, couldn't get profile.");
 				return;
 			}
 
-			profile.isFriend = relationship.isFriend;
-			profile.friendRequestOutgoing = relationship.outgoingRequest;
-			profile.friendRequestIncoming = relationship.incomingRequest;
-			callback(null, profile);
-		});
-	}.bind(this));
+			if (!rows || !rows[0]) {
+				callback("Profile not found!");
+				return;
+			}
+
+			var profile = rows[0];
+			profile.discordBadge = !!profile.discordBadge;
+			profile.isSelf = !!(viewerId && viewerId == userid);
+			profile.isFriend = false;
+			profile.friendRequestIncoming = false;
+			profile.friendRequestOutgoing = false;
+			profile.viewerHasBlocked = sqlBit(profile.viewerHasBlocked);
+			profile.viewerHasMuted = sqlBit(profile.viewerHasMuted);
+			var showOnline = profile.show_online === undefined ? true : sqlBit(profile.show_online);
+			if (!profile.isSelf && !showOnline) {
+				profile.presenceHidden = true;
+				profile.online = false;
+				profile.last_online = null;
+			} else {
+				profile.presenceHidden = false;
+				var lastOnline = profile.last_online ? new Date(profile.last_online).getTime() : NaN;
+				var now = Date.now();
+				profile.online = isFinite(lastOnline) && now - lastOnline >= 0 && now - lastOnline < 5 * 60 * 1000;
+			}
+			delete profile.show_online;
+			profile.website = profile.profile_website || "";
+			profile.github = profile.profile_github || "";
+			profile.x = profile.profile_x || "";
+			profile.discord = profile.profile_discord || "";
+			delete profile.profile_website;
+			delete profile.profile_github;
+			delete profile.profile_x;
+			delete profile.profile_discord;
+
+			if (!viewerId || viewerId == userid) {
+				callback(null, profile);
+				return;
+			}
+
+			getFriendRelationship(this.database, viewerId, userid, function (err, relationship) {
+				if (err) {
+					console.log("GETPROFILEDATA FRIEND DB ERROR", err, userid, viewerId);
+					callback("Database error, couldn't get profile.");
+					return;
+				}
+
+				profile.isFriend = relationship.isFriend;
+				profile.friendRequestOutgoing = relationship.outgoingRequest;
+				profile.friendRequestIncoming = relationship.incomingRequest;
+				callback(null, profile);
+			});
+		}.bind(this)
+	);
 };
 
 PlayerDatabase.prototype.enterContest = function enterContest(userid, imageid, team, callback) {
@@ -707,6 +816,7 @@ PlayerDatabase.prototype.getPictureStories = function getPictureStories(callback
 };
 
 PlayerDatabase.prototype.createPost = function createPost(userid, story, callback) {
+	var self = this;
 	this.database.query("INSERT INTO imageposts (userid, image, story, posttype, created) VALUES (?, NULL, ?, 'story', ?)", [userid, story, new Date()], function (err, result) {
 		if (err) {
 			console.log("CREATEPOST DB ERROR", err, userid);
@@ -714,7 +824,33 @@ PlayerDatabase.prototype.createPost = function createPost(userid, story, callbac
 			return;
 		}
 
-		callback(null, result.insertId);
+		var postId = result.insertId;
+		function finish () {
+			callback(null, postId);
+		}
+		if (typeof self.resolveMentionedUsers !== "function") {
+			finish();
+			return;
+		}
+		self.resolveMentionedUsers(story, userid, function (mentionErr, mentioned) {
+			if (mentionErr || !mentioned || !mentioned.length) {
+				finish();
+				return;
+			}
+			var entries = mentioned.map(function (user) {
+				return {
+					userid: user.id,
+					actorid: userid,
+					type: "post_mention",
+					postid: postId,
+					commentid: null,
+					preview: story
+				};
+			});
+			insertNotificationRows(self.database, entries, function () {
+				finish();
+			});
+		});
 	});
 };
 
@@ -749,6 +885,13 @@ PlayerDatabase.prototype.getFeed = function getFeed(options, callback) {
 	} else if (scope != "public") {
 		callback("Unknown feed.");
 		return;
+	}
+
+	if (viewerId) {
+		where.push("NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE (ub.blockerid = ? AND ub.blockedid = p.userid) OR (ub.blockerid = p.userid AND ub.blockedid = ?))");
+		args.push(viewerId, viewerId);
+		where.push("NOT EXISTS (SELECT 1 FROM user_mutes um WHERE um.blockerid = ? AND um.blockedid = p.userid)");
+		args.push(viewerId);
 	}
 
 	var query = "SELECT p.id, p.userid, u.last_username, p.image, p.story, p.posttype, p.created, p.edited_at, " +
@@ -1258,12 +1401,23 @@ PlayerDatabase.prototype.getPostComments = function getPostComments(postid, view
 			return;
 		}
 
-		var query = "SELECT c.id, c.postid, c.userid, c.story, c.created, c.edited_at, u.last_username " +
-			"FROM imagepost_comments c JOIN users u ON c.userid = u.id " +
-			"WHERE c.postid = ? AND c.deleted_at IS NULL " +
-			"ORDER BY c.created DESC, c.id DESC LIMIT " + (limit + 1) + " OFFSET " + offset;
+		var queryArgs = [viewerId || 0, postid];
+		var visibility = "";
+		if (viewerId) {
+			visibility = " AND NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE (ub.blockerid = ? AND ub.blockedid = c.userid) OR (ub.blockerid = c.userid AND ub.blockedid = ?))" +
+				" AND NOT EXISTS (SELECT 1 FROM user_mutes um WHERE um.blockerid = ? AND um.blockedid = c.userid)";
+			queryArgs.push(viewerId, viewerId, viewerId);
+		}
 
-		this.database.query(query, [postid], function (err, rows) {
+		var query = "SELECT c.id, c.postid, c.parentid, c.userid, c.story, c.created, c.edited_at, u.last_username, pu.last_username AS parent_username, " +
+			"(SELECT COUNT(*) FROM imagepost_comment_likes cl WHERE cl.commentid = c.id) AS likeCount, " +
+			"EXISTS(SELECT 1 FROM imagepost_comment_likes cl WHERE cl.commentid = c.id AND cl.userid = ?) AS liked " +
+			"FROM imagepost_comments c JOIN users u ON c.userid = u.id " +
+			"LEFT JOIN imagepost_comments pc ON pc.id = c.parentid LEFT JOIN users pu ON pu.id = pc.userid " +
+			"WHERE c.postid = ? AND c.deleted_at IS NULL" + visibility +
+			" ORDER BY c.created DESC, c.id DESC LIMIT " + (limit + 1) + " OFFSET " + offset;
+
+		this.database.query(query, queryArgs, function (err, rows) {
 			if (err) {
 				console.log("GETPOSTCOMMENTS DB ERROR", err, postid);
 				callback("Could not load comments, a database error occured.");
@@ -1275,6 +1429,10 @@ PlayerDatabase.prototype.getPostComments = function getPostComments(postid, view
 			if (hasMore) rows = rows.slice(0, limit);
 
 			for (var k = 0; k < rows.length; k++) {
+				rows[k].liked = !!rows[k].liked;
+				rows[k].likeCount = Number(rows[k].likeCount) || 0;
+				rows[k].parentid = rows[k].parentid || null;
+				rows[k].parent_username = rows[k].parent_username || null;
 				rows[k].edited = !!rows[k].edited_at;
 				rows[k].isOwner = !!viewerId && rows[k].userid == viewerId;
 				delete rows[k].edited_at;
@@ -1285,45 +1443,169 @@ PlayerDatabase.prototype.getPostComments = function getPostComments(postid, view
 	}.bind(this));
 };
 
-PlayerDatabase.prototype.addComment = function addComment(postid, userid, story, callback) {
-	this.database.query("SELECT id FROM imageposts WHERE id = ? AND posttype = 'story' AND deleted_at IS NULL", [postid], function (err, rows) {
-		if (err) {
-			console.log("ADDCOMMENT POST DB ERROR", err, postid, userid);
-			callback("Could not add comment, a database error occured.");
-			return;
-		}
-
-		if (!rows || !rows[0]) {
-			callback("Post not found.");
-			return;
-		}
-
-		this.database.query("INSERT INTO imagepost_comments (postid, userid, story, created) VALUES (?, ?, ?, ?)", [postid, userid, story, new Date()], function (err, result) {
+PlayerDatabase.prototype.resolveMentionedUsers = function resolveMentionedUsers(text, actorId, callback) {
+	var names = extractMentionNames(text);
+	if (!names.length) {
+		callback(null, []);
+		return;
+	}
+	var placeholders = names.map(function () { return "?"; }).join(",");
+	this.database.query(
+		"SELECT id, last_username FROM users WHERE LOWER(last_username) IN (" + placeholders + ") AND id <> ? " +
+		"AND NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE (ub.blockerid = ? AND ub.blockedid = users.id) OR (ub.blockerid = users.id AND ub.blockedid = ?))",
+		names.concat([actorId, actorId, actorId]),
+		function (err, rows) {
 			if (err) {
-				console.log("ADDCOMMENT DB ERROR", err, postid, userid);
+				console.log("RESOLVE MENTIONS DB ERROR", err, actorId);
+				callback(null, []);
+				return;
+			}
+			callback(null, rows || []);
+		}
+	);
+};
+
+PlayerDatabase.prototype.createCommentNotifications = function createCommentNotifications(postid, commentId, actorId, story, ownerId, parentId, parentAuthorId, callback) {
+	var self = this;
+	var targets = [];
+	var seen = Object.create(null);
+	function addTarget (uid, type) {
+		if (!uid || Number(uid) === Number(actorId) || seen[String(uid)]) return;
+		seen[String(uid)] = true;
+		targets.push({
+			userid: uid,
+			actorid: actorId,
+			type: type,
+			postid: postid,
+			commentid: commentId,
+			preview: story
+		});
+	}
+	if (parentId && parentAuthorId) addTarget(parentAuthorId, "comment_reply");
+	addTarget(ownerId, "post_comment");
+	self.resolveMentionedUsers(story, actorId, function (mentionErr, mentioned) {
+		if (!mentionErr && mentioned) {
+			for (var k = 0; k < mentioned.length; k++) addTarget(mentioned[k].id, "comment_mention");
+		}
+		if (!targets.length) {
+			callback();
+			return;
+		}
+		insertNotificationRows(self.database, targets, function () {
+			callback();
+		});
+	});
+};
+
+PlayerDatabase.prototype.addComment = function addComment(postid, userid, story, parentid, callback) {
+	if (typeof parentid === "function") {
+		callback = parentid;
+		parentid = null;
+	}
+	parentid = parseInt(parentid, 10);
+	if (isNaN(parentid) || parentid < 1) parentid = null;
+	var self = this;
+
+	this.database.query(
+		"SELECT p.userid AS ownerid, COALESCE(pr.allow_comments, 'everyone') AS allowComments, " +
+		"EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blockerid = ? AND ub.blockedid = p.userid) OR (ub.blockerid = p.userid AND ub.blockedid = ?)) AS blocked, " +
+		"EXISTS(SELECT 1 FROM friendlist f WHERE (f.from_id = ? AND f.to_id = p.userid) OR (f.from_id = p.userid AND f.to_id = ?)) AS isFriend " +
+		"FROM imageposts p LEFT JOIN user_privacy pr ON pr.userid = p.userid " +
+		"WHERE p.id = ? AND p.posttype = 'story' AND p.deleted_at IS NULL",
+		[userid, userid, userid, userid, postid],
+		function (err, rows) {
+			if (err) {
+				console.log("ADDCOMMENT POST DB ERROR", err, postid, userid);
 				callback("Could not add comment, a database error occured.");
 				return;
 			}
 
-			this.getName(userid, function (err, username) {
-				if (err) {
-					callback("Could not add comment, a database error occured.");
+			if (!rows || !rows[0]) {
+				callback("Post not found.");
+				return;
+			}
+
+			var post = rows[0];
+			var ownerId = Number(post.ownerid);
+			if (ownerId !== Number(userid)) {
+				if (sqlBit(post.blocked)) {
+					callback("You cannot comment on this post.");
 					return;
 				}
+				var allow = String(post.allowComments || "everyone");
+				if (allow === "nobody") {
+					callback("This user is not accepting comments.");
+					return;
+				}
+				if (allow === "friends" && !sqlBit(post.isFriend)) {
+					callback("You can only comment if you are friends with this user.");
+					return;
+				}
+			}
 
-				callback(null, {
-					id: result.insertId,
-					postid: postid,
-					userid: userid,
-					last_username: username,
-					story: story,
-					created: new Date(),
-					edited: false,
-					isOwner: true
-				});
-			});
-		}.bind(this));
-	}.bind(this));
+			function insert (parentAuthorId, resolvedParentId) {
+				var createdAt = new Date();
+				self.database.query(
+					"INSERT INTO imagepost_comments (postid, userid, parentid, story, created) VALUES (?, ?, ?, ?, ?)",
+					[postid, userid, resolvedParentId, story, createdAt],
+					function (err, result) {
+						if (err) {
+							console.log("ADDCOMMENT DB ERROR", err, postid, userid);
+							callback("Could not add comment, a database error occured.");
+							return;
+						}
+
+						var commentId = result.insertId;
+						self.getName(userid, function (nameErr, username) {
+							if (nameErr) {
+								callback("Could not add comment, a database error occured.");
+								return;
+							}
+
+							self.createCommentNotifications(postid, commentId, userid, story, ownerId, resolvedParentId, parentAuthorId, function () {
+								callback(null, {
+									id: commentId,
+									postid: postid,
+									parentid: resolvedParentId,
+									userid: userid,
+									last_username: username,
+									parent_username: null,
+									story: story,
+									created: createdAt,
+									edited: false,
+									isOwner: true,
+									likeCount: 0,
+									liked: false
+								});
+							});
+						});
+					}
+				);
+			}
+
+			if (!parentid) {
+				insert(null, null);
+				return;
+			}
+
+			self.database.query(
+				"SELECT id, userid FROM imagepost_comments WHERE id = ? AND postid = ? AND deleted_at IS NULL",
+				[parentid, postid],
+				function (err, parentRows) {
+					if (err) {
+						console.log("ADDCOMMENT PARENT DB ERROR", err, parentid, postid);
+						callback("Could not add comment, a database error occured.");
+						return;
+					}
+					if (!parentRows || !parentRows[0]) {
+						callback("Parent comment not found.");
+						return;
+					}
+					insert(Number(parentRows[0].userid), Number(parentRows[0].id));
+				}
+			);
+		}
+	);
 };
 
 PlayerDatabase.prototype.editComment = function editComment(commentid, userid, story, callback) {
@@ -1357,6 +1639,7 @@ PlayerDatabase.prototype.editComment = function editComment(commentid, userid, s
 };
 
 PlayerDatabase.prototype.deleteComment = function deleteComment(commentid, userid, callback) {
+	var self = this;
 	this.database.query("UPDATE imagepost_comments c JOIN imageposts p ON c.postid = p.id SET c.deleted_at = ? WHERE c.id = ? AND c.userid = ? AND c.deleted_at IS NULL AND p.deleted_at IS NULL", [new Date(), commentid, userid], function (err, result) {
 		if (err) {
 			console.log("DELETECOMMENT DB ERROR", err, commentid, userid);
@@ -1369,12 +1652,20 @@ PlayerDatabase.prototype.deleteComment = function deleteComment(commentid, useri
 			return;
 		}
 
-		callback(null);
+		self.database.query(
+			"DELETE FROM social_notifications WHERE commentid = ? AND type IN ('post_comment', 'comment_reply', 'comment_mention', 'comment_like')",
+			[commentid],
+			function (notifyErr) {
+				if (notifyErr) console.log("DELETECOMMENT NOTIFICATIONS DB ERROR", notifyErr, commentid);
+				callback(null);
+			}
+		);
 	});
 };
 
 PlayerDatabase.prototype.togglePostLike = function togglePostLike(postid, userid, callback) {
-	this.database.query("SELECT id FROM imageposts WHERE id = ? AND posttype = 'story' AND deleted_at IS NULL", [postid], function (err, rows) {
+	var self = this;
+	this.database.query("SELECT id, userid FROM imageposts WHERE id = ? AND posttype = 'story' AND deleted_at IS NULL", [postid], function (err, rows) {
 		if (err) {
 			console.log("TOGGLEPOSTLIKE POST DB ERROR", err, postid, userid);
 			callback("Could not update like, a database error occured.");
@@ -1386,7 +1677,8 @@ PlayerDatabase.prototype.togglePostLike = function togglePostLike(postid, userid
 			return;
 		}
 
-		this.database.query("SELECT 1 FROM imagepost_likes WHERE postid = ? AND userid = ?", [postid, userid], function (err, rows) {
+		var ownerId = Number(rows[0].userid) || 0;
+		self.database.query("SELECT 1 FROM imagepost_likes WHERE postid = ? AND userid = ?", [postid, userid], function (err, rows) {
 			if (err) {
 				console.log("TOGGLEPOSTLIKE LOOKUP DB ERROR", err, postid, userid);
 				callback("Could not update like, a database error occured.");
@@ -1397,25 +1689,167 @@ PlayerDatabase.prototype.togglePostLike = function togglePostLike(postid, userid
 			var query = liked ? "INSERT INTO imagepost_likes (postid, userid, created) VALUES (?, ?, ?)" : "DELETE FROM imagepost_likes WHERE postid = ? AND userid = ?";
 			var args = liked ? [postid, userid, new Date()] : [postid, userid];
 
-			this.database.query(query, args, function (err) {
+			self.database.query(query, args, function (err) {
 				if (err) {
 					console.log("TOGGLEPOSTLIKE DB ERROR", err, postid, userid);
 					callback("Could not update like, a database error occured.");
 					return;
 				}
 
-				this.database.query("SELECT COUNT(*) AS likeCount FROM imagepost_likes WHERE postid = ?", [postid], function (err, rows) {
+				function countLikes () {
+					self.database.query("SELECT COUNT(*) AS likeCount FROM imagepost_likes WHERE postid = ?", [postid], function (err, rows) {
+						if (err) {
+							console.log("TOGGLEPOSTLIKE COUNT DB ERROR", err, postid);
+							callback("Could not update like, a database error occured.");
+							return;
+						}
+
+						callback(null, { liked: liked, likeCount: rows[0].likeCount });
+					});
+				}
+
+				if (!ownerId || ownerId === Number(userid)) {
+					countLikes();
+					return;
+				}
+
+				if (liked) {
+					self.database.query(
+						"DELETE FROM social_notifications WHERE userid = ? AND actorid = ? AND type = 'post_like' AND postid = ?",
+						[ownerId, userid, postid],
+						function (notifyErr) {
+							if (notifyErr) console.log("TOGGLEPOSTLIKE NOTIFICATION DELETE ERROR", notifyErr, postid);
+							insertNotificationRows(self.database, [{
+								userid: ownerId,
+								actorid: userid,
+								type: "post_like",
+								postid: postid,
+								commentid: null,
+								preview: ""
+							}], function () {
+								countLikes();
+							});
+						}
+					);
+					return;
+				}
+
+				self.database.query(
+					"DELETE FROM social_notifications WHERE userid = ? AND actorid = ? AND type = 'post_like' AND postid = ?",
+					[ownerId, userid, postid],
+					function (notifyErr) {
+						if (notifyErr) console.log("TOGGLEPOSTLIKE NOTIFICATION DELETE ERROR", notifyErr, postid);
+						countLikes();
+					}
+				);
+			});
+		});
+	});
+};
+
+PlayerDatabase.prototype.toggleCommentLike = function toggleCommentLike(commentid, userid, callback) {
+	var self = this;
+	this.database.query(
+		"SELECT c.id, c.userid, c.postid FROM imagepost_comments c JOIN imageposts p ON p.id = c.postid " +
+		"WHERE c.id = ? AND c.deleted_at IS NULL AND p.deleted_at IS NULL AND p.posttype = 'story'",
+		[commentid],
+		function (err, rows) {
+			if (err) {
+				console.log("TOGGLECOMMENTLIKE LOOKUP DB ERROR", err, commentid, userid);
+				callback("Could not update comment like, a database error occured.");
+				return;
+			}
+			if (!rows || !rows[0]) {
+				callback("Comment not found.");
+				return;
+			}
+
+			var comment = rows[0];
+			var ownerId = Number(comment.userid) || 0;
+
+			self.database.query(
+				"SELECT 1 FROM user_blocks WHERE (blockerid = ? AND blockedid = ?) OR (blockerid = ? AND blockedid = ?) LIMIT 1",
+				[userid, ownerId, ownerId, userid],
+				function (err, blockRows) {
 					if (err) {
-						console.log("TOGGLEPOSTLIKE COUNT DB ERROR", err, postid);
-						callback("Could not update like, a database error occured.");
+						console.log("TOGGLECOMMENTLIKE BLOCK DB ERROR", err, commentid, userid);
+						callback("Could not update comment like, a database error occured.");
+						return;
+					}
+					if (blockRows && blockRows.length) {
+						callback("You cannot like this comment.");
 						return;
 					}
 
-					callback(null, { liked: liked, likeCount: rows[0].likeCount });
-				});
-			}.bind(this));
-		}.bind(this));
-	}.bind(this));
+					self.database.query("SELECT 1 FROM imagepost_comment_likes WHERE commentid = ? AND userid = ?", [commentid, userid], function (err, likeRows) {
+						if (err) {
+							console.log("TOGGLECOMMENTLIKE LIKE LOOKUP DB ERROR", err, commentid, userid);
+							callback("Could not update comment like, a database error occured.");
+							return;
+						}
+
+						var liked = !(likeRows && likeRows.length);
+						var query = liked ? "INSERT INTO imagepost_comment_likes (commentid, userid, created) VALUES (?, ?, ?)" : "DELETE FROM imagepost_comment_likes WHERE commentid = ? AND userid = ?";
+						var args = liked ? [commentid, userid, new Date()] : [commentid, userid];
+
+						self.database.query(query, args, function (err) {
+							if (err) {
+								console.log("TOGGLECOMMENTLIKE DB ERROR", err, commentid, userid);
+								callback("Could not update comment like, a database error occured.");
+								return;
+							}
+
+							function countLikes () {
+								self.database.query("SELECT COUNT(*) AS likeCount FROM imagepost_comment_likes WHERE commentid = ?", [commentid], function (err, countRows) {
+									if (err) {
+										console.log("TOGGLECOMMENTLIKE COUNT DB ERROR", err, commentid);
+										callback("Could not update comment like, a database error occured.");
+										return;
+									}
+									callback(null, { liked: liked, likeCount: countRows[0].likeCount });
+								});
+							}
+
+							if (!ownerId || ownerId === Number(userid)) {
+								countLikes();
+								return;
+							}
+
+							if (liked) {
+								self.database.query(
+									"DELETE FROM social_notifications WHERE userid = ? AND actorid = ? AND type = 'comment_like' AND commentid = ?",
+									[ownerId, userid, commentid],
+									function (notifyErr) {
+										if (notifyErr) console.log("TOGGLECOMMENTLIKE NOTIFICATION DELETE ERROR", notifyErr, commentid);
+										insertNotificationRows(self.database, [{
+											userid: ownerId,
+											actorid: userid,
+											type: "comment_like",
+											postid: comment.postid,
+											commentid: commentid,
+											preview: ""
+										}], function () {
+											countLikes();
+										});
+									}
+								);
+								return;
+							}
+
+							self.database.query(
+								"DELETE FROM social_notifications WHERE userid = ? AND actorid = ? AND type = 'comment_like' AND commentid = ?",
+								[ownerId, userid, commentid],
+								function (notifyErr) {
+									if (notifyErr) console.log("TOGGLECOMMENTLIKE NOTIFICATION DELETE ERROR", notifyErr, commentid);
+									countLikes();
+								}
+							);
+						});
+					});
+				}
+			);
+		}
+	);
 };
 
 PlayerDatabase.prototype.addFriend = function addFriend(userid, friendid, callback) {
@@ -1451,6 +1885,17 @@ PlayerDatabase.prototype.addFriend = function addFriend(userid, friendid, callba
 			});
 		}
 
+		function clearPendingRequestNotification(callback) {
+			connection.query(
+				"DELETE FROM social_notifications WHERE userid = ? AND actorid = ? AND type = 'friend_request'",
+				[userid, friendid],
+				function (notifyErr) {
+					if (notifyErr) console.log("ADDFRIEND NOTIFICATION DELETE ERROR", notifyErr, userid, friendid);
+					callback();
+				}
+			);
+		}
+
 		connection.beginTransaction(function (err) {
 			if (err) {
 				console.log("ADDFRIEND TRANSACTION DB ERROR", err, userid, friendid);
@@ -1471,55 +1916,87 @@ PlayerDatabase.prototype.addFriend = function addFriend(userid, friendid, callba
 					return;
 				}
 
-				getFriendRelationship(connection, userid, friendid, function (err, relationship) {
-					if (err) {
-						console.log("ADDFRIEND RELATIONSHIP DB ERROR", err, userid, friendid);
-						rollback("Could not send friend request, a database error occured.");
-						return;
-					}
+				connection.query(
+					"SELECT 1 FROM user_blocks WHERE (blockerid = ? AND blockedid = ?) OR (blockerid = ? AND blockedid = ?) LIMIT 1",
+					[userid, friendid, friendid, userid],
+					function (err, blockRows) {
+						if (err) {
+							console.log("ADDFRIEND BLOCK DB ERROR", err, userid, friendid);
+							rollback("Could not send friend request, a database error occured.");
+							return;
+						}
+						if (blockRows && blockRows.length) {
+							rollback("You cannot send a friend request to this user.");
+							return;
+						}
 
-					if (relationship.isFriend) {
-						rollback("You are already friends with this user.");
-						return;
-					}
-
-					if (relationship.incomingRequest) {
-						connection.query("DELETE FROM friend_requests WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?)", [userid, friendid, friendid, userid], function (err) {
+						getFriendRelationship(connection, userid, friendid, function (err, relationship) {
 							if (err) {
-								console.log("ADDFRIEND CROSSING DELETE DB ERROR", err, userid, friendid);
+								console.log("ADDFRIEND RELATIONSHIP DB ERROR", err, userid, friendid);
 								rollback("Could not send friend request, a database error occured.");
 								return;
 							}
 
-							var now = new Date();
-							connection.query("INSERT IGNORE INTO friendlist (from_id, to_id, friendtime) VALUES (?, ?, ?), (?, ?, ?)", [userid, friendid, now, friendid, userid, now], function (err) {
+							if (relationship.isFriend) {
+								rollback("You are already friends with this user.");
+								return;
+							}
+
+							if (relationship.incomingRequest) {
+								connection.query("DELETE FROM friend_requests WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?)", [userid, friendid, friendid, userid], function (err) {
+									if (err) {
+										console.log("ADDFRIEND CROSSING DELETE DB ERROR", err, userid, friendid);
+										rollback("Could not send friend request, a database error occured.");
+										return;
+									}
+
+									var now = new Date();
+									connection.query("INSERT IGNORE INTO friendlist (from_id, to_id, friendtime) VALUES (?, ?, ?), (?, ?, ?)", [userid, friendid, now, friendid, userid, now], function (err) {
+										if (err) {
+											console.log("ADDFRIEND CROSSING INSERT DB ERROR", err, userid, friendid);
+											rollback("Could not send friend request, a database error occured.");
+											return;
+										}
+
+										clearPendingRequestNotification(function () {
+											insertNotificationRows(connection, [{
+												userid: friendid,
+												actorid: userid,
+												type: "friend_accept",
+												preview: ""
+											}], function () {
+												commit({ status: "friends" });
+											});
+										});
+									});
+								});
+								return;
+							}
+
+							if (relationship.outgoingRequest) {
+								rollback("Friend request already sent.");
+								return;
+							}
+
+							connection.query("INSERT INTO friend_requests (from_id, to_id, created) VALUES (?, ?, ?)", [userid, friendid, new Date()], function (err) {
 								if (err) {
-									console.log("ADDFRIEND CROSSING INSERT DB ERROR", err, userid, friendid);
+									console.log("ADDFRIEND INSERT DB ERROR", err, userid, friendid);
 									rollback("Could not send friend request, a database error occured.");
 									return;
 								}
 
-								commit({ status: "friends" });
+								insertNotificationRows(connection, [{
+									userid: friendid,
+									actorid: userid,
+									type: "friend_request",
+									preview: ""
+								}], function () {
+									commit({ status: "requested" });
+								});
 							});
 						});
-						return;
 					}
-
-					if (relationship.outgoingRequest) {
-						rollback("Friend request already sent.");
-						return;
-					}
-
-					connection.query("INSERT INTO friend_requests (from_id, to_id, created) VALUES (?, ?, ?)", [userid, friendid, new Date()], function (err) {
-						if (err) {
-							console.log("ADDFRIEND INSERT DB ERROR", err, userid, friendid);
-							rollback("Could not send friend request, a database error occured.");
-							return;
-						}
-
-						commit({ status: "requested" });
-					});
-				});
+				);
 			});
 		});
 	});
@@ -1545,17 +2022,31 @@ PlayerDatabase.prototype.acceptFriendRequest = function acceptFriendRequest(user
 			});
 		}
 
-		function commit() {
-			connection.commit(function (err) {
-				if (err) {
-					console.log("ACCEPTFRIEND COMMIT DB ERROR", err, userid, friendid);
-					rollback("Could not accept friend request, a database error occured.");
-					return;
-				}
+		function finishAccept() {
+			connection.query(
+				"DELETE FROM social_notifications WHERE userid = ? AND actorid = ? AND type = 'friend_request'",
+				[userid, friendid],
+				function (notifyErr) {
+					if (notifyErr) console.log("ACCEPTFRIEND NOTIFICATION DELETE ERROR", notifyErr, userid, friendid);
+					insertNotificationRows(connection, [{
+						userid: friendid,
+						actorid: userid,
+						type: "friend_accept",
+						preview: ""
+					}], function () {
+						connection.commit(function (err) {
+							if (err) {
+								console.log("ACCEPTFRIEND COMMIT DB ERROR", err, userid, friendid);
+								rollback("Could not accept friend request, a database error occured.");
+								return;
+							}
 
-				connection.release();
-				callback(null, { status: "friends" });
-			});
+							connection.release();
+							callback(null, { status: "friends" });
+						});
+					});
+				}
+			);
 		}
 
 		connection.beginTransaction(function (err) {
@@ -1598,7 +2089,7 @@ PlayerDatabase.prototype.acceptFriendRequest = function acceptFriendRequest(user
 						}
 
 						if (relationship.isFriend) {
-							commit();
+							finishAccept();
 							return;
 						}
 
@@ -1610,7 +2101,7 @@ PlayerDatabase.prototype.acceptFriendRequest = function acceptFriendRequest(user
 								return;
 							}
 
-							commit();
+							finishAccept();
 						});
 					});
 				});
@@ -1620,6 +2111,7 @@ PlayerDatabase.prototype.acceptFriendRequest = function acceptFriendRequest(user
 };
 
 PlayerDatabase.prototype.declineFriendRequest = function declineFriendRequest(userid, friendid, callback) {
+	var self = this;
 	this.database.query("DELETE FROM friend_requests WHERE from_id = ? AND to_id = ?", [friendid, userid], function (err) {
 		if (err) {
 			console.log("DECLINEFRIEND DB ERROR", err, userid, friendid);
@@ -1627,11 +2119,19 @@ PlayerDatabase.prototype.declineFriendRequest = function declineFriendRequest(us
 			return;
 		}
 
-		callback(null, { status: "none" });
+		self.database.query(
+			"DELETE FROM social_notifications WHERE userid = ? AND actorid = ? AND type = 'friend_request'",
+			[userid, friendid],
+			function (notifyErr) {
+				if (notifyErr) console.log("DECLINEFRIEND NOTIFICATION DELETE ERROR", notifyErr, userid, friendid);
+				callback(null, { status: "none" });
+			}
+		);
 	});
 };
 
 PlayerDatabase.prototype.cancelFriendRequest = function cancelFriendRequest(userid, friendid, callback) {
+	var self = this;
 	this.database.query("DELETE FROM friend_requests WHERE from_id = ? AND to_id = ?", [userid, friendid], function (err) {
 		if (err) {
 			console.log("CANCELFRIEND DB ERROR", err, userid, friendid);
@@ -1639,7 +2139,14 @@ PlayerDatabase.prototype.cancelFriendRequest = function cancelFriendRequest(user
 			return;
 		}
 
-		callback(null, { status: "none" });
+		self.database.query(
+			"DELETE FROM social_notifications WHERE userid = ? AND actorid = ? AND type = 'friend_request'",
+			[friendid, userid],
+			function (notifyErr) {
+				if (notifyErr) console.log("CANCELFRIEND NOTIFICATION DELETE ERROR", notifyErr, userid, friendid);
+				callback(null, { status: "none" });
+			}
+		);
 	});
 };
 
@@ -2448,12 +2955,30 @@ PlayerDatabase.prototype.setOnline = function setOnline(id) {
 };
 
 PlayerDatabase.prototype.friendList = function friendList(id, callback) {
-	// TODO: reputation and premium level
-	var query = "SELECT u.id, u.last_username, u.last_online FROM friendlist ";
-	query += "JOIN users u ON to_id = u.id ";
-	query += "WHERE from_id = ? ORDER BY u.last_online DESC, u.last_username ASC";
+	var query = "SELECT u.id, u.last_username, u.last_online, COALESCE(pr.show_online, 1) AS show_online, " +
+		"CASE WHEN COALESCE(pr.show_online, 1) = 1 AND u.last_online >= DATE_SUB(NOW(), INTERVAL 5 MINUTE) THEN 1 ELSE 0 END AS online " +
+		"FROM friendlist JOIN users u ON to_id = u.id LEFT JOIN user_privacy pr ON pr.userid = u.id " +
+		"WHERE from_id = ? ORDER BY online DESC, u.last_online DESC, u.last_username ASC";
 
-	this.database.query(query, id, callback);
+	this.database.query(query, id, function (err, rows) {
+		if (err) {
+			callback(err);
+			return;
+		}
+		var list = [];
+		rows = rows || [];
+		for (var k = 0; k < rows.length; k++) {
+			var row = rows[k];
+			var show = row.show_online === undefined ? true : sqlBit(row.show_online);
+			list.push({
+				id: row.id,
+				last_username: row.last_username,
+				last_online: show ? row.last_online : null,
+				online: show ? sqlBit(row.online) : false
+			});
+		}
+		callback(null, list);
+	});
 };
 
 // Get reputation, premium level
@@ -3980,6 +4505,470 @@ PlayerDatabase.prototype.unlinkDiscordAccount = function unlinkDiscordAccount(us
 			return;
 		}
 		callback(null);
+	});
+};
+
+PlayerDatabase.prototype.createNotification = function createNotification(notification, callback) {
+	var self = this;
+	callback = callback || function () {};
+	if (notification && notification.type === "message") {
+		this.database.query(
+			"DELETE FROM social_notifications WHERE userid = ? AND actorid = ? AND type = 'message' AND isRead = 0",
+			[notification.userid, notification.actorid],
+			function (err) {
+				if (err) console.log("CREATE MESSAGE NOTIFICATION CLEANUP ERROR", err);
+				insertNotificationRows(self.database, [notification], callback);
+			}
+		);
+		return;
+	}
+	insertNotificationRows(this.database, [notification], callback);
+};
+
+PlayerDatabase.prototype.getUnreadNotificationCount = function getUnreadNotificationCount(userid, callback) {
+	this.database.query(
+		"SELECT COUNT(*) AS unreadCount FROM social_notifications n " +
+		"LEFT JOIN imageposts p ON p.id = n.postid LEFT JOIN imagepost_comments c ON c.id = n.commentid " +
+		"WHERE n.userid = ? AND n.isRead = 0 " +
+		"AND (n.postid IS NULL OR (p.id IS NOT NULL AND p.deleted_at IS NULL)) " +
+		"AND (n.commentid IS NULL OR (c.id IS NOT NULL AND c.deleted_at IS NULL)) " +
+		"AND NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE ub.blockerid = n.userid AND ub.blockedid = n.actorid)",
+		[userid],
+		function (err, rows) {
+			if (err) {
+				console.log("GETUNREADNOTIFICATIONS DB ERROR", err, userid);
+				callback(err);
+				return;
+			}
+			callback(null, Number(rows && rows[0] && rows[0].unreadCount) || 0);
+		}
+	);
+};
+
+PlayerDatabase.prototype.getNotifications = function getNotifications(userid, limit, offset, callback) {
+	var self = this;
+	limit = parseInt(limit, 10);
+	if (isNaN(limit) || limit < 1) limit = 20;
+	if (limit > 50) limit = 50;
+	offset = parseInt(offset, 10);
+	if (isNaN(offset) || offset < 0) offset = 0;
+	if (offset > 1000) offset = 1000;
+
+	var query = "SELECT n.id, n.actorid, n.type, n.postid, n.commentid, n.preview, n.created, n.isRead, a.last_username AS actorName " +
+		"FROM social_notifications n LEFT JOIN users a ON a.id = n.actorid " +
+		"LEFT JOIN imageposts p ON p.id = n.postid LEFT JOIN imagepost_comments c ON c.id = n.commentid " +
+		"WHERE n.userid = ? " +
+		"AND (n.postid IS NULL OR (p.id IS NOT NULL AND p.deleted_at IS NULL)) " +
+		"AND (n.commentid IS NULL OR (c.id IS NOT NULL AND c.deleted_at IS NULL)) " +
+		"AND NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE ub.blockerid = n.userid AND ub.blockedid = n.actorid) " +
+		"ORDER BY n.created DESC, n.id DESC LIMIT " + (limit + 1) + " OFFSET " + offset;
+
+	this.database.query(query, [userid], function (err, rows) {
+		if (err) {
+			console.log("GETNOTIFICATIONS DB ERROR", err, userid);
+			callback("Could not load notifications.");
+			return;
+		}
+
+		rows = rows || [];
+		var hasMore = rows.length > limit;
+		if (hasMore) rows = rows.slice(0, limit);
+		var notifications = [];
+		for (var k = 0; k < rows.length; k++) {
+			var row = rows[k];
+			notifications.push({
+				id: row.id,
+				actorId: row.actorid || null,
+				actorName: row.actorName || (row.actorid ? "User " + row.actorid : "Someone"),
+				type: row.type,
+				postId: row.postid || null,
+				commentId: row.commentid || null,
+				preview: row.preview || "",
+				created: row.created,
+				isRead: sqlBit(row.isRead)
+			});
+		}
+
+		self.getUnreadNotificationCount(userid, function (countErr, unreadCount) {
+			callback(null, {
+				notifications: notifications,
+				hasMore: hasMore,
+				unreadCount: countErr ? 0 : unreadCount
+			});
+		});
+	});
+};
+
+PlayerDatabase.prototype.markNotificationsRead = function markNotificationsRead(userid, notificationId, callback) {
+	if (typeof notificationId === "function") {
+		callback = notificationId;
+		notificationId = null;
+	}
+	var self = this;
+	var id = parseInt(notificationId, 10);
+	if (isNaN(id) || id < 1) id = null;
+	var query = id
+		? "UPDATE social_notifications SET isRead = 1 WHERE userid = ? AND id = ? AND isRead = 0"
+		: "UPDATE social_notifications SET isRead = 1 WHERE userid = ? AND isRead = 0";
+	var args = id ? [userid, id] : [userid];
+	this.database.query(query, args, function (err, result) {
+		if (err) {
+			console.log("MARKNOTIFICATIONSREAD DB ERROR", err, userid);
+			callback("Could not update notifications.");
+			return;
+		}
+		self.getUnreadNotificationCount(userid, function (countErr, unreadCount) {
+			callback(null, {
+				marked: result && result.affectedRows != null ? result.affectedRows : 0,
+				unreadCount: countErr ? 0 : unreadCount
+			});
+		});
+	});
+};
+
+PlayerDatabase.prototype.markMessageNotificationsRead = function markMessageNotificationsRead(userid, actorId, callback) {
+	if (typeof actorId === "function") {
+		callback = actorId;
+		actorId = null;
+	}
+	callback = callback || function () {};
+	var query = actorId
+		? "UPDATE social_notifications SET isRead = 1 WHERE userid = ? AND actorid = ? AND type = 'message' AND isRead = 0"
+		: "UPDATE social_notifications SET isRead = 1 WHERE userid = ? AND type = 'message' AND isRead = 0";
+	var args = actorId ? [userid, actorId] : [userid];
+	this.database.query(query, args, function (err) {
+		if (err) console.log("MARKMESSAGENOTIFICATIONSREAD DB ERROR", err, userid);
+		callback(err || null);
+	});
+};
+
+PlayerDatabase.prototype.canMessage = function canMessage(fromId, toId, callback) {
+	this.database.query(
+		"SELECT COALESCE((SELECT allow_messages FROM user_privacy WHERE userid = ?), 'everyone') AS allowMessages, " +
+		"EXISTS(SELECT 1 FROM user_blocks WHERE (blockerid = ? AND blockedid = ?) OR (blockerid = ? AND blockedid = ?)) AS blocked, " +
+		"EXISTS(SELECT 1 FROM friendlist WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?)) AS isFriend",
+		[toId, fromId, toId, toId, fromId, fromId, toId, toId, fromId],
+		function (err, rows) {
+			if (err) {
+				console.log("CANMESSAGE DB ERROR", err, fromId, toId);
+				callback("Could not send message, a database error occured.");
+				return;
+			}
+			var row = (rows && rows[0]) || {};
+			if (sqlBit(row.blocked)) {
+				callback("You cannot message this user.");
+				return;
+			}
+			var allow = String(row.allowMessages || "everyone");
+			if (allow === "nobody") {
+				callback("This user is not accepting messages.");
+				return;
+			}
+			if (allow === "friends" && !sqlBit(row.isFriend)) {
+				callback("You can only message friends.");
+				return;
+			}
+			callback(null);
+		}
+	);
+};
+
+PlayerDatabase.prototype.getFriendSuggestions = function getFriendSuggestions(userid, limit, callback) {
+	if (typeof limit === "function") {
+		callback = limit;
+		limit = 6;
+	}
+	limit = parseInt(limit, 10);
+	if (isNaN(limit) || limit < 1) limit = 6;
+	if (limit > 12) limit = 12;
+	var self = this;
+
+	var exclude = "u.id <> ? AND NOT EXISTS (SELECT 1 FROM friendlist f WHERE (f.from_id = ? AND f.to_id = u.id) OR (f.from_id = u.id AND f.to_id = ?)) " +
+		"AND NOT EXISTS (SELECT 1 FROM friend_requests fr WHERE (fr.from_id = ? AND fr.to_id = u.id) OR (fr.from_id = u.id AND fr.to_id = ?)) " +
+		"AND NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE (ub.blockerid = ? AND ub.blockedid = u.id) OR (ub.blockerid = u.id AND ub.blockedid = ?)) " +
+		"AND NOT EXISTS (SELECT 1 FROM user_mutes um WHERE (um.blockerid = ? AND um.blockedid = u.id) OR (um.blockerid = u.id AND um.blockedid = ?))";
+	var excludeArgs = [userid, userid, userid, userid, userid, userid, userid, userid, userid];
+
+	var mutualSql = "SELECT u.id, u.last_username, COUNT(DISTINCT f2.to_id) AS mutualCount, " +
+		"CASE WHEN COALESCE(pr.show_online, 1) = 1 AND u.last_online >= DATE_SUB(NOW(), INTERVAL 5 MINUTE) THEN 1 ELSE 0 END AS online, " +
+		"u.last_online FROM friendlist f1 JOIN friendlist f2 ON f2.from_id = f1.to_id JOIN users u ON u.id = f2.to_id " +
+		"LEFT JOIN user_privacy pr ON pr.userid = u.id " +
+		"WHERE f1.from_id = ? AND u.last_username IS NOT NULL AND u.last_username <> '' AND " + exclude +
+		" GROUP BY u.id, u.last_username, u.last_online, pr.show_online " +
+		"ORDER BY mutualCount DESC, online DESC, u.last_online DESC, u.id ASC LIMIT ?";
+
+	this.database.query(mutualSql, [userid].concat(excludeArgs, [limit]), function (err, rows) {
+		if (err) {
+			console.log("GETFRIENDSUGGESTIONS MUTUAL DB ERROR", err, userid);
+			rows = [];
+		}
+		var suggestions = [];
+		var seen = Object.create(null);
+		function addRows (list, fallback) {
+			list = list || [];
+			for (var k = 0; k < list.length && suggestions.length < limit; k++) {
+				var row = list[k];
+				if (!row || row.id == null || seen[String(row.id)]) continue;
+				seen[String(row.id)] = true;
+				suggestions.push({
+					id: row.id,
+					last_username: row.last_username || ("User " + row.id),
+					mutualFriendCount: fallback ? 0 : (Number(row.mutualCount) || 0),
+					online: sqlBit(row.online),
+					last_online: sqlBit(row.online) ? row.last_online : null
+				});
+			}
+		}
+		addRows(rows, false);
+		if (suggestions.length >= limit) {
+			callback(null, { users: suggestions });
+			return;
+		}
+
+		var recentSql = "SELECT u.id, u.last_username, 0 AS mutualCount, " +
+			"CASE WHEN COALESCE(pr.show_online, 1) = 1 AND u.last_online >= DATE_SUB(NOW(), INTERVAL 5 MINUTE) THEN 1 ELSE 0 END AS online, " +
+			"u.last_online FROM users u LEFT JOIN user_privacy pr ON pr.userid = u.id " +
+			"WHERE u.last_username IS NOT NULL AND u.last_username <> '' AND " + exclude +
+			" ORDER BY online DESC, (u.last_online IS NOT NULL) DESC, u.last_online DESC, u.id DESC LIMIT ?";
+		self.database.query(recentSql, excludeArgs.concat([limit + 1]), function (recentErr, recentRows) {
+			if (recentErr) {
+				console.log("GETFRIENDSUGGESTIONS RECENT DB ERROR", recentErr, userid);
+				recentRows = [];
+			}
+			addRows(recentRows, true);
+			callback(null, { users: suggestions });
+		});
+	});
+};
+
+PlayerDatabase.prototype.getPrivacySettings = function getPrivacySettings(userid, callback) {
+	this.database.query(
+		"SELECT allow_messages, allow_comments, show_online FROM user_privacy WHERE userid = ? LIMIT 1",
+		[userid],
+		function (err, rows) {
+			if (err) {
+				console.log("GETPRIVACYSETTINGS DB ERROR", err, userid);
+				callback("Could not load privacy settings.");
+				return;
+			}
+			var row = (rows && rows[0]) || {};
+			callback(null, {
+				allowMessages: row.allow_messages || "everyone",
+				allowComments: row.allow_comments || "everyone",
+				showOnline: row.show_online === undefined ? true : sqlBit(row.show_online)
+			});
+		}
+	);
+};
+
+PlayerDatabase.prototype.setPrivacySettings = function setPrivacySettings(userid, settings, callback) {
+	settings = settings || {};
+	var allowMessages = String(settings.allowMessages || "everyone");
+	var allowComments = String(settings.allowComments || "everyone");
+	var allowValues = { everyone: true, friends: true, nobody: true };
+	if (!allowValues[allowMessages] || !allowValues[allowComments]) {
+		callback("Invalid privacy setting.");
+		return;
+	}
+	var showOnline = settings.showOnline === undefined ? true : !!settings.showOnline;
+	this.database.query(
+		"INSERT INTO user_privacy (userid, allow_messages, allow_comments, show_online, updated) VALUES (?, ?, ?, ?, ?) " +
+		"ON DUPLICATE KEY UPDATE allow_messages = VALUES(allow_messages), allow_comments = VALUES(allow_comments), show_online = VALUES(show_online), updated = VALUES(updated)",
+		[userid, allowMessages, allowComments, showOnline ? 1 : 0, new Date()],
+		function (err) {
+			if (err) {
+				console.log("SETPRIVACYSETTINGS DB ERROR", err, userid);
+				callback("Could not save privacy settings.");
+				return;
+			}
+			callback(null, {
+				allowMessages: allowMessages,
+				allowComments: allowComments,
+				showOnline: showOnline
+			});
+		}
+	);
+};
+
+PlayerDatabase.prototype.setProfileLinks = function setProfileLinks(userid, links, callback) {
+	links = links || {};
+	var website = normalizeSocialLink(links.website || "");
+	var github = normalizeSocialLink(links.github || "");
+	var x = normalizeSocialLink(links.x || "");
+	var discord = normalizeSocialLink(links.discord || "");
+	if (website === null || github === null || x === null || discord === null) {
+		callback("Profile links must be valid http(s) URLs (max 255 characters).");
+		return;
+	}
+	this.database.query(
+		"UPDATE users SET profile_website = ?, profile_github = ?, profile_x = ?, profile_discord = ? WHERE id = ?",
+		[website, github, x, discord, userid],
+		function (err) {
+			if (err) {
+				console.log("SETPROFILELINKS DB ERROR", err, userid);
+				callback("Could not save profile links.");
+				return;
+			}
+			callback(null, { website: website, github: github, x: x, discord: discord });
+		}
+	);
+};
+
+PlayerDatabase.prototype.setBlock = function setBlock(userid, targetid, blocked, callback) {
+	var self = this;
+	if (Number(userid) === Number(targetid)) {
+		callback("You cannot block yourself.");
+		return;
+	}
+	this.database.query("SELECT id FROM users WHERE id = ? LIMIT 1", [targetid], function (err, rows) {
+		if (err) {
+			console.log("SETBLOCK USER DB ERROR", err, userid, targetid);
+			callback("Could not update block, a database error occured.");
+			return;
+		}
+		if (!rows || !rows[0]) {
+			callback("User not found.");
+			return;
+		}
+		if (!blocked) {
+			self.database.query("DELETE FROM user_blocks WHERE blockerid = ? AND blockedid = ?", [userid, targetid], function (delErr) {
+				if (delErr) {
+					console.log("UNBLOCKUSER DB ERROR", delErr, userid, targetid);
+					callback("Could not update block, a database error occured.");
+					return;
+				}
+				callback(null, { blocked: false });
+			});
+			return;
+		}
+		self.database.query(
+			"INSERT IGNORE INTO user_blocks (blockerid, blockedid, created) VALUES (?, ?, ?); " +
+			"DELETE FROM friendlist WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?); " +
+			"DELETE FROM friend_requests WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?); " +
+			"DELETE FROM social_notifications WHERE userid = ? AND actorid = ?",
+			[userid, targetid, new Date(), userid, targetid, targetid, userid, userid, targetid, targetid, userid, userid, targetid],
+			function (blockErr) {
+				if (blockErr) {
+					console.log("BLOCKUSER DB ERROR", blockErr, userid, targetid);
+					callback("Could not update block, a database error occured.");
+					return;
+				}
+				callback(null, { blocked: true });
+			}
+		);
+	});
+};
+
+PlayerDatabase.prototype.setMute = function setMute(userid, targetid, muted, callback) {
+	var self = this;
+	if (Number(userid) === Number(targetid)) {
+		callback("You cannot mute yourself.");
+		return;
+	}
+	this.database.query("SELECT id FROM users WHERE id = ? LIMIT 1", [targetid], function (err, rows) {
+		if (err) {
+			console.log("SETMUTE USER DB ERROR", err, userid, targetid);
+			callback("Could not update mute, a database error occured.");
+			return;
+		}
+		if (!rows || !rows[0]) {
+			callback("User not found.");
+			return;
+		}
+		var query = muted
+			? "INSERT IGNORE INTO user_mutes (blockerid, blockedid, created) VALUES (?, ?, ?)"
+			: "DELETE FROM user_mutes WHERE blockerid = ? AND blockedid = ?";
+		var args = muted ? [userid, targetid, new Date()] : [userid, targetid];
+		self.database.query(query, args, function (muteErr) {
+			if (muteErr) {
+				console.log("SETMUTE DB ERROR", muteErr, userid, targetid);
+				callback("Could not update mute, a database error occured.");
+				return;
+			}
+			callback(null, { muted: !!muted });
+		});
+	});
+};
+
+PlayerDatabase.prototype.reportUser = function reportUser(userid, targetid, reason, callback) {
+	if (Number(userid) === Number(targetid)) {
+		callback("You cannot report yourself.");
+		return;
+	}
+	var self = this;
+	reason = String(reason || "").replace(/\s+/g, " ").trim();
+	if (reason.length > 255) reason = reason.slice(0, 255);
+	this.database.query("SELECT id FROM users WHERE id = ? LIMIT 1", [targetid], function (err, rows) {
+		if (err) {
+			console.log("REPORTUSER USER DB ERROR", err, userid, targetid);
+			callback("Could not report user, a database error occured.");
+			return;
+		}
+		if (!rows || !rows[0]) {
+			callback("User not found.");
+			return;
+		}
+		self.database.query(
+			"INSERT INTO user_reports (userid, targetid, reason, created) VALUES (?, ?, ?, ?)",
+			[userid, targetid, reason, new Date()],
+			function (insertErr) {
+				if (insertErr) {
+					if (insertErr.code === "ER_DUP_ENTRY" || insertErr.errno === 1062) {
+						callback("You already reported this user.");
+						return;
+					}
+					console.log("REPORTUSER INSERT DB ERROR", insertErr, userid, targetid);
+					callback("Could not report user, a database error occured.");
+					return;
+				}
+				callback(null);
+			}
+		);
+	});
+};
+
+PlayerDatabase.prototype.getProfileActivity = function getProfileActivity(userid, viewerId, limit, offset, callback) {
+	limit = parseInt(limit, 10);
+	if (isNaN(limit) || limit < 1) limit = 10;
+	if (limit > 30) limit = 30;
+	offset = parseInt(offset, 10);
+	if (isNaN(offset) || offset < 0) offset = 0;
+	if (offset > 1000) offset = 1000;
+
+	var query = "SELECT c.id, c.postid, c.story, c.created, p.userid AS postAuthorId, pu.last_username AS postAuthorName " +
+		"FROM imagepost_comments c JOIN imageposts p ON p.id = c.postid AND p.deleted_at IS NULL AND p.posttype = 'story' " +
+		"JOIN users pu ON pu.id = p.userid " +
+		"WHERE c.userid = ? AND c.deleted_at IS NULL";
+	var args = [userid];
+	if (viewerId) {
+		query += " AND NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE (ub.blockerid = ? AND ub.blockedid = c.userid) OR (ub.blockerid = c.userid AND ub.blockedid = ?))" +
+			" AND NOT EXISTS (SELECT 1 FROM user_mutes um WHERE um.blockerid = ? AND um.blockedid = c.userid)" +
+			" AND NOT EXISTS (SELECT 1 FROM user_mutes um2 WHERE um2.blockerid = ? AND um2.blockedid = p.userid)";
+		args.push(viewerId, viewerId, viewerId, viewerId);
+	}
+	query += " ORDER BY c.created DESC, c.id DESC LIMIT " + (limit + 1) + " OFFSET " + offset;
+
+	this.database.query(query, args, function (err, rows) {
+		if (err) {
+			console.log("GETPROFILEACTIVITY DB ERROR", err, userid);
+			callback("Could not load profile activity.");
+			return;
+		}
+		rows = rows || [];
+		var hasMore = rows.length > limit;
+		if (hasMore) rows = rows.slice(0, limit);
+		var activity = rows.map(function (row) {
+			return {
+				type: "comment",
+				commentId: row.id,
+				postId: row.postid,
+				preview: notificationPreview(row.story),
+				created: row.created,
+				postAuthorId: row.postAuthorId,
+				postAuthorName: row.postAuthorName
+			};
+		});
+		callback(null, { activity: activity, hasMore: hasMore });
 	});
 };
 

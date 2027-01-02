@@ -1,3 +1,31 @@
+Anondraw.prototype.refreshNotificationBadges = function refreshNotificationBadges () {
+	if (typeof document === "undefined") return;
+	var queryAll = typeof document.querySelectorAll === "function"
+		? document.querySelectorAll.bind(document)
+		: (document.body && typeof document.body.querySelectorAll === "function" ? document.body.querySelectorAll.bind(document.body) : null);
+	if (!queryAll) return;
+	var badges = queryAll(".notification-badge");
+	if (!badges || !badges.length) return;
+	function setBadges (count) {
+		var label = count > 99 ? "99+" : String(count);
+		for (var k = 0; k < badges.length; k++) {
+			badges[k].textContent = label;
+			badges[k].hidden = !count;
+		}
+	}
+	if (!this.account || !this.account.uKey || typeof this.account.getNotificationCount !== "function") {
+		setBadges(0);
+		return;
+	}
+	this.account.getNotificationCount(function (err, data) {
+		if (err || !data) {
+			setBadges(0);
+			return;
+		}
+		setBadges(Number(data.unreadCount) || 0);
+	});
+};
+
 Anondraw.prototype.createTopBar = function createTopBar () {
 	/*
 		Top bar
@@ -23,6 +51,21 @@ Anondraw.prototype.createTopBar = function createTopBar () {
 		while (actions.firstChild) actions.removeChild(actions.firstChild);
 		
 		if (isLoggedIn) {
+			var notificationsButton = actions.appendChild(document.createElement("a"));
+			notificationsButton.className = "button topbar-notifications notification-link";
+			notificationsButton.href = "/notifications";
+			notificationsButton.setAttribute("data-navigo", "");
+			notificationsButton.setAttribute("aria-label", "Notifications");
+			var bell = notificationsButton.appendChild(document.createElement("i"));
+			bell.className = "fa fa-bell";
+			bell.setAttribute("aria-hidden", "true");
+			var notificationLabel = notificationsButton.appendChild(document.createElement("span"));
+			notificationLabel.className = "notification-link-label";
+			notificationLabel.textContent = "Notifications";
+			var notificationBadge = notificationsButton.appendChild(document.createElement("span"));
+			notificationBadge.className = "notification-badge";
+			notificationBadge.hidden = true;
+
 			var collabButton = actions.appendChild(document.createElement("a"));
 			collabButton.className = "button signup";
 			collabButton.href = "/collab";
@@ -43,6 +86,9 @@ Anondraw.prototype.createTopBar = function createTopBar () {
 		}
 		if (this.router && typeof this.router.updatePageLinks === "function") {
 			this.router.updatePageLinks();
+		}
+		if (typeof this.refreshNotificationBadges === "function") {
+			this.refreshNotificationBadges();
 		}
 	}
 	

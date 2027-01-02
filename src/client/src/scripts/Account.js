@@ -494,11 +494,26 @@ Account.prototype.getPostComments = function getPostComments(postid, offset, lim
 	}, this.parseData.bind(this, callback));
 };
 
-Account.prototype.addComment = function addComment(postid, story, callback) {
-	this.request("/addcomment", {
+Account.prototype.addComment = function addComment(postid, story, options, callback) {
+	if (typeof options === "function") {
+		callback = options;
+		options = {};
+	}
+	options = options || {};
+	var params = {
 		uKey: this.uKey,
 		postid: postid
-	}, story, this.parseData.bind(this, callback));
+	};
+	var parentid = options.parentid || options.parentId;
+	if (parentid) params.parentid = parentid;
+	this.request("/addcomment", params, story, this.parseData.bind(this, callback));
+};
+
+Account.prototype.toggleCommentLike = function toggleCommentLike(commentid, callback) {
+	this.request("/togglecommentlike", {
+		uKey: this.uKey,
+		commentid: commentid
+	}, this.parseData.bind(this, callback));
 };
 
 Account.prototype.editComment = function editComment(commentid, story, callback) {
@@ -559,6 +574,116 @@ Account.prototype.getFriendRequests = function getFriendRequests(callback) {
 Account.prototype.getFriendList = function getFriendList(callback) {
 	this.request("/friendlist", {
 		uKey: this.uKey
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.getFriendSuggestions = function getFriendSuggestions (limit, callback) {
+	if (typeof limit === "function") {
+		callback = limit;
+		limit = null;
+	}
+	var params = { uKey: this.uKey };
+	if (limit) params.limit = limit;
+	this.request("/friendsuggestions", params, this.parseData.bind(this, callback));
+};
+
+Account.prototype.getNotifications = function getNotifications (options, callback) {
+	if (typeof options === "function") {
+		callback = options;
+		options = {};
+	}
+	options = options || {};
+	this.request("/getnotifications", {
+		uKey: this.uKey,
+		offset: options.offset || 0,
+		limit: options.limit || 20
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.getNotificationCount = function getNotificationCount (callback) {
+	this.request("/getnotificationcount", {
+		uKey: this.uKey
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.markNotificationsRead = function markNotificationsRead (options, callback) {
+	if (typeof options === "function") {
+		callback = options;
+		options = {};
+	}
+	if (typeof options === "number") options = { id: options };
+	options = options || {};
+	var params = { uKey: this.uKey };
+	if (options.id) params.id = options.id;
+	this.request("/marknotificationsread", params, this.parseData.bind(this, callback));
+};
+
+Account.prototype.getProfileActivity = function getProfileActivity (userid, options, callback) {
+	if (typeof options === "function") {
+		callback = options;
+		options = {};
+	}
+	options = options || {};
+	this.request("/getprofileactivity", {
+		uKey: this.uKey,
+		userid: userid,
+		offset: options.offset || 0,
+		limit: options.limit || 10
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.setProfileLinks = function setProfileLinks (links, callback) {
+	links = links || {};
+	this.request("/setprofilelinks", {
+		uKey: this.uKey,
+		website: links.website || "",
+		github: links.github || "",
+		x: links.x || "",
+		discord: links.discord || ""
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.getPrivacySettings = function getPrivacySettings (callback) {
+	this.request("/getprivacysettings", {
+		uKey: this.uKey
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.setPrivacySettings = function setPrivacySettings (settings, callback) {
+	settings = settings || {};
+	this.request("/setprivacysettings", {
+		uKey: this.uKey,
+		allowMessages: settings.allowMessages || "everyone",
+		allowComments: settings.allowComments || "everyone",
+		showOnline: settings.showOnline === false ? 0 : 1
+	}, this.parseData.bind(this, callback));
+};
+
+Account.prototype.blockUser = function blockUser (userid, callback) {
+	this.request("/blockuser", { uKey: this.uKey, userid: userid }, this.parseData.bind(this, callback));
+};
+
+Account.prototype.unblockUser = function unblockUser (userid, callback) {
+	this.request("/unblockuser", { uKey: this.uKey, userid: userid }, this.parseData.bind(this, callback));
+};
+
+Account.prototype.muteUser = function muteUser (userid, callback) {
+	this.request("/muteuser", { uKey: this.uKey, userid: userid }, this.parseData.bind(this, callback));
+};
+
+Account.prototype.unmuteUser = function unmuteUser (userid, callback) {
+	this.request("/unmuteuser", { uKey: this.uKey, userid: userid }, this.parseData.bind(this, callback));
+};
+
+Account.prototype.reportUser = function reportUser (userid, reason, callback) {
+	if (typeof reason === "function") {
+		callback = reason;
+		reason = "";
+	}
+	this.request("/reportuser", {
+		uKey: this.uKey,
+		userid: userid,
+		reason: reason || ""
 	}, this.parseData.bind(this, callback));
 };
 

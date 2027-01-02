@@ -2014,6 +2014,29 @@ function dispatchRequest(req, res, parsedUrl) {
 		return;
 	}
 
+	if (parsedUrl.pathname == "/togglecommentlike") {
+		var commentLikeUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		var commentLikeId = parsePositiveInt(parsedUrl.query.commentid);
+		if (!commentLikeUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		if (!commentLikeId) {
+			res.end(JSON.stringify({ error: "Comment not found." }));
+			return;
+		}
+		if (enforceAccountRateLimit(res, likeWriteLimiter, commentLikeUser, "You are liking comments too quickly. Please wait before trying again.")) return;
+
+		playerDatabase.toggleCommentLike(commentLikeId, commentLikeUser.id, function (err, data) {
+			res.end(JSON.stringify({
+				error: err,
+				liked: data ? data.liked : false,
+				likeCount: data ? data.likeCount : 0
+			}));
+		});
+		return;
+	}
+
 	if (parsedUrl.pathname == "/getpostcomments") {
 		var commentsViewer = parsedUrl.query.uKey ? sessions.getUser("uKey", parsedUrl.query.uKey) : null;
 		var commentsPostId = parsePositiveInt(parsedUrl.query.postid);
@@ -2035,6 +2058,7 @@ function dispatchRequest(req, res, parsedUrl) {
 	if (parsedUrl.pathname == "/addcomment") {
 		var addCommentUser = sessions.getUser("uKey", parsedUrl.query.uKey);
 		var addCommentPostId = parsePositiveInt(parsedUrl.query.postid);
+		var addCommentParentId = parsePositiveInt(parsedUrl.query.parentid);
 		if (!addCommentUser) {
 			res.end(JSON.stringify({ error: "User not logged in!" }));
 			return;
@@ -2061,7 +2085,7 @@ function dispatchRequest(req, res, parsedUrl) {
 				return;
 			}
 
-			playerDatabase.addComment(addCommentPostId, addCommentUser.id, story, function (err, comment) {
+			playerDatabase.addComment(addCommentPostId, addCommentUser.id, story, addCommentParentId || null, function (err, comment) {
 				res.end(JSON.stringify({ error: err, comment: comment }));
 			});
 		});
@@ -2234,6 +2258,173 @@ function dispatchRequest(req, res, parsedUrl) {
 				incoming: result.incoming,
 				outgoing: result.outgoing
 			}));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/getnotifications") {
+		var notificationsUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		if (!notificationsUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		playerDatabase.getNotifications(notificationsUser.id, parsedUrl.query.limit, parsedUrl.query.offset, function (err, data) {
+			res.end(JSON.stringify({
+				error: err,
+				notifications: data ? data.notifications : [],
+				hasMore: data ? data.hasMore : false,
+				unreadCount: data ? data.unreadCount : 0
+			}));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/getnotificationcount") {
+		var notificationCountUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		if (!notificationCountUser) {
+			res.end(JSON.stringify({ error: "User not logged in!", unreadCount: 0 }));
+			return;
+		}
+		playerDatabase.getUnreadNotificationCount(notificationCountUser.id, function (err, unreadCount) {
+			res.end(JSON.stringify({ error: err || null, unreadCount: unreadCount || 0 }));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/marknotificationsread") {
+		var markNotificationsUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		if (!markNotificationsUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		var markNotificationId = parsePositiveInt(parsedUrl.query.id);
+		playerDatabase.markNotificationsRead(markNotificationsUser.id, markNotificationId || null, function (err, data) {
+			res.end(JSON.stringify({
+				error: err || null,
+				marked: data ? data.marked : 0,
+				unreadCount: data ? data.unreadCount : 0
+			}));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/friendsuggestions") {
+		var suggestionsUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		if (!suggestionsUser) {
+			res.end(JSON.stringify({ error: "User not logged in!", users: [] }));
+			return;
+		}
+		playerDatabase.getFriendSuggestions(suggestionsUser.id, parsedUrl.query.limit, function (err, data) {
+			res.end(JSON.stringify({ error: err || null, users: data ? data.users : [] }));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/getprofileactivity") {
+		var activityUserId = parsePositiveInt(parsedUrl.query.userid);
+		var activityViewer = parsedUrl.query.uKey ? sessions.getUser("uKey", parsedUrl.query.uKey) : null;
+		if (!activityUserId) {
+			res.end(JSON.stringify({ error: "Profile not found." }));
+			return;
+		}
+		playerDatabase.getProfileActivity(activityUserId, activityViewer ? activityViewer.id : null, parsedUrl.query.limit, parsedUrl.query.offset, function (err, data) {
+			res.end(JSON.stringify({
+				error: err || null,
+				activity: data ? data.activity : [],
+				hasMore: data ? data.hasMore : false
+			}));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/setprofilelinks") {
+		var linksUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		if (!linksUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		var linkValues = {
+			website: typeof parsedUrl.query.website === "string" ? parsedUrl.query.website : "",
+			github: typeof parsedUrl.query.github === "string" ? parsedUrl.query.github : "",
+			x: typeof parsedUrl.query.x === "string" ? parsedUrl.query.x : "",
+			discord: typeof parsedUrl.query.discord === "string" ? parsedUrl.query.discord : ""
+		};
+		playerDatabase.setProfileLinks(linksUser.id, linkValues, function (err, links) {
+			res.end(JSON.stringify({ error: err || null, links: links || null }));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/getprivacysettings") {
+		var privacyGetUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		if (!privacyGetUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		playerDatabase.getPrivacySettings(privacyGetUser.id, function (err, settings) {
+			res.end(JSON.stringify({ error: err || null, settings: settings || null }));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/setprivacysettings") {
+		var privacySetUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		if (!privacySetUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		var showOnlineParam = String(parsedUrl.query.showOnline === undefined ? "1" : parsedUrl.query.showOnline);
+		playerDatabase.setPrivacySettings(privacySetUser.id, {
+			allowMessages: parsedUrl.query.allowMessages,
+			allowComments: parsedUrl.query.allowComments,
+			showOnline: !(showOnlineParam === "0" || showOnlineParam === "false")
+		}, function (err, settings) {
+			res.end(JSON.stringify({ error: err || null, settings: settings || null }));
+		});
+		return;
+	}
+
+	if (parsedUrl.pathname == "/blockuser" || parsedUrl.pathname == "/unblockuser" || parsedUrl.pathname == "/muteuser" || parsedUrl.pathname == "/unmuteuser") {
+		var controlUser = sessions.getUser("uKey", parsedUrl.query.uKey);
+		var controlTarget = parsePositiveInt(parsedUrl.query.userid);
+		if (!controlUser) {
+			res.end(JSON.stringify({ error: "User not logged in!" }));
+			return;
+		}
+		if (!controlTarget) {
+			res.end(JSON.stringify({ error: "User not found." }));
+			return;
+		}
+		if (enforceAccountRateLimit(res, friendWriteLimiter, controlUser, "Too many social updates. Please wait before trying again.")) return;
+		var isBlockAction = parsedUrl.pathname == "/blockuser" || parsedUrl.pathname == "/unblockuser";
+		var controlEnabled = parsedUrl.pathname == "/blockuser" || parsedUrl.pathname == "/muteuser";
+		if (isBlockAction) {
+			playerDatabase.setBlock(controlUser.id, controlTarget, controlEnabled, function (err, data) {
+				res.end(JSON.stringify({ error: err || null, blocked: !!(data && data.blocked) }));
+			});
+		} else {
+			playerDatabase.setMute(controlUser.id, controlTarget, controlEnabled, function (err, data) {
+				res.end(JSON.stringify({ error: err || null, muted: !!(data && data.muted) }));
+			});
+		}
+		return;
+	}
+
+	if (parsedUrl.pathname == "/reportuser") {
+		if (enforceRateLimit(req, res, reportLimiter, "Too many report requests.")) return;
+		var userReportReporter = sessions.getUser("uKey", parsedUrl.query.uKey);
+		var userReportTarget = parsePositiveInt(parsedUrl.query.userid);
+		if (!userReportReporter) {
+			res.end(JSON.stringify({ error: "You need to be logged in to report users." }));
+			return;
+		}
+		if (!userReportTarget) {
+			res.end(JSON.stringify({ error: "User not found." }));
+			return;
+		}
+		var userReportReason = typeof parsedUrl.query.reason === "string" ? parsedUrl.query.reason : "";
+		playerDatabase.reportUser(userReportReporter.id, userReportTarget, userReportReason, function (err) {
+			res.end(JSON.stringify({ error: err || null }));
 		});
 		return;
 	}
@@ -3335,12 +3526,39 @@ function dispatchRequest(req, res, parsedUrl) {
 			return;
 		}
 
-		messageDatabase.addMessage(user.id, to, message, function (err, id) {
-			res.end(JSON.stringify({
-				err: err,
-				id: id
-			}));
-			if (!err && messageRelay) messageRelay.wake();
+		playerDatabase.canMessage(user.id, to, function (canMessageErr) {
+			if (canMessageErr) {
+				res.end(JSON.stringify({ error: canMessageErr }));
+				return;
+			}
+			messageDatabase.addMessage(user.id, to, message, function (err, id) {
+				if (err) {
+					res.end(JSON.stringify({
+						err: err,
+						id: id
+					}));
+					return;
+				}
+				if (messageRelay) messageRelay.wake();
+				if (typeof playerDatabase.createNotification === "function") {
+					playerDatabase.createNotification({
+						userid: to,
+						actorid: user.id,
+						type: "message",
+						preview: message
+					}, function () {
+						res.end(JSON.stringify({
+							err: null,
+							id: id
+						}));
+					});
+					return;
+				}
+				res.end(JSON.stringify({
+					err: null,
+					id: id
+				}));
+			});
 		});
 		return;
 	}
@@ -3403,11 +3621,18 @@ function dispatchRequest(req, res, parsedUrl) {
 		}
 
 		messageDatabase.getMessages(user.id, partner, before, function (err, data) {
-			res.end(JSON.stringify({
-				err: err,
-				messages: (data && data.messages) || [],
-				hasMore: !!(data && data.hasMore)
-			}));
+			function respond () {
+				res.end(JSON.stringify({
+					err: err,
+					messages: (data && data.messages) || [],
+					hasMore: !!(data && data.hasMore)
+				}));
+			}
+			if (!err && typeof playerDatabase.markMessageNotificationsRead === "function") {
+				playerDatabase.markMessageNotificationsRead(user.id, partner, respond);
+				return;
+			}
+			respond();
 		});
 		return;
 	}
@@ -3422,10 +3647,17 @@ function dispatchRequest(req, res, parsedUrl) {
 		}
 
 		messageDatabase.markAllMessagesRead(user.id, function (err, marked) {
-			res.end(JSON.stringify({
-				err: err,
-				marked: marked || 0
-			}));
+			function respond () {
+				res.end(JSON.stringify({
+					err: err,
+					marked: marked || 0
+				}));
+			}
+			if (!err && typeof playerDatabase.markMessageNotificationsRead === "function") {
+				playerDatabase.markMessageNotificationsRead(user.id, respond);
+				return;
+			}
+			respond();
 		});
 		return;
 	}

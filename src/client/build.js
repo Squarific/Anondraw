@@ -105,6 +105,7 @@ var prerenderRoutes = [
 	{ route: "/logout", output: "logout.html" },
 	{ route: "/settings", output: "settings.html" },
 	{ route: "/messages", output: "messages.html" },
+	{ route: "/notifications", output: "notifications.html" },
 	{ route: "/profile", output: "profile.html" },
 	{ route: "/new", output: "new.html" },
 	{ route: "/allentries", output: "allentries.html" },

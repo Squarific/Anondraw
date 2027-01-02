@@ -63,6 +63,9 @@ checks:
   metadata.
 - `profile-links.test.js`: profile links in the user list, private chat windows
   and message conversation headers.
+- `social-features.test.js`: social notification, comment mention/like/reply,
+  friend suggestion, profile link/privacy, block/mute/report and profile
+  activity database/client behavior plus schema/migration and route wiring.
 - `undo-history.test.js`: undo-history finalization guesses from the room save
   keep window and `roomstatus` snapshots.
 - `plugin-upvotes.test.js`: Brightfox mod upvote button/network requests and

@@ -40,4 +40,5 @@ INSERT IGNORE INTO schema_migrations (filename, checksum) VALUES
     ('20270101_realtime_registry.sql', '2d9b24af39e72c5b32cd73522b4c27e28e240cf2cda65b6b3e287e1a441551f7'),
     ('20270101_user_sessions.sql', '891f2d35a4320762d3b7ce5c987aebc49c0257ac02cf5a041b1b5597f9f29f1e'),
     ('20270101_user_sessions_remember.sql', 'f9548b6d626140cb9a21352744834d1e15179af78e7167a30731bd94008379ef'),
-    ('20270101_message_presence.sql', 'aedc9eeabfb10a85709d1c738e42731308e56dfd7e1d280d2ac5615a3b35c4df');
+    ('20270101_message_presence.sql', 'aedc9eeabfb10a85709d1c738e42731308e56dfd7e1d280d2ac5615a3b35c4df'),
+    ('20270102_social_features_378.sql', '04ef0c6d8edf5499bb33eba822d401e6e6dd590787c98ee641a1a8d9637f0606');

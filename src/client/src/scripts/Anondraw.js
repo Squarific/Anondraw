@@ -1,4 +1,4 @@
-function Anondraw (container, settings) {
+﻿function Anondraw (container, settings) {
 	this.settings = settings;
 	this.prerenderRoot = null;
 	this.prerenderPath = null;
@@ -41,6 +41,11 @@ function Anondraw (container, settings) {
 	this.bindVideoFacade();
 	this.createSideMenu();
 	this.createRouter();
+	if (typeof window !== "undefined" && typeof window.setInterval === "function") {
+		window.setInterval(function () {
+			if (typeof this.refreshNotificationBadges === "function") this.refreshNotificationBadges();
+		}.bind(this), 60000);
+	}
 }
 
 Anondraw.prototype.view = {};
@@ -262,6 +267,11 @@ Anondraw.prototype.createRouter = function createRouter () {
 	.on('/feedback', function () {
 		this.setContent(this.createFeedbackPage());
 		ga('set', 'page', '/feedback');
+		ga('send', 'pageview');
+	}.bind(this))
+	.on('/notifications', function () {
+		this.setContent(this.createNotificationsPage());
+		ga('set', 'page', '/notifications');
 		ga('send', 'pageview');
 	}.bind(this))
 	.on('/feed*', function () {
@@ -729,4 +739,5 @@ Anondraw.prototype.setContent = function setContent (domNode) {
 	}
 	this.sideMenu.updateActive();
 	this.router.updatePageLinks();
+	if (typeof this.refreshNotificationBadges === "function") this.refreshNotificationBadges();
 };

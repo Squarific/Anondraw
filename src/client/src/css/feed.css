@@ -459,3 +459,254 @@
 		gap: 0.4em;
 	}
 }
+
+/* Mentions, comment replies, comment likes and friend suggestions */
+.feed-mention {
+	color: #b7e2c8;
+	font-weight: 700;
+	text-decoration: none;
+}
+
+.feed-mention:hover {
+	text-decoration: underline;
+}
+
+.feed-comment-reply {
+	margin-left: 1.5em;
+	border-left: 3px solid rgba(137, 181, 154, 0.45);
+}
+
+.feed-comment-reply-ref {
+	margin-top: 0.35em;
+	font-size: 0.8em;
+	color: #b8c8d7;
+}
+
+.feed-comment-footer {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.45em;
+	margin-top: 0.55em;
+}
+
+.feed-comment-like.liked {
+	background: var(--ui-success);
+}
+
+.feed-comment-reply-notice {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 0.5em;
+	width: 100%;
+	padding: 0.45em 0.65em;
+	border-radius: 0.3em;
+	background: rgba(137, 181, 154, 0.16);
+	color: #dbe9e0;
+	font-size: 0.88em;
+	box-sizing: border-box;
+}
+
+.friend-suggestions {
+	margin-bottom: 1.2em;
+	padding: 1em;
+	border-radius: 0.2em;
+	background: rgba(255, 255, 255, 0.08);
+	color: var(--ui-light-ink);
+}
+
+.friend-suggestions-title {
+	margin: 0 0 0.7em;
+	font-size: 1.05em;
+	color: #ffffff;
+}
+
+.friend-suggestions-list {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(12em, 1fr));
+	gap: 0.6em;
+}
+
+.friend-suggestion {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.35em 0.5em;
+	padding: 0.65em;
+	border-radius: 0.35em;
+	background: var(--ui-dark);
+}
+
+.friend-suggestion-name {
+	color: #ffffff;
+	font-weight: 700;
+	text-decoration: none;
+}
+
+.friend-suggestion-name:hover {
+	text-decoration: underline;
+}
+
+.friend-suggestion-meta {
+	flex: 1 1 100%;
+	font-size: 0.8em;
+	color: #c2d1de;
+}
+
+.friend-suggestion-add {
+	margin: 0;
+	padding: 0.4em 0.7em;
+	font-size: 0.82em;
+}
+
+/* Notifications page */
+.notifications-page-container {
+	min-height: 100%;
+	background: var(--ui-light-ink);
+}
+
+.notifications-page {
+	max-width: 52em;
+	margin: 0 auto;
+	padding: 2em 1em 4em;
+	box-sizing: border-box;
+	color: var(--ui-ink);
+}
+
+.notifications-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 0.75em;
+	margin-bottom: 0.75em;
+}
+
+.notifications-header h1 {
+	margin: 0;
+	color: var(--ui-ink);
+}
+
+.notifications-mark-all,
+.notifications-load-more {
+	margin: 0;
+}
+
+.notifications-status {
+	margin: 0 0 0.75em;
+	color: var(--ui-ink-muted);
+}
+
+.notifications-status:empty {
+	display: none;
+}
+
+.notifications-status.error {
+	color: var(--ui-danger);
+}
+
+.notifications-list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.65em;
+}
+
+.notification-item {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.75em;
+	padding: 0.85em 1em;
+	border: 1px solid var(--ui-border-soft);
+	border-radius: 0.6em;
+	background: #ffffff;
+	color: var(--ui-ink);
+}
+
+.notification-item.unread {
+	border-color: var(--ui-brand);
+	background: #eef5fb;
+	box-shadow: inset 0.2em 0 0 var(--ui-brand);
+}
+
+.notification-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	width: 2.2em;
+	height: 2.2em;
+	border-radius: 50%;
+	background: var(--ui-surface-alt);
+	color: var(--ui-brand);
+}
+
+.notification-body {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.notification-link {
+	color: var(--ui-ink);
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.notification-link:hover {
+	text-decoration: underline;
+}
+
+.notification-actor {
+	color: var(--ui-brand-strong);
+}
+
+.notification-preview {
+	margin: 0.35em 0 0;
+	color: var(--ui-ink-muted);
+	word-break: break-word;
+}
+
+.notification-meta {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.5em 0.75em;
+	margin-top: 0.45em;
+	font-size: 0.82em;
+	color: var(--ui-ink-muted);
+}
+
+.notification-mark-read {
+	border: none;
+	padding: 0;
+	background: transparent;
+	color: var(--ui-brand);
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+	text-decoration: underline;
+}
+
+.notification-mark-read:hover {
+	color: var(--ui-ink);
+}
+
+.notifications-footer {
+	margin-top: 1em;
+	text-align: center;
+}
+
+.notifications-login {
+	margin-top: 1.5em;
+}
+
+@media (max-width: 750px) {
+	.notifications-page {
+		padding: 1.25em 0.75em 3em;
+	}
+
+	.notification-item {
+		padding: 0.75em;
+	}
+}

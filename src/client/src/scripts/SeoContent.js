@@ -776,7 +776,7 @@ var SeoContent = {
 				bullets: [
 					"Content and activity: drawings on public and private canvases, posts and captions, images, likes, comments, contest entries and votes.",
 					"Public feedback: feedback title, details, category, author, timestamps and any linked GitHub issue URL and number. Feedback is public and may be mirrored to a public GitHub issue when you post it.",
-					"Social features: friends, friend requests, private messages, room chat history and optional custom emotes reviewed by admins.",
+					"Social features: friends, friend requests, private messages, social notifications (likes, comments, mentions and friend requests), profile links, blocks, mutes, user reports, room chat history and optional custom emotes reviewed by admins.",
 					"Moderation and operations: reports, admin decisions, server logs (including IP addresses and request metadata for security, abuse prevention and debugging) and backups."
 				]
 			}, {
@@ -959,6 +959,13 @@ var SeoContent = {
 			robots: "noindex, nofollow",
 			heading: "Private messages",
 			body: "Log in to read and send private messages to other AnonDraw players."
+		},
+		"/notifications": {
+			title: "Notifications | AnonDraw",
+			description: "Social notifications on AnonDraw.",
+			robots: "noindex, nofollow",
+			heading: "Notifications",
+			body: "Log in to see likes, comments, mentions, friend requests and message notifications."
 		},
 		"/profile": {
 			title: "My Profile | AnonDraw",

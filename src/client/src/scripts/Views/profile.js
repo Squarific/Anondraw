@@ -88,6 +88,7 @@ Anondraw.prototype.createProfileWithData = function createProfileWithData (data,
 	var main = layout.appendChild(document.createElement("div"));
 	main.className = "profile-main";
 	this.createProfileFeed(data, main);
+	this.createProfileActivity(data, main);
 };
 
 Anondraw.prototype.formatProfileNumber = function formatProfileNumber (value) {
@@ -155,9 +156,18 @@ Anondraw.prototype.createProfileHero = function createProfileHero (data, contain
 
 	var lastSeen = this.formatProfileLastSeen(data.last_online);
 	var presence = nameRow.appendChild(document.createElement("span"));
-	presence.className = "profile-presence" + (lastSeen.recent ? " recent" : "");
-	presence.textContent = lastSeen.text;
-	if (lastSeen.title) presence.title = lastSeen.title;
+	if (data.presenceHidden) {
+		presence.className = "profile-presence";
+		presence.textContent = "Online status hidden";
+	} else if (data.online) {
+		presence.className = "profile-presence online";
+		presence.textContent = "Online";
+		presence.title = "Online now";
+	} else {
+		presence.className = "profile-presence" + (lastSeen.recent ? " recent" : "");
+		presence.textContent = lastSeen.text;
+		if (lastSeen.title) presence.title = lastSeen.title;
+	}
 
 	if (data.discordBadge) {
 		var discordBadge = nameRow.appendChild(document.createElement("span"));
@@ -203,6 +213,7 @@ Anondraw.prototype.createProfileActions = function createProfileActions (data, c
 	} else {
 		this.createSendMessage(data, actions);
 		this.createProfileFriendAction(data, actions);
+		if (this.account.uKey) this.createProfileSafetyActions(data, actions);
 	}
 
 	if (typeof ShareLinks !== "undefined" && ShareLinks && typeof ShareLinks.createRow === "function") {
@@ -224,6 +235,8 @@ Anondraw.prototype.openProfileEditWindow = function openProfileEditWindow (data)
 	this.createProfilePictureInput(content, data.id);
 	this.createProfileHeaderInput(content, data.id);
 	this.createProfileBioInput(data, content);
+	this.createProfileLinksInput(data, content);
+	this.createPrivacySettingsInput(content);
 };
 
 Anondraw.prototype.prepareProfileImageFile = function prepareProfileImageFile (file, targetWidth, targetHeight, callback) {
@@ -483,8 +496,36 @@ Anondraw.prototype.createProfileHeaderInput = function createProfileHeaderInput 
 
 Anondraw.prototype.createProfileColumn = function createProfileColumn (data, container) {
 	this.createProfileBio(data, container);
+	this.createProfileLinks(data, container);
 	this.createProfileFriendRequests(data, container);
 	this.createProfileFriends(data, container);
+};
+
+Anondraw.prototype.createProfileLinks = function createProfileLinks (data, container) {
+	var entries = [];
+	if (data.website) entries.push({ label: "Website", url: data.website });
+	if (data.github) entries.push({ label: "GitHub", url: data.github });
+	if (data.x) entries.push({ label: "X / Twitter", url: data.x });
+	if (data.discord) entries.push({ label: "Discord", url: data.discord });
+	var valid = entries.filter(function (entry) { return /^https?:\/\//i.test(String(entry.url || "")); });
+	if (!valid.length) return;
+
+	var card = container.appendChild(document.createElement("div"));
+	card.className = "bio profile-card profile-links-card";
+	var heading = card.appendChild(document.createElement("h2"));
+	heading.textContent = "Links";
+	var list = card.appendChild(document.createElement("ul"));
+	list.className = "profile-links";
+	for (var k = 0; k < valid.length; k++) {
+		var item = list.appendChild(document.createElement("li"));
+		var link = item.appendChild(document.createElement("a"));
+		link.className = "profile-link";
+		link.href = valid[k].url;
+		link.target = "_blank";
+		link.rel = "noopener noreferrer";
+		link.textContent = valid[k].label;
+		link.title = valid[k].url;
+	}
 };
 
 Anondraw.prototype.createProfileFriendRequests = function createProfileFriendRequests (data, container) {
@@ -656,7 +697,14 @@ Anondraw.prototype.createProfileFriends = function createProfileFriends (data, c
 				link.href = "/profile/" + encodeURIComponent(friend.id);
 				link.setAttribute("data-navigo", "");
 				link.textContent = friend.last_username || ("User " + friend.id);
-				if (friend.last_online) link.title = "Last online: " + new Date(friend.last_online).toLocaleString();
+				if (friend.online) link.title = "Online now";
+				else if (friend.last_online) link.title = "Last online: " + new Date(friend.last_online).toLocaleString();
+				if (friend.online) {
+					var onlineDot = row.appendChild(document.createElement("span"));
+					onlineDot.className = "profile-friend-online";
+					onlineDot.title = "Online now";
+					onlineDot.setAttribute("aria-label", "Online now");
+				}
 
 				var actions = row.appendChild(document.createElement("div"));
 				actions.className = "profile-friend-actions";
@@ -847,6 +895,363 @@ Anondraw.prototype.createProfileFriendAction = function createProfileFriendActio
 			setStatus("Friend request declined.", false);
 		});
 	}.bind(this));
+};
+
+Anondraw.prototype.createProfileSafetyActions = function createProfileSafetyActions (data, container) {
+	if (!this.account.uKey || data.isSelf || this.account.id == data.id) return;
+	var self = this;
+	var wrap = container.appendChild(document.createElement("div"));
+	wrap.className = "profile-safety-actions";
+
+	var blockButton = wrap.appendChild(document.createElement("button"));
+	blockButton.type = "button";
+	blockButton.className = "button profile-safety-button";
+
+	var muteButton = wrap.appendChild(document.createElement("button"));
+	muteButton.type = "button";
+	muteButton.className = "button profile-safety-button";
+
+	var reportButton = wrap.appendChild(document.createElement("button"));
+	reportButton.type = "button";
+	reportButton.className = "button profile-safety-button";
+	reportButton.textContent = "Report";
+
+	var status = container.appendChild(document.createElement("span"));
+	status.className = "profile-safety-status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
+
+	var reportForm = container.appendChild(document.createElement("div"));
+	reportForm.className = "profile-report-form";
+	reportForm.style.display = "none";
+
+	var reportInput = reportForm.appendChild(document.createElement("input"));
+	reportInput.type = "text";
+	reportInput.maxLength = 255;
+	reportInput.className = "profile-report-reason";
+	reportInput.placeholder = "Optional reason (max 255 characters)";
+	reportInput.setAttribute("aria-label", "Reason for reporting this user");
+
+	var reportSubmit = reportForm.appendChild(document.createElement("button"));
+	reportSubmit.type = "button";
+	reportSubmit.className = "button profile-report-submit";
+	reportSubmit.textContent = "Send report";
+
+	var reportCancel = reportForm.appendChild(document.createElement("button"));
+	reportCancel.type = "button";
+	reportCancel.className = "button profile-report-cancel";
+	reportCancel.textContent = "Cancel";
+
+	var blocked = !!data.viewerHasBlocked;
+	var muted = !!data.viewerHasMuted;
+
+	function setStatus (message, isError) {
+		status.textContent = message || "";
+		status.className = "profile-safety-status" + (isError ? " error" : "");
+	}
+
+	function updateButtons () {
+		blockButton.textContent = blocked ? "Unblock" : "Block";
+		muteButton.textContent = muted ? "Unmute" : "Mute";
+	}
+
+	function confirmSafety (message, actionLabel, action) {
+		if (typeof self.confirmAction === "function") {
+			self.confirmAction(message, actionLabel, action);
+		} else if (typeof window === "undefined" || typeof window.confirm !== "function" || window.confirm(message)) {
+			action();
+		}
+	}
+
+	blockButton.addEventListener("click", function () {
+		if (blockButton.disabled) return;
+		var next = !blocked;
+		function apply () {
+			var method = next ? "blockUser" : "unblockUser";
+			if (typeof self.account[method] !== "function") {
+				setStatus("Blocking is not available right now.", true);
+				return;
+			}
+			blockButton.disabled = true;
+			setStatus(next ? "Blocking..." : "Unblocking...", false);
+			self.account[method](data.id, function (err, response) {
+				blockButton.disabled = false;
+				if (err || !response || response.error) {
+					setStatus(err || (response && response.error) || "Could not update block.", true);
+					return;
+				}
+				blocked = !!response.blocked;
+				data.viewerHasBlocked = blocked;
+				updateButtons();
+				setStatus(blocked ? "User blocked. Their posts are hidden from your feeds." : "User unblocked.", false);
+			});
+		}
+		if (next) {
+			confirmSafety("Block this user? They will not be able to message or comment on your posts, and their posts will be hidden from your feeds.", "Block", apply);
+		} else {
+			apply();
+		}
+	});
+
+	muteButton.addEventListener("click", function () {
+		if (muteButton.disabled) return;
+		var method = muted ? "unmuteUser" : "muteUser";
+		if (typeof self.account[method] !== "function") {
+			setStatus("Muting is not available right now.", true);
+			return;
+		}
+		muteButton.disabled = true;
+		setStatus(muted ? "Unmuting..." : "Muting...", false);
+		self.account[method](data.id, function (err, response) {
+			muteButton.disabled = false;
+			if (err || !response || response.error) {
+				setStatus(err || (response && response.error) || "Could not update mute.", true);
+				return;
+			}
+			muted = !!response.muted;
+			data.viewerHasMuted = muted;
+			updateButtons();
+			setStatus(muted ? "User muted. Their posts are hidden from your feed." : "User unmuted.", false);
+		});
+	});
+
+	reportButton.addEventListener("click", function () {
+		setStatus("", false);
+		reportForm.style.display = "block";
+		reportButton.style.display = "none";
+		if (reportInput.focus) reportInput.focus();
+	});
+
+	reportCancel.addEventListener("click", function () {
+		reportForm.style.display = "none";
+		reportButton.style.display = "";
+		setStatus("", false);
+	});
+
+	reportSubmit.addEventListener("click", function () {
+		if (reportSubmit.disabled) return;
+		if (typeof self.account.reportUser !== "function") {
+			setStatus("Reporting is not available right now.", true);
+			return;
+		}
+		reportSubmit.disabled = true;
+		setStatus("Sending report...", false);
+		self.account.reportUser(data.id, reportInput.value.trim(), function (err, response) {
+			reportSubmit.disabled = false;
+			if (err || !response || response.error) {
+				setStatus(err || (response && response.error) || "Could not send report.", true);
+				return;
+			}
+			reportForm.style.display = "none";
+			reportButton.style.display = "";
+			reportButton.textContent = "Reported";
+			reportButton.disabled = true;
+			setStatus("Thanks. The report was sent to the moderators.", false);
+		});
+	});
+
+	updateButtons();
+};
+
+Anondraw.prototype.createProfileLinksInput = function createProfileLinksInput (data, content) {
+	var self = this;
+	if (!data) data = {};
+	var title = content.appendChild(document.createElement("h3"));
+	title.textContent = "Profile links";
+
+	var status = content.appendChild(document.createElement("span"));
+	status.className = "status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
+
+	var fields = [
+		{ key: "website", label: "Website" },
+		{ key: "github", label: "GitHub" },
+		{ key: "x", label: "X / Twitter" },
+		{ key: "discord", label: "Discord" }
+	];
+	var inputs = {};
+	for (var k = 0; k < fields.length; k++) {
+		var field = fields[k];
+		var input = content.appendChild(document.createElement("input"));
+		input.type = "url";
+		input.maxLength = 255;
+		input.className = "profile-link-input";
+		input.placeholder = field.label + " (https://...)";
+		input.setAttribute("aria-label", field.label + " URL");
+		input.value = data[field.key] || "";
+		inputs[field.key] = input;
+	}
+
+	var save = content.appendChild(document.createElement("button"));
+	save.type = "button";
+	save.className = "button";
+	save.textContent = "Save links";
+	save.addEventListener("click", function () {
+		if (save.disabled) return;
+		if (typeof self.account.setProfileLinks !== "function") {
+			status.textContent = "Profile links are not available right now.";
+			status.classList.add("error");
+			return;
+		}
+		save.disabled = true;
+		status.classList.remove("error");
+		status.textContent = "Saving links...";
+		var links = {
+			website: inputs.website.value.trim(),
+			github: inputs.github.value.trim(),
+			x: inputs.x.value.trim(),
+			discord: inputs.discord.value.trim()
+		};
+		self.account.setProfileLinks(links, function (err, response) {
+			save.disabled = false;
+			if (err || !response || response.error) {
+				status.textContent = err || (response && response.error) || "Could not save profile links.";
+				status.classList.add("error");
+				return;
+			}
+			data.website = links.website;
+			data.github = links.github;
+			data.x = links.x;
+			data.discord = links.discord;
+			status.textContent = "Profile links updated!";
+			if (typeof self.refreshProfileView === "function") self.refreshProfileView(data.id || self.account.id);
+		});
+	});
+};
+
+Anondraw.prototype.createPrivacySettingsInput = function createPrivacySettingsInput (content) {
+	var self = this;
+	var title = content.appendChild(document.createElement("h3"));
+	title.textContent = "Privacy & safety";
+
+	var status = content.appendChild(document.createElement("span"));
+	status.className = "status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
+
+	function addSelect (labelText, className) {
+		var label = content.appendChild(document.createElement("label"));
+		label.className = "profile-privacy-field";
+		label.appendChild(document.createTextNode(labelText + " "));
+		var select = label.appendChild(document.createElement("select"));
+		select.className = "profile-privacy-select " + className;
+		var options = [
+			{ value: "everyone", label: "Everyone" },
+			{ value: "friends", label: "Friends only" },
+			{ value: "nobody", label: "Nobody" }
+		];
+		for (var k = 0; k < options.length; k++) {
+			var option = select.appendChild(document.createElement("option"));
+			option.value = options[k].value;
+			option.textContent = options[k].label;
+		}
+		return select;
+	}
+
+	var messageSelect = addSelect("Who can message me:", "privacy-allow-messages");
+	var commentSelect = addSelect("Who can comment on my posts:", "privacy-allow-comments");
+
+	var onlineLabel = content.appendChild(document.createElement("label"));
+	onlineLabel.className = "profile-privacy-field profile-privacy-checkbox";
+	var onlineInput = onlineLabel.appendChild(document.createElement("input"));
+	onlineInput.type = "checkbox";
+	onlineInput.className = "privacy-show-online";
+	onlineLabel.appendChild(document.createTextNode(" Show when I am online"));
+	onlineInput.checked = true;
+
+	var save = content.appendChild(document.createElement("button"));
+	save.type = "button";
+	save.className = "button";
+	save.textContent = "Save privacy settings";
+
+	if (typeof this.account.getPrivacySettings === "function") {
+		this.account.getPrivacySettings(function (err, response) {
+			if (err || !response || !response.settings) return;
+			var settings = response.settings;
+			if (settings.allowMessages) messageSelect.value = settings.allowMessages;
+			if (settings.allowComments) commentSelect.value = settings.allowComments;
+			onlineInput.checked = settings.showOnline !== false;
+		});
+	}
+
+	save.addEventListener("click", function () {
+		if (save.disabled) return;
+		if (typeof self.account.setPrivacySettings !== "function") {
+			status.textContent = "Privacy settings are not available right now.";
+			status.classList.add("error");
+			return;
+		}
+		save.disabled = true;
+		status.classList.remove("error");
+		status.textContent = "Saving privacy settings...";
+		self.account.setPrivacySettings({
+			allowMessages: messageSelect.value || "everyone",
+			allowComments: commentSelect.value || "everyone",
+			showOnline: !!onlineInput.checked
+		}, function (err, response) {
+			save.disabled = false;
+			if (err || !response || response.error) {
+				status.textContent = err || (response && response.error) || "Could not save privacy settings.";
+				status.classList.add("error");
+				return;
+			}
+			status.textContent = "Privacy settings updated!";
+			if (typeof self.refreshProfileView === "function") self.refreshProfileView(self.account.id);
+		});
+	});
+};
+
+Anondraw.prototype.createProfileActivity = function createProfileActivity (data, container) {
+	if (typeof this.account.getProfileActivity !== "function") return;
+	var self = this;
+	var section = container.appendChild(document.createElement("div"));
+	section.className = "profile-activity-section";
+	var heading = section.appendChild(document.createElement("h2"));
+	heading.className = "profile-section-heading";
+	heading.textContent = "Recent activity";
+
+	var status = section.appendChild(document.createElement("p"));
+	status.className = "profile-activity-status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
+	status.textContent = "Loading recent activity...";
+
+	var list = section.appendChild(document.createElement("div"));
+	list.className = "profile-activity-list";
+
+	this.account.getProfileActivity(data.id, { limit: 5 }, function (err, result) {
+		if (err || !result || result.error) {
+			status.textContent = "";
+			return;
+		}
+		var activity = result.activity || [];
+		if (!activity.length) {
+			status.textContent = "No recent activity yet.";
+			return;
+		}
+		status.textContent = "";
+		for (var k = 0; k < activity.length; k++) {
+			(function (item) {
+				var row = list.appendChild(document.createElement("div"));
+				row.className = "profile-activity-item";
+				var link = row.appendChild(document.createElement("a"));
+				link.href = "/post/" + encodeURIComponent(item.postId);
+				link.setAttribute("data-navigo", "");
+				link.className = "profile-activity-link";
+				link.textContent = "Commented on " + (item.postAuthorName || ("User " + item.postAuthorId)) + "'s post";
+				if (item.preview) {
+					var preview = row.appendChild(document.createElement("p"));
+					preview.className = "profile-activity-preview";
+					preview.textContent = item.preview;
+				}
+				var time = row.appendChild(document.createElement("span"));
+				time.className = "profile-activity-time";
+				time.textContent = item.created ? new Date(item.created).toLocaleString() : "";
+			})(activity[k]);
+		}
+		if (self.router && typeof self.router.updatePageLinks === "function") self.router.updatePageLinks();
+	});
 };
 
 Anondraw.prototype.createSendMessage = function createSendMessage (data, container) {

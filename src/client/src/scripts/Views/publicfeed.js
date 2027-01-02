@@ -11,7 +11,27 @@ Anondraw.prototype.confirmAction = function confirmAction (message, actionLabel,
 Anondraw.prototype.appendFeedText = function appendFeedText (container, text) {
 	var lines = String(text || "").split("\n");
 	for (var k = 0; k < lines.length; k++) {
-		container.appendChild(document.createTextNode(lines[k]));
+		var line = lines[k];
+		var pattern = /@([A-Za-z0-9_][A-Za-z0-9_.-]{0,31})/g;
+		var cursor = 0;
+		var match;
+		while ((match = pattern.exec(line))) {
+			if (match.index > cursor) container.appendChild(document.createTextNode(line.slice(cursor, match.index)));
+			var raw = match[1];
+			var username = raw.replace(/\.+$/, "");
+			if (username.length >= 2) {
+				var mention = container.appendChild(document.createElement("a"));
+				mention.className = "feed-mention";
+				mention.href = "/search?q=" + encodeURIComponent(username);
+				mention.setAttribute("data-navigo", "");
+				mention.textContent = "@" + username;
+				cursor = match.index + 1 + username.length;
+			} else {
+				container.appendChild(document.createTextNode("@" + raw));
+				cursor = match.index + 1 + raw.length;
+			}
+		}
+		if (cursor < line.length) container.appendChild(document.createTextNode(line.slice(cursor)));
 		if (k < lines.length - 1) container.appendChild(document.createElement("br"));
 	}
 };
@@ -160,6 +180,13 @@ Anondraw.prototype.createFeedPage = function createFeedPage (options) {
 		});
 		composerButton.addEventListener("click", submitComposer);
 		updateComposerState();
+	}
+
+	if (loggedIn && typeof this.account.getFriendSuggestions === "function") {
+		var suggestionsHost = content.appendChild(document.createElement("section"));
+		suggestionsHost.className = "friend-suggestions";
+		suggestionsHost.style.display = "none";
+		this.createFriendSuggestions(suggestionsHost);
 	}
 
 	var listHost = content.appendChild(document.createElement("div"));
@@ -547,6 +574,7 @@ Anondraw.prototype.createFeedPostDom = function createFeedPostDom (post, onDelet
 	var commentsHasMore = false;
 	var commentsLoaded = false;
 	var commentsLoading = false;
+	var onReplyComment = null;
 
 	function setCommentsStatus (message, isError) {
 		commentsStatus.textContent = message || "";
@@ -584,8 +612,13 @@ Anondraw.prototype.createFeedPostDom = function createFeedPostDom (post, onDelet
 			}
 
 			var comments = data.comments || [];
+			var commentOptions = self.account.uKey ? {
+				onReply: function (target) {
+					if (onReplyComment) onReplyComment(target);
+				}
+			} : null;
 			for (var k = 0; k < comments.length; k++) {
-				commentsList.appendChild(self.createFeedCommentDom(comments[k], commentDeleted));
+				commentsList.appendChild(self.createFeedCommentDom(comments[k], commentDeleted, commentOptions));
 			}
 
 			commentsOffset += comments.length;
@@ -611,6 +644,16 @@ Anondraw.prototype.createFeedPostDom = function createFeedPostDom (post, onDelet
 		var composer = commentsPanel.appendChild(document.createElement("div"));
 		composer.className = "feed-comment-composer";
 
+		var replyParentId = 0;
+		var replyNotice = composer.appendChild(document.createElement("div"));
+		replyNotice.className = "feed-comment-reply-notice";
+		replyNotice.style.display = "none";
+		var replyNoticeText = replyNotice.appendChild(document.createElement("span"));
+		var cancelReplyButton = replyNotice.appendChild(document.createElement("button"));
+		cancelReplyButton.type = "button";
+		cancelReplyButton.className = "feed-action";
+		cancelReplyButton.textContent = "Cancel reply";
+
 		var commentTextarea = composer.appendChild(document.createElement("textarea"));
 		commentTextarea.maxLength = 2000;
 		commentTextarea.placeholder = "Write a comment...";
@@ -622,6 +665,21 @@ Anondraw.prototype.createFeedPostDom = function createFeedPostDom (post, onDelet
 		addCommentButton.appendChild(document.createTextNode("Comment"));
 		addCommentButton.disabled = true;
 		var commentBusy = false;
+
+		function clearReply () {
+			replyParentId = 0;
+			replyNotice.style.display = "none";
+			replyNoticeText.textContent = "";
+		}
+		cancelReplyButton.addEventListener("click", clearReply);
+
+		onReplyComment = function (target) {
+			if (!target) return;
+			replyParentId = target.id;
+			replyNoticeText.textContent = "Replying to " + (target.last_username || ("User " + target.userid));
+			replyNotice.style.display = "flex";
+			if (commentTextarea.focus) commentTextarea.focus();
+		};
 
 		function updateCommentState () {
 			addCommentButton.disabled = commentBusy || !commentTextarea.value.trim();
@@ -637,7 +695,8 @@ Anondraw.prototype.createFeedPostDom = function createFeedPostDom (post, onDelet
 
 			commentBusy = true;
 			updateCommentState();
-			self.account.addComment(post.id, text, function (err, data) {
+			var submitParentId = replyParentId;
+			var onAdded = function (err, data) {
 				commentBusy = false;
 				if (err || !data || data.error) {
 					updateCommentState();
@@ -646,17 +705,22 @@ Anondraw.prototype.createFeedPostDom = function createFeedPostDom (post, onDelet
 				}
 
 				commentTextarea.value = "";
+				clearReply();
 				updateCommentState();
 				post.commentCount = (post.commentCount || 0) + 1;
 				updateCommentsButton();
 				if (data.comment) {
-					var commentNode = self.createFeedCommentDom(data.comment, commentDeleted);
+					var commentOptions = { onReply: function (target) { if (onReplyComment) onReplyComment(target); } };
+					var commentNode = self.createFeedCommentDom(data.comment, commentDeleted, commentOptions);
 					commentsList.insertBefore(commentNode, commentsList.firstChild);
 					commentsOffset++;
 				}
 				commentsLoaded = true;
 				setCommentsStatus("", false);
-			});
+				if (self.router && typeof self.router.updatePageLinks === "function") self.router.updatePageLinks();
+			};
+			if (submitParentId) self.account.addComment(post.id, text, { parentid: submitParentId }, onAdded);
+			else self.account.addComment(post.id, text, onAdded);
 		}
 
 		commentTextarea.addEventListener("input", updateCommentState);
@@ -678,10 +742,10 @@ Anondraw.prototype.createFeedPostDom = function createFeedPostDom (post, onDelet
 	return article;
 };
 
-Anondraw.prototype.createFeedCommentDom = function createFeedCommentDom (comment, onDelete) {
+Anondraw.prototype.createFeedCommentDom = function createFeedCommentDom (comment, onDelete, options) {
 	var self = this;
 	var commentNode = document.createElement("div");
-	commentNode.className = "feed-comment";
+	commentNode.className = "feed-comment" + (comment.parentid ? " feed-comment-reply" : "");
 	commentNode.setAttribute("data-comment-id", comment.id);
 
 	var header = commentNode.appendChild(document.createElement("div"));
@@ -702,6 +766,12 @@ Anondraw.prototype.createFeedCommentDom = function createFeedCommentDom (comment
 	edited.appendChild(document.createTextNode("(edited)"));
 	if (!comment.edited) edited.style.display = "none";
 
+	if (comment.parentid) {
+		var replyRef = commentNode.appendChild(document.createElement("div"));
+		replyRef.className = "feed-comment-reply-ref";
+		replyRef.textContent = comment.parent_username ? "Replying to @" + comment.parent_username : "Reply";
+	}
+
 	var textNode = commentNode.appendChild(document.createElement("div"));
 	textNode.className = "feed-comment-text";
 	this.appendFeedText(textNode, comment.story);
@@ -714,6 +784,54 @@ Anondraw.prototype.createFeedCommentDom = function createFeedCommentDom (comment
 	function setCommentStatus (message, isError) {
 		commentStatus.textContent = message || "";
 		commentStatus.className = "feed-post-status" + (isError ? " error" : "");
+	}
+
+	var footer = commentNode.appendChild(document.createElement("div"));
+	footer.className = "feed-comment-footer";
+
+	var likeButton = footer.appendChild(document.createElement("button"));
+	likeButton.type = "button";
+	likeButton.className = "feed-comment-like feed-action";
+	likeButton.setAttribute("aria-pressed", comment.liked ? "true" : "false");
+
+	function updateCommentLikeButton () {
+		likeButton.textContent = (comment.liked ? "Liked" : "Like") + " (" + (Number(comment.likeCount) || 0) + ")";
+		likeButton.classList.toggle("liked", !!comment.liked);
+		likeButton.setAttribute("aria-pressed", comment.liked ? "true" : "false");
+	}
+	updateCommentLikeButton();
+
+	likeButton.addEventListener("click", function () {
+		if (!self.account.uKey) {
+			setCommentStatus("Log in to like comments.", true);
+			return;
+		}
+		if (typeof self.account.toggleCommentLike !== "function") {
+			setCommentStatus("Liking comments is not available right now.", true);
+			return;
+		}
+		likeButton.disabled = true;
+		self.account.toggleCommentLike(comment.id, function (err, data) {
+			likeButton.disabled = false;
+			if (err || !data || data.error) {
+				setCommentStatus(err || (data && data.error) || "Could not update comment like.", true);
+				return;
+			}
+			comment.liked = !!data.liked;
+			comment.likeCount = data.likeCount;
+			updateCommentLikeButton();
+			setCommentStatus("", false);
+		});
+	});
+
+	if (options && typeof options.onReply === "function") {
+		var replyButton = footer.appendChild(document.createElement("button"));
+		replyButton.type = "button";
+		replyButton.className = "feed-comment-reply-button feed-action";
+		replyButton.textContent = "Reply";
+		replyButton.addEventListener("click", function () {
+			options.onReply(comment);
+		});
 	}
 
 	if (comment.isOwner) {
@@ -791,6 +909,7 @@ Anondraw.prototype.createFeedCommentDom = function createFeedCommentDom (comment
 				self.appendFeedText(textNode, newStory);
 				editForm.style.display = "none";
 				setCommentStatus("Comment updated.", false);
+				if (self.router && typeof self.router.updatePageLinks === "function") self.router.updatePageLinks();
 				if (editButton.focus) editButton.focus();
 			});
 		}
@@ -826,4 +945,62 @@ Anondraw.prototype.createFeedCommentDom = function createFeedCommentDom (comment
 
 	this.router.updatePageLinks();
 	return commentNode;
+};
+
+Anondraw.prototype.createFriendSuggestions = function createFriendSuggestions (container) {
+	var self = this;
+	if (!this.account || typeof this.account.getFriendSuggestions !== "function") return;
+	this.account.getFriendSuggestions(6, function (err, result) {
+		if (err || !result || !result.users || !result.users.length) {
+			if (container && container.parentNode) container.parentNode.removeChild(container);
+			return;
+		}
+		var heading = container.appendChild(document.createElement("h2"));
+		heading.className = "friend-suggestions-title";
+		heading.textContent = "People you may know";
+		var list = container.appendChild(document.createElement("div"));
+		list.className = "friend-suggestions-list";
+		var users = result.users.slice(0, 6);
+		for (var k = 0; k < users.length; k++) {
+			(function (user) {
+				var row = list.appendChild(document.createElement("div"));
+				row.className = "friend-suggestion";
+				var link = row.appendChild(document.createElement("a"));
+				link.className = "friend-suggestion-name";
+				link.href = "/profile/" + encodeURIComponent(user.id);
+				link.setAttribute("data-navigo", "");
+				link.textContent = user.last_username || ("User " + user.id);
+				var meta = row.appendChild(document.createElement("span"));
+				meta.className = "friend-suggestion-meta";
+				if (user.online) meta.textContent = "Online now";
+				else if (user.mutualFriendCount > 0) meta.textContent = user.mutualFriendCount + " mutual friend" + (user.mutualFriendCount === 1 ? "" : "s");
+				else meta.textContent = "Recently active";
+				var addButton = row.appendChild(document.createElement("button"));
+				addButton.type = "button";
+				addButton.className = "button friend-suggestion-add";
+				addButton.textContent = "Add friend";
+				addButton.addEventListener("click", function () {
+					if (addButton.disabled) return;
+					if (typeof self.account.addFriend !== "function") {
+						meta.textContent = "Friend requests are not available right now.";
+						return;
+					}
+					addButton.disabled = true;
+					addButton.textContent = "Sending...";
+					self.account.addFriend(user.id, function (addErr, response) {
+						if (addErr || !response || response.error) {
+							addButton.disabled = false;
+							addButton.textContent = "Add friend";
+							meta.textContent = addErr || (response && response.error) || "Could not send friend request.";
+							return;
+						}
+						addButton.textContent = response.status === "friends" ? "Friends" : "Request sent";
+						addButton.disabled = true;
+					});
+				});
+			})(users[k]);
+		}
+		container.style.display = "";
+		if (self.router && typeof self.router.updatePageLinks === "function") self.router.updatePageLinks();
+	});
 };

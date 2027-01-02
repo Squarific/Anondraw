@@ -402,3 +402,37 @@ button.button:disabled,
 		transition:none;
 	}
 }
+
+/* Topbar notification link and badge */
+.topbar-notifications {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35em;
+	position: relative;
+}
+
+.notification-badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 1.45em;
+	height: 1.45em;
+	padding: 0 0.35em;
+	border-radius: 999px;
+	background: #b63c3c;
+	color: #ffffff;
+	font-size: 0.72em;
+	font-weight: 700;
+	line-height: 1;
+	box-sizing: border-box;
+}
+
+.notification-badge[hidden] {
+	display: none;
+}
+
+@media (max-width: 750px) {
+	.notification-link-label {
+		display: none;
+	}
+}

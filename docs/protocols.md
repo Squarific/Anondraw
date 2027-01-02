@@ -841,10 +841,15 @@ MySQL.
 The client calls the account server over HTTPS with query parameters and
 `uKey` authentication (for example `/checklogin`,
 `/getprofiledata`, `/getfeed`, `/createpost`, `/editpost`, `/deletepost`,
-`/togglepostlike`, `/getpostcomments`, `/addcomment`, `/editcomment`,
-`/deletecomment`, `/addfriend`, `/removefriend`, `/acceptfriendrequest`,
-`/declinefriendrequest`, `/cancelfriendrequest`, `/getfriendrequests`,
-`/friendlist`, `/teammatesuggestions`, `/getfavorites`, `/createfavorite`, `/getregionhistory`,
+`/togglepostlike`, `/togglecommentlike`, `/getpostcomments`, `/addcomment`,
+`/editcomment`, `/deletecomment`, `/addfriend`, `/removefriend`,
+`/acceptfriendrequest`, `/declinefriendrequest`, `/cancelfriendrequest`,
+`/getfriendrequests`, `/friendlist`, `/friendsuggestions`,
+`/getnotifications`, `/getnotificationcount`, `/marknotificationsread`,
+`/getprofileactivity`, `/setprofilelinks`, `/getprivacysettings`,
+`/setprivacysettings`, `/blockuser`, `/unblockuser`, `/muteuser`,
+`/unmuteuser`, `/reportuser`, `/teammatesuggestions`, `/getfavorites`,
+`/createfavorite`, `/getregionhistory`,
 `/getdiscordlink`, `/setdiscordprofilebadge`, `/unlinkdiscord`,
 `/discord/oauth/start`, `/discord/oauth/callback`, `/discord/linked-roles`,
 `/getfeedback`, `/createfeedback`,
@@ -873,6 +878,43 @@ online counts, never session keys or emails.
 | `GET /getsessions` | `uKey` | Returns `{sessions:[{id, createdAt, lastSeenAt, expiresAt, rememberMe, rememberExpiresAt, lastRememberAt, userAgent, ip, current}]}` for the logged-in account, including remembered devices whose short session expired. Never returns `uKey`, `key_hash` or remember-token hashes. |
 | `POST /revokesession` | `uKey`, JSON `{sessionId}` | Revokes one session owned by the logged-in account (deleting its `uKey` and remember token). Returns `{success, revoked, currentRevoked}`; other users' sessions cannot be revoked. |
 | `POST /revokeothersessions` | `uKey`, JSON `{}` | Revokes every session for the account except the caller's current `session_id` and returns `{success, revoked}`. |
+
+### Social notifications, mentions, suggestions and safety
+
+- **Notifications:** `GET /getnotifications?uKey=...&limit=&offset=` returns
+  recent notifications (`post_like`, `comment_like`, `post_comment`,
+  `comment_reply`, `comment_mention`, `post_mention`, `friend_request`,
+  `friend_accept`, `message`) with actor names, optional post/comment targets,
+  previews, timestamps and read flags, plus `unreadCount` and `hasMore`.
+  `/getnotificationcount` returns just `unreadCount` for the top-bar badge;
+  `/marknotificationsread?uKey=...[&id=]` marks one or all as read. Message
+  notifications are deduplicated per unread sender and marked read when the
+  conversation is opened or `/markallmessagesread` is called.
+- **Comment upgrades:** `/addcomment` accepts optional `parentid` (validated
+  against the same post) and creates reply/mention notifications. Mention
+  syntax is `@username` for usernames matching the mention token pattern;
+  `/createpost` and `/addcomment` resolve mentions and insert
+  `post_mention`/`comment_mention` notifications for non-blocked users.
+  `/togglecommentlike?commentid=...` toggles a comment like and returns
+  `{liked, likeCount}`; `/getpostcomments` includes `parentid`,
+  `parent_username`, `likeCount` and viewer `liked` state.
+- **Discovery/presence:** `/friendsuggestions` returns friend-of-friend and
+  recently active suggestions excluding existing friends, pending requests,
+  blocks and mutes; profile and friend-list responses include online presence
+  when allowed by `show_online`. `/getprofileactivity?userid=...` returns recent
+  public comment activity for the profile “Recent activity” section. Profile
+  links (`website`, `github`, `x`, `discord`) are stored through
+  `/setprofilelinks` only when they are valid `http(s)` URLs (max 255 chars)
+  and returned by `/getprofiledata`.
+- **Safety/privacy:** `/getprivacysettings` and `/setprivacysettings` manage
+  `allowMessages`, `allowComments` (`everyone`/`friends`/`nobody`) and
+  `showOnline`. `/sendmessage` checks `canMessage` (blocks both directions,
+  privacy and friends-only rules) and `/addcomment` enforces blocks and
+  comment privacy. `/blockuser`, `/unblockuser`, `/muteuser`, `/unmuteuser`
+  manage directional blocks/mutes; blocking removes friendships/pending
+  requests and hides the blocked user's feed content; mutes only filter the
+  muting viewer's feeds. `/reportuser` stores one report per reporter/target
+  for moderator review; existing post report flow remains `/reportpost`.
 
 ### Artwork posts and moderation
 
