@@ -121,8 +121,11 @@ test("Paint allows deeper zoom out while keeping a new minimum floor", function 
 	const paint = makePaint(Paint);
 	assert.equal(paint.MIN_ZOOM, 0.0001);
 	assert.equal(paint.MAX_OVERVIEW_LEVEL, 11);
-	assert.equal(paint.DEEP_ZOOM_THRESHOLD, 0.1);
-	assert.equal(paint.MIN_DRAW_ZOOM, 0.1);
+	const overviewStart = 0.25 / Math.SQRT2;
+	assert.ok(Math.abs(paint.DEEP_ZOOM_THRESHOLD - overviewStart) < 1e-9);
+	assert.ok(Math.abs(paint.MIN_DRAW_ZOOM - overviewStart) < 1e-9);
+	assert.equal(paint.getOverviewLevel(overviewStart), 0);
+	assert.equal(paint.getOverviewLevel(overviewStart * 0.999), 1);
 	assert.equal(paint.clampZoom(0.00001), 0.0001);
 	assert.equal(paint.clampZoom(0.0001), 0.0001);
 	assert.equal(paint.clampZoom(0.01), 0.01);
@@ -282,6 +285,15 @@ test("Paint blocks drawing tools below the minimum drawing zoom", function () {
 	assert.equal(disabledEvents.length, 1);
 	assert.equal(disabledEvents[0].reason, "zoom");
 
+	// Overview mode begins well above the old 10% threshold: drawing must be
+	// blocked as soon as overview tiles replace the live canvases.
+	paint.layerStates[0].public.zoom = 0.15;
+	assert.equal(paint.isDeepZoomDrawingDisabled(), true);
+	paint.exectool({ type: "mousedown", button: 0, clientX: 10, clientY: 10 });
+	assert.equal(brushCalls, 0);
+
+	paint.layerStates[0].public.zoom = paint.DEEP_ZOOM_THRESHOLD;
+	assert.equal(paint.isDeepZoomDrawingDisabled(), false);
 	paint.layerStates[0].public.zoom = 0.5;
 	assert.equal(paint.isDeepZoomDrawingDisabled(), false);
 	paint.exectool({ type: "mousedown", button: 0, clientX: 10, clientY: 10 });

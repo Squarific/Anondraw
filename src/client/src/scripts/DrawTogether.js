@@ -3419,7 +3419,7 @@ DrawTogether.prototype.showInkWarning = function showInkWarning() {
 DrawTogether.prototype.getDeepZoomThreshold = function getDeepZoomThreshold() {
 	return this.paint && typeof this.paint.DEEP_ZOOM_THRESHOLD === "number"
 		? this.paint.DEEP_ZOOM_THRESHOLD
-		: 0.1;
+		: (0.25 / Math.SQRT2);
 };
 
 DrawTogether.prototype.warnDeepZoomDrawingDisabled = function warnDeepZoomDrawingDisabled() {
